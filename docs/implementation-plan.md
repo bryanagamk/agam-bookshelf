@@ -190,7 +190,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-002 · Kontrak API (OpenAPI) + mock
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 + FE-1 (pairing) · **Estimasi** M · **Depends on** — · **Status** `In Review` |
+| **Track** | BE-1 + FE-1 (pairing) · **Estimasi** M · **Depends on** — · **Status** `Done` |
 | **Deskripsi** | Tulis `api/openapi.yaml` untuk seluruh endpoint MVP: auth, users, books (list/search/detail/CRUD/enrich), uploads (init/complete), file & cover, progress, shelves, bookmarks, highlights, notes, anotasi publik, pencarian anotasi, export/import. Tetapkan format error, pagination berbasis cursor, dan konvensi naming. Generate tipe TS dan handler MSW dengan data contoh. |
 | **DoD** | • Spec lolos `redocly lint`.<br>• `pnpm gen:api` menghasilkan `web/src/api/schema.ts`.<br>• Setiap endpoint punya handler MSW.<br>• Contoh file export Markdown (PRD §4.1) tersedia di `testdata/annotations/`. |
 
@@ -494,7 +494,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | No Tiket | Judul | Track | Wave | Est. | Depends on | Status |
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
 | AB-001 | Scaffold monorepo | OPS | 0 | S | — | Done |
-| AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | In Review |
+| AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | Done |
 | AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | To Do |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | To Do |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | To Do |
@@ -548,3 +548,21 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 \* AB-002 dikerjakan berpasangan (±0,5 hari per orang).
 
 > **Catatan penyeimbangan:** FE-2 adalah *critical path* karena rantai AB-011 → AB-041 → AB-032 → AB-033 → AB-034 berurutan. Jika FE-1 selesai lebih awal, FE-1 bisa mengambil **AB-031** (sync progres) agar FE-2 fokus ke anotasi. Jika BE-1 tertinggal, **AB-022** bisa dipindah ke OPS.
+
+---
+
+## 5. Catatan Handoff dari Wave 0
+
+Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket berikut:
+
+| Untuk tiket | Catatan |
+| :--- | :--- |
+| AB-004, AB-003, AB-005 | Tambahkan field ke `internal/app.Deps` (hanya menambah) dan wiring di `cmd/server/main.go`. Package infrastruktur di `Deps` tidak boleh mengimpor package fitur. Pakai `internal/httpx` untuk semua respons error. |
+| AB-008 | Image Go di Dockerfile harus ≥ 1.25.11 (`toolchain go1.25.11` di `go.mod`). Jalankan `pnpm --dir web build` sebelum `go build`; output SPA ada di `web/dist/app`. |
+| AB-009, AB-023 | Ikuti aturan escaping & penamaan `page_note` di `testdata/annotations/README.md`. Link check saat import dijalankan pada destination yang **sudah di-unescape**, agar `[x](<https://…>)` yang dibuat via API tetap bisa di-import ulang. Langkah `page_out_of_range` butuh `page_count` (validasi di AB-023, bukan `Decode`). |
+| AB-010 | Aktifkan MSW lewat `@/mocks/browser` saat `VITE_USE_MOCK=1`. Interceptor 401 hanya redirect untuk `code: unauthorized`. Perbaiki juga dev plugin `mockPublic` di `web/vite.config.ts`: `decodeURIComponent` dibungkus try/catch → `next()`. |
+| AB-011 | Mock `getBookFile` mengarah ke `/mock-assets/sample.pdf` (dev only, tanpa dukungan Range). |
+| AB-013 | IP klien = entri **paling kanan** `X-Forwarded-For`; wajib ada test bahwa XFF palsu tidak bisa melewati kunci login. Cookie di-set ulang saat session diperpanjang (maks. 1×/jam). |
+| AB-016, AB-027 | Ikuti tabel siklus hidup session upload & `cover_status` di `api/paths/uploads.yaml`; bucket rate limit upload = 2 request per file, antrian wajib menghormati `Retry-After`. |
+| AB-021 | Validasi rect di dalam halaman (`x+w ≤ 1`, `y+h ≤ 1`) dan aturan link note (`http:`, `https:`, `mailto:`, `#`). |
+| OPS (opsional) | `gen-msw-handlers.mjs`: tambah tie-break panjang segmen pada comparator route. |
