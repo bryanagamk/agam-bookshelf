@@ -17,8 +17,11 @@ export interface GestureHandlers {
 
 const TAP_MAX_DISTANCE = 10
 const TAP_MAX_DURATION = 300
-/** Also how long a single tap waits, to be sure that no second one follows. */
-const DOUBLE_TAP_DELAY = 260
+/**
+ * From lifting the finger to the next touch. Also how long a single tap waits, to be sure that no
+ * second one follows.
+ */
+const DOUBLE_TAP_DELAY = 300
 const DOUBLE_TAP_DISTANCE = 40
 /** Things on a page that handle their own taps, such as links and controls. */
 const INTERACTIVE = 'a, button, input, textarea, select, [role="button"]'
@@ -33,8 +36,10 @@ const hasSelection = () => document.getSelection()?.isCollapsed === false
 export function trackGestures(element: HTMLElement, handlers: GestureHandlers): () => void {
   const controller = new AbortController()
   const { signal } = controller
-  let start: (TouchPoint & { selecting: boolean; nearEdge: boolean }) | null = null
+  /** `second`: may complete a double tap; the first tap then waits for how this touch ends. */
+  let start: (TouchPoint & { selecting: boolean; nearEdge: boolean; second: boolean }) | null = null
   let pinchDistance = 0
+  /** A tap that has not been reported yet. */
   let lastTap: TouchPoint | null = null
   let tapTimer: ReturnType<typeof setTimeout> | undefined
   let lastTouch = -Infinity
@@ -57,6 +62,15 @@ export function trackGestures(element: HTMLElement, handlers: GestureHandlers): 
     handlers.onPinchEnd()
   }
 
+  /** No second tap: reports the first one. */
+  const settleTap = () => {
+    clearTimeout(tapTimer)
+    const tap = lastTap
+    lastTap = null
+    if (start) start.second = false
+    if (tap && !hasSelection()) handlers.onTap(...local(tap.x, tap.y))
+  }
+
   const onTouchStart = (event: TouchEvent) => {
     lastTouch = event.timeStamp
     if (event.touches.length === 2) {
@@ -70,7 +84,17 @@ export function trackGestures(element: HTMLElement, handlers: GestureHandlers): 
     }
     if (event.touches.length > 2) return endPinch()
     const { clientX: x, clientY: y } = event.touches[0]
+    const second =
+      lastTap !== null &&
+      event.timeStamp - lastTap.time <= DOUBLE_TAP_DELAY &&
+      Math.hypot(x - lastTap.x, y - lastTap.y) <= DOUBLE_TAP_DISTANCE
+    if (second) {
+      // Decided when this touch ends, or once it has lasted too long to be a tap.
+      clearTimeout(tapTimer)
+      tapTimer = setTimeout(settleTap, TAP_MAX_DURATION + 50)
+    }
     start = {
+      second,
       x,
       y,
       time: event.timeStamp,
@@ -81,6 +105,10 @@ export function trackGestures(element: HTMLElement, handlers: GestureHandlers): 
   }
 
   const onTouchMove = (event: TouchEvent) => {
+    if (start?.second) {
+      const { clientX: x, clientY: y } = event.touches[0]
+      if (Math.hypot(x - start.x, y - start.y) > TAP_MAX_DISTANCE) settleTap()
+    }
     if (pinchDistance === 0 || event.touches.length !== 2) return
     if (event.cancelable) event.preventDefault()
     handlers.onPinch(...midpoint(event.touches), spread(event.touches) / pinchDistance)
@@ -97,31 +125,31 @@ export function trackGestures(element: HTMLElement, handlers: GestureHandlers): 
     const isTap =
       Math.hypot(end.x - from.x, end.y - from.y) <= TAP_MAX_DISTANCE &&
       end.time - from.time <= TAP_MAX_DURATION
-    if (isTap) return onTouchTap(event, end, from.selecting)
-    lastTap = null
+    if (isTap) return onTouchTap(event, end, from)
+    if (from.second) settleTap()
     if (from.nearEdge || hasSelection() || handlers.canPanSideways()) return
     const action = swipeAction(from, end)
     if (action === 'next-page' || action === 'previous-page') handlers.onSwipe(action)
   }
 
-  const onTouchTap = (event: TouchEvent, tap: TouchPoint, selecting: boolean) => {
-    if ((event.target as Element).closest(INTERACTIVE)) return
+  const onTouchTap = (
+    event: TouchEvent,
+    tap: TouchPoint,
+    from: { selecting: boolean; second: boolean },
+  ) => {
+    if ((event.target as Element).closest(INTERACTIVE)) {
+      if (from.second) settleTap()
+      return
+    }
     clearTimeout(tapTimer)
-    const isSecond =
-      lastTap !== null &&
-      tap.time - lastTap.time <= DOUBLE_TAP_DELAY + TAP_MAX_DURATION / 2 &&
-      Math.hypot(tap.x - lastTap.x, tap.y - lastTap.y) <= DOUBLE_TAP_DISTANCE
-    if (isSecond) {
+    if (from.second) {
       lastTap = null
       if (event.cancelable) event.preventDefault() // no word selection on top of the zoom
       return handlers.onDoubleTap(...local(tap.x, tap.y))
     }
-    if (selecting) return // this tap only dismissed the selection
+    if (from.selecting) return // this tap only dismissed the selection
     lastTap = tap
-    tapTimer = setTimeout(() => {
-      lastTap = null
-      if (!hasSelection()) handlers.onTap(...local(tap.x, tap.y))
-    }, DOUBLE_TAP_DELAY)
+    tapTimer = setTimeout(settleTap, DOUBLE_TAP_DELAY)
   }
 
   let pressedWithSelection = false
@@ -151,7 +179,9 @@ export function trackGestures(element: HTMLElement, handlers: GestureHandlers): 
   element.addEventListener(
     'touchcancel',
     () => {
+      const second = start?.second
       start = null
+      if (second) settleTap()
       endPinch()
     },
     { signal },

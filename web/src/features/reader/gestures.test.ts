@@ -13,10 +13,12 @@ const handlers = {
 } satisfies GestureHandlers
 
 let area: HTMLElement
+let now = 0
 let stop: () => void
 
 beforeEach(() => {
   vi.useFakeTimers()
+  now = 0
   document.body.innerHTML = '<div id="area"><p>Teks</p><a href="#x">Tautan</a></div>'
   area = document.getElementById('area')!
   stop = trackGestures(area, handlers)
@@ -31,7 +33,10 @@ afterEach(() => {
 })
 
 type Point = [x: number, y: number]
+/** Also moves the clock to `time`, so the timers behave as they do under real fingers. */
 function touch(type: string, time: number, points: Point[], target: Element = area) {
+  if (time > now) vi.advanceTimersByTime(time - now)
+  now = Math.max(now, time)
   const list = points.map(([clientX, clientY]) => ({ clientX, clientY }))
   const event = new Event(type, { bubbles: true, cancelable: true })
   Object.defineProperties(event, {
@@ -62,6 +67,67 @@ describe('trackGestures', () => {
     vi.runAllTimers()
     expect(handlers.onDoubleTap).toHaveBeenCalledExactlyOnceWith(205, 304)
     expect(handlers.onTap).not.toHaveBeenCalled()
+  })
+
+  // The second finger lands within the delay but lifts after it.
+  it.each([100, 150, 200, 250])('recognizes a double tap with %i ms in between', (gap) => {
+    tap(0)
+    tap(50 + gap, [203, 302])
+    vi.runAllTimers()
+    expect(handlers.onDoubleTap).toHaveBeenCalledOnce()
+    expect(handlers.onTap).not.toHaveBeenCalled()
+  })
+
+  it('reports two taps when the second one comes too late', () => {
+    tap(0)
+    tap(500)
+    vi.runAllTimers()
+    expect(handlers.onDoubleTap).not.toHaveBeenCalled()
+    expect(handlers.onTap).toHaveBeenCalledTimes(2)
+  })
+
+  it('still reports the first tap once when the second touch becomes something else', () => {
+    const cases: Record<string, (time: number) => void> = {
+      scroll: (time) => {
+        touch('touchstart', time, [[200, 300]])
+        touch('touchmove', time + 40, [[200, 270]])
+        expect(handlers.onTap).toHaveBeenCalledOnce() // before the scroll moves the controls
+        touch('touchend', time + 200, [[200, 150]])
+      },
+      'native scroll': (time) => {
+        touch('touchstart', time, [[200, 300]])
+        touch('touchcancel', time + 20, [[200, 300]])
+      },
+      'long press': (time) => {
+        touch('touchstart', time, [[200, 300]])
+        touch('touchend', time + 700, [[200, 300]])
+      },
+      link: (time) => tap(time, [200, 300], area.querySelector('a')!),
+    }
+    let time = 0
+    for (const [name, second] of Object.entries(cases)) {
+      handlers.onTap.mockClear()
+      tap(time)
+      second(time + 200)
+      vi.runAllTimers()
+      expect(handlers.onTap, name).toHaveBeenCalledOnce()
+      time += 5000
+    }
+    expect(handlers.onDoubleTap).not.toHaveBeenCalled()
+    expect(handlers.onSwipe).not.toHaveBeenCalled()
+  })
+
+  it('drops the first tap when a pinch follows', () => {
+    tap(0)
+    touch('touchstart', 200, [[200, 300]])
+    touch('touchstart', 220, [
+      [200, 300],
+      [300, 300],
+    ])
+    touch('touchend', 400, [[200, 300]])
+    vi.runAllTimers()
+    expect(handlers.onTap).not.toHaveBeenCalled()
+    expect(handlers.onDoubleTap).not.toHaveBeenCalled()
   })
 
   it('leaves links, long presses and text selection alone', () => {
