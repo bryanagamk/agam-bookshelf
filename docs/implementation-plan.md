@@ -201,28 +201,28 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-003 · Layer database, migrasi & FTS5
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-001 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | `modernc.org/sqlite` dengan PRAGMA sesuai PRD §4, runner migrasi embedded, seluruh skema PRD §4 (termasuk `sessions`, `tags`, `bookmarks`, `highlights`, `notes`, dan 3 tabel FTS *external content*). Helper transaksi + helper sinkronisasi FTS (`insert`/`delete`/`update`) + fixture DB in-memory untuk test. Satu koneksi writer + pool reader. |
 | **DoD** | • Migrasi otomatis saat startup dan idempoten.<br>• Test cascade delete (hapus buku → anotasi, progres, shelf entry ikut terhapus).<br>• Test helper FTS: insert/update/delete tetap konsisten dengan tabel sumber.<br>• Tidak ada `database is locked` pada test tulis paralel. |
 
 #### AB-004 · Config, logging, health & auth stub
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-001 · **Status** `Done` |
 | **Deskripsi** | Loader env var (PRD §5) dengan validasi *fail-fast*, `slog` JSON, middleware request-id/recover/log, `GET /healthz`, graceful shutdown. Definisikan interface `auth.CurrentUser(ctx)` dan `RequireRole`, beserta **middleware stub** (`X-Dev-User: <id>:<role>`) yang hanya aktif dengan build tag `dev`. |
 | **DoD** | • Server menolak start jika env wajib kosong.<br>• `/healthz` mengembalikan status DB.<br>• SIGTERM menutup DB dengan bersih.<br>• Build produksi terbukti tidak mengandung stub (test build tag). |
 
 #### AB-005 · Storage client (R2 + local FS)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `Done` |
 | **Deskripsi** | Interface `Storage`: `PresignPut`, `PresignGet`, `Open` (stream + range), `Put`, `Delete`, `Stat`. Implementasi R2 (AWS SDK v2) dan `LocalFS` untuk dev/test. Konvensi key `books/{uuid}.pdf`, `covers/{uuid}.jpg`. Siapkan `deploy/r2-cors.json`. |
 | **DoD** | • Kedua implementasi lolos test suite kontrak yang sama.<br>• Integration test presign PUT/GET di MinIO (CI).<br>• Streaming terbukti tidak me-load seluruh file ke RAM (file ≥ 100 MB). |
 
 #### AB-006 · Ekstraktor metadata PDF
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `To Do` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Package murni `internal/pdfmeta` (pure Go, **`pdfcpu`**): dari `io.ReadSeeker`, ambil judul, penulis, subjek, kata kunci (Info dictionary/XMP) dan jumlah halaman. Deteksi enkripsi: kembalikan `ErrPasswordRequired` jika PDF butuh *user password*; PDF dengan *owner password* saja tetap diproses. Hitung SHA-256 secara streaming. Fallback judul dari nama file yang dibersihkan. |
 | **DoD** | • Test dengan seluruh PDF di `testdata/pdf/`, termasuk PDF tanpa metadata.<br>• PDF ber-*user password* → `ErrPasswordRequired`; ber-*owner password* → sukses.<br>• File rusak mengembalikan error tanpa panic (fuzz test dasar).<br>• Pemakaian RAM terbatas pada PDF besar. |
 
@@ -236,21 +236,21 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-008 · Dockerfile multi-stage + entrypoint
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
 | **Deskripsi** | Stage `node` (build SPA) → stage `golang` (`CGO_ENABLED=0`, `-ldflags="-s -w"`) → stage `alpine` + binary + `litestream`. `entrypoint.sh` sesuai PRD §5. |
 | **DoD** | • Image final **< 50 MB**.<br>• Container berjalan sebagai non-root dengan volume `/data`.<br>• Build image dijalankan di CI. |
 
 #### AB-009 · Codec Markdown anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `To Do` |
+| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
 | **Deskripsi** | Package murni `internal/annotation/mdcodec` sesuai PRD §4.1. `Encode(book, bookmarks, highlights, notes) → []byte` dan `Decode([]byte) → (header, items, errors)`. Validasi versi format, `book_sha256`, rentang `page`, `rects` 0–1, enum `color`. Parser toleran terhadap teks yang diedit manusia di luar komentar `agam:*`. |
 | **DoD** | • Round-trip test: `Decode(Encode(x)) == x`.<br>• File di `testdata/annotations/` ter-parse dengan benar.<br>• Input berbahaya (HTML/script, JSON rusak, file > 1 MB) ditolak dengan pesan error per baris.<br>• Fuzz test tanpa panic. |
 
 #### AB-010 · Fondasi frontend
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-001, AB-002 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-001, AB-002 · **Status** `Done` |
 | **Deskripsi** | React Router, layout responsif (sidebar desktop / bottom-nav mobile), API client bertipe + TanStack Query, MSW di mode dev (`VITE_USE_MOCK=1`), komponen dasar (Button, Input, Modal, Toast, Skeleton, ConfirmDialog), dark mode global, code-splitting per route. |
 | **DoD** | • Bundle awal (tanpa reader) **< 200 KB gzip**.<br>• Semua halaman bisa dikembangkan dengan mock tanpa backend.<br>• Interceptor 401 → redirect ke login. |
 
@@ -495,14 +495,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
 | AB-001 | Scaffold monorepo | OPS | 0 | S | — | Done |
 | AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | Done |
-| AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | To Do |
-| AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | In Progress |
-| AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | In Progress |
-| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | To Do |
+| AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | In Progress |
+| AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
+| AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
+| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Progress |
 | AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | To Do |
-| AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Progress |
-| AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | To Do |
-| AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | In Progress |
+| AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
+| AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Review |
+| AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | In Progress |
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | To Do |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
@@ -566,3 +566,18 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-016, AB-027 | Ikuti tabel siklus hidup session upload & `cover_status` di `api/paths/uploads.yaml`; bucket rate limit upload = 2 request per file, antrian wajib menghormati `Retry-After`. |
 | AB-021 | Validasi rect di dalam halaman (`x+w ≤ 1`, `y+h ≤ 1`) dan aturan link note (`http:`, `https:`, `mailto:`, `#`). |
 | OPS (opsional) | `gen-msw-handlers.mjs`: tambah tie-break panjang segmen pada comparator route. |
+
+### Dari review Wave 1
+
+| Untuk tiket | Catatan |
+| :--- | :--- |
+| AB-024 (dari AB-010) | Abaikan atau batalkan 401 dari request yang dimulai sebelum login, supaya user yang baru login tidak dikeluarkan (`web/src/app/session.ts`). Pakai `returnPath(location.search)` setelah login dan kosongkan query cache saat logout. Tambah test yang me-render `<App />` dan membuktikan `connectSession` terpasang. |
+| AB-038 (dari AB-010) | Halaman error route menghilangkan AppShell dan fokus: pasang ErrorBoundary di dalam AppShell atau tambah tautan ke katalog. Kembalikan fokus saat toast ditutup dengan keyboard (`web/src/components/Toaster.tsx`). Uji di Safari/iOS dan Firefox; AB-010 baru diuji di Chromium. |
+| AB-003 (dari AB-008) | Wajib menghapus toleransi `/healthz` 503 bertanda `TODO(AB-003)` di `scripts/docker-smoke.sh` (file OPS, izin koordinator sudah diberikan), supaya DB yang gagal dibuka memerahkan `ci-docker`. |
+| AB-012 (dari AB-008) | Bila DB sudah ada tetapi bucket backup salah, container tetap jalan dan Litestream hanya menulis `sync error`: tulis cara memantaunya di runbook. SIGTERM saat restore awal belum diteruskan. Sebutkan `make docker-build` dan `make docker-check` di README. |
+| AB-039 (dari AB-008) | Server memakai maks. 8 detik untuk shutdown, lalu Litestream melakukan sync terakhir: periksa dan atur masa draining Railway (usul ≥ 20 detik). Pantau RAM idle terhadap target 20–60 MB; proses Litestream terukur ±49 MB RSS sebelum DB aktif. |
+| AB-015 (dari AB-005) | Pakai UUID baru untuk tiap penggantian cover, lalu hapus yang lama. `Storage.Put` tidak berhenti saat context batal bila reader-nya memblokir: baca cover ke memori dulu (ukuran dibatasi) atau pasang read deadline. |
+| AB-016 (dari AB-005) | Presigned PUT tidak membatasi ukuran: periksa dengan `Stat`. Berikan `Info.ETag` objek yang diperiksa ke `Copy`, karena URL PUT masih berlaku setelahnya. `Open` tidak bisa seek, jadi stream ke file sementara di disk untuk AB-006. Job yatim memakai `List(UploadsPrefix)` dan umur objek, bukan hanya tabel sesi. `Stat` pada bucket yang salah juga menghasilkan `ErrNotFound`: bedakan dari `upload_incomplete`. |
+| AB-018 (dari AB-005) | Bersihkan nama file sebelum mengisi `ContentDisposition` (storage menolak karakter kontrol). Range `Offset+Length` yang overflow gagal di R2: validasi angka dari klien. |
+| AB-037 (dari AB-005) | CSP perlu mengizinkan host R2 di `connect-src` dan `img-src`. |
+| AB-039 (dari AB-005) | Uji di R2 asli: `x-amz-copy-source-if-match`, `response-content-disposition`, dan Content-Type yang ditandatangani. Terapkan `deploy/r2-cors.json` (format wrangler) dan tambahkan origin staging. Periksa `R2_BUCKET` benar saat deploy. |

@@ -42,7 +42,7 @@ docs/                PRD & implementation plan
 ## Running locally
 
 ```sh
-cp .env.example .env     # optional for now; config loading arrives in AB-004
+cp .env.example .env     # optional: `make dev` has defaults for everything
 make deps                # pnpm install + go mod download
 make dev                 # Go server on :8080 + Vite on :5173
 ```
@@ -52,12 +52,29 @@ server (Go port: `make dev PORT=9000`). `Ctrl-C` stops both; if either
 process exits, the other is stopped too. Go code is not hot-reloaded — re-run
 `make dev` after Go changes (Vite does HMR for the SPA).
 
+`make dev` builds the server with the Go build tag `dev`. Such a build reads
+`.env` (real environment variables win), runs without R2 when both R2 keys are
+empty, listens on `127.0.0.1` only and accepts a fake login through the header
+`X-Dev-User: <id>:<role>` (role `admin` or `reader`):
+
+```sh
+curl -H 'X-Dev-User: 1:admin' http://localhost:8080/api/...
+```
+
+Production builds do not contain the header stub. Never deploy a `dev` build.
+
 Production-like single binary:
 
 ```sh
 make build               # builds web/dist/app, then bin/server with the SPA embedded
-PORT=8080 ./bin/server   # http://localhost:8080
+set -a; . ./.env.production; set +a   # your own (git-ignored) file with every variable
+./bin/server                          # http://localhost:8080
 ```
+
+This binary does not read `.env` and has no development defaults: it exits with
+code 1 and lists the problems when a variable marked `[required]` in
+[`.env.example`](.env.example) is missing, invalid or still a `change-me`
+placeholder.
 
 ## Make targets
 

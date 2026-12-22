@@ -1,1 +1,61 @@
 @import 'tailwindcss';
+
+/* Tema dipasang di <html data-theme> oleh public/theme-init.js dan src/app/theme.ts. */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+/* Token warna: berganti sendiri per tema, jadi komponen tidak perlu pasangan `dark:`. */
+:root {
+  --canvas: var(--color-stone-50);
+  --surface: var(--color-white);
+  --ink: var(--color-stone-900);
+  --muted: var(--color-stone-600);
+  --line: var(--color-stone-200);
+  --control: var(--color-stone-500);
+  --hover: var(--color-stone-100);
+  --accent: var(--color-teal-700);
+  --accent-hover: var(--color-teal-800);
+  --accent-soft: var(--color-teal-50);
+  --on-accent: var(--color-white);
+  --danger: var(--color-red-700);
+  --danger-hover: var(--color-red-800);
+}
+:root[data-theme='dark'] {
+  --canvas: var(--color-stone-900);
+  --surface: var(--color-stone-800);
+  --ink: var(--color-stone-100);
+  --muted: var(--color-stone-400);
+  --line: var(--color-stone-700);
+  --control: var(--color-stone-400);
+  --hover: var(--color-stone-700);
+  --accent: var(--color-teal-300);
+  --accent-hover: var(--color-teal-200);
+  --accent-soft: var(--color-teal-950);
+  --on-accent: var(--color-stone-950);
+  --danger: var(--color-red-300);
+  --danger-hover: var(--color-red-200);
+}
+
+@theme inline {
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-control: var(--control);
+  --color-hover: var(--hover);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-soft: var(--accent-soft);
+  --color-on-accent: var(--on-accent);
+  --color-danger: var(--danger);
+  --color-danger-hover: var(--danger-hover);
+}
+
+@layer base {
+  body {
+    @apply bg-canvas text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-accent;
+  }
+}

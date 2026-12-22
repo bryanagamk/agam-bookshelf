@@ -1,6 +1,7 @@
 package httpx
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -31,5 +32,14 @@ func TestWriteJSON(t *testing.T) {
 	WriteJSON(rec, http.StatusCreated, map[string]int{"id": 1})
 	if rec.Code != http.StatusCreated || strings.TrimSpace(rec.Body.String()) != `{"id":1}` {
 		t.Fatalf("got %d %s", rec.Code, rec.Body.String())
+	}
+}
+
+func TestRequestID(t *testing.T) {
+	if id := RequestID(context.Background()); id != "" {
+		t.Fatalf("empty context has id %q", id)
+	}
+	if id := RequestID(WithRequestID(context.Background(), "req-1")); id != "req-1" {
+		t.Fatalf("id = %q, want req-1", id)
 	}
 }

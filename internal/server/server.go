@@ -4,6 +4,7 @@ package server
 
 import (
 	"io/fs"
+	"log/slog"
 	"net/http"
 
 	"github.com/go-chi/chi/v5"
@@ -13,22 +14,36 @@ import (
 )
 
 // New builds the root router. spa must contain index.html at its root; d is
-// passed unchanged to every feature package's Register function.
+// passed to every feature package's Register function.
 //
-// Cross-cutting middleware (request id, logging, recover, auth) is added by
-// AB-004 here, before the routes are registered.
+// Every request gets a request id, an access log line and panic recovery;
+// d.Authenticate applies to /api only (OPDS uses Basic Auth, the SPA is public).
 func New(spa fs.FS, d *app.Deps) http.Handler {
+	return newRouter(spa, d, registerAPIRoutes)
+}
+
+func newRouter(spa fs.FS, d *app.Deps, registerAPI func(chi.Router, *app.Deps)) http.Handler {
 	if d == nil {
 		d = &app.Deps{}
 	}
+	if d.Logger == nil {
+		withLogger := *d
+		withLogger.Logger = slog.Default()
+		d = &withLogger
+	}
 	r := chi.NewRouter()
+	r.Use(requestID, accessLog(d.Logger), recoverer(d.Logger))
 
 	r.Route("/api", func(api chi.Router) {
-		registerAPIRoutes(api, d)
+		if d.Authenticate != nil {
+			api.Use(d.Authenticate)
+		}
+		registerAPI(api, d)
 		api.NotFound(apiNotFound)
 		api.MethodNotAllowed(apiMethodNotAllowed)
 	})
 
+	r.HandleFunc(healthPath, healthHandler(d, d.Logger))
 	registerRootRoutes(r, d)
 
 	// Everything else is the SPA (client-side routing).
