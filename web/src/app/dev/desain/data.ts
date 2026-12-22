@@ -215,7 +215,8 @@ export const BOOKMARKS = [4, 11]
 export const preview = {
   home: '/_desain/katalog',
   pdf: '/mock-assets/contoh-buku.pdf',
-  download: '/mock-assets/contoh-buku.pdf',
+  /** null: tempat pratinjau dibuka tidak mengizinkan unduhan. */
+  download: '/mock-assets/contoh-buku.pdf' as string | null,
 }
 export const bookPath = (id: string) => `/_desain/buku/${id}`
 export const readerPath = (page?: number) => `/_desain/reader${page ? `?hlm=${page}` : ''}`

@@ -1,6 +1,7 @@
 import { Bookmark, ChevronLeft, Download, FolderPlus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
+import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -24,6 +25,12 @@ import { Cover } from './sampul'
 
 const SHELVES = ['Bacaan malam', 'Untuk Kakak', 'Favorit keluarga']
 const ACTION = { unread: 'Mulai membaca', finished: 'Baca lagi' }
+
+const downloadButton = {
+  variant: 'secondary',
+  size: 'icon',
+  className: 'size-12 rounded-full dense:size-11',
+} as const
 
 export function Component() {
   const { id } = useParams()
@@ -91,16 +98,21 @@ export function Component() {
                   ))}
                 </DropdownMenuContent>
               </DropdownMenu>
-              <Button
-                asChild
-                variant="secondary"
-                size="icon"
-                className="size-12 rounded-full dense:size-11"
-              >
-                <a href={preview.download} download="contoh-buku.pdf" aria-label="Unduh PDF">
+              {preview.download ? (
+                <Button {...downloadButton} asChild>
+                  <a href={preview.download} download="contoh-buku.pdf" aria-label="Unduh PDF">
+                    <Download aria-hidden className="size-5" />
+                  </a>
+                </Button>
+              ) : (
+                <Button
+                  {...downloadButton}
+                  aria-label="Unduh PDF"
+                  onClick={() => toast.info('Unduhan tidak tersedia di pratinjau')}
+                >
                   <Download aria-hidden className="size-5" />
-                </a>
-              </Button>
+                </Button>
+              )}
             </div>
             {book.id !== READABLE_ID && (
               <p className="mt-3 text-sm text-muted-foreground">
