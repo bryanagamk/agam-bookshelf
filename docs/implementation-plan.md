@@ -208,14 +208,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-004 · Config, logging, health & auth stub
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-001 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Loader env var (PRD §5) dengan validasi *fail-fast*, `slog` JSON, middleware request-id/recover/log, `GET /healthz`, graceful shutdown. Definisikan interface `auth.CurrentUser(ctx)` dan `RequireRole`, beserta **middleware stub** (`X-Dev-User: <id>:<role>`) yang hanya aktif dengan build tag `dev`. |
 | **DoD** | • Server menolak start jika env wajib kosong.<br>• `/healthz` mengembalikan status DB.<br>• SIGTERM menutup DB dengan bersih.<br>• Build produksi terbukti tidak mengandung stub (test build tag). |
 
 #### AB-005 · Storage client (R2 + local FS)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `To Do` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Interface `Storage`: `PresignPut`, `PresignGet`, `Open` (stream + range), `Put`, `Delete`, `Stat`. Implementasi R2 (AWS SDK v2) dan `LocalFS` untuk dev/test. Konvensi key `books/{uuid}.pdf`, `covers/{uuid}.jpg`. Siapkan `deploy/r2-cors.json`. |
 | **DoD** | • Kedua implementasi lolos test suite kontrak yang sama.<br>• Integration test presign PUT/GET di MinIO (CI).<br>• Streaming terbukti tidak me-load seluruh file ke RAM (file ≥ 100 MB). |
 
@@ -236,7 +236,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-008 · Dockerfile multi-stage + entrypoint
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `To Do` |
+| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Stage `node` (build SPA) → stage `golang` (`CGO_ENABLED=0`, `-ldflags="-s -w"`) → stage `alpine` + binary + `litestream`. `entrypoint.sh` sesuai PRD §5. |
 | **DoD** | • Image final **< 50 MB**.<br>• Container berjalan sebagai non-root dengan volume `/data`.<br>• Build image dijalankan di CI. |
 
@@ -250,14 +250,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-010 · Fondasi frontend
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-001, AB-002 · **Status** `To Do` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-001, AB-002 · **Status** `In Progress` |
 | **Deskripsi** | React Router, layout responsif (sidebar desktop / bottom-nav mobile), API client bertipe + TanStack Query, MSW di mode dev (`VITE_USE_MOCK=1`), komponen dasar (Button, Input, Modal, Toast, Skeleton, ConfirmDialog), dark mode global, code-splitting per route. |
 | **DoD** | • Bundle awal (tanpa reader) **< 200 KB gzip**.<br>• Semua halaman bisa dikembangkan dengan mock tanpa backend.<br>• Interceptor 401 → redirect ke login. |
 
 #### AB-011 · PDF reader core (pdf.js)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-001 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Komponen `<PdfReader src initialPage onPageChange>` di `web/src/features/reader`: render lazy per halaman (virtualized), **text layer aktif**, navigasi tombol/keyboard/swipe, lompat ke halaman, outline PDF, zoom, fit-to-width, fit-to-page, tema Light/Sepia/Dark, preferensi di `localStorage`. Sediakan *slot overlay* per halaman untuk layer anotasi. |
 | **DoD** | • PDF 300+ halaman tetap lancar (hanya halaman di sekitar viewport yang dirender).<br>• Text layer bisa diseleksi di semua level zoom.<br>• Bekerja dengan HTTP Range (presigned GET).<br>• pdf.js + worker di-lazy-load. |
 
@@ -496,14 +496,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-001 | Scaffold monorepo | OPS | 0 | S | — | Done |
 | AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | Done |
 | AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | To Do |
-| AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | To Do |
-| AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | To Do |
+| AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | In Progress |
+| AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | In Progress |
 | AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | To Do |
 | AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | To Do |
-| AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | To Do |
+| AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Progress |
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | To Do |
-| AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | To Do |
-| AB-011 | PDF reader core | FE-2 | 1 | L | 001 | To Do |
+| AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | In Progress |
+| AB-011 | PDF reader core | FE-2 | 1 | L | 001 | In Progress |
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | To Do |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
