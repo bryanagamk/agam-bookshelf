@@ -68,15 +68,6 @@ exits_with_error() {
 	! has_log "$1" "listening" || fail "$1 started the server anyway"
 }
 
-# is_unavailable_health BODY: a Health object as sent with a 503.
-is_unavailable_health() {
-	python3 -c 'import datetime, json, sys
-h = json.loads(sys.argv[1])
-assert set(h) == {"status", "db", "version", "time"}
-assert h["status"] == "unavailable" and h["db"] == "error" and isinstance(h["version"], str)
-datetime.datetime.strptime(h["time"], "%Y-%m-%dT%H:%M:%SZ")' "$1" 2>/dev/null
-}
-
 cat >"$tmp/server" <<'STUB'
 #!/bin/sh
 trap 'echo "stub: got SIGTERM"; exit 0' TERM
@@ -109,22 +100,11 @@ for i in $(seq 100); do
 	[ "$(docker inspect -f '{{.State.Running}}' "$real")" = true ] || fail "server container exited"
 	port=$(docker port "$real" 8080/tcp | sed -n '1s/.*://p') || port=
 	health=$(curl -s -m 5 -w '\n%{http_code}' "http://127.0.0.1:$port/healthz") || health=
-	case ${health##*$'\n'} in
-	200) break ;;
-	503)
-		# TODO(AB-003): delete this 503 case, so that only 200 passes, once the
-		# database is wired into cmd/server. Until then the server is up but has
-		# no database. Only a valid Health body (api/paths/system.yaml) counts.
-		if is_unavailable_health "${health%$'\n'*}"; then
-			echo "WARN /healthz is 503 (no database yet): accepted only until AB-003"
-			break
-		fi
-		;;
-	esac
-	[ "$i" -lt 100 ] || fail "/healthz not ready, last answer: ${health:-none}"
+	[ "${health##*$'\n'}" != 200 ] || break
+	[ "$i" -lt 100 ] || fail "/healthz is not 200, last answer: ${health:-none}"
 	sleep 0.2
 done
-pass "real server: /healthz answers ${health##*$'\n'}"
+pass "real server: /healthz answers 200, database migrated on a new volume"
 grep -q '/assets/index-' <<<"$(curl -fsS "http://127.0.0.1:$port/")" || fail "GET / is not the built SPA"
 pass "real server: GET / serves the built SPA"
 has_log "$real" "database backup is on" || fail "backup should be on"
