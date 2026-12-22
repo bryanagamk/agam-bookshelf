@@ -271,7 +271,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-042 · Design system shadcn/ui
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010, AB-011 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010, AB-011 · **Status** `Done` |
 | **Deskripsi** | Ditambahkan atas permintaan pemilik sebelum Gate 1. Ganti komponen dasar buatan sendiri dengan **shadcn/ui**, tambah komponen yang dibutuhkan UI Wave 2 (Card, DropdownMenu, Tabs, Sheet, dll.), dan tetapkan token warna, tipografi, jarak, serta tema gelap. Sidebar desktop memakai komponen Sidebar shadcn dengan **`variant="inset"`** (permintaan pemilik); mobile tetap bottom-nav. Terapkan ke AppShell, halaman status, dan toolbar reader. Desain mengacu pada pola Adobe Acrobat, PDF Expert, Apple Books, Kindle, dan Readwise (permintaan pemilik): di ponsel halaman tampil penuh, kontrol mengambang dan bisa disembunyikan, zoom dengan cubit dan ketuk dua kali, scrubber halaman, pengaturan di bottom sheet. Buat pratinjau desain (dev only, data contoh) untuk Katalog, Detail Buku, dan Reader. Isi halaman Wave 2 tetap dikerjakan tiketnya masing-masing. |
 | **DoD** | • Tidak ada lagi komponen dasar ganda; semua pemakai lama sudah pindah.<br>• Setiap kontrol reader berfungsi; tidak ada tombol pajangan. Interaksi baru punya test.<br>• Pratinjau interaktif dicoba pemilik di iPhone.<br>• Pratinjau Katalog, Detail Buku, dan Reader di 360, 768, dan 1280 px, terang dan gelap, **disetujui pemilik**.<br>• Kontras teks WCAG AA, bisa dipakai penuh dengan keyboard, target sentuh ≥ 44 px di mobile.<br>• Bundle awal tetap < 200 KB gzip; pratinjau tidak ikut build produksi.<br>• `web/README.md` memuat cara memakai dan menambah komponen. |
 
@@ -512,7 +512,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | Done |
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | In Review |
-| AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | In Review |
+| AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | Done |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
