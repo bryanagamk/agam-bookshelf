@@ -74,7 +74,7 @@ func runChild(t *testing.T, path string) childReport {
 	home := t.TempDir()
 	cmd := exec.Command(os.Args[0])
 	cmd.Dir = home
-	cmd.Env = []string{childEnv + "=" + path, "HOME=" + home, "TMPDIR=" + home, "GOCOVERDIR=" + t.TempDir()}
+	cmd.Env = []string{childEnv + "=" + path, "HOME=" + home, "TMPDIR=" + home, "GOCOVERDIR=" + t.TempDir(), "GORACE=atexit_sleep_ms=0"}
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &stdout, &stderr
 	if err := cmd.Run(); err != nil {
@@ -195,7 +195,7 @@ func TestMemoryBigFiles(t *testing.T) {
 		{"4 huge images", 4, scanPDF(4, size/4)},
 		{"text pages", 25 * n, textPDF(25*n, 40_000, false)},
 		{"text pages, object streams", 25 * n, textPDF(25*n, 40_000, true)},
-		{"tagged", 5 * n, taggedPDF(5*n, 200_000, 500*n)},
+		{"tagged", 5 * n, taggedPDF(5*n, 200_000, bigElements)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel() // each is measured in its own process

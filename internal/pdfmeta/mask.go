@@ -385,9 +385,7 @@ func (f *maskedFile) Read(p []byte) (int, error) {
 		m := f.masks[i]
 		if f.pos >= m.start {
 			p = p[:min(int64(len(p)), m.end-f.pos)]
-			for j := range p {
-				p[j] = maskByte(m, f.pos+int64(j))
-			}
+			fillMask(p, m, f.pos)
 			f.pos += int64(len(p))
 			return len(p), nil
 		}
@@ -404,14 +402,21 @@ func (f *maskedFile) Read(p []byte) (int, error) {
 	return n, err
 }
 
-// maskByte writes `null` and then blank lines. They are neither long, because
-// pdfcpu buffers lines, nor many, because it handles them one by one.
-func maskByte(m mask, pos int64) byte {
+const blankLine = 4096
+
+var spaces = bytes.Repeat([]byte(" "), blankLine)
+
+// fillMask sets p to what is shown in place of m from position pos on: `null`
+// and then blank lines. They are neither long, because pdfcpu buffers lines,
+// nor many, because it handles them one by one.
+func fillMask(p []byte, m mask, pos int64) {
+	for rest := p; len(rest) > 0; {
+		rest = rest[copy(rest, spaces):]
+	}
+	for i := (blankLine - pos%blankLine) % blankLine; i < int64(len(p)); i += blankLine {
+		p[i] = '\n'
+	}
 	if i := pos - m.start; i < int64(len(nullObject)) {
-		return nullObject[i]
+		copy(p, nullObject[i:])
 	}
-	if pos%4096 == 0 {
-		return '\n'
-	}
-	return ' '
 }

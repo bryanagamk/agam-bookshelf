@@ -218,7 +218,12 @@ func (o *object) setLength(word []byte) {
 // if it does not end.
 func stringLen(b []byte) int {
 	depth := 0
-	for i := 0; i < len(b); i++ {
+	for i := 0; ; i++ {
+		n := bytes.IndexAny(b[min(i, len(b)):], `\()`)
+		if n < 0 {
+			return -1
+		}
+		i += n
 		switch b[i] {
 		case '\\':
 			i++
@@ -230,7 +235,6 @@ func stringLen(b []byte) int {
 			}
 		}
 	}
-	return -1
 }
 
 func decodeName(b []byte) string {
