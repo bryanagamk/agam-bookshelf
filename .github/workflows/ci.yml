@@ -52,6 +52,15 @@ jobs:
         with:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
 
+      # Files behind the `dev` build tag (auth stub, dev config) are invisible
+      # to the default lint and test runs.
+      - name: golangci-lint (dev tag)
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          args: --build-tags=dev
+          skip-cache: true
+
       # S3 server for the storage contract tests (AB-005), built from the Go
       # module (verified by the Go checksum database).
       - uses: actions/cache@v4
@@ -70,6 +79,9 @@ jobs:
 
       - name: go test
         run: go test -race -coverprofile=coverage.out ./...
+
+      - name: go test (dev tag)
+        run: go test -race -tags dev ./cmd/... ./internal/...
 
       - name: build
         run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/server ./cmd/server
@@ -119,3 +131,22 @@ jobs:
         run: |
           test -f web/dist/app/index.html
           CGO_ENABLED=0 go build -o bin/server ./cmd/server
+
+  ci-docker:
+    name: ci-docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: shellcheck
+        run: shellcheck entrypoint.sh scripts/docker-size.sh scripts/docker-smoke.sh
+
+      - name: build image
+        run: make docker-build IMAGE=agam-bookshelf:ci
+
+      - name: image size < 50 MB (compressed layers)
+        run: scripts/docker-size.sh agam-bookshelf:ci 50
+
+      - name: container smoke test
+        run: scripts/docker-smoke.sh agam-bookshelf:ci
