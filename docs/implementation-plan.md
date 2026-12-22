@@ -215,14 +215,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-005 · Storage client (R2 + local FS)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
 | **Deskripsi** | Interface `Storage`: `PresignPut`, `PresignGet`, `Open` (stream + range), `Put`, `Delete`, `Stat`. Implementasi R2 (AWS SDK v2) dan `LocalFS` untuk dev/test. Konvensi key `books/{uuid}.pdf`, `covers/{uuid}.jpg`. Siapkan `deploy/r2-cors.json`. |
 | **DoD** | • Kedua implementasi lolos test suite kontrak yang sama.<br>• Integration test presign PUT/GET di MinIO (CI).<br>• Streaming terbukti tidak me-load seluruh file ke RAM (file ≥ 100 MB). |
 
 #### AB-006 · Ekstraktor metadata PDF
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `To Do` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Package murni `internal/pdfmeta` (pure Go, **`pdfcpu`**): dari `io.ReadSeeker`, ambil judul, penulis, subjek, kata kunci (Info dictionary/XMP) dan jumlah halaman. Deteksi enkripsi: kembalikan `ErrPasswordRequired` jika PDF butuh *user password*; PDF dengan *owner password* saja tetap diproses. Hitung SHA-256 secara streaming. Fallback judul dari nama file yang dibersihkan. |
 | **DoD** | • Test dengan seluruh PDF di `testdata/pdf/`, termasuk PDF tanpa metadata.<br>• PDF ber-*user password* → `ErrPasswordRequired`; ber-*owner password* → sukses.<br>• File rusak mengembalikan error tanpa panic (fuzz test dasar).<br>• Pemakaian RAM terbatas pada PDF besar. |
 
@@ -497,8 +497,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | Done |
 | AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | In Progress |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
-| AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | In Progress |
-| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | To Do |
+| AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | In Review |
+| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Progress |
 | AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | To Do |
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Progress |
