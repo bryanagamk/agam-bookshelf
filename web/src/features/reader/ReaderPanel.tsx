@@ -1,8 +1,8 @@
 import { X } from 'lucide-react'
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
 import { BottomSheet } from '@/components/BottomSheet'
 import { Button } from '@/components/ui/button'
-import { useIsCompactReader } from './reader-place'
+import { OpenPanelsContext, useOnlyOnePanelFits, useIsCompactReader } from './reader-place'
 
 interface ReaderPanelProps {
   open: boolean
@@ -40,6 +40,16 @@ export function ReaderPanel(props: ReaderPanelProps) {
 
 function SidePanel({ title, side, onClose, children }: ReaderPanelProps) {
   const closeButton = useRef<HTMLButtonElement>(null)
+  const openPanels = useContext(OpenPanelsContext)
+  const onlyOne = useOnlyOnePanelFits()
+  const closeSelf = useEffectEvent(onClose)
+  useEffect(() => {
+    const close = () => closeSelf()
+    // Also when the screen becomes narrow, such as a tablet that is turned.
+    if (onlyOne) openPanels.forEach((closeOther) => closeOther())
+    openPanels.add(close)
+    return () => void openPanels.delete(close)
+  }, [onlyOne, openPanels])
   useEffect(() => {
     const opener = document.activeElement
     closeButton.current?.focus({ preventScroll: true })

@@ -1,7 +1,7 @@
 import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PageOverlayContext } from '.'
+import { ReaderPanel, type PageOverlayContext } from '.'
 import { PdfReader, type PdfReaderProps } from './PdfReader'
 import { openPdf } from './pdf/source'
 
@@ -233,6 +233,73 @@ describe('PdfReader on wide screens', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Halaman berikutnya' }))
     expect(mountedPages()).toContain(2)
     expect(screen.queryByRole('button', { name: /Kembali ke hlm/ })).toBeNull()
+  })
+
+  it('stops offering the way back once pages were turned, by button, key or swipe', async () => {
+    const turns: Record<string, () => void> = {
+      button: () => fireEvent.click(screen.getByRole('button', { name: 'Halaman berikutnya' })),
+      key: () => fireEvent.keyDown(document.body, { key: 'ArrowRight' }),
+      swipe: () => {
+        for (const [type, clientX] of [
+          ['touchstart', 600],
+          ['touchend', 400],
+        ] as const) {
+          const event = new Event(type, { bubbles: true, cancelable: true })
+          const touches = [{ clientX, clientY: 300 }]
+          Object.assign(event, { touches: type === 'touchend' ? [] : touches })
+          fireEvent(documentRegion(), Object.assign(event, { changedTouches: touches }))
+        }
+      },
+    }
+    const back = () => screen.queryByRole('button', { name: 'Kembali ke hlm. 1' })
+    for (const [name, turn] of Object.entries(turns)) {
+      await open()
+      const field = screen.getByRole('textbox', { name: /Lompat ke halaman/ })
+      fireEvent.change(field, { target: { value: '100' } })
+      fireEvent.blur(field)
+      turn()
+      expect(back(), name).toBeTruthy()
+      turn()
+      turn()
+      expect(back(), name).toBeNull()
+      cleanup()
+    }
+  })
+
+  it('keeps one panel open at a time where two would leave no room for the page', async () => {
+    vi.mocked(openPdf).mockImplementation(async () => fakeTask(320, outline) as never)
+    const Notes = () => {
+      const [shown, setShown] = useState(false)
+      return (
+        <>
+          <button onClick={() => setShown(true)}>Anotasi</button>
+          <ReaderPanel open={shown} onClose={() => setShown(false)} title="Catatan" side="right">
+            Isi
+          </ReaderPanel>
+        </>
+      )
+    }
+    const openBoth = async () => {
+      await open({ children: <Notes /> })
+      fireEvent.click(await screen.findByRole('button', { name: 'Daftar isi' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Anotasi' }))
+    }
+    await openBoth()
+    expect(screen.getByRole('region', { name: 'Catatan' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Daftar isi' })).toBeTruthy()
+    cleanup()
+
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 72rem)',
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    await openBoth()
+    expect(screen.getByRole('region', { name: 'Catatan' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Daftar isi' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Daftar isi' }))
+    expect(screen.getByRole('region', { name: 'Daftar isi' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Catatan' })).toBeNull()
   })
 
   it('enters focus mode with F and leaves it with Escape', async () => {

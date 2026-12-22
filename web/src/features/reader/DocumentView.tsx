@@ -47,7 +47,7 @@ import { PageView, type RenderPageOverlay } from './PageView'
 import { resolveDestination } from './pdf/destination'
 import type { PdfjsModule } from './pdf/pdfjs'
 import type { ReaderPreferences, ReaderTheme } from './preferences'
-import { useIsCompactReader } from './reader-place'
+import { OpenPanelsContext, useIsCompactReader } from './reader-place'
 import { trackTextSelection } from './textSelection'
 import { chapterAt, useOutlinePages } from './useOutlinePages'
 
@@ -142,6 +142,7 @@ export function DocumentView({
   const [selectedPages, setSelectedPages] = useState<number[]>([])
   const [outline, setOutline] = useState<OutlineNode[]>([])
   const [outlineOpen, setOutlineOpen] = useState(false)
+  const [openPanels] = useState(() => new Set<() => void>())
   /** Finding the page of every chapter costs work, so only once somebody looks for a page. */
   const [chaptersWanted, setChaptersWanted] = useState(false)
   /** Zoom from a gesture. Not saved: the next book should not open enlarged. */
@@ -225,6 +226,11 @@ export function DocumentView({
     if (layout && container) applyPosition(layout, container)
   }, [layout, container, jump])
 
+  /** Reading on from the place of a jump means that the user stays there. */
+  const forgetOrigin = (nextPage: number) => {
+    if (origin && Math.abs(nextPage - origin.target) >= RETURN_RANGE) setOrigin(null)
+  }
+
   const onScroll = () => {
     const scroller = scrollerRef.current
     if (!scroller || !layout || !container) return
@@ -234,7 +240,7 @@ export function DocumentView({
     ownScrollTop.current = null
     const nextPage = currentPageAt(layout, top, container.height)
     setPosition({ anchor: anchorAt(layout, top), page: nextPage })
-    if (origin && Math.abs(nextPage - origin.target) >= RETURN_RANGE) setOrigin(null)
+    forgetOrigin(nextPage)
 
     // iOS bounces past both ends; that is not scrolling back.
     const inside = clamp(top, 0, Math.max(0, layout.height - container.height))
@@ -268,12 +274,14 @@ export function DocumentView({
     },
     [pageCount],
   )
-  /** A jump across the book: offers the way back to where the user was reading. */
+  /** Going to a page on request. A jump across the book offers the way back to where the user was reading. */
   const jumpTo = (target: number, options?: { y?: number }) => {
     const next = clampPage(target, pageCount)
     if (Math.abs(next - page) > 1) {
       // Looking around in several jumps still returns to the page before the first one.
       setOrigin((old) => ({ from: old?.from ?? position, target: next }))
+    } else {
+      forgetOrigin(next)
     }
     goToPage(next, options)
   }
@@ -307,9 +315,9 @@ export function DocumentView({
   const run = (action: ReaderAction) => {
     switch (action) {
       case 'next-page':
-        return goToPage(page + 1)
+        return jumpTo(page + 1)
       case 'previous-page':
-        return goToPage(page - 1)
+        return jumpTo(page - 1)
       case 'first-page':
         return jumpTo(1)
       case 'last-page':
@@ -538,51 +546,53 @@ export function DocumentView({
         </div>
       )}
       <div className="agam-body" data-focus-mode={!compact && focusMode}>
-        <OutlinePanel
-          open={outlineOpen}
-          items={outline}
-          pages={outlinePages}
-          current={chapterAt(outlinePages, page)}
-          onSelect={(item) => void onOutlineSelect(item)}
-          onClose={() => setOutlineOpen(false)}
-          onFocusDocument={focusDocument}
-        />
-        <div
-          ref={scrollerRef}
-          className="agam-scroller"
-          role="region"
-          aria-label="Isi dokumen"
-          tabIndex={0}
-          // Pinching and double tapping are handled by `trackGestures`.
-          style={{ touchAction: canPanSideways ? 'pan-x pan-y' : 'pan-y' }}
-          onScroll={onScroll}
-        >
-          {layout && (
-            <div className="agam-content" style={{ width: layout.width, height: layout.height }}>
-              {mounted.map((n) => {
-                const box = layout.pages[n - 1]
-                return (
-                  <PageView
-                    key={n}
-                    pdfjs={pdfjs}
-                    doc={doc}
-                    pageNumber={n}
-                    box={box}
-                    left={pageLeft(layout, n)}
-                    devicePixelRatio={devicePixelRatio}
-                    maxCanvasPixels={maxCanvasPixels}
-                    theme={theme}
-                    renderOverlay={renderPageOverlay}
-                    onSize={onPageSize}
-                    onError={onPageError}
-                    onReload={reload}
-                  />
-                )
-              })}
-            </div>
-          )}
-        </div>
-        {children}
+        <OpenPanelsContext value={openPanels}>
+          <OutlinePanel
+            open={outlineOpen}
+            items={outline}
+            pages={outlinePages}
+            current={chapterAt(outlinePages, page)}
+            onSelect={(item) => void onOutlineSelect(item)}
+            onClose={() => setOutlineOpen(false)}
+            onFocusDocument={focusDocument}
+          />
+          <div
+            ref={scrollerRef}
+            className="agam-scroller"
+            role="region"
+            aria-label="Isi dokumen"
+            tabIndex={0}
+            // Pinching and double tapping are handled by `trackGestures`.
+            style={{ touchAction: canPanSideways ? 'pan-x pan-y' : 'pan-y' }}
+            onScroll={onScroll}
+          >
+            {layout && (
+              <div className="agam-content" style={{ width: layout.width, height: layout.height }}>
+                {mounted.map((n) => {
+                  const box = layout.pages[n - 1]
+                  return (
+                    <PageView
+                      key={n}
+                      pdfjs={pdfjs}
+                      doc={doc}
+                      pageNumber={n}
+                      box={box}
+                      left={pageLeft(layout, n)}
+                      devicePixelRatio={devicePixelRatio}
+                      maxCanvasPixels={maxCanvasPixels}
+                      theme={theme}
+                      renderOverlay={renderPageOverlay}
+                      onSize={onPageSize}
+                      onError={onPageError}
+                      onReload={reload}
+                    />
+                  )
+                })}
+              </div>
+            )}
+          </div>
+          {children}
+        </OpenPanelsContext>
       </div>
       <PageAnnouncer page={page} pageCount={pageCount} />
     </div>
