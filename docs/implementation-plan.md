@@ -201,7 +201,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-003 · Layer database, migrasi & FTS5
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-001 · **Status** `Done` |
 | **Deskripsi** | `modernc.org/sqlite` dengan PRAGMA sesuai PRD §4, runner migrasi embedded, seluruh skema PRD §4 (termasuk `sessions`, `tags`, `bookmarks`, `highlights`, `notes`, dan 3 tabel FTS *external content*). Helper transaksi + helper sinkronisasi FTS (`insert`/`delete`/`update`) + fixture DB in-memory untuk test. Satu koneksi writer + pool reader. |
 | **DoD** | • Migrasi otomatis saat startup dan idempoten.<br>• Test cascade delete (hapus buku → anotasi, progres, shelf entry ikut terhapus).<br>• Test helper FTS: insert/update/delete tetap konsisten dengan tabel sumber.<br>• Tidak ada `database is locked` pada test tulis paralel. |
 
@@ -495,7 +495,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
 | AB-001 | Scaffold monorepo | OPS | 0 | S | — | Done |
 | AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | Done |
-| AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | In Review |
+| AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | Done |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
 | AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Progress |
@@ -602,3 +602,6 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-028 (dari AB-007) | `description` kandidat adalah teks polos: jangan dirender sebagai HTML. |
 | AB-037 (dari AB-007) | Bila cover kandidat ditampilkan, `img-src` perlu `covers.openlibrary.org` dan `books.google.com` (mungkin juga `archive.org` karena redirect). |
 | AB-039, AB-040 (dari AB-007) | Fetch Info belum pernah diuji terhadap API asli: coba satu ISBN dan satu judul+penulis di Open Library dan Google Books. |
+| AB-023 (dari AB-003) | Pakai `db.Savepoint` per item import. Jangan `recover` panic di dalam `db.Write`: perubahan item yang panic ikut tersimpan. |
+| AB-012, AB-039 (dari AB-003) | Server tidak bisa start bila volume benar-benar penuh (server yang sudah berjalan tetap melayani baca): pantau sisa ruang volume dan tulis langkah pemulihannya di runbook. |
+| AB-017 (dari AB-003) | Ukuran ulang di mesin lebih senggang: p95 9–29 ms untuk 1 klien, 51–84 ms untuk 4 klien paralel. `mmap_size` 64 MB menurunkan p95 paralel dari 84 ke 24 ms (sekali ukur, dampak RAM belum diukur). |
