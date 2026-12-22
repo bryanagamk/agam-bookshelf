@@ -197,6 +197,14 @@
   body {
     @apply bg-background text-foreground antialiased;
   }
+  /* Dialog, sheet, menu, dan tooltip langsung tampil. Bukan 0: Radix menunggu animasinya selesai. */
+  @media (prefers-reduced-motion: reduce) {
+    [data-state],
+    .animate-in {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
+  }
   :focus-visible {
     @apply outline-2 outline-offset-2 outline-ring;
   }
