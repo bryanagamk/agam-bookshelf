@@ -625,3 +625,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-038 (dari AB-042) | Uji di HP kelas bawah: `touchmove` non-passive di area scroll reader bisa menunda awal scroll. Toast tidak berhenti saat mendapat fokus keyboard. |
 | AB-003 (sisa, dari PR #12) | Pembatalan context tidak memotong tunggu `busy_timeout` di dalam SQLite: SIGTERM saat start bisa tertunda ±5 detik. Dampak kecil; tangani bila mengganggu di AB-039. |
 | AB-032 (dari AB-041) | Saat menjalankan uji wajib di laporan spike: pakai Safari di iPhone dan catat versinya. Bila A, B, atau D gagal bersama E, ulangi C di halaman putar. |
+| AB-038 (sisa, dari review AB-042) | Halaman yang sudah lebih kecil dari ukuran pas melompat ke ukuran pas pada cubitan pertama; usulan (belum diuji): `Math.min(fitWidth, fitPage, from)` di `onPinch`. Test tata letak bilah reader di 768–1024 px perlu masuk E2E karena test sekarang hanya mencocokkan teks CSS. Uji ketuk dua kali dan cubit di Safari iOS dan Android asli. |
+| AB-039 (dari AB-042) | `THIRD_PARTY_NOTICES.txt` baru memuat shadcn dan font; tambahkan pustaka npm lain yang ikut di-bundle (React, Radix, pdf.js). |
