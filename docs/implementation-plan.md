@@ -183,14 +183,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-001 · Scaffold monorepo
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** S · **Depends on** — · **Status** `To Do` |
+| **Track** | OPS · **Estimasi** S · **Depends on** — · **Status** `Done` |
 | **Deskripsi** | Struktur `cmd/server`, `internal/`, `api/`, `web/` (Vite + React + TS + Tailwind), `go.mod` dengan Chi, `Makefile` (`dev`, `build`, `test`, `lint`, `gen`), `.env.example`, pipeline CI GitHub Actions, folder `testdata/pdf/` berisi PDF sampel (teks, hasil scan, ber-outline, 300+ halaman, ber-*user password*, ber-*owner password*), `internal/server/routes.go` dan struktur OpenAPI per domain (§2.2), repo GitHub dengan branch protection, auto-merge, label PR, dan workflow `agent-review`. |
 | **DoD** | • `make dev` menjalankan Go + Vite dev server (proxy `/api`).<br>• `make build` menghasilkan 1 binary dengan SPA ter-embed via `go:embed`.<br>• CI berjalan di setiap PR.<br>• README berisi cara menjalankan aplikasi secara lokal.<br>• Branch protection & auto-merge aktif sesuai §2.3 (diuji dengan PR dummy).<br>• `CONTRIBUTING.md` memuat aturan §2.1–2.2 untuk agent. |
 
 #### AB-002 · Kontrak API (OpenAPI) + mock
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 + FE-1 (pairing) · **Estimasi** M · **Depends on** — · **Status** `To Do` |
+| **Track** | BE-1 + FE-1 (pairing) · **Estimasi** M · **Depends on** — · **Status** `In Progress` |
 | **Deskripsi** | Tulis `api/openapi.yaml` untuk seluruh endpoint MVP: auth, users, books (list/search/detail/CRUD/enrich), uploads (init/complete), file & cover, progress, shelves, bookmarks, highlights, notes, anotasi publik, pencarian anotasi, export/import. Tetapkan format error, pagination berbasis cursor, dan konvensi naming. Generate tipe TS dan handler MSW dengan data contoh. |
 | **DoD** | • Spec lolos `redocly lint`.<br>• `pnpm gen:api` menghasilkan `web/src/api/schema.ts`.<br>• Setiap endpoint punya handler MSW.<br>• Contoh file export Markdown (PRD §4.1) tersedia di `testdata/annotations/`. |
 
@@ -493,8 +493,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 
 | No Tiket | Judul | Track | Wave | Est. | Depends on | Status |
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
-| AB-001 | Scaffold monorepo | OPS | 0 | S | — | To Do |
-| AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | To Do |
+| AB-001 | Scaffold monorepo | OPS | 0 | S | — | Done |
+| AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | In Progress |
 | AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | To Do |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | To Do |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | To Do |
