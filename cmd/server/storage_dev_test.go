@@ -39,7 +39,7 @@ func TestDevStorageURLs(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	go func() {
-		done <- serve(ctx, ln, server.New(spa, &app.Deps{Config: cfg, Logger: log, Storage: s}), nil, log, time.Second)
+		done <- serve(ctx, ln, server.New(spa, &app.Deps{Config: cfg, Logger: log, Storage: s}), log, time.Second)
 	}()
 	defer func() {
 		cancel()

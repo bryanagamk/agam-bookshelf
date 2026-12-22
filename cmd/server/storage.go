@@ -7,6 +7,8 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
 )
 
+type storageOpener func(*config.Config, *slog.Logger) (storage.Storage, func(), error)
+
 // openStorage returns the R2 bucket or, in dev builds without R2 keys, a local
 // directory. Call the returned function after the last request.
 func openStorage(cfg *config.Config, log *slog.Logger) (storage.Storage, func(), error) {
