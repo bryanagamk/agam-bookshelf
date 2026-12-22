@@ -77,6 +77,12 @@ func run(ctx context.Context, log *slog.Logger) error {
 		log.Warn("development build: the X-Dev-User header is trusted, do not deploy")
 	}
 
+	var closeStorage func()
+	if deps.Storage, closeStorage, err = openStorage(cfg, log); err != nil {
+		return err
+	}
+	defer closeStorage()
+
 	// AB-003: open the database here and set deps.DBPinger and db. Until then
 	// /healthz answers 503.
 	var db database

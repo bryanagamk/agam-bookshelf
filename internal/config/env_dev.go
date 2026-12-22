@@ -23,6 +23,8 @@ var devDefaults = map[string]string{ //nolint:gosec // G101: public placeholders
 	"ADMIN_EMAIL":    "admin@example.com",
 	"ADMIN_PASSWORD": "dev-admin-password",
 	"APP_BASE_URL":   "http://localhost:5173",
+
+	"STORAGE_LOCAL_DIR": "./data/storage",
 }
 
 // buildEnv looks a variable up in the process environment, then ./.env, then

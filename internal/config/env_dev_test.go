@@ -16,7 +16,7 @@ func TestLoadDevDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.DBPath != "./data/library.db" || c.R2.Configured() || c.AppBaseURL != "http://localhost:5173" {
+	if c.DBPath != "./data/library.db" || c.R2.Configured() || c.StorageLocalDir != "./data/storage" || c.AppBaseURL != "http://localhost:5173" {
 		t.Fatalf("got %+v", c)
 	}
 }

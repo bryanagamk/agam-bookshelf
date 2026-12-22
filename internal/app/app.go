@@ -20,6 +20,7 @@ import (
 	"net/http"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/config"
+	"github.com/bryanagamk/agam-bookshelf/internal/storage"
 )
 
 // Pinger is a cheap health check of the database (`SELECT 1`).
@@ -31,7 +32,6 @@ type Pinger interface {
 // them, for example:
 //
 //   - DB      (AB-003, internal/db)
-//   - Storage (AB-005, internal/storage)
 //
 // Only add fields (never remove/rename them in a feature PR) to keep
 // parallel work conflict-free.
@@ -53,4 +53,7 @@ type Deps struct {
 	// DBPinger is used by /healthz. Nil (no database yet, until AB-003) is
 	// reported as an unavailable database.
 	DBPinger Pinger
+
+	// Storage holds PDFs and covers (AB-005).
+	Storage storage.Storage
 }
