@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { bundleBudget } from './scripts/bundle-budget.ts'
 
 // Go server address used by the dev proxy (see `make dev`).
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:8080'
@@ -25,9 +26,18 @@ function mockPublic(): Plugin {
     apply: 'serve',
     configureServer(server) {
       server.middlewares.use((req, res, next) => {
-        const pathname = decodeURIComponent((req.url ?? '/').split('?')[0])
+        let pathname: string
+        try {
+          pathname = decodeURIComponent((req.url ?? '/').split('?')[0])
+        } catch {
+          return next() // malformed escape such as /%E0%A4%A
+        }
         const file = normalize(join(mockPublicDir, pathname))
-        if (!file.startsWith(mockPublicDir + '/') || !existsSync(file) || !statSync(file).isFile()) {
+        if (
+          !file.startsWith(mockPublicDir + '/') ||
+          !existsSync(file) ||
+          !statSync(file).isFile()
+        ) {
           return next()
         }
         res.setHeader('Content-Type', MIME[extname(file)] ?? 'application/octet-stream')
@@ -39,7 +49,7 @@ function mockPublic(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), mockPublic()],
+  plugins: [react(), tailwindcss(), mockPublic(), bundleBudget()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -63,6 +73,7 @@ export default defineConfig({
   },
   test: {
     environment: 'jsdom',
-    include: ['src/**/*.test.{ts,tsx}'],
+    include: ['{src,scripts}/**/*.test.{ts,tsx}'],
+    setupFiles: ['src/test-setup.ts'],
   },
 })
