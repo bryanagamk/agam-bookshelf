@@ -7,6 +7,10 @@ import { toReaderError } from './errors'
 import { loadPdfjs } from './pdfjs'
 import { openPdf } from './source'
 
+// Text extraction asks for a standard font. Without this, Vitest would first transform the ~190
+// asset modules behind the lookup (most of the test's time), only for Node to fail to fetch the URL.
+vi.mock('./pdfAssets', () => ({ pdfAssetUrl: () => undefined }))
+
 /**
  * Like production: our API answers 302 to storage on another origin, which supports Range.
  * The PDF is a real 320-page fixture padded to 4 MB, so most of the file is never needed.
@@ -57,7 +61,13 @@ beforeAll(async () => {
     res.writeHead(302, { Location: `http://127.0.0.1:${storagePort}/book.pdf?sig=${apiHits}` }).end()
   })
   src = `http://127.0.0.1:${await listen(api)}/api/books/1/file`
-})
+
+  // Compiling pdf.js and its worker takes seconds on a busy machine; keep that out of the tests.
+  const pdfjs = await loadPdfjs()
+  const warmUp = pdfjs.getDocument({ data: new Uint8Array(fixture) })
+  await warmUp.promise
+  await warmUp.destroy()
+}, 60_000)
 afterAll(() => {
   api.close()
   storage.close()
@@ -79,6 +89,14 @@ async function open(onRangeError: (error: unknown) => void = () => {}, onProgres
   return { task, controller, onProgress }
 }
 
+/** Resolves once no request has arrived for a while, so background downloads are counted too. */
+async function requestsSettled() {
+  for (let seen = -1; seen !== hits.length; ) {
+    seen = hits.length
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+}
+
 describe('openPdf', () => {
   it('reads a page with 206 responses behind a cross-origin redirect, not the whole file', async () => {
     const { task } = await open()
@@ -86,6 +104,7 @@ describe('openPdf', () => {
     expect(doc.numPages).toBe(320)
     const { items } = await (await doc.getPage(300)).getTextContent()
     expect(items.map((item) => ('str' in item ? item.str : '')).join(' ')).toContain('Page 300')
+    await requestsSettled()
 
     expect(hits.length).toBeGreaterThan(1)
     expect(hits.every((hit) => hit.status === 206)).toBe(true)
@@ -125,6 +144,7 @@ describe('openPdf', () => {
   it.each([
     [401, 'unauthorized'],
     [404, 'not_found'],
+    [416, 'invalid'], // an empty file has no satisfiable range
   ])('maps HTTP %i to %s', async (status, code) => {
     failWith = () => status
     const error = await open().catch((cause: unknown) => cause)

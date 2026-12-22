@@ -330,6 +330,7 @@ export function DocumentView({
         preferences={preferences}
         onPreferencesChange={onPreferencesChange}
         onGoToPage={goToPage}
+        onFocusDocument={() => scrollerRef.current?.focus({ preventScroll: true })}
         hasOutline={outline.length > 0}
         outlineOpen={outlineOpen}
         onToggleOutline={() => (outlineOpen ? closeOutline() : setOutlineOpen(true))}
