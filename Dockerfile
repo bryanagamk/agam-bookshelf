@@ -28,9 +28,16 @@ COPY cmd/ cmd/
 COPY internal/ internal/
 COPY web/ web/
 COPY --from=web /src/web/dist/app web/dist/app
+# Reported by /healthz. `make docker-build` passes VERSION; Railway provides the
+# commit SHA. .git is not in the build context, so Go cannot stamp it itself.
+ARG VERSION=
+ARG RAILWAY_GIT_COMMIT_SHA=
 # Fail instead of silently embedding the placeholder page (see web/embed.go).
+# Never add `-tags dev` here: it enables the X-Dev-User auth stub.
 RUN test -f web/dist/app/index.html \
- && CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/server ./cmd/server
+ && CGO_ENABLED=0 go build -trimpath \
+      -ldflags="-s -w -X main.version=${VERSION:-$RAILWAY_GIT_COMMIT_SHA}" \
+      -o /out/server ./cmd/server
 
 # --- 3. Litestream (official release image) -----------------------------------
 FROM litestream/litestream:0.5.21@sha256:6b1f965e3f8d6bc6b8b6664f956526b340e10b5f7ae04dc2b51c9cbce097d1a1 AS litestream

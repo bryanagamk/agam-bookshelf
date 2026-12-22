@@ -7,7 +7,8 @@ BIN        := bin/server
 WEB        := web
 PORT       ?= 8080
 IMAGE      ?= agam-bookshelf:local
-GO_LDFLAGS := -s -w
+VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null)
+GO_LDFLAGS := -s -w -X main.version=$(VERSION)
 
 .DEFAULT_GOAL := help
 
@@ -49,7 +50,7 @@ build: web-build ## Build the SPA and a single static binary with it embedded (b
 
 .PHONY: docker-build
 docker-build: ## Build the production image (IMAGE, default agam-bookshelf:local)
-	docker build -t $(IMAGE) .
+	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
 .PHONY: docker-check
 docker-check: ## Check image size (< 50 MB compressed) and smoke-test the container
@@ -57,17 +58,20 @@ docker-check: ## Check image size (< 50 MB compressed) and smoke-test the contai
 	scripts/docker-smoke.sh $(IMAGE)
 
 .PHONY: test
-test: $(WEB)/node_modules/.modules.yaml ## Run Go and web tests
+test: $(WEB)/node_modules/.modules.yaml ## Run Go (production and `dev` build tag) and web tests
 	go test ./...
+	go test -tags dev ./cmd/... ./internal/...
 	pnpm --dir $(WEB) test
 
 .PHONY: lint
 lint: $(WEB)/node_modules/.modules.yaml api-check ## go vet + golangci-lint + eslint + tsc + API contract check
 	go vet ./...
+	go vet -tags dev ./...
 	@if command -v golangci-lint >/dev/null 2>&1; then \
-		golangci-lint run ./...; \
+		golangci-lint run ./... && golangci-lint run --build-tags dev ./...; \
 	elif GOTOOLCHAIN=local go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) version >/dev/null 2>&1; then \
-		GOTOOLCHAIN=local go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...; \
+		GOTOOLCHAIN=local go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./... && \
+		GOTOOLCHAIN=local go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --build-tags dev ./...; \
 	else \
 		echo "warning: golangci-lint unavailable (offline?), skipping; CI still runs it"; \
 	fi

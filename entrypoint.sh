@@ -2,13 +2,10 @@
 # Container entrypoint (PRD §5).
 #
 #   1. As root: give /data to the unprivileged user, then drop to it.
-#   2. LITESTREAM_BUCKET + LITESTREAM_ENDPOINT set: restore the database if it is
-#      missing, then run the server under `litestream replicate`.
-#      Both unset: run the server WITHOUT backups and warn loudly.
-#      Only one set: refuse to start (someone wanted backups and would not get them).
-#
-# Every path ends in `exec`, so PID 1 is litestream (which forwards SIGTERM to
-# the server and waits for it) or the server itself.
+#   2. Refuse to start unless the backup (LITESTREAM_*, R2 keys) is configured.
+#   3. Restore the database from the replica if it is missing.
+#   4. Run the server under `litestream replicate`. This is an `exec`, so PID 1 is
+#      litestream, which forwards SIGTERM to the server and waits for it.
 set -eu
 
 APP_USER=app
@@ -37,21 +34,13 @@ if [ ! -d "$db_dir" ] || [ ! -w "$db_dir" ]; then
 	die "$db_dir is not writable by uid $(id -u); start the container as root (default) or fix the volume owner"
 fi
 
-bucket=${LITESTREAM_BUCKET:-}
-endpoint=${LITESTREAM_ENDPOINT:-}
-
-if [ -z "$bucket" ] && [ -z "$endpoint" ]; then
-	log "WARNING: ****************************************************************"
-	log "WARNING: DATABASE BACKUP IS OFF: LITESTREAM_BUCKET and LITESTREAM_ENDPOINT"
-	log "WARNING: are not set. If the /data volume is lost, ALL DATA IS LOST."
-	log "WARNING: ****************************************************************"
-	exec "$SERVER"
-fi
-
-[ -n "$bucket" ] || die "LITESTREAM_ENDPOINT is set but LITESTREAM_BUCKET is empty"
-[ -n "$endpoint" ] || die "LITESTREAM_BUCKET is set but LITESTREAM_ENDPOINT is empty"
-[ -n "${R2_ACCESS_KEY_ID:-}" ] && [ -n "${R2_SECRET_ACCESS_KEY:-}" ] \
-	|| die "Litestream needs R2_ACCESS_KEY_ID and R2_SECRET_ACCESS_KEY"
+# Without a backup, losing the volume loses all data, so there is no opt-out.
+missing=
+[ -n "${LITESTREAM_BUCKET:-}" ] || missing="$missing LITESTREAM_BUCKET"
+[ -n "${LITESTREAM_ENDPOINT:-}" ] || missing="$missing LITESTREAM_ENDPOINT"
+[ -n "${R2_ACCESS_KEY_ID:-}" ] || missing="$missing R2_ACCESS_KEY_ID"
+[ -n "${R2_SECRET_ACCESS_KEY:-}" ] || missing="$missing R2_SECRET_ACCESS_KEY"
+[ -z "$missing" ] || die "database backup is not configured, refusing to start; missing:$missing"
 
 if [ ! -e "$DB_PATH" ]; then
 	log "no database at $DB_PATH, restoring from the replica if there is one"
@@ -61,5 +50,5 @@ if [ ! -e "$DB_PATH" ]; then
 		|| die "restore failed; not starting with an empty database"
 fi
 
-log "database backup is ON (bucket: $bucket)"
+log "database backup is on (bucket: $LITESTREAM_BUCKET)"
 exec litestream replicate -config "$LITESTREAM_CONFIG_FILE" -exec "$SERVER"

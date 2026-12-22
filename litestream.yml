@@ -1,5 +1,5 @@
 # Litestream config, installed as /etc/litestream.yml. ${VAR} is expanded by
-# Litestream at startup. Only used when entrypoint.sh enables backups.
+# Litestream at startup; entrypoint.sh checks that they are set.
 # Minimal on purpose: retention, sync interval and the restore test are AB-012.
 dbs:
   - path: "${DB_PATH}"
