@@ -257,14 +257,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-011 · PDF reader core (pdf.js)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-001 · **Status** `Done` |
 | **Deskripsi** | Komponen `<PdfReader src initialPage onPageChange>` di `web/src/features/reader`: render lazy per halaman (virtualized), **text layer aktif**, navigasi tombol/keyboard/swipe, lompat ke halaman, outline PDF, zoom, fit-to-width, fit-to-page, tema Light/Sepia/Dark, preferensi di `localStorage`. Sediakan *slot overlay* per halaman untuk layer anotasi. |
 | **DoD** | • PDF 300+ halaman tetap lancar (hanya halaman di sekitar viewport yang dirender).<br>• Text layer bisa diseleksi di semua level zoom.<br>• Bekerja dengan HTTP Range (presigned GET).<br>• pdf.js + worker di-lazy-load. |
 
 #### AB-041 · Spike seleksi teks mobile
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-011 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-011 · **Status** `In Progress` |
 | **Deskripsi** | Prototipe *throwaway* di `web/src/features/annotations/spike`: seleksi teks pada text layer pdf.js lalu diubah menjadi rect ternormalisasi di **iOS Safari** dan **Android Chrome** (perangkat asli atau BrowserStack/emulator). Jika seleksi native tidak presisi, uji fallback mode **"tap kata awal → tap kata akhir"**. Hasilnya berupa rekomendasi pendekatan untuk AB-032. |
 | **DoD** | • Laporan singkat `docs/spikes/mobile-selection.md` berisi hasil per browser, rekaman/screenshot, dan pendekatan yang dipilih.<br>• Pendekatan disetujui di Gate 1.<br>• Kode spike tidak di-merge ke jalur produksi (hanya laporan). |
 
@@ -503,8 +503,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Review |
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
-| AB-011 | PDF reader core | FE-2 | 1 | L | 001 | In Review |
-| AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | To Do |
+| AB-011 | PDF reader core | FE-2 | 1 | L | 001 | Done |
+| AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | In Progress |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
@@ -588,3 +588,10 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-013 s/d AB-023 (dari AB-003) | Di dalam `db.Write` pakai hanya `tx` dan ctx yang sama, jangan memanggil R2/HTTP, dan jangan `Write` bersarang. INSERT/UPDATE teks terindeks/DELETE pada `books`, `highlights`, `notes` serta DELETE `users` wajib lewat helper `internal/db`, tanpa upsert. Periksa keberadaan buku di transaksi yang sama (404, bukan error FK 500). Tambah indeks kolom FK (mis. `highlights.user_id`, `notes.user_id`, `shelf_books.book_id`) lewat migrasi track sendiri bila perlu. |
 | AB-017 (dari AB-003) | Ukur p95 di mesin senggang: prefix 1 huruf dengan 4 klien paralel terukur 105–148 ms (mesin sibuk). Pertimbangkan panjang prefix minimum. |
 | AB-023 (dari AB-003) | Import parsial: pakai `SAVEPOINT` → `ROLLBACK TO` → `RELEASE` per item di dalam satu `db.Write`; error yang diabaikan tanpa savepoint bisa membuat sebagian data tersimpan. |
+| AB-018 (dari AB-011) | Satu sesi baca memanggil `getBookFile` sekali per range (±256 KB), dan PDF dengan page tree datar bisa meminta ratusan range saat dibuka: endpoint harus tahan request beruntun dan jangan diberi rate limit ketat. |
+| AB-027 (dari AB-011) | Impor `loadPdfjs` dan `documentOptions` langsung dari `reader/pdf/pdfjs`, supaya komponen dan CSS reader tidak ikut. |
+| AB-031 (dari AB-011) | `initialPage` hanya dibaca saat dokumen dibuka: tunggu progres sebelum me-mount reader. Coba lagi range yang gagal saat event `online`. 401 dari berkas belum mengarahkan ke login. |
+| AB-032 (dari AB-011) | Slot overlay punya stacking context sendiri, jadi `mix-blend-mode` tidak menembus canvas: pakai warna alpha atau ubah slot. Pakai hit-testing berbasis koordinat, karena anak dengan `pointer-events: auto` memblokir seleksi. Seleksi panjang hanya mempertahankan halaman kedua ujungnya: batasi per halaman atau pertahankan rentangnya. |
+| AB-033 (dari AB-011) | Toolbar reader di 360 px sudah dua baris bila PDF punya outline: rapikan sebelum menambah tombol bookmark. |
+| AB-037 (dari AB-011) | CSP untuk reader: `worker-src 'self'`, `'wasm-unsafe-eval'` (JPEG2000/JBIG2), mungkin `font-src data: blob:`. Perkiraan, belum diuji dengan CSP aktif. |
+| AB-038 (dari AB-011) | Seleksi, geometri text layer, dan virtualisasi reader baru diuji lewat script sekali jalan: masukkan ke E2E. |
