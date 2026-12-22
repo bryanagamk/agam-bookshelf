@@ -264,7 +264,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-041 · Spike seleksi teks mobile
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-011 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-011 · **Status** `In Review` |
 | **Deskripsi** | Prototipe *throwaway* di `web/src/features/annotations/spike`: seleksi teks pada text layer pdf.js lalu diubah menjadi rect ternormalisasi di **iOS Safari** dan **Android Chrome** (perangkat asli atau BrowserStack/emulator). Jika seleksi native tidak presisi, uji fallback mode **"tap kata awal → tap kata akhir"**. Hasilnya berupa rekomendasi pendekatan untuk AB-032. |
 | **DoD** | • Laporan singkat `docs/spikes/mobile-selection.md` berisi hasil per browser, rekaman/screenshot, dan pendekatan yang dipilih.<br>• Pendekatan disetujui di Gate 1.<br>• Kode spike tidak di-merge ke jalur produksi (hanya laporan). |
 
@@ -504,7 +504,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Review |
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | Done |
-| AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | In Progress |
+| AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | In Review |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
