@@ -43,7 +43,7 @@ File bersama juga punya pemilik: **BE-1** → `cmd/server`, `internal/server` (k
 | Wave | Estimasi | Tiket yang bisa jalan **bersamaan** |
 | :--- | :--- | :--- |
 | **Wave 0 — Kontrak** | Hari 1 | AB-001, AB-002 |
-| **Wave 1 — Fondasi** | Hari 1–3 | AB-003, AB-004, AB-005, AB-006, AB-007, AB-008, AB-009, AB-010, AB-011, AB-041 |
+| **Wave 1 — Fondasi** | Hari 1–3 | AB-003, AB-004, AB-005, AB-006, AB-007, AB-008, AB-009, AB-010, AB-011, AB-041, AB-042 |
 | **Wave 2 — Fitur Inti** | Hari 3–7 | AB-012 s/d AB-035 |
 | **Wave 3 — Integrasi & Polish** | Hari 7–9 | AB-036, AB-037, AB-038, AB-039 |
 | **Wave 4 — Release** | Hari 9 | AB-040 |
@@ -267,6 +267,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Track** | FE-2 · **Estimasi** S · **Depends on** AB-011 · **Status** `In Review` |
 | **Deskripsi** | Prototipe *throwaway* di `web/src/features/annotations/spike`: seleksi teks pada text layer pdf.js lalu diubah menjadi rect ternormalisasi di **iOS Safari** dan **Android Chrome** (perangkat asli atau BrowserStack/emulator). Jika seleksi native tidak presisi, uji fallback mode **"tap kata awal → tap kata akhir"**. Hasilnya berupa rekomendasi pendekatan untuk AB-032. |
 | **DoD** | • Laporan singkat `docs/spikes/mobile-selection.md` berisi hasil per browser, rekaman/screenshot, dan pendekatan yang dipilih.<br>• Pendekatan disetujui di Gate 1.<br>• Kode spike tidak di-merge ke jalur produksi (hanya laporan). |
+
+#### AB-042 · Design system shadcn/ui
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010, AB-011 · **Status** `In Progress` |
+| **Deskripsi** | Ditambahkan atas permintaan pemilik sebelum Gate 1. Ganti komponen dasar buatan sendiri dengan **shadcn/ui**, tambah komponen yang dibutuhkan UI Wave 2 (Card, DropdownMenu, Tabs, Sheet, dll.), dan tetapkan token warna, tipografi, jarak, serta tema gelap. Sidebar desktop memakai komponen Sidebar shadcn dengan **`variant="inset"`** (permintaan pemilik); mobile tetap bottom-nav. Terapkan ke AppShell, halaman status, dan toolbar reader. Buat pratinjau desain (dev only, data contoh) untuk Katalog, Detail Buku, dan Reader. Isi halaman Wave 2 tetap dikerjakan tiketnya masing-masing. |
+| **DoD** | • Tidak ada lagi komponen dasar ganda; semua pemakai lama sudah pindah.<br>• Pratinjau Katalog, Detail Buku, dan Reader di 360, 768, dan 1280 px, terang dan gelap, **disetujui pemilik**.<br>• Kontras teks WCAG AA, bisa dipakai penuh dengan keyboard, target sentuh ≥ 44 px di mobile.<br>• Bundle awal tetap < 200 KB gzip; pratinjau tidak ikut build produksi.<br>• `web/README.md` memuat cara memakai dan menambah komponen. |
 
 ---
 
@@ -505,6 +512,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | Done |
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | In Review |
+| AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | In Progress |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
