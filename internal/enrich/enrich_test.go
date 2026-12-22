@@ -1,6 +1,8 @@
 package enrich
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +13,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -61,6 +64,34 @@ func reply(status int, body string) http.HandlerFunc {
 
 // hang waits until the client gives up.
 func hang(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
+
+// drip sends valid JSON, but slowly and without end.
+func drip(w http.ResponseWriter, r *http.Request) {
+	_, _ = w.Write([]byte(`{"docs":[`))
+	for r.Context().Err() == nil {
+		_, _ = w.Write([]byte(" "))
+		_ = http.NewResponseController(w).Flush()
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// gzipBomb sends 200 MB of spaces before a valid response.
+func gzipBomb(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Accept-Encoding") != "gzip" {
+		reply(200, olOne)(w, r) // fails the test
+		return
+	}
+	w.Header().Set("Content-Encoding", "gzip")
+	z := gzip.NewWriter(w)
+	block := bytes.Repeat([]byte(" "), 1<<20)
+	for range 200 {
+		if _, err := z.Write(block); err != nil {
+			return
+		}
+	}
+	_, _ = z.Write([]byte(olOne))
+	_ = z.Close()
+}
 
 const (
 	olEmpty = `{"numFound":0,"docs":[]}`
@@ -223,22 +254,23 @@ func TestFallback(t *testing.T) {
 		warnings int
 		gbCalls  int
 	}{
-		"found":                 {reply(200, olOne), quota, "From OL", nil, 0, 0},
-		"empty":                 {reply(200, olEmpty), reply(200, gbOne), "From Google", nil, 0, 1},
-		"error":                 {reply(503, ""), reply(200, gbOne), "From Google", nil, 1, 1},
-		"not JSON":              {reply(200, "<html>"), reply(200, gbOne), "From Google", nil, 1, 1},
-		"other JSON":            {reply(200, `{"error":"x"}`), reply(200, gbOne), "From Google", nil, 1, 1},
-		"timeout":               {hang, reply(200, gbOne), "From Google", nil, 1, 1},
-		"only useless results":  {reply(200, `{"docs":[{"key":"/works/OL1W"}]}`), reply(200, gbOne), "From Google", nil, 0, 1},
-		"both empty":            {reply(200, olEmpty), reply(200, gbEmpty), "", nil, 0, 1},
-		"error, then empty":     {reply(500, ""), reply(200, gbEmpty), "", nil, 1, 1},
-		"empty, then error":     {reply(200, olEmpty), quota, "", nil, 1, 1},
-		"both errors":           {reply(500, ""), quota, "", ErrUnavailable, 0, 1},
-		"both timeouts":         {hang, hang, "", ErrUnavailable, 0, 1},
-		"Google, no items":      {reply(500, ""), reply(200, `{}`), "", ErrUnavailable, 0, 1},
-		"too large":             {reply(200, strings.Repeat(" ", maxResponse)+olOne), reply(200, gbOne), "From Google", nil, 1, 1},
-		"redirect to elsewhere": {http.RedirectHandler("http://other.example/", http.StatusFound).ServeHTTP, reply(200, gbOne), "From Google", nil, 1, 1},
-		"redirect loop":         {http.RedirectHandler("/search.json", http.StatusFound).ServeHTTP, reply(200, gbOne), "From Google", nil, 1, 1},
+		"found":                {reply(200, olOne), quota, "From OL", nil, 0, 0},
+		"empty":                {reply(200, olEmpty), reply(200, gbOne), "From Google", nil, 0, 1},
+		"error":                {reply(503, ""), reply(200, gbOne), "From Google", nil, 1, 1},
+		"not JSON":             {reply(200, "<html>"), reply(200, gbOne), "From Google", nil, 1, 1},
+		"other JSON":           {reply(200, `{"error":"x"}`), reply(200, gbOne), "From Google", nil, 1, 1},
+		"timeout":              {hang, reply(200, gbOne), "From Google", nil, 1, 1},
+		"only useless results": {reply(200, `{"docs":[{"key":"/works/OL1W"}]}`), reply(200, gbOne), "From Google", nil, 0, 1},
+		"both empty":           {reply(200, olEmpty), reply(200, gbEmpty), "", nil, 0, 2},
+		"error, then empty":    {reply(500, ""), reply(200, gbEmpty), "", nil, 1, 2},
+		"empty, then error":    {reply(200, olEmpty), quota, "", nil, 1, 1},
+		"both errors":          {reply(500, ""), quota, "", ErrUnavailable, 0, 1},
+		"both timeouts":        {hang, hang, "", ErrUnavailable, 0, 1},
+		"Google, no items":     {reply(500, ""), reply(200, `{}`), "", ErrUnavailable, 0, 1},
+		"too large":            {reply(200, strings.Repeat(" ", maxResponse)+olOne), reply(200, gbOne), "From Google", nil, 1, 1},
+		"never ending":         {drip, reply(200, gbOne), "From Google", nil, 1, 1},
+		"gzip bomb":            {gzipBomb, reply(200, gbOne), "From Google", nil, 1, 1},
+		"redirect loop":        {http.RedirectHandler("/search.json", http.StatusFound).ServeHTTP, reply(200, gbOne), "From Google", nil, 1, 1},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
@@ -252,7 +284,7 @@ func TestFallback(t *testing.T) {
 			})
 			gb := newProvider(t, tt.gb)
 			c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL}
-			if strings.Contains(name, "timeout") {
+			if strings.Contains(name, "timeout") || name == "never ending" {
 				c.openLibrary, c.total = 200*time.Millisecond, time.Second
 			}
 			start := time.Now()
@@ -338,14 +370,146 @@ func TestQueryEscaping(t *testing.T) {
 	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL}
 	_, _ = c.Search(context.Background(), Query{Title: `Go: "A&B" OR (x) isbn:1 #é%`, Author: "O'Brien&limit=99"})
 	reqs := p.requests()
+	if len(reqs) != 2 {
+		t.Fatalf("%d requests, want 2", len(reqs))
+	}
 	want := []url.Values{
 		{"title": {"Go A B or x isbn 1 #é%"}, "author": {"O'Brien limit 99"}, "limit": {"10"}, "fields": {openLibraryFields}},
-		{"q": {"intitle:Go A B or x isbn 1 #é% inauthor:O'Brien limit 99"}, "maxResults": {"10"}, "printType": {"books"}},
+		{"q": {"intitle:Go intitle:A intitle:B intitle:or intitle:x intitle:isbn intitle:1 intitle:#é% inauthor:O'Brien inauthor:limit inauthor:99"}, "maxResults": {"10"}},
 	}
 	for i, r := range reqs {
 		if got := r.URL.Query(); !reflect.DeepEqual(got, want[i]) {
 			t.Errorf("request %d: %v", i, got)
 		}
+	}
+}
+
+// A redirect to another host must not be followed, not even to look.
+func TestRedirectToOtherHost(t *testing.T) {
+	other := newProvider(t, reply(200, olOne))
+	ol := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, other.URL+r.URL.RequestURI(), http.StatusFound)
+	})
+	gb := newProvider(t, reply(200, gbOne))
+	c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL}
+	res, err := c.Search(context.Background(), Query{Title: "x"})
+	if err != nil || len(res.Candidates) != 1 || res.Candidates[0].Source != GoogleBooks || len(res.Warnings) != 1 {
+		t.Errorf("got %+v, %v", res, err)
+	}
+	if len(ol.requests()) != 1 || len(other.requests()) != 0 {
+		t.Errorf("%d requests to Open Library, %d to the other host", len(ol.requests()), len(other.requests()))
+	}
+
+	// On the same host it is followed.
+	ol = newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/search.json" {
+			http.Redirect(w, r, "/new.json", http.StatusFound)
+			return
+		}
+		reply(200, olOne)(w, r)
+	})
+	c.OpenLibraryURL = ol.URL
+	if res, err := c.Search(context.Background(), Query{Title: "x"}); err != nil || res.Candidates[0].Source != OpenLibrary {
+		t.Errorf("same host: got %+v, %v", res, err)
+	}
+}
+
+func TestGooglePlainTextQuery(t *testing.T) {
+	const (
+		right = `{"id":"right","volumeInfo":{"title":"Right","industryIdentifiers":[{"type":"ISBN_10","identifier":"0134494326"}]}}`
+		wrong = `{"id":"wrong","volumeInfo":{"title":"Wrong","industryIdentifiers":[{"type":"ISBN_13","identifier":"9780306406157"}]}}`
+		none  = `{"id":"none","volumeInfo":{"title":"No ISBN"}}`
+	)
+	tests := map[string]struct {
+		query           Query
+		operator, plain http.HandlerFunc
+		wantQueries     []string
+		wantIDs         []string
+		warnings        int
+	}{
+		"title": {
+			Query{Title: "Clean Architecture", Author: "Robert Martin"}, reply(200, gbEmpty), reply(200, gbOne),
+			[]string{"intitle:Clean intitle:Architecture inauthor:Robert inauthor:Martin", "Clean Architecture Robert Martin"}, []string{"g"}, 0,
+		},
+		"ISBN": {
+			Query{ISBN: "9780134494326"}, reply(200, gbEmpty), reply(200, `{"items":[`+wrong+","+none+","+right+`]}`),
+			[]string{"isbn:9780134494326", "9780134494326"}, []string{"right"}, 0,
+		},
+		"ISBN, other books only": {
+			Query{ISBN: "9780134494326"}, reply(200, `{"items":[`+wrong+`]}`), reply(200, `{"items":[`+wrong+","+none+`]}`),
+			[]string{"isbn:9780134494326", "9780134494326"}, nil, 0,
+		},
+		"operators work": {
+			Query{Title: "x"}, reply(200, gbOne), reply(500, ""), []string{"intitle:x"}, []string{"g"}, 0,
+		},
+		"plain text fails": {
+			Query{Title: "x"}, reply(200, gbEmpty), reply(429, ""), []string{"intitle:x", "x"}, nil, 1,
+		},
+		"operators fail": {
+			Query{Title: "x"}, reply(500, ""), reply(200, gbOne), []string{"intitle:x"}, nil, 1,
+		},
+	}
+	for name, tt := range tests {
+		t.Run(name, func(t *testing.T) {
+			ol := newProvider(t, reply(200, olEmpty))
+			gb := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+				if strings.Contains(r.URL.Query().Get("q"), ":") {
+					tt.operator(w, r)
+				} else {
+					tt.plain(w, r)
+				}
+			})
+			c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL}
+			res, err := c.Search(context.Background(), tt.query)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var queries, ids []string
+			for _, r := range gb.requests() {
+				queries = append(queries, r.URL.Query().Get("q"))
+			}
+			for _, c := range res.Candidates {
+				ids = append(ids, c.SourceID)
+			}
+			if !reflect.DeepEqual(queries, tt.wantQueries) || !reflect.DeepEqual(ids, tt.wantIDs) || len(res.Warnings) != tt.warnings {
+				t.Errorf("queries %q, candidates %q, warnings %v", queries, ids, res.Warnings)
+			}
+		})
+	}
+}
+
+// Many tiny values must not take a multiple of the response in memory, nor time
+// beyond the limit, which decoding does not check.
+func TestHostileJSON(t *testing.T) {
+	fill := func(before, item, after string) string {
+		n := (maxResponse - len(before) - len(after)) / len(item)
+		return before + strings.Repeat(item, n) + after
+	}
+	for name, body := range map[string]string{
+		"docs":        fill(`{"docs":[1`, `,1`, `]}`),
+		"editions":    fill(`{"docs":[{"key":"/works/OL1W","editions":{"docs":[1`, `,1`, `]}}]}`),
+		"isbn":        fill(`{"docs":[{"key":"/works/OL1W","title":"x","editions":{"docs":[{"key":"/books/OL1M","isbn":[1`, `,1`, `]}]}}]}`),
+		"title array": fill(`{"docs":[{"key":"/works/OL1W","title":[1`, `,1`, `]}]}`),
+		"title keys":  fill(`{"docs":[{"key":"/works/OL1W","title":{"a":1`, `,"b":1`, `}}]}`),
+		"same key":    fill(`{"docs":[1]`, `,"docs":[1]`, `}`),
+		"nested":      fill(`{"docs":[`, `[`, ``),
+		"items":       fill(`{"items":[{"id":"a","volumeInfo":{"industryIdentifiers":[{}`, `,{}`, `]}}]}`),
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newProvider(t, reply(200, body))
+			c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL}
+			var before, after runtime.MemStats
+			runtime.ReadMemStats(&before)
+			start := time.Now()
+			_, _ = c.Search(context.Background(), Query{Title: "x"})
+			d := time.Since(start)
+			runtime.ReadMemStats(&after)
+			mb := (after.TotalAlloc - before.TotalAlloc) >> 20
+			t.Logf("%d MB allocated in total, %v", mb, d)
+			if mb > 40 || d > 3*time.Second {
+				t.Errorf("%d MB allocated in total, %v", mb, d)
+			}
+		})
 	}
 }
 

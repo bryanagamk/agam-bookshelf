@@ -72,7 +72,7 @@ type Result struct {
 
 const (
 	maxCandidates = 10
-	maxResponse   = 2 << 20
+	maxResponse   = 512 << 10 // usual responses have less than 50 KB
 	maxRedirects  = 3
 	// userAgent deliberately does not identify the project or its owner.
 	userAgent = "book-metadata-client/1.0"
@@ -250,6 +250,10 @@ func (c *Client) getJSON(ctx context.Context, base, path string, params url.Valu
 	if len(b) > maxResponse {
 		return fmt.Errorf("response larger than %d bytes", maxResponse)
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// This cannot be interrupted, but is quick: see list.
 	if err := json.Unmarshal(b, v); err != nil {
 		return fmt.Errorf("decode response: %w", err)
 	}

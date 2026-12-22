@@ -20,6 +20,7 @@ func TestNormalizeISBN(t *testing.T) {
 		"0306406153":          "", // checksum
 		"9780306406158":       "", // checksum
 		"4006381333931":       "", // an EAN, but not a book
+		"9790060115615":       "", // ISMN
 		"X306406152":          "",
 		"97803064061X7":       "",
 		"030640615":           "",
@@ -54,6 +55,7 @@ func TestLanguageTag(t *testing.T) {
 		"ind": "id", "eng": "en", "/languages/jav": "jv", "ger": "de", "fre": "fr", "may": "ms", "chi": "zh", "dut": "nl",
 		"id": "id", "pt-BR": "pt-BR", "zh_TW": "zh-TW", "sun": "su", "ban": "ban",
 		"": "", "und": "", "mul": "", "zxx": "", "english language": "", "x-private": "",
+		"map": "", "bih": "", "sla": "", "nah": "", "qaa": "", "ace": "ace", "min": "min",
 	} {
 		if got := value(languageTag(in)); got != want {
 			t.Errorf("languageTag(%q) = %q, want %q", in, got, want)
@@ -71,10 +73,27 @@ func TestGoogleCover(t *testing.T) {
 		"//books.google.com/a":                     "",
 		"%":                                        "",
 		"":                                         "",
+		"https://books.google.com/" + strings.Repeat("a", 1900):   "https://books.google.com/" + strings.Repeat("a", 1900),
+		"https://books.google.com/" + strings.Repeat("a", 2000):   "",
+		"https://books.google.com/?q=" + strings.Repeat("(", 700): "", // longer when escaped
 	} {
 		if got := value(googleCover(in)); got != want {
 			t.Errorf("googleCover(%q) = %q, want %q", in, got, want)
 		}
+	}
+}
+
+func TestPublisherName(t *testing.T) {
+	for in, want := range map[string]string{
+		"s.n.": "", "[S.n.]": "", "s. n.": "", "Sine nomine": "", "[publisher not identified]": "", "": "",
+		"SN": "SN", "Эксмо": "Эксмо", "Gramedia": "Gramedia", "S.N. Books": "S.N. Books",
+	} {
+		if got := publisherName(in); got != want {
+			t.Errorf("publisherName(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := publisherName("[s.n.]", "Balai Pustaka"); got != "Balai Pustaka" {
+		t.Errorf("second name not used: %q", got)
 	}
 }
 

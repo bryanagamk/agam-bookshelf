@@ -21,8 +21,8 @@ const openLibraryFields = "key,title,author_name,first_publish_year,cover_i," +
 	"editions.publish_date,editions.language,editions.cover_i"
 
 var (
-	workKey    = regexp.MustCompile(`^/works/OL\d+W$`)
-	editionKey = regexp.MustCompile(`^/books/OL\d+M$`)
+	workKey    = regexp.MustCompile(`^/works/OL\d{1,12}W$`)
+	editionKey = regexp.MustCompile(`^/books/OL\d{1,12}M$`)
 )
 
 type olEdition struct {
@@ -42,7 +42,7 @@ type olWork struct {
 	Year     text     `json:"first_publish_year"`
 	Cover    text     `json:"cover_i"`
 	Editions lenient[struct {
-		Docs []lenient[olEdition] `json:"docs"`
+		Docs list[lenient[olEdition]] `json:"docs"`
 	}] `json:"editions"`
 }
 
@@ -58,7 +58,7 @@ func (c *Client) searchOpenLibrary(ctx context.Context, s search) ([]Candidate, 
 		}
 	}
 	var resp struct {
-		Docs *[]lenient[olWork] `json:"docs"`
+		Docs *list[lenient[olWork]] `json:"docs"`
 	}
 	if err := c.getJSON(ctx, base, "/search.json", params, nil, &resp); err != nil {
 		return nil, nil, err
@@ -113,7 +113,7 @@ func (w olWork) candidate(isbn string) Candidate {
 	if isbn == "" && len(isbns) > 0 {
 		c.ISBN = &isbns[0]
 	}
-	c.Publisher = optional(cleanLine(e.Publisher.first(), maxName))
+	c.Publisher = optional(publisherName(e.Publisher...))
 	if year := findYear(e.PublishDate.first()); year != nil {
 		c.PublishedYear = year
 	}

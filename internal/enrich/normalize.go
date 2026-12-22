@@ -1,9 +1,11 @@
 package enrich
 
 import (
+	"bytes"
 	"encoding/json"
 	"html"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -36,20 +38,48 @@ func (l *lenient[T]) UnmarshalJSON(b []byte) error {
 	return nil
 }
 
+// list has at most maxList items of an array and is empty for anything else. The
+// rest is skipped, because small items such as 0 take a multiple of their size
+// in memory.
+type list[T any] []T
+
+const maxList = 40
+
+func (l *list[T]) UnmarshalJSON(b []byte) error {
+	if *l != nil {
+		return nil // the same key again
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	if t, err := d.Token(); err != nil || t != json.Delim('[') {
+		return nil
+	}
+	*l = list[T]{}
+	for len(*l) < maxList && d.More() {
+		var v T
+		if d.Decode(&v) != nil {
+			break
+		}
+		*l = append(*l, v)
+	}
+	return nil
+}
+
 // text is a string, a number, or an object {"value": string}.
 type text string
 
 func (t *text) UnmarshalJSON(b []byte) error {
-	var v any
-	_ = json.Unmarshal(b, &v)
-	if m, ok := v.(map[string]any); ok {
-		v = m["value"]
-	}
-	switch v := v.(type) {
-	case string:
-		*t = text(v)
-	case float64:
-		*t = text(strconv.FormatFloat(v, 'f', -1, 64))
+	*t = ""
+	switch c := b[0]; {
+	case c == '"':
+		_ = json.Unmarshal(b, (*string)(t))
+	case c == '{':
+		var o struct {
+			Value lenient[string] `json:"value"`
+		}
+		_ = json.Unmarshal(b, &o)
+		*t = text(o.Value.v)
+	case c == '-' || c >= '0' && c <= '9':
+		*t = text(b)
 	}
 	return nil
 }
@@ -58,11 +88,12 @@ func (t *text) UnmarshalJSON(b []byte) error {
 type textList []string
 
 func (l *textList) UnmarshalJSON(b []byte) error {
-	var items []text
-	if json.Unmarshal(b, &items) != nil {
-		var t text
-		_ = json.Unmarshal(b, &t)
-		items = []text{t}
+	var items list[text]
+	if b[0] == '[' {
+		_ = json.Unmarshal(b, &items)
+	} else {
+		items = make(list[text], 1)
+		_ = json.Unmarshal(b, &items[0])
 	}
 	*l = nil
 	for _, t := range items {
@@ -126,7 +157,8 @@ func NormalizeISBN(s string) (string, bool) {
 				return "", false
 			}
 		}
-		if s[:3] != "978" && s[:3] != "979" || s[12] != checkDigit13(s) {
+		// 979-0 is for printed music (ISMN).
+		if s[:3] != "978" && s[:3] != "979" || s[:4] == "9790" || s[12] != checkDigit13(s) {
 			return "", false
 		}
 		return s, true
@@ -206,6 +238,19 @@ func cleanNames(list []string) []string {
 	return names
 }
 
+// noPublisher matches what catalogs write if they do not know the publisher.
+var noPublisher = regexp.MustCompile(`(?i)^[^\pL\pN]*(s\.\s*n\.?|sine nomine|publisher not identified|unknown( publisher)?|n/a)[^\pL\pN]*$`)
+
+// publisherName returns the first usable name, or "".
+func publisherName(names ...string) string {
+	for _, s := range names {
+		if s = cleanLine(s, maxName); s != "" && !noPublisher.MatchString(s) {
+			return s
+		}
+	}
+	return ""
+}
+
 var number = regexp.MustCompile(`\d+`)
 
 // findYear finds the first number of four digits that can be a year in a date
@@ -227,6 +272,12 @@ var marcLanguages = map[string]string{
 	"may": "ms", "per": "fa", "rum": "ro", "slo": "sk", "tib": "bo", "wel": "cy",
 }
 
+// collectiveLanguages are the codes of ISO 639-2 for groups of languages.
+var collectiveLanguages = strings.Fields(`
+	afa alg apa art ath aus bad bai bat ber bh bih bnt btk cai cau cel cmc cpe cpf cpp crp cus day dra fiu gem
+	inc ine ira iro kar khi kro map mkh mno mun myn nah nai nic oto paa phi pra roa sai sal sem sgn sio sit sla
+	smi son ssa tai tup tut wak wen ypk znd`)
+
 var tagPattern = regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`)
 
 // languageTag turns "ind", "/languages/ind", "id" or "pt-BR" into a BCP 47 tag.
@@ -239,8 +290,11 @@ func languageTag(s string) *string {
 	if err != nil {
 		return nil
 	}
-	switch base, _, _ := tag.Raw(); base.String() {
-	case "und", "mul", "zxx", "mis":
+	base, _, _ := tag.Raw()
+	switch code := base.String(); {
+	case code == "und" || code == "mul" || code == "zxx" || code == "mis",
+		len(code) == 3 && code >= "qaa" && code <= "qtz", // private use
+		slices.Contains(collectiveLanguages, code):
 		return nil
 	}
 	if s = tag.String(); !tagPattern.MatchString(s) {
