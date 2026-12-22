@@ -222,7 +222,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-006 · Ekstraktor metadata PDF
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Package murni `internal/pdfmeta` (pure Go, **`pdfcpu`**): dari `io.ReadSeeker`, ambil judul, penulis, subjek, kata kunci (Info dictionary/XMP) dan jumlah halaman. Deteksi enkripsi: kembalikan `ErrPasswordRequired` jika PDF butuh *user password*; PDF dengan *owner password* saja tetap diproses. Hitung SHA-256 secara streaming. Fallback judul dari nama file yang dibersihkan. |
 | **DoD** | • Test dengan seluruh PDF di `testdata/pdf/`, termasuk PDF tanpa metadata.<br>• PDF ber-*user password* → `ErrPasswordRequired`; ber-*owner password* → sukses.<br>• File rusak mengembalikan error tanpa panic (fuzz test dasar).<br>• Pemakaian RAM terbatas pada PDF besar. |
 
@@ -498,7 +498,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | In Review |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
-| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Review |
+| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Progress |
 | AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | In Review |
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Review |
@@ -596,3 +596,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-037 (dari AB-011) | CSP untuk reader: `worker-src 'self'`, `'wasm-unsafe-eval'` (JPEG2000/JBIG2), mungkin `font-src data: blob:`. Perkiraan, belum diuji dengan CSP aktif. |
 | AB-038 (dari AB-011) | Seleksi, geometri text layer, dan virtualisasi reader baru diuji lewat script sekali jalan: masukkan ke E2E. |
 | AB-013 s/d AB-023 (dari AB-003) | Panggil `dbtest.CheckFTS` di setiap test yang menulis `books`, `highlights`, atau `notes`: tulis teks terindeks tanpa helper tetap merusak indeks tanpa error. |
+| AB-016 (dari AB-006) | Stream objek R2 ke file sementara di disk (bukan tmpfs) lalu panggil `pdfmeta.Extract`, satu per satu. RAM mengikuti jumlah objek PDF, bukan ukuran file. `ErrTooComplex` bisa dipicu beban lain di proses yang sama: jangan langsung menghapus objek karenanya. |
+| AB-012 (dari AB-006) | Set `GOMEMLIMIT` di service Railway. |
