@@ -271,9 +271,9 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-042 · Design system shadcn/ui
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010, AB-011 · **Status** `In Progress` |
-| **Deskripsi** | Ditambahkan atas permintaan pemilik sebelum Gate 1. Ganti komponen dasar buatan sendiri dengan **shadcn/ui**, tambah komponen yang dibutuhkan UI Wave 2 (Card, DropdownMenu, Tabs, Sheet, dll.), dan tetapkan token warna, tipografi, jarak, serta tema gelap. Sidebar desktop memakai komponen Sidebar shadcn dengan **`variant="inset"`** (permintaan pemilik); mobile tetap bottom-nav. Terapkan ke AppShell, halaman status, dan toolbar reader. Buat pratinjau desain (dev only, data contoh) untuk Katalog, Detail Buku, dan Reader. Isi halaman Wave 2 tetap dikerjakan tiketnya masing-masing. |
-| **DoD** | • Tidak ada lagi komponen dasar ganda; semua pemakai lama sudah pindah.<br>• Pratinjau Katalog, Detail Buku, dan Reader di 360, 768, dan 1280 px, terang dan gelap, **disetujui pemilik**.<br>• Kontras teks WCAG AA, bisa dipakai penuh dengan keyboard, target sentuh ≥ 44 px di mobile.<br>• Bundle awal tetap < 200 KB gzip; pratinjau tidak ikut build produksi.<br>• `web/README.md` memuat cara memakai dan menambah komponen. |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010, AB-011 · **Status** `In Review` |
+| **Deskripsi** | Ditambahkan atas permintaan pemilik sebelum Gate 1. Ganti komponen dasar buatan sendiri dengan **shadcn/ui**, tambah komponen yang dibutuhkan UI Wave 2 (Card, DropdownMenu, Tabs, Sheet, dll.), dan tetapkan token warna, tipografi, jarak, serta tema gelap. Sidebar desktop memakai komponen Sidebar shadcn dengan **`variant="inset"`** (permintaan pemilik); mobile tetap bottom-nav. Terapkan ke AppShell, halaman status, dan toolbar reader. Desain mengacu pada pola Adobe Acrobat, PDF Expert, Apple Books, Kindle, dan Readwise (permintaan pemilik): di ponsel halaman tampil penuh, kontrol mengambang dan bisa disembunyikan, zoom dengan cubit dan ketuk dua kali, scrubber halaman, pengaturan di bottom sheet. Buat pratinjau desain (dev only, data contoh) untuk Katalog, Detail Buku, dan Reader. Isi halaman Wave 2 tetap dikerjakan tiketnya masing-masing. |
+| **DoD** | • Tidak ada lagi komponen dasar ganda; semua pemakai lama sudah pindah.<br>• Setiap kontrol reader berfungsi; tidak ada tombol pajangan. Interaksi baru punya test.<br>• Pratinjau interaktif dicoba pemilik di iPhone.<br>• Pratinjau Katalog, Detail Buku, dan Reader di 360, 768, dan 1280 px, terang dan gelap, **disetujui pemilik**.<br>• Kontras teks WCAG AA, bisa dipakai penuh dengan keyboard, target sentuh ≥ 44 px di mobile.<br>• Bundle awal tetap < 200 KB gzip; pratinjau tidak ikut build produksi.<br>• `web/README.md` memuat cara memakai dan menambah komponen. |
 
 ---
 
@@ -512,7 +512,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | Done |
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | In Review |
-| AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | In Progress |
+| AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | In Review |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
@@ -618,3 +618,9 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-015 (dari AB-007) | Rapikan di `internal/enrich` saat mengerjakan tiket ini: lewati kata tanpa huruf/angka saat membentuk `intitle:`/`inauthor:`, laporkan error bila `docs` bukan array, dan tambah test untuk penyaringan majalah serta penerbit cadangan. |
 | OPS / AB-037 (dari AB-006) | CI hanya menjalankan test memori PDF dengan `-race` (batas 120 MB). Tambah langkah `go test -run TestMemoryBigFiles ./internal/pdfmeta` tanpa `-race` supaya batas 80 MB ikut terjaga, dan kecilkan subtest "tagged" (puncak 67–78 MB) agar tidak rapuh. |
 | AB-023 (dari AB-009) | Perjelas `testdata/annotations/README.md` (`contract-change`): langkah 8 tidak mengecek link referensi dan autolink yang ter-escape, itu tugas renderer; dan jaminan round-trip di §2 punya pengecualian (note dengan link tidak aman, export > 1 MB, normalisasi CRLF dan baris baru di label). |
+| Semua halaman FE Wave 2 (dari AB-042) | Sisa ruang bundle awal hanya ±18 KB gzip per halaman (kerangka ±181 dari 200 KB). Lazy-load dialog/sheet yang berat; opsi lain: lazy-load AppShell supaya login tidak ikut memuatnya. |
+| AB-032 (dari AB-042) | Lapisan teks pdf.js memakai huruf pengganti, jadi batas highlight di tengah baris bisa meleset beberapa piksel pada PDF nyata. Seleksi dengan seret mouse kadang kosong pada sebagian baris (6 dari 21 di zoom 100%, juga di versi sebelum AB-042); cari sebabnya sebelum membangun engine. Highlight berupa tombol menghalangi seleksi teks di bawahnya. |
+| AB-037 (dari AB-042) | `style-src 'self'` memblokir `<style>` yang disisipkan saat runtime (dugaan: sonner dan penguncian scroll Radix): perlu nonce/hash atau `'unsafe-inline'` untuk style. |
+| AB-024, AB-031 (dari AB-042) | AB-024: tambah "Keluar" di `UserMenu`. AB-031: isi `title` dan halaman awal di `ReaderPage`. |
+| AB-038 (dari AB-042) | Uji di HP kelas bawah: `touchmove` non-passive di area scroll reader bisa menunda awal scroll. Toast tidak berhenti saat mendapat fokus keyboard. |
+| AB-003 (sisa, dari PR #12) | Pembatalan context tidak memotong tunggu `busy_timeout` di dalam SQLite: SIGTERM saat start bisa tertunda ±5 detik. Dampak kecil; tangani bila mengganggu di AB-039. |

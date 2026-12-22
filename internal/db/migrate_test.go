@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"errors"
 	"io/fs"
 	"log/slog"
 	"net/url"
@@ -12,6 +13,7 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"time"
 )
 
 var discard = slog.New(slog.DiscardHandler)
@@ -202,4 +204,57 @@ func TestOpenConcurrentlyAppliesOnce(t *testing.T) {
 		})
 	}
 	wg.Wait()
+}
+
+// Another process may be writing to a file that is not in WAL mode yet. SQLite
+// itself does not wait then.
+func TestOpenWaitsForWriterBeforeWAL(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "x.db")
+	// COMMIT needs an exclusive lock and may meet the short read lock of a
+	// connection attempt, so this writer needs a busy_timeout too.
+	other, err := sql.Open("sqlite", dsn("file:"+path, url.Values{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other.SetMaxOpenConns(1)
+	defer func() { _ = other.Close() }()
+	if _, err := other.Exec("BEGIN IMMEDIATE"); err != nil {
+		t.Fatal(err)
+	}
+
+	pool, err := sql.Open("sqlite", dsn("file:"+path, url.Values{}, "journal_mode(WAL)"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = pool.Close() }()
+	if err := connect(ctx, pool, 50*time.Millisecond); err == nil || !strings.Contains(err.Error(), "SQLITE_BUSY") {
+		t.Errorf("after the wait: err = %v, want SQLITE_BUSY", err)
+	}
+	short, cancel := context.WithTimeout(ctx, 50*time.Millisecond)
+	defer cancel()
+	start := time.Now()
+	if _, err := Open(short, path, discard); !errors.Is(err, context.DeadlineExceeded) || time.Since(start) > busyTimeout/2 {
+		t.Errorf("cancelled: err = %v after %v, want the context error soon", err, time.Since(start))
+	}
+
+	opened := make(chan error, 1)
+	go func() {
+		d, err := Open(ctx, path, discard)
+		if err == nil {
+			err = d.Close()
+		}
+		opened <- err
+	}()
+	select {
+	case err := <-opened:
+		t.Fatalf("Open returned while the file was locked: %v", err)
+	case <-time.After(100 * time.Millisecond):
+	}
+	if _, err := other.Exec("COMMIT"); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-opened; err != nil {
+		t.Error(err)
+	}
 }

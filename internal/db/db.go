@@ -58,6 +58,9 @@ import (
 const (
 	readConns = 4
 
+	// busyTimeout is how long a connection waits for a lock of another one.
+	busyTimeout = 5 * time.Second
+
 	// closeTimeout is how long Close waits for running queries. Together with
 	// the HTTP shutdown timeout it must stay below the 10 seconds between
 	// SIGTERM and SIGKILL.
@@ -155,7 +158,7 @@ func OpenMemory(ctx context.Context, log *slog.Logger) (*DB, error) {
 // with Litestream's own.
 func dsn(uri string, extra url.Values, pragmas ...string) string {
 	q := url.Values{
-		"_pragma":      append([]string{"busy_timeout(5000)", "synchronous(NORMAL)"}, pragmas...),
+		"_pragma":      append([]string{fmt.Sprintf("busy_timeout(%d)", busyTimeout.Milliseconds()), "synchronous(NORMAL)"}, pragmas...),
 		"_time_format": {"datetime"},
 		"_timezone":    {"UTC"},
 	}
