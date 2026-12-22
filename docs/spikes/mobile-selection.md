@@ -13,28 +13,55 @@ Penanda bukti: **[uji]** diukur di spike ini · **[pemilik]** dicoba pemilik di 
 2. **Menu warna ada di bawah layar**, tidak mengambang di dekat seleksi. Di iPhone, menu Copy/Look Up/Translate
    muncul di atas seleksi dan menutupi baris di atasnya.
 3. **Mode "ketuk kata awal → ketuk kata akhir" adalah cadangan, bukan syarat AB-032.** Bangun hanya bila
-   seleksi bawaan gagal di Android. Alasannya: seleksi bawaan berfungsi di iPhone, sedangkan mode ketuk
-   belum pernah dicoba di ponsel dan pada teks pas-lebar hanya tepat 12 dari 20 ketukan dengan galat 6 px.
+   uji di Android atau iPhone gagal, menurut tabel di bawah. Alasannya: seleksi bawaan berfungsi di iPhone,
+   sedangkan mode ketuk belum pernah dicoba di ponsel. Dalam simulasi galat acak 6 px, ketukannya hanya tepat
+   12 dari 20 pada teks pas-lebar, dan 20 dari 20 mulai zoom 200%.
 4. **Simpan seleksi sebagai rentang karakter** `{page, start, end}`, lalu turunkan `quote` dan `rects` dari situ.
    Dengan begitu mode ketuk bisa ditambah tanpa mengubah engine. Tombol geser awal/akhir per kata juga bisa
    memakai model ini; disarankan untuk pengguna keyboard, tetapi bukan syarat.
 
-### Keputusan bila uji berikutnya gagal
+### Uji wajib sebelum AB-032 dinyatakan selesai
 
-Berlaku per platform. A–F adalah langkah di halaman uji; "utama" berarti A, B, dan D. Pakai baris pertama
-yang cocok.
+Jalankan di **Android Chrome** dan di **iPhone**, pada perangkat asli dengan reader sungguhan. Catat versi OS dan
+browser. Satu kode dianggap gagal bila salah satu syaratnya tidak terpenuhi.
 
-| Hasil di ponsel | Keputusan |
-| :--- | :--- |
-| Utama gagal, C pas | Bangun mode ketuk dan jadikan default di platform itu |
-| Utama gagal, C gagal | Berhenti dan rancang ulang sebelum AB-032 dilanjutkan |
-| Utama pas, E gagal, C pas | Seleksi bawaan tetap; halaman putar dicatat sebagai batasan, mode ketuk boleh ditambah untuk halaman itu |
-| Utama pas, E gagal, C gagal | Seleksi bawaan tetap; highlight di halaman putar tidak didukung di platform itu dan pengguna diberi tahu |
-| Utama pas, E pas, C gagal | Seleksi bawaan tetap; mode ketuk tidak dibuat |
-| Semua pas | Seleksi bawaan tetap; mode ketuk tidak dibuat |
+| Kode | Langkah | Lolos bila | Android | iPhone |
+| :--- | :--- | :--- | :---: | :---: |
+| A | Tahan satu kata, lalu pilih warna | hanya kata itu yang terpilih; highlight menutupinya; `quote` sama | [ ] | [ ] |
+| B | Geser gagang ke baris berikutnya melewati ruang kosong di ujung baris, lalu pilih warna; tiga kali berturut-turut tanpa memuat ulang | seleksi tidak meloncat; highlight dan `quote` sama dengan teks yang dipilih, ketiganya | [ ] | [ ] |
+| D | B setelah zoom diperbesar | sama dengan B | [ ] | [ ] |
+| E | B di halaman putar 90° | sama dengan B | [ ] | [ ] |
+| G | Lihat menu bawaan saat teks terpilih | menu tidak menutupi pilihan warna | [ ] | [ ] |
+| H | Batalkan seleksi, lalu gulir dan usap ganti halaman | keduanya tetap berfungsi | [ ] | [ ] |
 
-F (gulir dan usap dalam mode ketuk) hanya relevan bila mode ketuk dibangun. Bila F gagal, mode itu perlu
-tombol masuk/keluar yang jelas.
+Dua kode berikut menguji mode ketuk dan **hanya dijalankan bila A, B, D, atau E gagal** di platform itu:
+
+| Kode | Langkah | Lolos bila |
+| :--- | :--- | :--- |
+| C | Ketuk kata awal, lalu ketuk kata akhir di baris berikutnya. Bila hanya E yang gagal, lakukan di halaman putar | teks di antaranya terpilih tepat, boleh dengan bantuan tombol geser per kata |
+| F | Gulir dan usap ganti halaman dalam mode ketuk | halaman bergerak dan tidak ada kata terpilih |
+
+C dan F diuji dengan implementasi awal mode ketuk di branch AB-032. Prototipe spike hanya ada di branch lokal
+`ab-041-spike-code`; ia boleh menjadi contoh, tetapi tidak bisa diandalkan tersedia. Kode A–F sama dengan
+langkah di halaman uji spike; G dan H ditambahkan di sini.
+
+### Keputusan menurut hasil uji
+
+Berlaku per platform. Setiap hasil A, B, D, E, dan C jatuh ke tepat satu baris.
+
+| A, B, dan D | E | C | Keputusan |
+| :--- | :--- | :--- | :--- |
+| semua lolos | lolos | tidak diuji | Seleksi bawaan saja; mode ketuk tidak dibuat |
+| semua lolos | gagal | lolos | Seleksi bawaan tetap; mode ketuk dibuat untuk halaman putar |
+| semua lolos | gagal | gagal | Seleksi bawaan tetap; highlight di halaman putar tidak didukung di platform itu dan pengguna diberi tahu |
+| ada yang gagal | apa pun | lolos | Mode ketuk dibuat dan menjadi default di platform itu |
+| ada yang gagal | apa pun | gagal | Berhenti dan rancang ulang sebelum AB-032 dilanjutkan |
+
+F, G, dan H tidak mengubah pilihan di atas, tetapi harus diperbaiki sebelum AB-032 selesai:
+
+- F gagal: mode ketuk perlu tombol masuk/keluar yang jelas.
+- G gagal: pindahkan pilihan warna.
+- H gagal: perbaiki gestur reader.
 
 ## Hasil per browser
 
@@ -55,23 +82,14 @@ tombol masuk/keluar yang jelas.
    menggeser gagang ke baris berikutnya, memilih warna, lalu mengulang 2–3 kali. Jawabannya: "Highlight sudah
    ok". Browser dan jumlah percobaan tidak disebut.
 
-Yang **tidak** diketahui: langkah A–F tidak diselesaikan, jadi tidak ada hasil salinan, versi iOS, atau user
-agent. Halaman putar, zoom, dan mode ketuk belum diuji di iPhone.
+**Yang tidak diketahui:**
 
-### Uji wajib di Android sebelum AB-032 dinyatakan selesai
-
-Jalankan di Android Chrome pada perangkat asli, dengan reader sungguhan. Catat versi Android dan Chrome.
-
-- [ ] Tahan satu kata: hanya kata itu yang terpilih.
-- [ ] Geser gagang ke baris berikutnya, lewati ruang kosong di ujung baris: seleksi tidak meloncat.
-- [ ] Pilih warna: highlight menutupi teks yang dipilih, dan `quote` sama dengan teks itu.
-- [ ] Ulangi tiga kali berturut-turut tanpa memuat ulang halaman.
-- [ ] Ulangi setelah zoom diperbesar.
-- [ ] Ulangi di halaman putar 90°.
-- [ ] Menu bawaan Android tidak menutupi pilihan warna.
-- [ ] Gulir dan usap ganti halaman tetap berfungsi setelah seleksi dibatalkan.
-
-Di iPhone, jalankan juga butir zoom dan halaman putar, dan catat browser serta versi iOS.
+- Langkah A–F di halaman uji tidak diselesaikan, jadi tidak ada hasil salinan, versi iOS, atau user agent.
+- Halaman putar, zoom, dan mode ketuk belum diuji di iPhone.
+- Pratinjau AB-042 memakai seleksi apa adanya, tanpa pembulatan kata. Jadi bukti pembulatan kata di iPhone hanya
+  satu screenshot dari halaman uji.
+- Tepi highlight di pratinjau itu dikoreksi dengan mengukur Literata, huruf PDF contohnya yang sudah diketahui
+  (`edgeOf()` di kode AB-042). Kerapiannya tidak otomatis berlaku untuk PDF dengan huruf lain.
 
 **Batas emulasi [uji]:** tekan-lama di Chromium Linux tidak memilih kata, sudah dicoba dengan headless
 lama dan baru serta beberapa flag sentuh. Gagang seleksi dan menu Android juga tidak ada. Seleksi
