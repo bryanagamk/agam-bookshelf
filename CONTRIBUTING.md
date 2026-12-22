@@ -70,10 +70,21 @@ Commit messages: conventional style with the ticket id, e.g.
   from a feature package (import cycle); `httpx` and `app` must not import
   feature packages.
 - **OpenAPI** — the spec is split per domain:
-  `api/paths/{auth,books,uploads,progress,shelves,annotations,users}.yaml`,
-  bundled with `redocly bundle`. Only edit your domain's file. Cross-track
-  contract changes need the **`contract-change`** label (auto-merge disabled,
+  `api/paths/{auth,books,uploads,progress,shelves,annotations,users,system}.yaml`
+  (+ `api/components/{schemas,examples}/<domain>.yaml`), bundled with
+  `redocly bundle`. Conventions: [`docs/api-conventions.md`](docs/api-conventions.md);
+  layout & ownership table: [`api/README.md`](api/README.md). Only edit your
+  domain's files. Shared files (`api/openapi.yaml`, `components/parameters.yaml`,
+  `components/responses.yaml`, `components/schemas/common.yaml`) and other
+  tracks' files need the **`contract-change`** label (auto-merge disabled,
   human approval required).
+  - **Codegen:** after any spec change run `make gen` (bundle →
+    `web/src/api/schema.ts` → MSW data `web/src/mocks/handlers.generated.ts`)
+    and commit the generated files in the same PR; never edit them by hand.
+    `make lint` / CI `ci-web` run `make api-check` (redocly lint + "generated
+    files up to date").
+  - Frontend work can run entirely on MSW mocks (`web/src/mocks/`); choose
+    scenarios with `x-mock-status` / `x-mock-example` headers.
 - **Frontend routing** — each feature exports a `routes.tsx`; the main router
   only imports them.
 - **Shared components** (`web/src/components`) belong to FE-1. FE-2 builds new

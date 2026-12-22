@@ -1,0 +1,5188 @@
+openapi: 3.1.0
+info:
+  title: Agam Bookshelf API
+  version: 1.0.0
+  summary: JSON API for the Agam Bookshelf single-service PDF library.
+  description: |
+    Contract for the Agam Bookshelf backend (Go + Chi) and SPA (React).
+    Source of truth: `docs/prd.md` v2.1 and `docs/implementation-plan.md`.
+
+    **Conventions** (full text in `docs/api-conventions.md`):
+
+    * All JSON endpoints live under `/api`; `/healthz` is the only root-level JSON endpoint.
+      OPDS (`/opds`, Atom XML, HTTP Basic Auth) is intentionally **not** part of this contract.
+    * JSON bodies use `snake_case`; timestamps are RFC 3339 in UTC (`2026-12-22T10:00:00Z`).
+    * Errors always use the envelope `{"error": {"code", "message", "details"}}` (schema `Error`).
+    * Unbounded collections use cursor pagination: `?cursor=&limit=` (default 24, max 100)
+      and respond with `{"items": [...], "next_cursor": "…" | null}`.
+    * Authentication is an opaque session cookie `ab_session` (7-day sliding). Admin-only
+      operations carry `x-required-role: admin` and document `403 forbidden`.
+    * Rate-limited operations carry `x-rate-limit` and document `429 rate_limited` with `Retry-After`.
+    * State-changing requests must send an `Origin` header equal to `APP_BASE_URL`
+      (otherwise `403 origin_mismatch`).
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://book.agamtech.id
+    description: |
+      Production. Locally the same paths are served by `make dev` (Vite proxies `/api` and
+      `/healthz` to the Go server); MSW mock handlers match any origin.
+security:
+  - cookieAuth: []
+tags:
+  - name: System
+    description: Health and operational endpoints. Owner track BE-1 (AB-004).
+  - name: Auth
+    description: Login, logout and the current user's profile. Owner track BE-1 (AB-013, AB-014).
+  - name: Users
+    description: Admin user management. Owner track BE-1 (AB-014).
+  - name: Books
+    description: Catalog, search, book detail, metadata, file & cover access, Fetch Info. Owner track BE-2 (AB-015, AB-017, AB-018).
+  - name: Uploads
+    description: Presigned PDF + cover upload flow. Owner track BE-2 (AB-016).
+  - name: Progress
+    description: Reading progress sync (last-write-wins). Owner track BE-1 (AB-019).
+  - name: Shelves
+    description: Virtual shelves (private or public read-only). Owner track OPS (AB-020).
+  - name: Annotations
+    description: Bookmarks, highlights, notes, public layer, moderation, search, Markdown export/import. Owner track BE-1 (AB-021, AB-022, AB-023).
+paths:
+  /healthz:
+    get:
+      operationId: getHealth
+      tags:
+        - System
+      summary: Liveness/readiness probe
+      description: |
+        Used by the Railway healthcheck. Unauthenticated, never rate-limited, not under `/api`.
+        Returns `503` with `status: unavailable` when the database ping fails.
+      security: []
+      responses:
+        '200':
+          description: Service and database are healthy.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: ok
+                db: ok
+                version: v1.0.0
+                time: '2026-12-22T10:00:00Z'
+        '503':
+          description: Database unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                status: unavailable
+                db: error
+                version: v1.0.0
+                time: '2026-12-22T10:00:00Z'
+  /api/auth/login:
+    post:
+      operationId: login
+      tags:
+        - Auth
+      summary: Log in with email + password
+      description: |
+        On success sets the `ab_session` cookie (opaque token, 7-day sliding expiry) and returns the
+        user. Failed attempts are counted **per client IP**: after 5 failures the IP is locked for
+        15 minutes and every attempt (even with correct credentials) gets `429` + `Retry-After`.
+        The FE 401 interceptor must not redirect on this endpoint (`invalid_credentials`).
+        Like every mutating request, `login` is subject to the `Origin` check (`403 origin_mismatch`).
+      security: []
+      x-rate-limit:
+        bucket: login_failures
+        limit: 5
+        window_seconds: 900
+        key: ip
+        counts: failed_attempts_only
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+            example:
+              email: budi@example.com
+              password: rahasia-budi-123
+      responses:
+        '200':
+          description: Logged in.
+          headers:
+            Set-Cookie:
+              description: Session cookie.
+              schema:
+                type: string
+              example: ab_session=q8Xv0n3fM2kZ7yTj1cWbR4uE9sLhA6pD; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              examples:
+                budi:
+                  $ref: '#/components/examples/LoginBudi'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          description: Wrong email or password (`invalid_credentials`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                invalidCredentials:
+                  $ref: '#/components/examples/ErrorInvalidCredentials'
+        '403':
+          description: '`Origin` header does not match `APP_BASE_URL` (`origin_mismatch`). `login` is a mutating request and is subject to the Origin check like every other one.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: origin_mismatch
+                  message: Origin permintaan tidak diizinkan.
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '429':
+          description: IP locked after 5 failed attempts (15 minutes).
+          headers:
+            Retry-After:
+              description: Seconds until the lock expires.
+              schema:
+                type: integer
+                minimum: 1
+              example: 900
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                locked:
+                  $ref: '#/components/examples/ErrorLoginLocked'
+  /api/auth/logout:
+    post:
+      operationId: logout
+      tags:
+        - Auth
+      summary: Log out (revoke current session)
+      description: Idempotent. Deletes the session row (if any) and clears the cookie. Always `204`.
+      security: []
+      responses:
+        '204':
+          description: Logged out.
+          headers:
+            Set-Cookie:
+              schema:
+                type: string
+              example: ab_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/auth/me:
+    get:
+      operationId: getMe
+      tags:
+        - Auth
+      summary: Current user
+      description: Used by the SPA auth context on boot. `401` means "not logged in".
+      responses:
+        '200':
+          description: The authenticated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              examples:
+                budi:
+                  $ref: '#/components/examples/UserBudi'
+                admin:
+                  $ref: '#/components/examples/UserAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    patch:
+      operationId: updateMe
+      tags:
+        - Auth
+      summary: Change own display name
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MeUpdate'
+            example:
+              display_name: Budi Santoso
+      responses:
+        '200':
+          description: Updated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              example:
+                id: 2
+                email: budi@example.com
+                display_name: Budi Santoso
+                role: reader
+                created_at: '2026-12-02T09:15:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/auth/me/password:
+    patch:
+      operationId: changeMyPassword
+      tags:
+        - Auth
+      summary: Change own password
+      description: |
+        Verifies `current_password`, stores the new argon2id hash and **revokes all other sessions**
+        of the user (the current session stays valid). A wrong current password is a `422`
+        (not `401`, so the FE does not log the user out).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+            example:
+              current_password: rahasia-budi-123
+              new_password: lebih-rahasia-456
+      responses:
+        '204':
+          description: Password changed.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          description: Validation failed or wrong current password.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                wrongCurrent:
+                  $ref: '#/components/examples/ErrorWrongCurrentPassword'
+  /api/users:
+    get:
+      operationId: listUsers
+      tags:
+        - Users
+      summary: List users (admin)
+      description: Ordered by `id` ascending.
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of users.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPage'
+              examples:
+                all:
+                  $ref: '#/components/examples/UserPageAll'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: createUser
+      tags:
+        - Users
+      summary: Create a user (admin)
+      description: '`display_name` defaults to the local part of the email truncated to 50 characters; `role` defaults to `reader`.'
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+            example:
+              email: dewi@example.com
+              password: sementara-dewi-789
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location:
+              schema:
+                type: string
+              example: /api/users/4
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              examples:
+                dewi:
+                  $ref: '#/components/examples/UserCreated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: Email already registered (`duplicate`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                duplicateEmail:
+                  $ref: '#/components/examples/ErrorDuplicateEmail'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/users/{userId}:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: getUser
+      tags:
+        - Users
+      summary: Get a user (admin)
+      x-required-role: admin
+      responses:
+        '200':
+          description: The user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              examples:
+                budi:
+                  $ref: '#/components/examples/UserBudi'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateUser
+      tags:
+        - Users
+      summary: Change role and/or display name (admin)
+      description: Demoting the last remaining admin (including oneself) → `409 last_admin`.
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+            example:
+              display_name: Siti R.
+              role: admin
+      responses:
+        '200':
+          description: Updated user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/User'
+              example:
+                id: 3
+                email: siti@example.com
+                display_name: Siti R.
+                role: admin
+                created_at: '2026-12-03T10:30:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Would leave the system without an admin (`last_admin`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                lastAdmin:
+                  $ref: '#/components/examples/ErrorLastAdmin'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteUser
+      tags:
+        - Users
+      summary: Delete a user and all their data (admin)
+      description: |
+        Permanently deletes the user with sessions, progress, shelves, bookmarks, highlights and
+        notes — **including public annotations** (PRD D20). Deleting the last admin → `409 last_admin`.
+      x-required-role: admin
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: Cannot delete the last admin (`last_admin`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                lastAdmin:
+                  $ref: '#/components/examples/ErrorLastAdmin'
+  /api/users/{userId}/reset-password:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    post:
+      operationId: resetUserPassword
+      tags:
+        - Users
+      summary: Set a new password for a user (admin)
+      description: |
+        There is no email delivery: the admin sets the new password and tells the user out of band.
+        **Revokes all sessions** of that user.
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+            example:
+              new_password: reset-budi-2026
+      responses:
+        '204':
+          description: Password reset; the user's sessions were revoked.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/books:
+    get:
+      operationId: listBooks
+      tags:
+        - Books
+      summary: List / search the catalog
+      description: |
+        Catalog grid/list and search (AB-017, AB-025). FTS5 prefix match over title, description,
+        authors, tags and series, ranked by `bm25` when `sort=relevance`. Filters combine with AND.
+        Each item embeds the current user's `progress` for the badge.
+        Pagination is keyset-based and stable (no duplicates/gaps while paging).
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/BookSort'
+        - $ref: '#/components/parameters/AuthorFilter'
+        - $ref: '#/components/parameters/TagFilter'
+        - $ref: '#/components/parameters/SeriesFilter'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of books.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookPage'
+              examples:
+                newest:
+                  $ref: '#/components/examples/BookPageNewest'
+                search:
+                  $ref: '#/components/examples/BookPageSearch'
+                series:
+                  $ref: '#/components/examples/BookPageSeries'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/books/continue-reading:
+    get:
+      operationId: listContinueReading
+      tags:
+        - Books
+      summary: '"Lanjutkan membaca" shelf'
+      description: |
+        Books whose current-user progress status is `reading`, most recently read first
+        (`reading_progress.updated_at` desc). Bounded list, not paginated.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of books.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 24
+            default: 12
+      responses:
+        '200':
+          description: Books in progress.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookList'
+              examples:
+                reading:
+                  $ref: '#/components/examples/BookListContinueReading'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/books/{bookId}:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: getBook
+      tags:
+        - Books
+      summary: Book detail (incl. current user's progress)
+      responses:
+        '200':
+          description: Book detail.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookDetail'
+              examples:
+                cleanArchitecture:
+                  $ref: '#/components/examples/BookDetailCleanArchitecture'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateBook
+      tags:
+        - Books
+      summary: Edit book metadata (admin)
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookUpdate'
+            examples:
+              bumiManusia:
+                $ref: '#/components/examples/BookUpdateBumiManusia'
+      responses:
+        '200':
+          description: Updated book.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookDetail'
+              examples:
+                bumiManusia:
+                  $ref: '#/components/examples/BookDetailBumiManusiaUpdated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteBook
+      tags:
+        - Books
+      summary: Delete a book permanently (admin)
+      description: |
+        Deletes the record, the PDF and cover objects in R2, all reading progress, shelf entries and
+        **all annotations of all users** for the book (cascade, PRD D19). The UI must show
+        `getBookDeleteImpact` first. Irreversible.
+      x-required-role: admin
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/books/{bookId}/file:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: getBookFile
+      tags:
+        - Books
+      summary: Read or download the PDF (302 to presigned GET)
+      description: |
+        Checks the session, then redirects to a presigned R2 GET URL (TTL 15 minutes) whose
+        response carries `Content-Disposition: <disposition>; filename="<safe-title>.pdf"`
+        (illegal filename characters removed). HTTP Range requests (pdf.js) go straight to R2.
+        Response is `Cache-Control: no-store`.
+      parameters:
+        - name: disposition
+          in: query
+          required: false
+          description: '`inline` for the reader (pdf.js), `attachment` for the Download button.'
+          schema:
+            type: string
+            enum:
+              - inline
+              - attachment
+            default: inline
+      responses:
+        '302':
+          description: Redirect to the presigned R2 URL.
+          headers:
+            Location:
+              description: Presigned R2 GET URL.
+              schema:
+                type: string
+                format: uri
+              example: https://abc123.r2.cloudflarestorage.com/agam-bookshelf/books/3f2b9c1e-6a7d-4f0e-8b5a-1c2d3e4f5a6b.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=5d41402abc4b2a76
+            Cache-Control:
+              schema:
+                type: string
+              example: no-store
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/books/{bookId}/cover:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: getBookCover
+      tags:
+        - Books
+      summary: Cover image (302 to presigned GET)
+      description: |
+        Redirects to a presigned R2 GET for the cover JPEG. The redirect itself is cacheable by the
+        browser (`Cache-Control: private, max-age=600`, shorter than the 15-minute URL TTL); use the
+        versioned `cover_url` from `Book` so a replaced cover busts the cache. `404` when the book has
+        no cover (UI shows a placeholder).
+      parameters:
+        - name: v
+          in: query
+          required: false
+          description: Cache-busting version token copied from `cover_url`; ignored by the server.
+          schema:
+            type: string
+            maxLength: 32
+      responses:
+        '302':
+          description: Redirect to the presigned R2 URL.
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+              example: https://abc123.r2.cloudflarestorage.com/agam-bookshelf/covers/3f2b9c1e-6a7d-4f0e-8b5a-1c2d3e4f5a6b.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=7f9a2b
+            Cache-Control:
+              schema:
+                type: string
+              example: private, max-age=600
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: replaceBookCover
+      tags:
+        - Books
+      summary: Replace the cover (admin)
+      description: |
+        Raw JPEG body (the client converts/resizes to JPEG, max width 600 px). Max 2 MB.
+        The old cover object is deleted. Returns the book with a new versioned `cover_url`.
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              contentMediaType: image/jpeg
+              maxLength: 2097152
+      responses:
+        '200':
+          description: Book with the new cover.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookDetail'
+              examples:
+                bumiManusia:
+                  $ref: '#/components/examples/BookDetailBumiManusiaUpdated'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+  /api/books/{bookId}/delete-impact:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: getBookDeleteImpact
+      tags:
+        - Books
+      summary: Preview what deleting a book removes (admin)
+      x-required-role: admin
+      responses:
+        '200':
+          description: Impact counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeleteImpact'
+              examples:
+                cleanArchitecture:
+                  $ref: '#/components/examples/DeleteImpactCleanArchitecture'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/books/{bookId}/enrich:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: enrichBook
+      tags:
+        - Books
+      summary: Fetch Info candidates (admin)
+      description: |
+        Queries Open Library (primary) then Google Books (fallback), 5 s timeout each, generic
+        User-Agent. By default uses the book's ISBN, else title + first author; the query params
+        override. Never writes to the DB. An empty `candidates` list is a normal 200; `502` only when
+        every provider failed.
+      x-required-role: admin
+      parameters:
+        - name: isbn
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 17
+        - name: title
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 500
+        - name: author
+          in: query
+          required: false
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        '200':
+          description: Candidate metadata.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EnrichResponse'
+              examples:
+                bumiManusia:
+                  $ref: '#/components/examples/EnrichBumiManusia'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '502':
+          description: All metadata providers failed or timed out.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                upstream:
+                  $ref: '#/components/examples/ErrorEnrichUpstream'
+  /api/authors:
+    get:
+      operationId: listAuthors
+      tags:
+        - Books
+      summary: List authors (filter & autocomplete)
+      description: Sorted by name (case-insensitive). Only authors with at least one book.
+      parameters:
+        - $ref: '#/components/parameters/NameQ'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Authors.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthorPage'
+              examples:
+                all:
+                  $ref: '#/components/examples/AuthorPageAll'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/tags:
+    get:
+      operationId: listTags
+      tags:
+        - Books
+      summary: List tags (filter & autocomplete)
+      description: Sorted by name. Only tags with at least one book.
+      parameters:
+        - $ref: '#/components/parameters/NameQ'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Tags.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TagPage'
+              examples:
+                all:
+                  $ref: '#/components/examples/TagPageAll'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/series:
+    get:
+      operationId: listSeries
+      tags:
+        - Books
+      summary: List series (filter & autocomplete)
+      description: Distinct non-empty `books.series` values, sorted by name.
+      parameters:
+        - $ref: '#/components/parameters/NameQ'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: Series.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeriesPage'
+              examples:
+                all:
+                  $ref: '#/components/examples/SeriesPageAll'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/uploads:
+    post:
+      operationId: createUpload
+      tags:
+        - Uploads
+      summary: Start an upload (presigned PUT URLs for PDF + cover) (admin)
+      description: |
+        Validates the file name (`.pdf`) and declared size (≤ `MAX_UPLOAD_MB`, default 500 MB) and
+        returns presigned R2 PUT URLs (TTL 15 minutes) for the PDF and, if requested, the cover JPEG.
+        Nothing is created in the DB yet. Uncompleted uploads are purged after 24 h.
+
+        **Rate limit:** the `uploads` bucket (30 requests/min/user) is shared with `completeUpload`, so
+        every file costs **2 requests** (≈ 15 files/min). AB-027 must honour `Retry-After` on `429`
+        (pause the queue, then resume) instead of failing the file.
+      x-required-role: admin
+      x-rate-limit:
+        bucket: uploads
+        limit: 30
+        window_seconds: 60
+        key: user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UploadCreate'
+            examples:
+              withCover:
+                summary: PDF with client-rendered cover
+                value:
+                  filename: Sang Pemimpi - Andrea Hirata.pdf
+                  size_bytes: 5242880
+                  cover:
+                    size_bytes: 48213
+              withoutCover:
+                summary: Cover rendering failed in the browser
+                value:
+                  filename: clean-architecture.pdf
+                  size_bytes: 8734112
+      responses:
+        '201':
+          description: Upload session created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadSession'
+              examples:
+                withCover:
+                  summary: Presigned URLs for PDF + cover
+                  value:
+                    upload_id: 0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90
+                    pdf:
+                      url: https://abc123.r2.cloudflarestorage.com/agam-bookshelf/uploads/0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261222T100000Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=9e107d9d372bb682
+                      method: PUT
+                      headers:
+                        Content-Type: application/pdf
+                      expires_at: '2026-12-22T10:15:00Z'
+                    cover:
+                      url: https://abc123.r2.cloudflarestorage.com/agam-bookshelf/uploads/0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Date=20261222T100000Z&X-Amz-Expires=900&X-Amz-SignedHeaders=content-type%3Bhost&X-Amz-Signature=e4d909c290d0fb1c
+                      method: PUT
+                      headers:
+                        Content-Type: image/jpeg
+                      expires_at: '2026-12-22T10:15:00Z'
+                    expires_at: '2026-12-23T10:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          description: Declared PDF size exceeds `MAX_UPLOAD_MB` (or cover > 2 MB).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: payload_too_large
+                  message: Ukuran file melebihi batas 500 MB.
+                  details:
+                    max_bytes: 524288000
+        '422':
+          description: Validation failed (e.g. file name does not end in `.pdf`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: validation_failed
+                  message: Hanya file PDF yang didukung.
+                  details:
+                    fields:
+                      filename: harus berekstensi .pdf
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/uploads/{uploadId}/complete:
+    parameters:
+      - $ref: '#/components/parameters/UploadId'
+    post:
+      operationId: completeUpload
+      tags:
+        - Uploads
+      summary: Finish an upload and create the book (admin)
+      description: |
+        The server streams the uploaded PDF object from R2 and:
+
+        1. if the PDF object does not exist yet → `409 upload_incomplete` (session **kept**, retryable);
+        2. checks the actual size (≤ `MAX_UPLOAD_MB`, else `413`) and the magic bytes `%PDF-`
+           (else `422 invalid_pdf`);
+        3. rejects PDFs that need a **user password** → `422 password_protected` (owner-password-only
+           PDFs are accepted);
+        4. computes SHA-256; if a book with that hash exists → `200 status: skipped_duplicate` +
+           `existing_book_id`, and the uploaded objects are deleted. A concurrent upload of the same file
+           that loses the race on the `UNIQUE(file_sha256)` constraint is also reported as
+           `skipped_duplicate` (never a 5xx);
+        5. validates the cover object, if any (≤ 2 MB and starts with `FF D8 FF`). A missing or invalid
+           cover **never fails the upload**: the book is created with `cover_url: null` and
+           `cover_status: missing | invalid`;
+        6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count, moves objects
+           to `books/{uuid}.pdf` / `covers/{uuid}.jpg`, creates the book + FTS row → `200 status: created`.
+
+        **Session lifecycle**
+
+        | Outcome | Session | Objects | Client retry button |
+        | :--- | :--- | :--- | :--- |
+        | `200` created / skipped_duplicate | consumed | moved / deleted | — (done) |
+        | `409 upload_incomplete` | kept | kept | re-PUT the PDF if needed, then call `completeUpload` again |
+        | `413`, `422` (`invalid_pdf`, `password_protected`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
+        | `5xx` / network error | kept | kept | call `completeUpload` again (until `expires_at`) |
+        | `404` (unknown, consumed or expired session) | — | — | start over with `createUpload` |
+        | `429` | kept | kept | wait `Retry-After`, then call `completeUpload` again |
+
+        Expired sessions (24 h) are purged with their objects by the background cleanup job.
+      x-required-role: admin
+      x-rate-limit:
+        bucket: uploads
+        limit: 30
+        window_seconds: 60
+        key: user
+      responses:
+        '200':
+          description: Upload processed (created or skipped as duplicate).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadResult'
+              examples:
+                created:
+                  summary: New book created
+                  value:
+                    upload_id: 0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90
+                    status: created
+                    book:
+                      id: 6
+                      title: Sang Pemimpi
+                      authors:
+                        - Andrea Hirata
+                      tags: []
+                      series: null
+                      series_index: null
+                      language: id
+                      published_year: 2006
+                      page_count: 292
+                      cover_url: /api/books/6/cover?v=20261222100500
+                      progress: null
+                      created_at: '2026-12-22T10:05:00Z'
+                      updated_at: '2026-12-22T10:05:00Z'
+                    existing_book_id: null
+                    cover_status: ok
+                createdWithoutCover:
+                  summary: Created, but the cover object was missing
+                  value:
+                    upload_id: 5c8a1f22-9d3e-4b6a-8f01-2e3d4c5b6a79
+                    status: created
+                    book:
+                      id: 7
+                      title: Edensor
+                      authors:
+                        - Andrea Hirata
+                      tags: []
+                      series: null
+                      series_index: null
+                      language: id
+                      published_year: 2007
+                      page_count: 288
+                      cover_url: null
+                      progress: null
+                      created_at: '2026-12-22T10:07:00Z'
+                      updated_at: '2026-12-22T10:07:00Z'
+                    existing_book_id: null
+                    cover_status: missing
+                skippedDuplicate:
+                  summary: Same SHA-256 already in the collection
+                  value:
+                    upload_id: 7d3e2a10-5b4c-4e8f-a1b2-c3d4e5f60718
+                    status: skipped_duplicate
+                    book:
+                      id: 1
+                      title: Clean Architecture
+                      authors:
+                        - Robert C. Martin
+                      tags:
+                        - arsitektur-perangkat-lunak
+                        - pemrograman
+                      series: null
+                      series_index: null
+                      language: en
+                      published_year: 2017
+                      page_count: 432
+                      cover_url: /api/books/1/cover?v=20261205070000
+                      progress: null
+                      created_at: '2026-12-05T07:00:00Z'
+                      updated_at: '2026-12-05T07:00:00Z'
+                    existing_book_id: 1
+                    cover_status: ok
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The PDF object was not found in storage yet (`upload_incomplete`). Session and objects are kept; PUT the PDF, then retry `completeUpload`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: upload_incomplete
+                  message: File PDF belum selesai diunggah.
+        '413':
+          description: Actual object size exceeds `MAX_UPLOAD_MB` (session consumed, objects deleted).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: payload_too_large
+                  message: Ukuran file melebihi batas 500 MB.
+                  details:
+                    max_bytes: 524288000
+        '422':
+          description: Not a PDF (`invalid_pdf`) or requires a user password (`password_protected`). Session consumed, objects deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                passwordProtected:
+                  summary: PDF needs a user password
+                  value:
+                    error:
+                      code: password_protected
+                      message: PDF dilindungi password dan tidak dapat diunggah.
+                invalidPdf:
+                  summary: Magic bytes are not %PDF-
+                  value:
+                    error:
+                      code: invalid_pdf
+                      message: File bukan PDF yang valid.
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        5XX:
+          description: Transient server/storage error. Session and objects are kept; retry `completeUpload` until `expires_at`.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: internal_error
+                  message: Terjadi kesalahan pada server. Coba lagi.
+  /api/books/{bookId}/progress:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: getProgress
+      tags:
+        - Progress
+      summary: Current user's reading progress for a book
+      description: |
+        Never `404` for a visible book: when there is no row yet it returns `200` with the default unread
+        object (page 1, 0 %, `unread`, timestamps `null`) — same shape as a stored row. (Embedded
+        `Book.progress` is `null` in that case.)
+      responses:
+        '200':
+          description: Progress.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReadingProgress'
+              examples:
+                reading:
+                  summary: Budi is on page 120 of Clean Architecture
+                  value:
+                    book_id: 1
+                    page: 120
+                    percentage: 27.78
+                    status: reading
+                    client_updated_at: '2026-12-21T20:14:05Z'
+                    updated_at: '2026-12-21T20:14:06Z'
+                neverOpened:
+                  summary: No progress row yet
+                  value:
+                    book_id: 2
+                    page: 1
+                    percentage: 0
+                    status: unread
+                    client_updated_at: null
+                    updated_at: null
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    put:
+      operationId: putProgress
+      tags:
+        - Progress
+      summary: Save reading progress (last-write-wins)
+      description: |
+        Called debounced by the reader (≤ 1 request / 5 s and on page change, AB-031) and by the
+        detail page for a manual status change. See `ProgressUpdate` for LWW and status rules.
+        A stale write (older `client_updated_at`) is **not** an error: `200` with `applied: false`
+        and the stored (newer) state.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgressUpdate'
+            examples:
+              readerSync:
+                summary: Automatic sync from the reader (status derived)
+                value:
+                  page: 121
+                  percentage: 28.01
+                  client_updated_at: '2026-12-22T10:00:00Z'
+              manualFinished:
+                summary: Manual status from the detail page (position unchanged)
+                value:
+                  status: finished
+                  client_updated_at: '2026-12-22T10:01:00Z'
+      responses:
+        '200':
+          description: Stored state after the write.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProgressWriteResult'
+              examples:
+                applied:
+                  summary: Write accepted
+                  value:
+                    book_id: 1
+                    page: 121
+                    percentage: 28.01
+                    status: reading
+                    client_updated_at: '2026-12-22T10:00:00Z'
+                    updated_at: '2026-12-22T10:00:01Z'
+                    applied: true
+                manualFinished:
+                  summary: After the status-only write (page/percentage kept)
+                  value:
+                    book_id: 1
+                    page: 121
+                    percentage: 28.01
+                    status: finished
+                    client_updated_at: '2026-12-22T10:01:00Z'
+                    updated_at: '2026-12-22T10:01:01Z'
+                    applied: true
+                stale:
+                  summary: Another device already wrote a newer position
+                  value:
+                    book_id: 1
+                    page: 140
+                    percentage: 32.41
+                    status: reading
+                    client_updated_at: '2026-12-22T10:03:00Z'
+                    updated_at: '2026-12-22T10:03:01Z'
+                    applied: false
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    post:
+      operationId: postProgressBeacon
+      tags:
+        - Progress
+      summary: Save reading progress via navigator.sendBeacon
+      description: |
+        Same semantics as `putProgress`, for `navigator.sendBeacon()` on `pagehide` /
+        `visibilitychange` (beacons can only POST). Accepts the JSON body as `application/json`
+        **or** `text/plain` (what `sendBeacon(url, string)` sends). The session cookie and `Origin`
+        header are checked as usual. Always answers `204` on success (beacon responses are ignored).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProgressUpdate'
+            example:
+              page: 122
+              percentage: 28.24
+              client_updated_at: '2026-12-22T10:02:30Z'
+          text/plain:
+            schema:
+              type: string
+              description: JSON text of a `ProgressUpdate`.
+            example: '{"page":122,"percentage":28.24,"client_updated_at":"2026-12-22T10:02:30Z"}'
+      responses:
+        '204':
+          description: Accepted (applied or ignored as stale).
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/shelves:
+    get:
+      operationId: listShelves
+      tags:
+        - Shelves
+      summary: List own shelves + other users' public shelves
+      responses:
+        '200':
+          description: Shelves visible to the current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShelfList'
+              examples:
+                budi:
+                  summary: As seen by Budi
+                  value:
+                    items:
+                      - id: 1
+                        name: Favorit
+                        is_public: true
+                        owner:
+                          id: 2
+                          display_name: Budi
+                        is_owner: true
+                        book_count: 2
+                      - id: 2
+                        name: Untuk dibaca
+                        is_public: false
+                        owner:
+                          id: 2
+                          display_name: Budi
+                        is_owner: true
+                        book_count: 2
+                      - id: 3
+                        name: Sastra Indonesia
+                        is_public: true
+                        owner:
+                          id: 3
+                          display_name: Siti Rahma
+                        is_owner: false
+                        book_count: 3
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+    post:
+      operationId: createShelf
+      tags:
+        - Shelves
+      summary: Create a shelf
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShelfCreate'
+            example:
+              name: Bacaan liburan
+              is_public: false
+      responses:
+        '201':
+          description: Created.
+          headers:
+            Location:
+              schema:
+                type: string
+              example: /api/shelves/4
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shelf'
+              example:
+                id: 4
+                name: Bacaan liburan
+                is_public: false
+                owner:
+                  id: 2
+                  display_name: Budi
+                is_owner: true
+                book_count: 0
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '409':
+          description: The user already has a shelf with this name (`duplicate`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: duplicate
+                  message: Anda sudah punya rak dengan nama ini.
+                  details:
+                    field: name
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/shelves/{shelfId}:
+    parameters:
+      - $ref: '#/components/parameters/ShelfId'
+    get:
+      operationId: getShelf
+      tags:
+        - Shelves
+      summary: Get a shelf
+      responses:
+        '200':
+          description: The shelf.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shelf'
+              example:
+                id: 3
+                name: Sastra Indonesia
+                is_public: true
+                owner:
+                  id: 3
+                  display_name: Siti Rahma
+                is_owner: false
+                book_count: 3
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateShelf
+      tags:
+        - Shelves
+      summary: Rename a shelf or toggle public (owner only)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShelfUpdate'
+            example:
+              name: Favorit sepanjang masa
+      responses:
+        '200':
+          description: Updated shelf.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Shelf'
+              example:
+                id: 1
+                name: Favorit sepanjang masa
+                is_public: true
+                owner:
+                  id: 2
+                  display_name: Budi
+                is_owner: true
+                book_count: 2
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteShelf
+      tags:
+        - Shelves
+      summary: Delete a shelf (owner only; books are not deleted)
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/shelves/{shelfId}/books:
+    parameters:
+      - $ref: '#/components/parameters/ShelfId'
+    get:
+      operationId: listShelfBooks
+      tags:
+        - Shelves
+      summary: List books on a shelf (catalog query)
+      description: Same query semantics and response shape as `listBooks`, restricted to the shelf.
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - $ref: '#/components/parameters/BookSort'
+        - $ref: '#/components/parameters/AuthorFilter'
+        - $ref: '#/components/parameters/TagFilter'
+        - $ref: '#/components/parameters/SeriesFilter'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of books.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookPage'
+              examples:
+                tetralogi:
+                  $ref: '#/components/examples/BookPageSeries'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/shelves/{shelfId}/books/{bookId}:
+    parameters:
+      - $ref: '#/components/parameters/ShelfId'
+      - $ref: '#/components/parameters/BookId'
+    post:
+      operationId: addBookToShelf
+      tags:
+        - Shelves
+      summary: Add a book to a shelf (owner only, idempotent)
+      description: Adding a book that is already on the shelf is a no-op `204`.
+      responses:
+        '204':
+          description: Book is on the shelf.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    delete:
+      operationId: removeBookFromShelf
+      tags:
+        - Shelves
+      summary: Remove a book from a shelf (owner only, idempotent)
+      description: Removing a book that is not on the shelf is a no-op `204`.
+      responses:
+        '204':
+          description: Book is not on the shelf.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/books/{bookId}/annotations:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: getBookAnnotations
+      tags:
+        - Annotations
+      summary: All of my bookmarks, highlights and notes for a book (one request)
+      description: Loaded by the reader on open (AB-033). Target < 100 ms for 1 000 items.
+      responses:
+        '200':
+          description: The current user's annotations for the book.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookAnnotations'
+              examples:
+                budi:
+                  $ref: '#/components/examples/BookAnnotationsBudi'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/books/{bookId}/annotations/public:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: listPublicAnnotations
+      tags:
+        - Annotations
+      summary: Public annotations of other users for a book
+      description: |
+        Public highlights (with their notes) and public page notes of **other** users, with the
+        owner's `display_name` (AB-022, AB-034). Private annotations never appear here.
+      responses:
+        '200':
+          description: Public layer for the book.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PublicAnnotations'
+              examples:
+                forBudi:
+                  $ref: '#/components/examples/PublicAnnotationsForBudi'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/books/{bookId}/annotations/export:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: exportBookAnnotations
+      tags:
+        - Annotations
+      summary: Export my annotations for a book as Markdown
+      description: |
+        Downloads the caller's own bookmarks, highlights and notes for the book in the PRD §4.1
+        format v1 (encoder rules in `testdata/annotations/README.md`). Visibility is not exported.
+        Works (with no items) even when the user has no annotations.
+      responses:
+        '200':
+          description: Markdown file.
+          headers:
+            Content-Disposition:
+              schema:
+                type: string
+              example: attachment; filename="clean-architecture-anotasi.md"
+          content:
+            text/markdown:
+              schema:
+                type: string
+              examples:
+                budi:
+                  $ref: '#/components/examples/ExportBudiCleanArchitecture'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/annotations:
+    get:
+      operationId: searchAnnotations
+      tags:
+        - Annotations
+      summary: Search my highlights & notes across books ("Semua Anotasi")
+      description: |
+        Lists the caller's highlights (with their note) and page notes across all books (AB-023,
+        AB-035). `q` runs FTS5 over highlight quotes **and** note bodies (a highlight matches when
+        its quote or its note matches). Ordering: `bm25` rank when `q` is present, otherwise
+        `created_at` descending. `color` only matches highlights (page notes are excluded when
+        `color` is set). `type=note` returns every note: page notes plus highlights that have a note.
+        Bookmarks are not included.
+      parameters:
+        - $ref: '#/components/parameters/Q'
+        - name: book
+          in: query
+          required: false
+          description: Restrict to one book id.
+          schema:
+            $ref: '#/components/schemas/Id'
+          example: 1
+        - name: color
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/HighlightColor'
+        - name: type
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/AnnotationTypeFilter'
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of annotations.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnotationSearchPage'
+              examples:
+                all:
+                  $ref: '#/components/examples/AnnotationSearchBudiAll'
+                query:
+                  $ref: '#/components/examples/AnnotationSearchBudiQuery'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/annotations/import:
+    post:
+      operationId: importAnnotations
+      tags:
+        - Annotations
+      summary: Import an exported Markdown file (merge, partial, with dry-run preview)
+      description: |
+        Body = the raw `.md` file (max **1 MB**, checked before parsing → `413`). The target book is
+        found by `book_sha256` (none → `422 sha_mismatch`).
+
+        * `dry_run=true` → parse, validate and compute per-item `added | skipped | failed` without
+          writing anything (preview step of AB-035).
+        * `dry_run=false` (default) → same report, and every `added` item is stored **in one
+          transaction**, owned by the importer and **private**. Items that fail are skipped and
+          reported (partial import, PRD D21). Re-importing the same file → all `skipped`.
+
+        Duplicate identity (merge): bookmark = same page; highlight = page + quote + rects + note
+        body; page note = page + body. Compared against the importer's existing annotations on that
+        book and against earlier items in the same file. File-level problems (no/invalid
+        front-matter, unknown version, unknown hash, too large) reject the whole file. Full parsing
+        rules: `testdata/annotations/README.md`.
+      x-rate-limit:
+        bucket: import
+        limit: 30
+        window_seconds: 60
+        key: user
+      parameters:
+        - name: dry_run
+          in: query
+          required: false
+          schema:
+            type: boolean
+            default: false
+          example: true
+      requestBody:
+        required: true
+        description: |
+          Send the file as the raw body, e.g.
+          `fetch(url, {method: 'POST', body: file, headers: {'Content-Type': 'text/markdown'}})`.
+        content:
+          text/markdown:
+            schema:
+              type: string
+              maxLength: 1048576
+            examples:
+              budiExport:
+                $ref: '#/components/examples/ExportBudiCleanArchitecture'
+          text/plain:
+            schema:
+              type: string
+              maxLength: 1048576
+      responses:
+        '200':
+          description: Import report (preview when `dry_run=true`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImportReport'
+              examples:
+                dryRunValid:
+                  $ref: '#/components/examples/ImportReportValidBasicDryRun'
+                reimport:
+                  $ref: '#/components/examples/ImportReportValidBasicReimport'
+                partial:
+                  $ref: '#/components/examples/ImportReportMixedInvalid'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          description: File larger than 1 MB.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                tooLarge:
+                  $ref: '#/components/examples/ErrorImportTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: Whole file rejected (`sha_mismatch`, `unsupported_format_version`, `invalid_format`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                shaMismatch:
+                  $ref: '#/components/examples/ErrorImportShaMismatch'
+                wrongVersion:
+                  $ref: '#/components/examples/ErrorImportWrongVersion'
+                invalidFormat:
+                  $ref: '#/components/examples/ErrorImportInvalidFormat'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/bookmarks:
+    post:
+      operationId: createBookmark
+      tags:
+        - Annotations
+      summary: Bookmark a page (idempotent upsert)
+      description: |
+        **Toggle semantics** (one bookmark per user, book and page): the reader's bookmark button
+        calls `createBookmark` when the page is not bookmarked and `deleteBookmark` when it is.
+        `createBookmark` is idempotent: if a bookmark already exists on that page it is returned
+        with `200` (its `label` is updated when `label` is sent); otherwise it is created with `201`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookmarkCreate'
+            example:
+              book_id: 1
+              page: 20
+              label: Mulai bab 3
+      responses:
+        '200':
+          description: Bookmark already existed on this page (returned, label possibly updated).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bookmark'
+              examples:
+                existing:
+                  $ref: '#/components/examples/BookmarkP20'
+        '201':
+          description: Bookmark created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bookmark'
+              examples:
+                created:
+                  $ref: '#/components/examples/BookmarkP20'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/bookmarks/{bookmarkId}:
+    parameters:
+      - $ref: '#/components/parameters/BookmarkId'
+    get:
+      operationId: getBookmark
+      tags:
+        - Annotations
+      summary: Get one of my bookmarks
+      responses:
+        '200':
+          description: The bookmark.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bookmark'
+              examples:
+                p20:
+                  $ref: '#/components/examples/BookmarkP20'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateBookmark
+      tags:
+        - Annotations
+      summary: Change a bookmark's label
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookmarkUpdate'
+            example:
+              label: Mulai bab 3
+      responses:
+        '200':
+          description: Updated bookmark.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bookmark'
+              examples:
+                p20:
+                  $ref: '#/components/examples/BookmarkP20'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteBookmark
+      tags:
+        - Annotations
+      summary: Remove a bookmark
+      description: '`404` if it does not exist (or is not yours); the toggle UI may treat `404` as success.'
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/highlights:
+    post:
+      operationId: createHighlight
+      tags:
+        - Annotations
+      summary: Create a highlight from a text selection
+      description: |
+        `rects` come from the highlight engine (AB-032), normalised 0–1 with `x + w ≤ 1` and
+        `y + h ≤ 1` (see `Rect`; violations → `422`, `reason_code: invalid_rects`). `page` ≤ `page_count`.
+        Add a note afterwards with `createNote` (`highlight_id`). Syncs `highlights_fts`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HighlightCreate'
+            examples:
+              p45:
+                $ref: '#/components/examples/HighlightCreateP45'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Highlight'
+              examples:
+                p45:
+                  $ref: '#/components/examples/HighlightBudiP45'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Validation failed (page range, colour, rects incl. off-page rects).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                offPage:
+                  $ref: '#/components/examples/ErrorRectsOffPage'
+  /api/highlights/{highlightId}:
+    parameters:
+      - $ref: '#/components/parameters/HighlightId'
+    get:
+      operationId: getHighlight
+      tags:
+        - Annotations
+      summary: Get one of my highlights
+      description: Own highlights only; other users' highlights (even public ones) → `404`. Use `listPublicAnnotations` for the public layer.
+      responses:
+        '200':
+          description: The highlight.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Highlight'
+              examples:
+                p12:
+                  $ref: '#/components/examples/HighlightBudiP12'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateHighlight
+      tags:
+        - Annotations
+      summary: Change colour or visibility of my highlight
+      description: Making a highlight public/private also changes the effective visibility of its note.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/HighlightUpdate'
+            example:
+              color: blue
+      responses:
+        '200':
+          description: Updated highlight.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Highlight'
+              examples:
+                blue:
+                  $ref: '#/components/examples/HighlightBudiP45Blue'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    delete:
+      operationId: deleteHighlight
+      tags:
+        - Annotations
+      summary: Delete my highlight (or moderate a public one as admin)
+      description: |
+        Deletes the highlight **and its note**. Owners can always delete. Admins may also delete
+        another user's **public** highlight (moderation, AB-022; recorded in the audit log).
+        Readers get `403` on others' public highlights and `404` on others' private ones.
+      x-moderation: admin may delete other users' public highlights
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/notes:
+    post:
+      operationId: createNote
+      tags:
+        - Annotations
+      summary: Create a page note or a note on my highlight
+      description: |
+        See `NoteCreate` for the page-note vs highlight-note rules and `NoteBody` for the
+        unsafe-content rule (`422`, `reason_code: unsafe_content`). Syncs `notes_fts`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteCreate'
+            examples:
+              onHighlight:
+                $ref: '#/components/examples/NoteCreateOnHighlight'
+              pageNote:
+                $ref: '#/components/examples/NoteCreatePage'
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+              examples:
+                onHighlight:
+                  $ref: '#/components/examples/NoteHighlightBudi'
+                pageNote:
+                  $ref: '#/components/examples/NotePageBudi'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          description: The highlight already has a note (`duplicate`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                duplicate:
+                  $ref: '#/components/examples/ErrorNoteDuplicate'
+        '422':
+          description: Validation failed (length, page, visibility rules, unsafe content).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unsafe:
+                  $ref: '#/components/examples/ErrorNoteUnsafe'
+  /api/notes/{noteId}:
+    parameters:
+      - $ref: '#/components/parameters/NoteId'
+    get:
+      operationId: getNote
+      tags:
+        - Annotations
+      summary: Get one of my notes
+      description: Own notes only; other users' notes (even public ones) → `404`. Use `listPublicAnnotations` for the public layer.
+      responses:
+        '200':
+          description: The note.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+              examples:
+                pageNote:
+                  $ref: '#/components/examples/NotePageBudi'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+    patch:
+      operationId: updateNote
+      tags:
+        - Annotations
+      summary: Edit my note (body; visibility for page notes only)
+      description: '`body` is subject to the `NoteBody` unsafe-content rule (`422`, `reason_code: unsafe_content`).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/NoteUpdate'
+            example:
+              body: Catatan halaman tanpa highlight.
+      responses:
+        '200':
+          description: Updated note.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+              examples:
+                pageNote:
+                  $ref: '#/components/examples/NotePageBudi'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          description: Validation failed (length, page, visibility rules, unsafe content).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                unsafe:
+                  $ref: '#/components/examples/ErrorNoteUnsafe'
+    delete:
+      operationId: deleteNote
+      tags:
+        - Annotations
+      summary: Delete my note (or moderate a public one as admin)
+      description: |
+        Deleting a highlight note keeps the highlight. Admins may also delete another user's
+        **public** note — a public page note, or the note of a public highlight (moderation,
+        AB-022; audit-logged). Readers get `403` on others' public notes, `404` on private ones.
+      x-moderation: admin may delete other users' public notes
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ab_session
+      description: |
+        Opaque session token set by `POST /api/auth/login`
+        (`HttpOnly`, `Secure` in production, `SameSite=Lax`, `Path=/`).
+        Sessions are stored server-side (table `sessions`, hashed id) and expire after
+        **7 days of inactivity** (sliding). **Normative:** whenever the server extends
+        `expires_at` (throttled to at most once per hour per session), it MUST re-send
+        `Set-Cookie: ab_session=<same token>; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax`
+        on that response so the browser-side expiry slides together with the server-side one.
+        The token value never changes on extension.
+        Changing/resetting a password revokes the user's other sessions.
+        In `dev` builds only, the stub middleware (AB-004) also accepts `X-Dev-User: <id>:<role>`.
+  schemas:
+    Timestamp:
+      type: string
+      format: date-time
+      description: RFC 3339 timestamp, always UTC with `Z` suffix, second precision.
+      examples:
+        - '2026-12-22T10:00:00Z'
+    Health:
+      type: object
+      required:
+        - status
+        - db
+        - version
+        - time
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+            - unavailable
+        db:
+          type: string
+          enum:
+            - ok
+            - error
+          description: Result of a cheap DB ping (`SELECT 1` on the reader pool).
+        version:
+          type: string
+          description: Build version (git describe) injected via `-ldflags`.
+        time:
+          $ref: '#/components/schemas/Timestamp'
+    Email:
+      type: string
+      format: email
+      maxLength: 254
+      description: Stored and compared lower-cased.
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+    Id:
+      type: integer
+      format: int64
+      minimum: 1
+      description: SQLite `INTEGER PRIMARY KEY`.
+    DisplayName:
+      type: string
+      minLength: 1
+      maxLength: 50
+      description: |
+        Name shown on public annotations and shelves. Server trims surrounding whitespace before
+        validating (1–50 characters after trim). Default = local part of the email, **truncated to
+        the first 50 characters** (code points).
+    UserRole:
+      type: string
+      enum:
+        - admin
+        - reader
+    User:
+      type: object
+      required:
+        - id
+        - email
+        - display_name
+        - role
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        email:
+          $ref: '#/components/schemas/Email'
+        display_name:
+          $ref: '#/components/schemas/DisplayName'
+        role:
+          $ref: '#/components/schemas/UserRole'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    LoginResponse:
+      type: object
+      required:
+        - user
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+    ErrorCode:
+      type: string
+      description: |
+        Machine-readable error code. Clients must switch on `code`, never on `message`.
+        See `docs/api-conventions.md` §Error codes for the HTTP status and `details` shape of each.
+      enum:
+        - bad_request
+        - validation_failed
+        - unauthorized
+        - invalid_credentials
+        - forbidden
+        - origin_mismatch
+        - not_found
+        - duplicate
+        - last_admin
+        - upload_incomplete
+        - payload_too_large
+        - unsupported_media_type
+        - password_protected
+        - invalid_pdf
+        - sha_mismatch
+        - unsupported_format_version
+        - invalid_format
+        - rate_limited
+        - upstream_error
+        - internal_error
+    Error:
+      type: object
+      description: Error envelope returned by every non-2xx/3xx JSON response.
+      required:
+        - error
+      properties:
+        error:
+          type: object
+          required:
+            - code
+            - message
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            message:
+              type: string
+              description: Human-readable message (Indonesian, safe to show in the UI).
+            details:
+              type: object
+              description: Optional machine-readable context; shape depends on `code`.
+              additionalProperties: true
+    MeUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - display_name
+      properties:
+        display_name:
+          $ref: '#/components/schemas/DisplayName'
+    Password:
+      type: string
+      format: password
+      minLength: 8
+      maxLength: 128
+      writeOnly: true
+    PasswordChange:
+      type: object
+      additionalProperties: false
+      required:
+        - current_password
+        - new_password
+      properties:
+        current_password:
+          type: string
+          format: password
+          minLength: 1
+          maxLength: 128
+          writeOnly: true
+        new_password:
+          $ref: '#/components/schemas/Password'
+    NextCursor:
+      type:
+        - string
+        - 'null'
+      description: Opaque cursor for the next page; `null` when there are no more items.
+    UserPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/User'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    UserCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          $ref: '#/components/schemas/Password'
+        display_name:
+          $ref: '#/components/schemas/DisplayName'
+        role:
+          allOf:
+            - $ref: '#/components/schemas/UserRole'
+          default: reader
+    UserUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Partial update. Demoting the last admin → `409 last_admin`.
+      properties:
+        display_name:
+          $ref: '#/components/schemas/DisplayName'
+        role:
+          $ref: '#/components/schemas/UserRole'
+    PasswordReset:
+      type: object
+      additionalProperties: false
+      required:
+        - new_password
+      properties:
+        new_password:
+          $ref: '#/components/schemas/Password'
+    BookSort:
+      type: string
+      enum:
+        - relevance
+        - newest
+        - title
+        - last_read
+    Percentage:
+      type: number
+      minimum: 0
+      maximum: 100
+      description: Reading position as a percentage of the document (0–100, fractional allowed).
+    ReadingStatus:
+      type: string
+      enum:
+        - unread
+        - reading
+        - finished
+    ReadingProgress:
+      type: object
+      description: |
+        The current user's progress for one book.
+
+        **Never opened** (no `reading_progress` row) is represented in exactly two ways:
+        * embedded in `Book.progress` → `null` (catalog badge: none);
+        * `getProgress` → `200` with this same object shape filled with defaults:
+          `{book_id, page: 1, percentage: 0, status: "unread", client_updated_at: null, updated_at: null}`.
+
+        `client_updated_at`/`updated_at` are `null` only in that default object.
+      required:
+        - book_id
+        - page
+        - percentage
+        - status
+        - client_updated_at
+        - updated_at
+      properties:
+        book_id:
+          $ref: '#/components/schemas/Id'
+        page:
+          type: integer
+          minimum: 1
+        percentage:
+          $ref: '#/components/schemas/Percentage'
+        status:
+          $ref: '#/components/schemas/ReadingStatus'
+        client_updated_at:
+          description: Client clock of the write that produced this state (last-write-wins key).
+          type:
+            - string
+            - 'null'
+          format: date-time
+        updated_at:
+          description: Server time of the last accepted write.
+          type:
+            - string
+            - 'null'
+          format: date-time
+    Book:
+      type: object
+      description: Catalog card. Returned by list endpoints and embedded in other responses.
+      required:
+        - id
+        - title
+        - authors
+        - tags
+        - series
+        - series_index
+        - language
+        - published_year
+        - page_count
+        - cover_url
+        - progress
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+        authors:
+          type: array
+          description: Author names in display order.
+          items:
+            type: string
+        tags:
+          type: array
+          items:
+            type: string
+        series:
+          type:
+            - string
+            - 'null'
+          description: '`null` when the book is not in a series (the DB stores `''''`; the server normalises `''''` → `null` in responses).'
+        series_index:
+          type:
+            - number
+            - 'null'
+          description: Position in the series (REAL, e.g. `1`, `2.5`).
+        language:
+          type: string
+          description: BCP 47 language tag, default `id`.
+        published_year:
+          type:
+            - integer
+            - 'null'
+        page_count:
+          type: integer
+          minimum: 1
+        cover_url:
+          type:
+            - string
+            - 'null'
+          description: |
+            Same-origin URL of `getBookCover` with a cache-busting `v` query (changes when the cover
+            changes), or `null` when the book has no cover (UI shows a placeholder).
+        progress:
+          description: |
+            The **current user's** progress; `null` when the user never opened the book (no badge).
+            (`getProgress` returns the default unread object in that case — see `ReadingProgress`.)
+          anyOf:
+            - $ref: '#/components/schemas/ReadingProgress'
+            - type: 'null'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    BookPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Book'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    BookList:
+      type: object
+      description: Bounded (non-paginated) list of books.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Book'
+    Sha256:
+      type: string
+      pattern: ^[0-9a-f]{64}$
+      description: Lower-case hex SHA-256 of the PDF file.
+    AnnotationCounts:
+      type: object
+      required:
+        - bookmarks
+        - highlights
+        - notes
+      properties:
+        bookmarks:
+          type: integer
+          minimum: 0
+        highlights:
+          type: integer
+          minimum: 0
+        notes:
+          type: integer
+          minimum: 0
+          description: Highlight notes + page notes.
+    BookDetail:
+      description: Full book record for the detail page (AB-026) and edit form (AB-028).
+      allOf:
+        - $ref: '#/components/schemas/Book'
+        - type: object
+          required:
+            - description
+            - isbn
+            - publisher
+            - file_size_bytes
+            - file_sha256
+            - my_annotation_counts
+            - my_shelf_ids
+          properties:
+            description:
+              type: string
+            isbn:
+              type: string
+              description: Empty string when unknown.
+            publisher:
+              type: string
+            file_size_bytes:
+              type: integer
+              minimum: 1
+            file_sha256:
+              $ref: '#/components/schemas/Sha256'
+            my_annotation_counts:
+              $ref: '#/components/schemas/AnnotationCounts'
+            my_shelf_ids:
+              type: array
+              description: Ids of the current user's own shelves that contain this book.
+              items:
+                $ref: '#/components/schemas/Id'
+    BookUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: |
+        Partial metadata update (admin). Omitted fields are unchanged. `authors` and `tags`
+        **replace** the whole list (names are upserted; orphan relations removed). Send
+        `series: null` (or `""`) to remove the book from its series; this also clears `series_index`.
+        The server re-syncs `authors_text`, `tags_text` and `books_fts` in the same transaction.
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 500
+        description:
+          type: string
+          maxLength: 10000
+        authors:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            minLength: 1
+            maxLength: 200
+        tags:
+          type: array
+          maxItems: 30
+          items:
+            type: string
+            minLength: 1
+            maxLength: 50
+        series:
+          type:
+            - string
+            - 'null'
+          maxLength: 200
+        series_index:
+          type:
+            - number
+            - 'null'
+          minimum: 0
+        isbn:
+          type: string
+          pattern: ^$|^[0-9]{9}[0-9Xx]$|^[0-9]{13}$
+          description: ISBN-10 or ISBN-13 without hyphens, or empty string.
+        publisher:
+          type: string
+          maxLength: 200
+        published_year:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          maximum: 2100
+        language:
+          type: string
+          pattern: ^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$
+    DeleteImpact:
+      type: object
+      description: What `deleteBook` will permanently remove (AB-015, AB-028 dialog).
+      required:
+        - book_id
+        - annotation_count
+        - bookmark_count
+        - highlight_count
+        - note_count
+        - affected_user_count
+        - shelf_count
+      properties:
+        book_id:
+          $ref: '#/components/schemas/Id'
+        annotation_count:
+          type: integer
+          minimum: 0
+          description: bookmark_count + highlight_count + note_count (all users).
+        bookmark_count:
+          type: integer
+          minimum: 0
+        highlight_count:
+          type: integer
+          minimum: 0
+        note_count:
+          type: integer
+          minimum: 0
+        affected_user_count:
+          type: integer
+          minimum: 0
+          description: Distinct users owning at least one annotation or progress row for the book.
+        shelf_count:
+          type: integer
+          minimum: 0
+          description: Shelves (any owner) that contain the book.
+    EnrichSource:
+      type: string
+      enum:
+        - open_library
+        - google_books
+    EnrichCandidate:
+      type: object
+      description: |
+        Normalised metadata candidate from Fetch Info. Nothing is written to the DB; the UI lets the
+        admin pick fields and then calls `updateBook`. Fields the provider lacks are `null`.
+      required:
+        - source
+        - source_id
+        - title
+        - authors
+        - description
+        - isbn
+        - publisher
+        - published_year
+        - language
+        - cover_image_url
+      properties:
+        source:
+          $ref: '#/components/schemas/EnrichSource'
+        source_id:
+          type: string
+          description: Provider identifier (Open Library work/edition key or Google Books volume id).
+        title:
+          type:
+            - string
+            - 'null'
+        authors:
+          type: array
+          items:
+            type: string
+        description:
+          type:
+            - string
+            - 'null'
+        isbn:
+          type:
+            - string
+            - 'null'
+        publisher:
+          type:
+            - string
+            - 'null'
+        published_year:
+          type:
+            - integer
+            - 'null'
+        language:
+          type:
+            - string
+            - 'null'
+        cover_image_url:
+          type:
+            - string
+            - 'null'
+          format: uri
+          description: External cover URL (informational; cover replacement still goes through `replaceBookCover`).
+    EnrichResponse:
+      type: object
+      required:
+        - query
+        - candidates
+      properties:
+        query:
+          type: object
+          description: The effective query sent to the providers.
+          required:
+            - isbn
+            - title
+            - author
+          properties:
+            isbn:
+              type:
+                - string
+                - 'null'
+            title:
+              type:
+                - string
+                - 'null'
+            author:
+              type:
+                - string
+                - 'null'
+        candidates:
+          type: array
+          maxItems: 10
+          items:
+            $ref: '#/components/schemas/EnrichCandidate'
+    Author:
+      type: object
+      required:
+        - id
+        - name
+        - book_count
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        book_count:
+          type: integer
+          minimum: 0
+    AuthorPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Author'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    Tag:
+      type: object
+      required:
+        - id
+        - name
+        - book_count
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          type: string
+        book_count:
+          type: integer
+          minimum: 0
+    TagPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Tag'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    Series:
+      type: object
+      description: Series are free text on `books.series` (no id).
+      required:
+        - name
+        - book_count
+      properties:
+        name:
+          type: string
+        book_count:
+          type: integer
+          minimum: 0
+    SeriesPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Series'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    UploadCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - filename
+        - size_bytes
+      description: |
+        One upload session = one PDF (+ optional cover). For a multi-file drop the client calls
+        `createUpload` once per file (max 3 in parallel, AB-027).
+      properties:
+        filename:
+          type: string
+          minLength: 5
+          maxLength: 255
+          pattern: \.[pP][dD][fF]$
+          description: Original file name; must end in `.pdf`. Used for the title fallback and download name.
+        size_bytes:
+          type: integer
+          minimum: 1
+          description: Declared PDF size; must be ≤ `MAX_UPLOAD_MB` (default 500 MB) else `413`.
+        cover:
+          description: |
+            Present when the browser managed to render page 1 (pdf.js → JPEG, max width 600 px).
+            Omit if rendering failed; the book is then created without a cover.
+          type: object
+          additionalProperties: false
+          required:
+            - size_bytes
+          properties:
+            size_bytes:
+              type: integer
+              minimum: 1
+              maximum: 2097152
+              description: Cover JPEG size, ≤ 2 MB.
+    PresignedPut:
+      type: object
+      description: |
+        Presigned R2 URL. The client must `PUT` the raw bytes to `url` sending **exactly** the
+        listed `headers` (they are part of the signature). Requires the R2 bucket CORS config
+        (`deploy/r2-cors.json`).
+      required:
+        - url
+        - method
+        - headers
+        - expires_at
+      properties:
+        url:
+          type: string
+          format: uri
+        method:
+          type: string
+          const: PUT
+        headers:
+          type: object
+          additionalProperties:
+            type: string
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+    UploadSession:
+      type: object
+      required:
+        - upload_id
+        - pdf
+        - cover
+        - expires_at
+      properties:
+        upload_id:
+          type: string
+          format: uuid
+        pdf:
+          $ref: '#/components/schemas/PresignedPut'
+        cover:
+          description: '`null` when no `cover` was requested.'
+          anyOf:
+            - $ref: '#/components/schemas/PresignedPut'
+            - type: 'null'
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+          description: |
+            Deadline for `completeUpload`. Objects of sessions not completed within 24 h are deleted
+            by the background cleanup job.
+    CoverStatus:
+      type: string
+      enum:
+        - ok
+        - missing
+        - invalid
+      description: |
+        Outcome of the cover object of the upload session (cover problems never fail the upload):
+        * `ok` — cover stored; `book.cover_url` is set.
+        * `missing` — no cover was requested, or it was requested but never PUT; `cover_url: null`.
+        * `invalid` — cover object > 2 MB or does not start with the JPEG magic bytes `FF D8 FF`;
+          it was deleted and the book was created with `cover_url: null`.
+
+        For `skipped_duplicate` the value describes the uploaded cover (which is discarded either way);
+        the existing book's cover is unchanged.
+    UploadStatus:
+      type: string
+      enum:
+        - created
+        - skipped_duplicate
+      description: |
+        * `created` — new book record created; `book` is the new book.
+        * `skipped_duplicate` — a book with the same SHA-256 already exists; nothing was created,
+          the uploaded objects were deleted from R2, `book` is the **existing** book and
+          `existing_book_id` is its id (UI shows "sudah ada" + link).
+    UploadResult:
+      type: object
+      required:
+        - upload_id
+        - status
+        - book
+        - existing_book_id
+        - cover_status
+      properties:
+        cover_status:
+          $ref: '#/components/schemas/CoverStatus'
+        upload_id:
+          type: string
+          format: uuid
+        status:
+          $ref: '#/components/schemas/UploadStatus'
+        book:
+          $ref: '#/components/schemas/Book'
+        existing_book_id:
+          description: Non-null iff `status = skipped_duplicate`.
+          type:
+            - integer
+            - 'null'
+          format: int64
+    ProgressPositionUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - page
+        - percentage
+        - client_updated_at
+      description: Position sync (reader); `status` optional (manual override when present).
+      properties:
+        page:
+          type: integer
+          minimum: 1
+        percentage:
+          $ref: '#/components/schemas/Percentage'
+        status:
+          $ref: '#/components/schemas/ReadingStatus'
+        client_updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    ProgressStatusUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - status
+        - client_updated_at
+      description: Status-only write (manual status from the detail page); page/percentage are kept.
+      properties:
+        status:
+          $ref: '#/components/schemas/ReadingStatus'
+        client_updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    ProgressUpdate:
+      description: |
+        Send either a position (`ProgressPositionUpdate`: `page` + `percentage`, optionally `status`) or a
+        status only (`ProgressStatusUpdate`). **Omitted fields keep their stored values** (for a book never
+        opened: page 1, 0 %, `unread`).
+
+        * `page` must be ≤ the book's `page_count` (else `422`).
+        * **Last-write-wins:** the write is applied only if `client_updated_at` is strictly newer than
+          the stored `client_updated_at`; otherwise nothing changes and the stored state is returned with
+          `applied: false`.
+        * **Status:** if `status` is sent, it is stored as-is (manual choice, e.g. from the detail page).
+          If omitted (position-only sync from the reader) the server derives it from the new percentage:
+          `finished` when `percentage ≥ 99`, else `reading` when `percentage > 0`, else `unread` — except
+          that a stored `finished` is never auto-downgraded.
+      anyOf:
+        - $ref: '#/components/schemas/ProgressPositionUpdate'
+        - $ref: '#/components/schemas/ProgressStatusUpdate'
+    ProgressWriteResult:
+      allOf:
+        - $ref: '#/components/schemas/ReadingProgress'
+        - type: object
+          required:
+            - applied
+          properties:
+            applied:
+              type: boolean
+              description: '`false` when the write was ignored because a newer state exists (stale device).'
+    ShelfName:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: Trimmed; unique per owner (case-sensitive, as in `UNIQUE (user_id, name)`).
+    UserRef:
+      type: object
+      description: Minimal public identity of a user (used for owners of public annotations/shelves).
+      required:
+        - id
+        - display_name
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+    Shelf:
+      type: object
+      required:
+        - id
+        - name
+        - is_public
+        - owner
+        - is_owner
+        - book_count
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          $ref: '#/components/schemas/ShelfName'
+        is_public:
+          type: boolean
+        owner:
+          $ref: '#/components/schemas/UserRef'
+        is_owner:
+          type: boolean
+          description: '`true` when the current user owns the shelf (only then may it be modified).'
+        book_count:
+          type: integer
+          minimum: 0
+    ShelfList:
+      type: object
+      required:
+        - items
+      description: Bounded list (not paginated). Own shelves first (by name), then others' public shelves (by owner, name).
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Shelf'
+    ShelfCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+      properties:
+        name:
+          $ref: '#/components/schemas/ShelfName'
+        is_public:
+          type: boolean
+          default: false
+    ShelfUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        name:
+          $ref: '#/components/schemas/ShelfName'
+        is_public:
+          type: boolean
+    Page:
+      type: integer
+      minimum: 1
+      description: 1-based PDF page number; must be ≤ the book's `page_count` (else `422`).
+    BookmarkLabel:
+      type: string
+      maxLength: 200
+      description: Optional label; empty string when none.
+    Bookmark:
+      type: object
+      description: Bookmarks are always private (owner only).
+      required:
+        - id
+        - book_id
+        - page
+        - label
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        book_id:
+          $ref: '#/components/schemas/Id'
+        page:
+          $ref: '#/components/schemas/Page'
+        label:
+          $ref: '#/components/schemas/BookmarkLabel'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    HighlightColor:
+      type: string
+      enum:
+        - yellow
+        - green
+        - blue
+        - red
+    Quote:
+      type: string
+      minLength: 1
+      maxLength: 10000
+      description: Selected text as extracted from the pdf.js text layer (plain text).
+    Rect:
+      type: array
+      description: |
+        One rectangle `[x, y, w, h]` normalised to the page size (0–1, origin top-left, as rendered
+        by pdf.js at any zoom). Every number must be within 0–1 inclusive **and** the rectangle must lie
+        on the page: `x + w ≤ 1` and `y + h ≤ 1` (server check with tolerance 1e-6; violation →
+        `422 validation_failed`, `details: {fields: {rects: …}, reason_code: "invalid_rects"}`;
+        in imports → item `invalid_rects`). JSON Schema cannot express the sum constraint.
+      minItems: 4
+      maxItems: 4
+      items:
+        type: number
+        minimum: 0
+        maximum: 1
+      examples:
+        - - 0.12
+          - 0.34
+          - 0.7
+          - 0.02
+    Rects:
+      type: array
+      description: Line rectangles of one text selection (merged per line by the highlight engine).
+      minItems: 1
+      maxItems: 200
+      items:
+        $ref: '#/components/schemas/Rect'
+    NoteBody:
+      type: string
+      minLength: 1
+      maxLength: 10000
+      description: |
+        Plain text with simple Markdown (bold, italic, lists, links). Max 10 000 characters
+        (Unicode code points). Stored verbatim; clients must render it sanitised (no raw HTML).
+
+        **Link rule** (so that everything creatable can be exported and re-imported): `createNote` /
+        `updateNote` reject with `422 validation_failed`,
+        `details: {fields: {body: …}, reason_code: "unsafe_content"}` a body containing a Markdown
+        link/image `[…](dest)` whose `dest` (after trimming whitespace and an optional `<`) does not start
+        with `http:`, `https:`, `mailto:` (case-insensitive) or `#` (fragment link). Schemeless/relative
+        links (`foo`, `/x`, `//host`) and other schemes (`javascript:`, `data:`, `vbscript:` …) are rejected.
+        Raw `<` text (e.g. `List<String>`, `a < b`) is **allowed** in API notes: the exporter escapes `<`,
+        `>` and `&`, so it round-trips; the raw-HTML check applies to imported files only.
+    Note:
+      type: object
+      required:
+        - id
+        - book_id
+        - highlight_id
+        - page
+        - body
+        - is_public
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        book_id:
+          $ref: '#/components/schemas/Id'
+        highlight_id:
+          description: '`null` = page note; otherwise the highlight this note is attached to.'
+          type:
+            - integer
+            - 'null'
+          format: int64
+        page:
+          $ref: '#/components/schemas/Page'
+        body:
+          $ref: '#/components/schemas/NoteBody'
+        is_public:
+          type: boolean
+          description: |
+            **Effective** visibility. For a highlight note this always equals the highlight's
+            `is_public` (the stored column is ignored).
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    Highlight:
+      type: object
+      required:
+        - id
+        - book_id
+        - page
+        - color
+        - quote
+        - rects
+        - is_public
+        - note
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        book_id:
+          $ref: '#/components/schemas/Id'
+        page:
+          $ref: '#/components/schemas/Page'
+        color:
+          $ref: '#/components/schemas/HighlightColor'
+        quote:
+          $ref: '#/components/schemas/Quote'
+        rects:
+          $ref: '#/components/schemas/Rects'
+        is_public:
+          type: boolean
+        note:
+          description: The attached note (max one), or `null`.
+          anyOf:
+            - $ref: '#/components/schemas/Note'
+            - type: 'null'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    BookAnnotations:
+      type: object
+      description: |
+        All of the **current user's** annotations for one book in one request (AB-021).
+        Each list is sorted by `page`, then `created_at`. Highlight notes are embedded in
+        `highlights[].note`; `page_notes` only contains notes with `highlight_id = null`.
+      required:
+        - book_id
+        - bookmarks
+        - highlights
+        - page_notes
+      properties:
+        book_id:
+          $ref: '#/components/schemas/Id'
+        bookmarks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bookmark'
+        highlights:
+          type: array
+          items:
+            $ref: '#/components/schemas/Highlight'
+        page_notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Note'
+    PublicHighlight:
+      allOf:
+        - $ref: '#/components/schemas/Highlight'
+        - type: object
+          required:
+            - owner
+          properties:
+            owner:
+              $ref: '#/components/schemas/UserRef'
+    PublicNote:
+      allOf:
+        - $ref: '#/components/schemas/Note'
+        - type: object
+          required:
+            - owner
+          properties:
+            owner:
+              $ref: '#/components/schemas/UserRef'
+    PublicAnnotations:
+      type: object
+      description: |
+        Public highlights (with their notes) and public page notes of **other** users for one book
+        (the caller's own public annotations are already in `getBookAnnotations`). Sorted by `page`,
+        then `created_at`. Read-only for everyone except admins, who may delete (moderation).
+      required:
+        - book_id
+        - highlights
+        - page_notes
+      properties:
+        book_id:
+          $ref: '#/components/schemas/Id'
+        highlights:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicHighlight'
+        page_notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/PublicNote'
+    AnnotationTypeFilter:
+      type: string
+      enum:
+        - highlight
+        - note
+        - page_note
+      description: |
+        `type` filter of `searchAnnotations`:
+        * `highlight` — highlight items (with or without a note).
+        * `note` — **any note**: page-note items **plus** highlight items that have a note.
+        * `page_note` — page-note items only (standalone notes).
+
+        Result items are always of type `highlight` or `page_note` (see `AnnotationSearchItem`).
+        Bookmarks are not part of the search.
+    BookRef:
+      type: object
+      description: Minimal book identity embedded in annotation search results and import reports.
+      required:
+        - id
+        - title
+        - cover_url
+        - page_count
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        title:
+          type: string
+        cover_url:
+          type:
+            - string
+            - 'null'
+        page_count:
+          type: integer
+          minimum: 1
+    HighlightSearchItem:
+      type: object
+      required:
+        - type
+        - book
+        - highlight
+      properties:
+        type:
+          type: string
+          const: highlight
+        book:
+          $ref: '#/components/schemas/BookRef'
+        highlight:
+          $ref: '#/components/schemas/Highlight'
+    PageNoteSearchItem:
+      type: object
+      required:
+        - type
+        - book
+        - note
+      properties:
+        type:
+          type: string
+          const: page_note
+        book:
+          $ref: '#/components/schemas/BookRef'
+        note:
+          $ref: '#/components/schemas/Note'
+    AnnotationSearchItem:
+      oneOf:
+        - $ref: '#/components/schemas/HighlightSearchItem'
+        - $ref: '#/components/schemas/PageNoteSearchItem'
+      discriminator:
+        propertyName: type
+        mapping:
+          highlight: '#/components/schemas/HighlightSearchItem'
+          page_note: '#/components/schemas/PageNoteSearchItem'
+    AnnotationSearchPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnotationSearchItem'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    ImportHeader:
+      type: object
+      description: Front-matter of the imported file. String fields are informational plain text.
+      required:
+        - format_version
+        - book_sha256
+        - book_title
+        - exported_by
+        - exported_at
+      properties:
+        format_version:
+          type: integer
+          const: 1
+        book_sha256:
+          $ref: '#/components/schemas/Sha256'
+        book_title:
+          type:
+            - string
+            - 'null'
+        exported_by:
+          type:
+            - string
+            - 'null'
+        exported_at:
+          type:
+            - string
+            - 'null'
+    ImportItemKind:
+      type: string
+      enum:
+        - bookmark
+        - highlight
+        - page_note
+      description: |
+        Same vocabulary as the rest of the API. Mapping from the Markdown comment kinds:
+        `agam:bookmark` → `bookmark`, `agam:highlight` → `highlight` (its `**Note:**` is part of the
+        highlight item), `agam:note` → `page_note`.
+    ImportItemStatus:
+      type: string
+      enum:
+        - added
+        - skipped
+        - failed
+      description: |
+        * `added` — stored (or, with `dry_run=true`, *would be* stored).
+        * `skipped` — identical annotation already exists for the importer (or earlier in the same file).
+        * `failed` — invalid item, not stored; see `reason_code`.
+    ImportItemReason:
+      type: string
+      description: |
+        Per-item reason (normative rules in `testdata/annotations/README.md`):
+        `duplicate` (only with status `skipped`), `malformed_comment`, `unknown_kind`, `malformed_json`,
+        `invalid_page` (missing / not a positive integer), `page_out_of_range` (> `page_count`),
+        `invalid_color`, `invalid_rects`, `missing_quote`, `empty_body`, `content_too_long`, `unsafe_content`.
+      enum:
+        - duplicate
+        - malformed_comment
+        - unknown_kind
+        - malformed_json
+        - invalid_page
+        - page_out_of_range
+        - invalid_color
+        - invalid_rects
+        - missing_quote
+        - empty_body
+        - content_too_long
+        - unsafe_content
+    ImportItem:
+      type: object
+      required:
+        - line
+        - kind
+        - status
+        - page
+        - reason_code
+        - reason
+        - preview
+      properties:
+        line:
+          type: integer
+          minimum: 1
+          description: 1-based line number (in the uploaded file) of the item's `<!-- agam:* -->` comment.
+        kind:
+          description: '`null` only when the comment kind itself is unknown/unparsable.'
+          anyOf:
+            - $ref: '#/components/schemas/ImportItemKind'
+            - type: 'null'
+        status:
+          $ref: '#/components/schemas/ImportItemStatus'
+        page:
+          type:
+            - integer
+            - 'null'
+          description: Page from the comment JSON when it is a valid page number (integer ≥ 1), else `null`.
+        reason_code:
+          description: '`null` when `status = added`.'
+          anyOf:
+            - $ref: '#/components/schemas/ImportItemReason'
+            - type: 'null'
+        reason:
+          type:
+            - string
+            - 'null'
+          description: Human-readable reason (Indonesian), `null` when `status = added`.
+        preview:
+          type:
+            - string
+            - 'null'
+          maxLength: 121
+          description: |
+            Plain-text excerpt of the item's content — highlight quote, page-note body or bookmark label —
+            as extracted by the context rules (independent of whether the JSON is valid), **unescaped**
+            (`&lt;` → `<` …), with every whitespace run (incl. newlines) collapsed to one space and trimmed.
+            It is the **first 120 Unicode code points, followed by `…` only if truncated**.
+            `null` only when no text could be extracted: `malformed_comment`, `unknown_kind`,
+            `missing_quote`, `empty_body`, or an empty bookmark label. Render as text, never as HTML.
+    ImportReport:
+      type: object
+      required:
+        - dry_run
+        - book
+        - header
+        - summary
+        - items
+      properties:
+        dry_run:
+          type: boolean
+        book:
+          $ref: '#/components/schemas/BookRef'
+        header:
+          $ref: '#/components/schemas/ImportHeader'
+        summary:
+          type: object
+          required:
+            - total
+            - added
+            - skipped
+            - failed
+          properties:
+            total:
+              type: integer
+              minimum: 0
+            added:
+              type: integer
+              minimum: 0
+            skipped:
+              type: integer
+              minimum: 0
+            failed:
+              type: integer
+              minimum: 0
+        items:
+          type: array
+          description: One entry per `agam:*` comment, in file order.
+          items:
+            $ref: '#/components/schemas/ImportItem'
+    BookmarkCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - book_id
+        - page
+      properties:
+        book_id:
+          $ref: '#/components/schemas/Id'
+        page:
+          $ref: '#/components/schemas/Page'
+        label:
+          $ref: '#/components/schemas/BookmarkLabel'
+    BookmarkUpdate:
+      type: object
+      additionalProperties: false
+      required:
+        - label
+      properties:
+        label:
+          $ref: '#/components/schemas/BookmarkLabel'
+    HighlightCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - book_id
+        - page
+        - quote
+        - rects
+      properties:
+        book_id:
+          $ref: '#/components/schemas/Id'
+        page:
+          $ref: '#/components/schemas/Page'
+        color:
+          allOf:
+            - $ref: '#/components/schemas/HighlightColor'
+          default: yellow
+        quote:
+          $ref: '#/components/schemas/Quote'
+        rects:
+          $ref: '#/components/schemas/Rects'
+        is_public:
+          type: boolean
+          default: false
+    HighlightUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: Only colour and visibility can change; `page`, `quote` and `rects` are immutable.
+      properties:
+        color:
+          $ref: '#/components/schemas/HighlightColor'
+        is_public:
+          type: boolean
+    NoteCreate:
+      type: object
+      additionalProperties: false
+      required:
+        - book_id
+        - body
+      description: |
+        * **Page note:** omit `highlight_id`; `page` is required; `is_public` optional (default `false`).
+        * **Highlight note:** set `highlight_id` (must be the caller's own highlight in `book_id`;
+          another user's **public** highlight → `403 forbidden`; another user's private highlight or a
+          nonexistent id → `404 not_found`);
+          `page` may be omitted (copied from the highlight; if sent it must match) and `is_public`
+          must be omitted (visibility follows the highlight) — otherwise `422`.
+          Max one note per highlight: a second one → `409 duplicate` (edit the existing note instead).
+      properties:
+        book_id:
+          $ref: '#/components/schemas/Id'
+        highlight_id:
+          $ref: '#/components/schemas/Id'
+        page:
+          $ref: '#/components/schemas/Page'
+        body:
+          $ref: '#/components/schemas/NoteBody'
+        is_public:
+          type: boolean
+          default: false
+    NoteUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      description: '`is_public` is only allowed on page notes (highlight notes → `422`).'
+      properties:
+        body:
+          $ref: '#/components/schemas/NoteBody'
+        is_public:
+          type: boolean
+  examples:
+    LoginBudi:
+      summary: Budi logged in
+      value:
+        user:
+          id: 2
+          email: budi@example.com
+          display_name: Budi
+          role: reader
+          created_at: '2026-12-02T09:15:00Z'
+    ErrorInvalidCredentials:
+      summary: Wrong email or password
+      value:
+        error:
+          code: invalid_credentials
+          message: Email atau password salah.
+    ErrorLoginLocked:
+      summary: Login locked after 5 failures
+      value:
+        error:
+          code: rate_limited
+          message: Terlalu banyak percobaan login. Coba lagi dalam 15 menit.
+          details:
+            retry_after_seconds: 900
+    UserBudi:
+      summary: Reader Budi (id 2)
+      value:
+        id: 2
+        email: budi@example.com
+        display_name: Budi
+        role: reader
+        created_at: '2026-12-02T09:15:00Z'
+    UserAdmin:
+      summary: Admin (id 1)
+      value:
+        id: 1
+        email: admin@example.com
+        display_name: Admin
+        role: admin
+        created_at: '2026-12-01T08:00:00Z'
+    ErrorWrongCurrentPassword:
+      summary: Current password does not match
+      value:
+        error:
+          code: validation_failed
+          message: Beberapa field tidak valid.
+          details:
+            fields:
+              current_password: password saat ini salah
+    UserPageAll:
+      summary: All users
+      value:
+        items:
+          - id: 1
+            email: admin@example.com
+            display_name: Admin
+            role: admin
+            created_at: '2026-12-01T08:00:00Z'
+          - id: 2
+            email: budi@example.com
+            display_name: Budi
+            role: reader
+            created_at: '2026-12-02T09:15:00Z'
+          - id: 3
+            email: siti@example.com
+            display_name: Siti Rahma
+            role: reader
+            created_at: '2026-12-03T10:30:00Z'
+        next_cursor: null
+    UserCreated:
+      summary: Newly created reader (id 4)
+      value:
+        id: 4
+        email: dewi@example.com
+        display_name: dewi
+        role: reader
+        created_at: '2026-12-22T10:00:00Z'
+    ErrorDuplicateEmail:
+      summary: Email already registered
+      value:
+        error:
+          code: duplicate
+          message: Email sudah terdaftar.
+          details:
+            field: email
+    ErrorLastAdmin:
+      summary: Last admin protection
+      value:
+        error:
+          code: last_admin
+          message: Admin terakhir tidak dapat dihapus atau diturunkan rolenya.
+    BookPageNewest:
+      summary: Catalog, sort=newest (all 5 books)
+      value:
+        items:
+          - id: 5
+            title: Filosofi Teras
+            authors:
+              - Henry Manampiring
+            tags:
+              - filsafat
+              - pengembangan-diri
+            series: null
+            series_index: null
+            language: id
+            published_year: 2018
+            page_count: 346
+            cover_url: /api/books/5/cover?v=20261220033000
+            progress: null
+            created_at: '2026-12-20T03:30:00Z'
+            updated_at: '2026-12-20T03:30:00Z'
+          - id: 4
+            title: Laskar Pelangi
+            authors:
+              - Andrea Hirata
+            tags:
+              - novel
+              - sastra
+            series: null
+            series_index: null
+            language: id
+            published_year: 2005
+            page_count: 529
+            cover_url: /api/books/4/cover?v=20261207090000
+            progress:
+              book_id: 4
+              page: 529
+              percentage: 100
+              status: finished
+              client_updated_at: '2026-12-15T21:02:11Z'
+              updated_at: '2026-12-15T21:02:12Z'
+            created_at: '2026-12-07T09:00:00Z'
+            updated_at: '2026-12-07T09:00:00Z'
+          - id: 3
+            title: Anak Semua Bangsa
+            authors:
+              - Pramoedya Ananta Toer
+            tags:
+              - sastra
+              - sejarah
+            series: Tetralogi Buru
+            series_index: 2
+            language: id
+            published_year: 1981
+            page_count: 539
+            cover_url: null
+            progress: null
+            created_at: '2026-12-06T08:05:00Z'
+            updated_at: '2026-12-06T08:05:00Z'
+          - id: 2
+            title: Bumi Manusia
+            authors:
+              - Pramoedya Ananta Toer
+            tags:
+              - sastra
+              - sejarah
+            series: Tetralogi Buru
+            series_index: 1
+            language: id
+            published_year: 1980
+            page_count: 535
+            cover_url: /api/books/2/cover?v=20261206080000
+            progress: null
+            created_at: '2026-12-06T08:00:00Z'
+            updated_at: '2026-12-06T08:00:00Z'
+          - id: 1
+            title: Clean Architecture
+            authors:
+              - Robert C. Martin
+            tags:
+              - arsitektur-perangkat-lunak
+              - pemrograman
+            series: null
+            series_index: null
+            language: en
+            published_year: 2017
+            page_count: 432
+            cover_url: /api/books/1/cover?v=20261205070000
+            progress:
+              book_id: 1
+              page: 120
+              percentage: 27.78
+              status: reading
+              client_updated_at: '2026-12-21T20:14:05Z'
+              updated_at: '2026-12-21T20:14:06Z'
+            created_at: '2026-12-05T07:00:00Z'
+            updated_at: '2026-12-05T07:00:00Z'
+        next_cursor: null
+    BookPageSearch:
+      summary: Search q=arsitektur (relevance) — only book 1 matches
+      value:
+        items:
+          - id: 1
+            title: Clean Architecture
+            authors:
+              - Robert C. Martin
+            tags:
+              - arsitektur-perangkat-lunak
+              - pemrograman
+            series: null
+            series_index: null
+            language: en
+            published_year: 2017
+            page_count: 432
+            cover_url: /api/books/1/cover?v=20261205070000
+            progress:
+              book_id: 1
+              page: 120
+              percentage: 27.78
+              status: reading
+              client_updated_at: '2026-12-21T20:14:05Z'
+              updated_at: '2026-12-21T20:14:06Z'
+            created_at: '2026-12-05T07:00:00Z'
+            updated_at: '2026-12-05T07:00:00Z'
+        next_cursor: null
+    BookPageSeries:
+      summary: Filter series=Tetralogi Buru, sort=title
+      value:
+        items:
+          - id: 3
+            title: Anak Semua Bangsa
+            authors:
+              - Pramoedya Ananta Toer
+            tags:
+              - sastra
+              - sejarah
+            series: Tetralogi Buru
+            series_index: 2
+            language: id
+            published_year: 1981
+            page_count: 539
+            cover_url: null
+            progress: null
+            created_at: '2026-12-06T08:05:00Z'
+            updated_at: '2026-12-06T08:05:00Z'
+          - id: 2
+            title: Bumi Manusia
+            authors:
+              - Pramoedya Ananta Toer
+            tags:
+              - sastra
+              - sejarah
+            series: Tetralogi Buru
+            series_index: 1
+            language: id
+            published_year: 1980
+            page_count: 535
+            cover_url: /api/books/2/cover?v=20261206080000
+            progress: null
+            created_at: '2026-12-06T08:00:00Z'
+            updated_at: '2026-12-06T08:00:00Z'
+        next_cursor: null
+    BookListContinueReading:
+      summary: Books Budi is currently reading
+      value:
+        items:
+          - id: 1
+            title: Clean Architecture
+            authors:
+              - Robert C. Martin
+            tags:
+              - arsitektur-perangkat-lunak
+              - pemrograman
+            series: null
+            series_index: null
+            language: en
+            published_year: 2017
+            page_count: 432
+            cover_url: /api/books/1/cover?v=20261205070000
+            progress:
+              book_id: 1
+              page: 120
+              percentage: 27.78
+              status: reading
+              client_updated_at: '2026-12-21T20:14:05Z'
+              updated_at: '2026-12-21T20:14:06Z'
+            created_at: '2026-12-05T07:00:00Z'
+            updated_at: '2026-12-05T07:00:00Z'
+    BookDetailCleanArchitecture:
+      summary: Detail of book 1 as seen by Budi
+      value:
+        id: 1
+        title: Clean Architecture
+        authors:
+          - Robert C. Martin
+        tags:
+          - arsitektur-perangkat-lunak
+          - pemrograman
+        series: null
+        series_index: null
+        language: en
+        published_year: 2017
+        page_count: 432
+        cover_url: /api/books/1/cover?v=20261205070000
+        progress:
+          book_id: 1
+          page: 120
+          percentage: 27.78
+          status: reading
+          client_updated_at: '2026-12-21T20:14:05Z'
+          updated_at: '2026-12-21T20:14:06Z'
+        created_at: '2026-12-05T07:00:00Z'
+        updated_at: '2026-12-05T07:00:00Z'
+        description: Panduan Robert C. Martin tentang struktur dan desain perangkat lunak yang tahan lama.
+        isbn: '9780134494166'
+        publisher: Prentice Hall
+        file_size_bytes: 8734112
+        file_sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+        my_annotation_counts:
+          bookmarks: 2
+          highlights: 2
+          notes: 2
+        my_shelf_ids:
+          - 1
+    BookUpdateBumiManusia:
+      summary: Edit description and tags
+      value:
+        description: Kisah Minke, pemuda pribumi di akhir abad ke-19, dan perjuangannya melawan ketidakadilan kolonial.
+        tags:
+          - sastra
+          - sejarah
+          - klasik
+        isbn: '9789799731234'
+        publisher: Hasta Mitra
+    BookDetailBumiManusiaUpdated:
+      summary: Book 2 after an admin metadata edit
+      value:
+        id: 2
+        title: Bumi Manusia
+        authors:
+          - Pramoedya Ananta Toer
+        tags:
+          - klasik
+          - sastra
+          - sejarah
+        series: Tetralogi Buru
+        series_index: 1
+        language: id
+        published_year: 1980
+        page_count: 535
+        cover_url: /api/books/2/cover?v=20261222100000
+        progress: null
+        created_at: '2026-12-06T08:00:00Z'
+        updated_at: '2026-12-22T10:00:00Z'
+        description: Kisah Minke, pemuda pribumi di akhir abad ke-19, dan perjuangannya melawan ketidakadilan kolonial.
+        isbn: '9789799731234'
+        publisher: Hasta Mitra
+        file_size_bytes: 3145728
+        file_sha256: 213131f1cd60ebb265125027a68b4902faa0e11618df6008259fd3b4cd55d255
+        my_annotation_counts:
+          bookmarks: 0
+          highlights: 0
+          notes: 0
+        my_shelf_ids: []
+    DeleteImpactCleanArchitecture:
+      summary: Impact of deleting book 1
+      value:
+        book_id: 1
+        annotation_count: 9
+        bookmark_count: 2
+        highlight_count: 3
+        note_count: 4
+        affected_user_count: 2
+        shelf_count: 1
+    EnrichBumiManusia:
+      summary: Fetch Info candidates for book 2
+      value:
+        query:
+          isbn: '9789799731234'
+          title: Bumi Manusia
+          author: Pramoedya Ananta Toer
+        candidates:
+          - source: open_library
+            source_id: /works/OL1968368W
+            title: Bumi Manusia
+            authors:
+              - Pramoedya Ananta Toer
+            description: Novel pertama dari Tetralogi Buru.
+            isbn: '9789799731234'
+            publisher: Hasta Mitra
+            published_year: 1980
+            language: id
+            cover_image_url: https://covers.openlibrary.org/b/id/240727-L.jpg
+          - source: google_books
+            source_id: kq5xDwAAQBAJ
+            title: This Earth of Mankind
+            authors:
+              - Pramoedya Ananta Toer
+            description: null
+            isbn: null
+            publisher: Penguin Books
+            published_year: 1996
+            language: en
+            cover_image_url: null
+    ErrorEnrichUpstream:
+      summary: Both Open Library and Google Books failed
+      value:
+        error:
+          code: upstream_error
+          message: Layanan Fetch Info sedang tidak tersedia. Coba lagi nanti.
+    AuthorPageAll:
+      summary: All authors
+      value:
+        items:
+          - id: 2
+            name: Andrea Hirata
+            book_count: 1
+          - id: 4
+            name: Henry Manampiring
+            book_count: 1
+          - id: 3
+            name: Pramoedya Ananta Toer
+            book_count: 2
+          - id: 1
+            name: Robert C. Martin
+            book_count: 1
+        next_cursor: null
+    TagPageAll:
+      summary: All tags
+      value:
+        items:
+          - id: 1
+            name: arsitektur-perangkat-lunak
+            book_count: 1
+          - id: 5
+            name: filsafat
+            book_count: 1
+          - id: 6
+            name: novel
+            book_count: 1
+          - id: 2
+            name: pemrograman
+            book_count: 1
+          - id: 7
+            name: pengembangan-diri
+            book_count: 1
+          - id: 3
+            name: sastra
+            book_count: 3
+          - id: 4
+            name: sejarah
+            book_count: 2
+        next_cursor: null
+    SeriesPageAll:
+      summary: All series
+      value:
+        items:
+          - name: Tetralogi Buru
+            book_count: 2
+        next_cursor: null
+    BookAnnotationsBudi:
+      summary: Everything Budi has on Clean Architecture
+      value:
+        book_id: 1
+        bookmarks:
+          - id: 1
+            book_id: 1
+            page: 20
+            label: Mulai bab 3
+            created_at: '2026-12-20T13:00:00Z'
+          - id: 2
+            book_id: 1
+            page: 88
+            label: ''
+            created_at: '2026-12-21T19:40:00Z'
+        highlights:
+          - id: 10
+            book_id: 1
+            page: 12
+            color: yellow
+            quote: Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.
+            rects:
+              - - 0.12
+                - 0.34
+                - 0.7
+                - 0.02
+            is_public: true
+            note:
+              id: 20
+              book_id: 1
+              highlight_id: 10
+              page: 12
+              body: Bandingkan dengan bab 5.
+              is_public: true
+              created_at: '2026-12-20T13:06:00Z'
+              updated_at: '2026-12-20T13:06:00Z'
+            created_at: '2026-12-20T13:05:00Z'
+            updated_at: '2026-12-20T13:05:00Z'
+          - id: 11
+            book_id: 1
+            page: 45
+            color: green
+            quote: |-
+              Ketergantungan kode sumber harus mengarah ke dalam,
+              menuju kebijakan tingkat tinggi.
+            rects:
+              - - 0.1
+                - 0.52
+                - 0.78
+                - 0.018
+              - - 0.1
+                - 0.545
+                - 0.41
+                - 0.018
+            is_public: false
+            note: null
+            created_at: '2026-12-21T19:45:00Z'
+            updated_at: '2026-12-21T19:45:00Z'
+        page_notes:
+          - id: 21
+            book_id: 1
+            highlight_id: null
+            page: 15
+            body: Catatan halaman tanpa highlight.
+            is_public: false
+            created_at: '2026-12-20T13:10:00Z'
+            updated_at: '2026-12-20T13:10:00Z'
+    PublicAnnotationsForBudi:
+      summary: Other users' public annotations on Clean Architecture (seen by Budi)
+      value:
+        book_id: 1
+        highlights:
+          - id: 12
+            book_id: 1
+            page: 30
+            color: blue
+            quote: Tujuan arsitektur perangkat lunak adalah meminimalkan sumber daya manusia yang dibutuhkan untuk membangun dan memelihara sistem.
+            rects:
+              - - 0.11
+                - 0.2
+                - 0.76
+                - 0.019
+              - - 0.11
+                - 0.224
+                - 0.62
+                - 0.019
+            is_public: true
+            note:
+              id: 22
+              book_id: 1
+              highlight_id: 12
+              page: 30
+              body: Kutipan favorit saya, cocok untuk slide presentasi tim.
+              is_public: true
+              created_at: '2026-12-19T08:21:00Z'
+              updated_at: '2026-12-19T08:21:00Z'
+            owner:
+              id: 3
+              display_name: Siti Rahma
+            created_at: '2026-12-19T08:20:00Z'
+            updated_at: '2026-12-19T08:20:00Z'
+        page_notes:
+          - id: 23
+            book_id: 1
+            highlight_id: null
+            page: 60
+            body: Bab ini menjelaskan **prinsip SOLID** dengan contoh yang mudah diikuti.
+            is_public: true
+            owner:
+              id: 3
+              display_name: Siti Rahma
+            created_at: '2026-12-19T08:30:00Z'
+            updated_at: '2026-12-19T08:30:00Z'
+    ExportBudiCleanArchitecture:
+      summary: Budi's export of Clean Architecture (PRD §4.1 format v1)
+      value: |
+        ---
+        agam_annotations: 1
+        book_title: "Clean Architecture"
+        book_sha256: "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08"
+        exported_by: "Budi"
+        exported_at: "2026-12-22T10:00:00Z"
+        ---
+
+        # Clean Architecture — Anotasi
+
+        ## Halaman 12
+
+        > Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.
+        <!-- agam:highlight {"page":12,"color":"yellow","rects":[[0.12,0.34,0.7,0.02]]} -->
+
+        **Note:** Bandingkan dengan bab 5.
+
+        ## Halaman 15
+
+        <!-- agam:note {"page":15} -->
+        Catatan halaman tanpa highlight.
+
+        ## Halaman 45
+
+        > Ketergantungan kode sumber harus mengarah ke dalam,
+        > menuju kebijakan tingkat tinggi.
+        <!-- agam:highlight {"page":45,"color":"green","rects":[[0.1,0.52,0.78,0.018],[0.1,0.545,0.41,0.018]]} -->
+
+        ## Bookmarks
+
+        - Halaman 20 — Mulai bab 3 <!-- agam:bookmark {"page":20} -->
+        - Halaman 88 <!-- agam:bookmark {"page":88} -->
+    AnnotationSearchBudiAll:
+      summary: Budi's highlights & notes across books (newest first)
+      value:
+        items:
+          - type: highlight
+            book:
+              id: 1
+              title: Clean Architecture
+              cover_url: /api/books/1/cover?v=20261205070000
+              page_count: 432
+            highlight:
+              id: 11
+              book_id: 1
+              page: 45
+              color: green
+              quote: |-
+                Ketergantungan kode sumber harus mengarah ke dalam,
+                menuju kebijakan tingkat tinggi.
+              rects:
+                - - 0.1
+                  - 0.52
+                  - 0.78
+                  - 0.018
+                - - 0.1
+                  - 0.545
+                  - 0.41
+                  - 0.018
+              is_public: false
+              note: null
+              created_at: '2026-12-21T19:45:00Z'
+              updated_at: '2026-12-21T19:45:00Z'
+          - type: page_note
+            book:
+              id: 1
+              title: Clean Architecture
+              cover_url: /api/books/1/cover?v=20261205070000
+              page_count: 432
+            note:
+              id: 21
+              book_id: 1
+              highlight_id: null
+              page: 15
+              body: Catatan halaman tanpa highlight.
+              is_public: false
+              created_at: '2026-12-20T13:10:00Z'
+              updated_at: '2026-12-20T13:10:00Z'
+          - type: highlight
+            book:
+              id: 1
+              title: Clean Architecture
+              cover_url: /api/books/1/cover?v=20261205070000
+              page_count: 432
+            highlight:
+              id: 10
+              book_id: 1
+              page: 12
+              color: yellow
+              quote: Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.
+              rects:
+                - - 0.12
+                  - 0.34
+                  - 0.7
+                  - 0.02
+              is_public: true
+              note:
+                id: 20
+                book_id: 1
+                highlight_id: 10
+                page: 12
+                body: Bandingkan dengan bab 5.
+                is_public: true
+                created_at: '2026-12-20T13:06:00Z'
+                updated_at: '2026-12-20T13:06:00Z'
+              created_at: '2026-12-20T13:05:00Z'
+              updated_at: '2026-12-20T13:05:00Z'
+        next_cursor: null
+    AnnotationSearchBudiQuery:
+      summary: q=arsitektur&color=yellow
+      value:
+        items:
+          - type: highlight
+            book:
+              id: 1
+              title: Clean Architecture
+              cover_url: /api/books/1/cover?v=20261205070000
+              page_count: 432
+            highlight:
+              id: 10
+              book_id: 1
+              page: 12
+              color: yellow
+              quote: Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.
+              rects:
+                - - 0.12
+                  - 0.34
+                  - 0.7
+                  - 0.02
+              is_public: true
+              note:
+                id: 20
+                book_id: 1
+                highlight_id: 10
+                page: 12
+                body: Bandingkan dengan bab 5.
+                is_public: true
+                created_at: '2026-12-20T13:06:00Z'
+                updated_at: '2026-12-20T13:06:00Z'
+              created_at: '2026-12-20T13:05:00Z'
+              updated_at: '2026-12-20T13:05:00Z'
+        next_cursor: null
+    ImportReportValidBasicDryRun:
+      summary: Siti previews testdata/annotations/valid-basic.md (dry run, nothing stored)
+      value:
+        dry_run: true
+        book:
+          id: 1
+          title: Clean Architecture
+          cover_url: /api/books/1/cover?v=20261205070000
+          page_count: 432
+        header:
+          format_version: 1
+          book_sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+          book_title: Clean Architecture
+          exported_by: Budi
+          exported_at: '2026-12-22T10:00:00Z'
+        summary:
+          total: 8
+          added: 8
+          skipped: 0
+          failed: 0
+        items:
+          - line: 14
+            kind: highlight
+            status: added
+            page: 12
+            reason_code: null
+            reason: null
+            preview: Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.
+          - line: 20
+            kind: page_note
+            status: added
+            page: 15
+            reason_code: null
+            reason: null
+            preview: Catatan halaman tanpa highlight.
+          - line: 27
+            kind: highlight
+            status: added
+            page: 45
+            reason_code: null
+            reason: null
+            preview: Ketergantungan kode sumber harus mengarah ke dalam, menuju kebijakan tingkat tinggi.
+          - line: 32
+            kind: highlight
+            status: added
+            page: 102
+            reason_code: null
+            reason: null
+            preview: Gunakan antarmuka Repository<Order> sebagai port & adapter.
+          - line: 41
+            kind: highlight
+            status: added
+            page: 230
+            reason_code: null
+            reason: null
+            preview: Framework adalah detail.
+          - line: 43
+            kind: page_note
+            status: added
+            page: 230
+            reason_code: null
+            reason: null
+            preview: Catatan kedua di halaman yang sama, **tebal** dan _miring_.
+          - line: 48
+            kind: bookmark
+            status: added
+            page: 20
+            reason_code: null
+            reason: null
+            preview: Mulai bab 3
+          - line: 49
+            kind: bookmark
+            status: added
+            page: 88
+            reason_code: null
+            reason: null
+            preview: null
+    ImportReportValidBasicReimport:
+      summary: Siti imports valid-basic.md a second time (idempotent, everything skipped)
+      value:
+        dry_run: false
+        book:
+          id: 1
+          title: Clean Architecture
+          cover_url: /api/books/1/cover?v=20261205070000
+          page_count: 432
+        header:
+          format_version: 1
+          book_sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+          book_title: Clean Architecture
+          exported_by: Budi
+          exported_at: '2026-12-22T10:00:00Z'
+        summary:
+          total: 8
+          added: 0
+          skipped: 8
+          failed: 0
+        items:
+          - line: 14
+            kind: highlight
+            status: skipped
+            page: 12
+            reason_code: duplicate
+            reason: Anotasi identik sudah ada.
+            preview: Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.
+          - line: 20
+            kind: page_note
+            status: skipped
+            page: 15
+            reason_code: duplicate
+            reason: Anotasi identik sudah ada.
+            preview: Catatan halaman tanpa highlight.
+          - line: 27
+            kind: highlight
+            status: skipped
+            page: 45
+            reason_code: duplicate
+            reason: Anotasi identik sudah ada.
+            preview: Ketergantungan kode sumber harus mengarah ke dalam, menuju kebijakan tingkat tinggi.
+          - line: 32
+            kind: highlight
+            status: skipped
+            page: 102
+            reason_code: duplicate
+            reason: Anotasi identik sudah ada.
+            preview: Gunakan antarmuka Repository<Order> sebagai port & adapter.
+          - line: 41
+            kind: highlight
+            status: skipped
+            page: 230
+            reason_code: duplicate
+            reason: Anotasi identik sudah ada.
+            preview: Framework adalah detail.
+          - line: 43
+            kind: page_note
+            status: skipped
+            page: 230
+            reason_code: duplicate
+            reason: Anotasi identik sudah ada.
+            preview: Catatan kedua di halaman yang sama, **tebal** dan _miring_.
+          - line: 48
+            kind: bookmark
+            status: skipped
+            page: 20
+            reason_code: duplicate
+            reason: Bookmark di halaman ini sudah ada.
+            preview: Mulai bab 3
+          - line: 49
+            kind: bookmark
+            status: skipped
+            page: 88
+            reason_code: duplicate
+            reason: Bookmark di halaman ini sudah ada.
+            preview: null
+    ImportReportMixedInvalid:
+      summary: Siti imports testdata/annotations/mixed-invalid.md (partial import)
+      value:
+        dry_run: false
+        book:
+          id: 1
+          title: Clean Architecture
+          cover_url: /api/books/1/cover?v=20261205070000
+          page_count: 432
+        header:
+          format_version: 1
+          book_sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+          book_title: Clean Architecture
+          exported_by: Budi
+          exported_at: '2026-12-22T10:00:00Z'
+        summary:
+          total: 17
+          added: 4
+          skipped: 1
+          failed: 12
+        items:
+          - line: 14
+            kind: highlight
+            status: added
+            page: 12
+            reason_code: null
+            reason: null
+            preview: Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.
+          - line: 20
+            kind: page_note
+            status: added
+            page: 15
+            reason_code: null
+            reason: null
+            preview: Catatan halaman tanpa highlight.
+          - line: 26
+            kind: highlight
+            status: failed
+            page: 999
+            reason_code: page_out_of_range
+            reason: Halaman 999 di luar jangkauan (buku memiliki 432 halaman).
+            preview: Halaman ini tidak ada di buku (page_count 432).
+          - line: 30
+            kind: page_note
+            status: failed
+            page: null
+            reason_code: invalid_page
+            reason: Nomor halaman harus bilangan bulat ≥ 1.
+            preview: Nomor halaman nol tidak valid.
+          - line: 36
+            kind: highlight
+            status: failed
+            page: 50
+            reason_code: invalid_rects
+            reason: Setiap rect harus 4 angka 0–1 dengan x+w ≤ 1 dan y+h ≤ 1.
+            preview: Lebar rect melewati batas halaman.
+          - line: 39
+            kind: highlight
+            status: failed
+            page: 50
+            reason_code: invalid_rects
+            reason: Setiap rect harus 4 angka 0–1 dengan x+w ≤ 1 dan y+h ≤ 1.
+            preview: Rect hanya berisi tiga angka.
+          - line: 44
+            kind: highlight
+            status: failed
+            page: 51
+            reason_code: invalid_color
+            reason: 'Warna harus salah satu dari: yellow, green, blue, red.'
+            preview: Warna ungu tidak didukung.
+          - line: 49
+            kind: highlight
+            status: failed
+            page: null
+            reason_code: malformed_json
+            reason: Data JSON pada komentar tidak valid.
+            preview: JSON di komentar ini rusak.
+          - line: 53
+            kind: highlight
+            status: failed
+            page: 53
+            reason_code: missing_quote
+            reason: Highlight tidak memiliki kutipan (blockquote) tepat di atas komentar.
+            preview: null
+          - line: 59
+            kind: page_note
+            status: failed
+            page: 54
+            reason_code: empty_body
+            reason: Isi note kosong.
+            preview: null
+          - line: 63
+            kind: null
+            status: failed
+            page: null
+            reason_code: unknown_kind
+            reason: Jenis anotasi "drawing" tidak dikenal.
+            preview: null
+          - line: 66
+            kind: highlight
+            status: added
+            page: 61
+            reason_code: null
+            reason: null
+            preview: Kutipan valid di halaman 61.
+          - line: 70
+            kind: page_note
+            status: failed
+            page: 70
+            reason_code: content_too_long
+            reason: Isi note melebihi 10.000 karakter.
+            preview: xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…
+          - line: 75
+            kind: bookmark
+            status: added
+            page: 20
+            reason_code: null
+            reason: null
+            preview: Mulai bab 3
+          - line: 76
+            kind: bookmark
+            status: failed
+            page: 500
+            reason_code: page_out_of_range
+            reason: Halaman 500 di luar jangkauan (buku memiliki 432 halaman).
+            preview: null
+          - line: 77
+            kind: bookmark
+            status: failed
+            page: null
+            reason_code: invalid_page
+            reason: Nomor halaman harus bilangan bulat ≥ 1.
+            preview: Halaman dua
+          - line: 78
+            kind: bookmark
+            status: skipped
+            page: 20
+            reason_code: duplicate
+            reason: Bookmark di halaman ini sudah ada.
+            preview: Duplikat di file yang sama
+    ErrorImportTooLarge:
+      summary: Import file > 1 MB
+      value:
+        error:
+          code: payload_too_large
+          message: Ukuran file melebihi batas 1 MB.
+          details:
+            max_bytes: 1048576
+    ErrorImportShaMismatch:
+      summary: No book in the collection has this SHA-256
+      value:
+        error:
+          code: sha_mismatch
+          message: Buku dengan SHA-256 pada file ini tidak ada di koleksi.
+          details:
+            book_sha256: 0
+    ErrorImportWrongVersion:
+      summary: testdata/annotations/wrong-version.md
+      value:
+        error:
+          code: unsupported_format_version
+          message: Versi format anotasi 2 tidak didukung.
+          details:
+            found: 2
+            supported:
+              - 1
+    ErrorImportInvalidFormat:
+      summary: No / unparsable front-matter
+      value:
+        error:
+          code: invalid_format
+          message: File bukan export anotasi Agam Bookshelf yang valid.
+          details:
+            line: 1
+    BookmarkP20:
+      summary: Bookmark on page 20 with label
+      value:
+        id: 1
+        book_id: 1
+        page: 20
+        label: Mulai bab 3
+        created_at: '2026-12-20T13:00:00Z'
+    HighlightCreateP45:
+      summary: New highlight from a text selection
+      value:
+        book_id: 1
+        page: 45
+        color: green
+        quote: |-
+          Ketergantungan kode sumber harus mengarah ke dalam,
+          menuju kebijakan tingkat tinggi.
+        rects:
+          - - 0.1
+            - 0.52
+            - 0.78
+            - 0.018
+          - - 0.1
+            - 0.545
+            - 0.41
+            - 0.018
+    HighlightBudiP45:
+      summary: Budi's private green two-line highlight (page 45)
+      value:
+        id: 11
+        book_id: 1
+        page: 45
+        color: green
+        quote: |-
+          Ketergantungan kode sumber harus mengarah ke dalam,
+          menuju kebijakan tingkat tinggi.
+        rects:
+          - - 0.1
+            - 0.52
+            - 0.78
+            - 0.018
+          - - 0.1
+            - 0.545
+            - 0.41
+            - 0.018
+        is_public: false
+        note: null
+        created_at: '2026-12-21T19:45:00Z'
+        updated_at: '2026-12-21T19:45:00Z'
+    ErrorRectsOffPage:
+      summary: Rect extends past the page edge (x + w > 1)
+      value:
+        error:
+          code: validation_failed
+          message: Beberapa field tidak valid.
+          details:
+            reason_code: invalid_rects
+            fields:
+              rects: 'rect #1: x + w harus ≤ 1'
+    HighlightBudiP12:
+      summary: Budi's public yellow highlight with note (page 12)
+      value:
+        id: 10
+        book_id: 1
+        page: 12
+        color: yellow
+        quote: Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.
+        rects:
+          - - 0.12
+            - 0.34
+            - 0.7
+            - 0.02
+        is_public: true
+        note:
+          id: 20
+          book_id: 1
+          highlight_id: 10
+          page: 12
+          body: Bandingkan dengan bab 5.
+          is_public: true
+          created_at: '2026-12-20T13:06:00Z'
+          updated_at: '2026-12-20T13:06:00Z'
+        created_at: '2026-12-20T13:05:00Z'
+        updated_at: '2026-12-20T13:05:00Z'
+    HighlightBudiP45Blue:
+      summary: Highlight 11 after changing colour to blue
+      value:
+        id: 11
+        book_id: 1
+        page: 45
+        color: blue
+        quote: |-
+          Ketergantungan kode sumber harus mengarah ke dalam,
+          menuju kebijakan tingkat tinggi.
+        rects:
+          - - 0.1
+            - 0.52
+            - 0.78
+            - 0.018
+          - - 0.1
+            - 0.545
+            - 0.41
+            - 0.018
+        is_public: false
+        note: null
+        created_at: '2026-12-21T19:45:00Z'
+        updated_at: '2026-12-22T10:00:00Z'
+    NoteCreateOnHighlight:
+      summary: Add a note to highlight 10
+      value:
+        book_id: 1
+        highlight_id: 10
+        body: Bandingkan dengan bab 5.
+    NoteCreatePage:
+      summary: Add a page note
+      value:
+        book_id: 1
+        page: 15
+        body: Catatan halaman tanpa highlight.
+        is_public: false
+    NoteHighlightBudi:
+      summary: Note attached to highlight 10 (visibility follows the highlight)
+      value:
+        id: 20
+        book_id: 1
+        highlight_id: 10
+        page: 12
+        body: Bandingkan dengan bab 5.
+        is_public: true
+        created_at: '2026-12-20T13:06:00Z'
+        updated_at: '2026-12-20T13:06:00Z'
+    NotePageBudi:
+      summary: Budi's private page note (page 15)
+      value:
+        id: 21
+        book_id: 1
+        highlight_id: null
+        page: 15
+        body: Catatan halaman tanpa highlight.
+        is_public: false
+        created_at: '2026-12-20T13:10:00Z'
+        updated_at: '2026-12-20T13:10:00Z'
+    ErrorNoteDuplicate:
+      summary: Highlight already has a note
+      value:
+        error:
+          code: duplicate
+          message: Highlight ini sudah memiliki note. Ubah note yang ada.
+          details:
+            field: highlight_id
+            existing_note_id: 20
+    ErrorNoteUnsafe:
+      summary: 'Note body with a javascript: link ([klik](javascript:alert(1)))'
+      value:
+        error:
+          code: validation_failed
+          message: Isi note mengandung konten yang tidak diizinkan.
+          details:
+            reason_code: unsafe_content
+            fields:
+              body: 'tautan "javascript:alert(1)" tidak diizinkan; gunakan http:, https:, mailto:, atau #'
+  responses:
+    BadRequest:
+      description: Malformed request (unparsable JSON, bad cursor, wrong parameter type).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: bad_request
+              message: Permintaan tidak valid.
+    ValidationFailed:
+      description: Request was well-formed but failed validation. `details.fields` maps field → message.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: validation_failed
+              message: Beberapa field tidak valid.
+              details:
+                fields:
+                  page: harus antara 1 dan 432
+    Forbidden:
+      description: |
+        Authenticated but not allowed: missing role (`x-required-role: admin`), not the owner of the
+        resource, or a mutating request whose `Origin` does not match `APP_BASE_URL`
+        (`code: origin_mismatch`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          examples:
+            forbidden:
+              summary: Role or ownership check failed
+              value:
+                error:
+                  code: forbidden
+                  message: Anda tidak memiliki akses untuk tindakan ini.
+            origin_mismatch:
+              summary: Cross-origin mutation rejected
+              value:
+                error:
+                  code: origin_mismatch
+                  message: Origin permintaan tidak diizinkan.
+    Unauthorized:
+      description: No valid session (missing, expired or revoked `ab_session` cookie).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: unauthorized
+              message: Silakan login terlebih dahulu.
+    NotFound:
+      description: |
+        Resource does not exist **or is not visible to the caller** (e.g. another user's private
+        annotation or private shelf). The API never distinguishes the two, to avoid leaking existence.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: not_found
+              message: Data tidak ditemukan.
+    PayloadTooLarge:
+      description: Request body (or declared upload size) exceeds the limit. `details.max_bytes` gives the limit.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: payload_too_large
+              message: Ukuran file melebihi batas 1 MB.
+              details:
+                max_bytes: 1048576
+    UnsupportedMediaType:
+      description: Wrong `Content-Type` for this operation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: unsupported_media_type
+              message: Tipe konten tidak didukung.
+    RateLimited:
+      description: |
+        Too many requests. Login: 5 failed attempts per IP → locked 15 minutes.
+        Uploads & import: 30 requests/minute per user. `Retry-After` gives the wait in seconds.
+      headers:
+        Retry-After:
+          description: Seconds until the client may retry.
+          schema:
+            type: integer
+            minimum: 1
+          example: 42
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: rate_limited
+              message: Terlalu banyak permintaan. Coba lagi sebentar lagi.
+              details:
+                retry_after_seconds: 42
+    Conflict:
+      description: Uniqueness or invariant violation (`duplicate`, `last_admin`, `upload_incomplete`).
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: duplicate
+              message: Data dengan nilai yang sama sudah ada.
+              details:
+                field: name
+  parameters:
+    Cursor:
+      name: cursor
+      in: query
+      required: false
+      description: |
+        Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
+        Cursors are only valid with the same filters/sort they were issued for; a malformed or
+        mismatched cursor yields `400 bad_request`.
+      schema:
+        type: string
+        maxLength: 512
+      example: eyJpZCI6MjQsInNvcnQiOiJuZXdlc3QifQ
+    Limit:
+      name: limit
+      in: query
+      required: false
+      description: Page size. Values outside 1–100 are rejected with `422 validation_failed`.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 24
+      example: 24
+    UserId:
+      name: userId
+      in: path
+      required: true
+      description: User id (`users.id`).
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 2
+    Q:
+      name: q
+      in: query
+      required: false
+      description: |
+        Free-text search. Interpreted by the server as an FTS5 **prefix** query (each term gets
+        an implicit `*`); FTS5 syntax characters (`"`, `*`, `-`, `:`, `(`, `)`, `^`) are treated as
+        literals, never as operators. Empty/whitespace-only `q` is ignored.
+      schema:
+        type: string
+        maxLength: 200
+      example: arsitektur
+    BookSort:
+      name: sort
+      in: query
+      required: false
+      description: |
+        * `relevance` — FTS5 `bm25` rank (only meaningful with `q`; without `q` it behaves like `newest`).
+        * `newest` — `created_at` descending.
+        * `title` — title A–Z (case-insensitive).
+        * `last_read` — the current user's `reading_progress.updated_at` descending; books the user
+          never opened come last, ordered by `newest`.
+
+        Default: `relevance` when `q` is present, otherwise `newest`.
+      schema:
+        $ref: '#/components/schemas/BookSort'
+      example: newest
+    AuthorFilter:
+      name: author
+      in: query
+      required: false
+      description: Exact author name (as returned by `listAuthors`).
+      schema:
+        type: string
+        maxLength: 200
+      example: Pramoedya Ananta Toer
+    TagFilter:
+      name: tag
+      in: query
+      required: false
+      description: Exact tag name (as returned by `listTags`).
+      schema:
+        type: string
+        maxLength: 50
+      example: sastra
+    SeriesFilter:
+      name: series
+      in: query
+      required: false
+      description: Exact series name (as returned by `listSeries`).
+      schema:
+        type: string
+        maxLength: 200
+      example: Tetralogi Buru
+    BookId:
+      name: bookId
+      in: path
+      required: true
+      description: Book id (`books.id`).
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 1
+    NameQ:
+      name: q
+      in: query
+      required: false
+      description: Case-insensitive name prefix filter (for autocomplete).
+      schema:
+        type: string
+        maxLength: 100
+      example: pram
+    UploadId:
+      name: uploadId
+      in: path
+      required: true
+      description: Upload session id returned by `createUpload`.
+      schema:
+        type: string
+        format: uuid
+      example: 0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90
+    ShelfId:
+      name: shelfId
+      in: path
+      required: true
+      description: Shelf id (`shelves.id`).
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 1
+    BookmarkId:
+      name: bookmarkId
+      in: path
+      required: true
+      description: Bookmark id.
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 1
+    HighlightId:
+      name: highlightId
+      in: path
+      required: true
+      description: Highlight id.
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 10
+    NoteId:
+      name: noteId
+      in: path
+      required: true
+      description: Note id.
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 20

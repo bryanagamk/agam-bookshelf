@@ -1,0 +1,208 @@
+# Owner: BE-1 (AB-014). Edit only via PRs for that track. All operations are admin-only.
+
+users:
+  get:
+    operationId: listUsers
+    tags: [Users]
+    summary: List users (admin)
+    description: Ordered by `id` ascending.
+    x-required-role: admin
+    parameters:
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: A page of users.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/UserPage
+            examples:
+              all:
+                $ref: ../components/examples/users.yaml#/UserPageAll
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+  post:
+    operationId: createUser
+    tags: [Users]
+    summary: Create a user (admin)
+    description: '`display_name` defaults to the local part of the email truncated to 50 characters; `role` defaults to `reader`.'
+    x-required-role: admin
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/users.yaml#/UserCreate
+          example:
+            email: dewi@example.com
+            password: sementara-dewi-789
+    responses:
+      '201':
+        description: Created.
+        headers:
+          Location:
+            schema:
+              type: string
+            example: /api/users/4
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/User
+            examples:
+              dewi:
+                $ref: ../components/examples/users.yaml#/UserCreated
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '409':
+        description: Email already registered (`duplicate`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              duplicateEmail:
+                $ref: ../components/examples/users.yaml#/ErrorDuplicateEmail
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+user:
+  parameters:
+    - $ref: ../components/parameters.yaml#/UserId
+  get:
+    operationId: getUser
+    tags: [Users]
+    summary: Get a user (admin)
+    x-required-role: admin
+    responses:
+      '200':
+        description: The user.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/User
+            examples:
+              budi:
+                $ref: ../components/examples/users.yaml#/UserBudi
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+  patch:
+    operationId: updateUser
+    tags: [Users]
+    summary: Change role and/or display name (admin)
+    description: Demoting the last remaining admin (including oneself) → `409 last_admin`.
+    x-required-role: admin
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/users.yaml#/UserUpdate
+          example:
+            display_name: Siti R.
+            role: admin
+    responses:
+      '200':
+        description: Updated user.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/User
+            example:
+              id: 3
+              email: siti@example.com
+              display_name: Siti R.
+              role: admin
+              created_at: '2026-12-03T10:30:00Z'
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '409':
+        description: Would leave the system without an admin (`last_admin`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              lastAdmin:
+                $ref: ../components/examples/users.yaml#/ErrorLastAdmin
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+  delete:
+    operationId: deleteUser
+    tags: [Users]
+    summary: Delete a user and all their data (admin)
+    description: |
+      Permanently deletes the user with sessions, progress, shelves, bookmarks, highlights and
+      notes — **including public annotations** (PRD D20). Deleting the last admin → `409 last_admin`.
+    x-required-role: admin
+    responses:
+      '204':
+        description: Deleted.
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '409':
+        description: Cannot delete the last admin (`last_admin`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              lastAdmin:
+                $ref: ../components/examples/users.yaml#/ErrorLastAdmin
+
+user-reset-password:
+  parameters:
+    - $ref: ../components/parameters.yaml#/UserId
+  post:
+    operationId: resetUserPassword
+    tags: [Users]
+    summary: Set a new password for a user (admin)
+    description: |
+      There is no email delivery: the admin sets the new password and tells the user out of band.
+      **Revokes all sessions** of that user.
+    x-required-role: admin
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/users.yaml#/PasswordReset
+          example:
+            new_password: reset-budi-2026
+    responses:
+      '204':
+        description: Password reset; the user's sessions were revoked.
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed

@@ -52,7 +52,7 @@ test: $(WEB)/node_modules/.modules.yaml ## Run Go and web tests
 	pnpm --dir $(WEB) test
 
 .PHONY: lint
-lint: $(WEB)/node_modules/.modules.yaml ## go vet + golangci-lint + eslint + tsc
+lint: $(WEB)/node_modules/.modules.yaml api-check ## go vet + golangci-lint + eslint + tsc + API contract check
 	go vet ./...
 	@if command -v golangci-lint >/dev/null 2>&1; then \
 		golangci-lint run ./...; \
@@ -65,8 +65,12 @@ lint: $(WEB)/node_modules/.modules.yaml ## go vet + golangci-lint + eslint + tsc
 	pnpm --dir $(WEB) typecheck
 
 .PHONY: gen
-gen: $(WEB)/node_modules/.modules.yaml ## Generate code from the OpenAPI contract (AB-002)
+gen: $(WEB)/node_modules/.modules.yaml ## Bundle the OpenAPI spec, generate web/src/api/schema.ts + MSW mock data
 	pnpm --dir $(WEB) gen:api
+
+.PHONY: api-check
+api-check: $(WEB)/node_modules/.modules.yaml ## redocly lint + verify generated API artifacts are up to date
+	pnpm --dir $(WEB) check:api
 
 .PHONY: testdata
 testdata: ## Regenerate PDF fixtures in testdata/pdf

@@ -1,0 +1,11 @@
+# Intentional, reviewed exceptions to api/redocly.yaml rules. Do not add entries without a
+# `contract-change` review.
+#  * /healthz has no 4xx: it is unauthenticated and takes no input (200 / 503 only).
+#  * getBookFile / getBookCover answer 302 (redirect to presigned R2 GET), never 2xx.
+paths/system.yaml:
+  operation-4xx-response:
+    - '#/healthz/get/responses'
+paths/books.yaml:
+  operation-2xx-response:
+    - '#/book-file/get/responses'
+    - '#/book-cover/get/responses'

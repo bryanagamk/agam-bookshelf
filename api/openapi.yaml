@@ -1,0 +1,156 @@
+openapi: 3.1.0
+info:
+  title: Agam Bookshelf API
+  version: 1.0.0
+  summary: JSON API for the Agam Bookshelf single-service PDF library.
+  description: |
+    Contract for the Agam Bookshelf backend (Go + Chi) and SPA (React).
+    Source of truth: `docs/prd.md` v2.1 and `docs/implementation-plan.md`.
+
+    **Conventions** (full text in `docs/api-conventions.md`):
+
+    * All JSON endpoints live under `/api`; `/healthz` is the only root-level JSON endpoint.
+      OPDS (`/opds`, Atom XML, HTTP Basic Auth) is intentionally **not** part of this contract.
+    * JSON bodies use `snake_case`; timestamps are RFC 3339 in UTC (`2026-12-22T10:00:00Z`).
+    * Errors always use the envelope `{"error": {"code", "message", "details"}}` (schema `Error`).
+    * Unbounded collections use cursor pagination: `?cursor=&limit=` (default 24, max 100)
+      and respond with `{"items": [...], "next_cursor": "…" | null}`.
+    * Authentication is an opaque session cookie `ab_session` (7-day sliding). Admin-only
+      operations carry `x-required-role: admin` and document `403 forbidden`.
+    * Rate-limited operations carry `x-rate-limit` and document `429 rate_limited` with `Retry-After`.
+    * State-changing requests must send an `Origin` header equal to `APP_BASE_URL`
+      (otherwise `403 origin_mismatch`).
+  license:
+    name: Proprietary
+    identifier: LicenseRef-Proprietary
+servers:
+  - url: https://book.agamtech.id
+    description: |
+      Production. Locally the same paths are served by `make dev` (Vite proxies `/api` and
+      `/healthz` to the Go server); MSW mock handlers match any origin.
+security:
+  - cookieAuth: []
+tags:
+  - name: System
+    description: Health and operational endpoints. Owner track BE-1 (AB-004).
+  - name: Auth
+    description: Login, logout and the current user's profile. Owner track BE-1 (AB-013, AB-014).
+  - name: Users
+    description: Admin user management. Owner track BE-1 (AB-014).
+  - name: Books
+    description: Catalog, search, book detail, metadata, file & cover access, Fetch Info. Owner track BE-2 (AB-015, AB-017, AB-018).
+  - name: Uploads
+    description: Presigned PDF + cover upload flow. Owner track BE-2 (AB-016).
+  - name: Progress
+    description: Reading progress sync (last-write-wins). Owner track BE-1 (AB-019).
+  - name: Shelves
+    description: Virtual shelves (private or public read-only). Owner track OPS (AB-020).
+  - name: Annotations
+    description: Bookmarks, highlights, notes, public layer, moderation, search, Markdown export/import. Owner track BE-1 (AB-021, AB-022, AB-023).
+
+paths:
+  # ---- System (paths/system.yaml) ----
+  /healthz:
+    $ref: ./paths/system.yaml#/healthz
+
+  # ---- Auth (paths/auth.yaml) ----
+  /api/auth/login:
+    $ref: ./paths/auth.yaml#/login
+  /api/auth/logout:
+    $ref: ./paths/auth.yaml#/logout
+  /api/auth/me:
+    $ref: ./paths/auth.yaml#/me
+  /api/auth/me/password:
+    $ref: ./paths/auth.yaml#/me-password
+
+  # ---- Users (paths/users.yaml) ----
+  /api/users:
+    $ref: ./paths/users.yaml#/users
+  /api/users/{userId}:
+    $ref: ./paths/users.yaml#/user
+  /api/users/{userId}/reset-password:
+    $ref: ./paths/users.yaml#/user-reset-password
+
+  # ---- Books & catalog (paths/books.yaml) ----
+  /api/books:
+    $ref: ./paths/books.yaml#/books
+  /api/books/continue-reading:
+    $ref: ./paths/books.yaml#/books-continue-reading
+  /api/books/{bookId}:
+    $ref: ./paths/books.yaml#/book
+  /api/books/{bookId}/file:
+    $ref: ./paths/books.yaml#/book-file
+  /api/books/{bookId}/cover:
+    $ref: ./paths/books.yaml#/book-cover
+  /api/books/{bookId}/delete-impact:
+    $ref: ./paths/books.yaml#/book-delete-impact
+  /api/books/{bookId}/enrich:
+    $ref: ./paths/books.yaml#/book-enrich
+  /api/authors:
+    $ref: ./paths/books.yaml#/authors
+  /api/tags:
+    $ref: ./paths/books.yaml#/tags
+  /api/series:
+    $ref: ./paths/books.yaml#/series
+
+  # ---- Uploads (paths/uploads.yaml) ----
+  /api/uploads:
+    $ref: ./paths/uploads.yaml#/uploads
+  /api/uploads/{uploadId}/complete:
+    $ref: ./paths/uploads.yaml#/upload-complete
+
+  # ---- Progress (paths/progress.yaml) ----
+  /api/books/{bookId}/progress:
+    $ref: ./paths/progress.yaml#/book-progress
+
+  # ---- Shelves (paths/shelves.yaml) ----
+  /api/shelves:
+    $ref: ./paths/shelves.yaml#/shelves
+  /api/shelves/{shelfId}:
+    $ref: ./paths/shelves.yaml#/shelf
+  /api/shelves/{shelfId}/books:
+    $ref: ./paths/shelves.yaml#/shelf-books
+  /api/shelves/{shelfId}/books/{bookId}:
+    $ref: ./paths/shelves.yaml#/shelf-book
+
+  # ---- Annotations (paths/annotations.yaml) ----
+  /api/books/{bookId}/annotations:
+    $ref: ./paths/annotations.yaml#/book-annotations
+  /api/books/{bookId}/annotations/public:
+    $ref: ./paths/annotations.yaml#/book-annotations-public
+  /api/books/{bookId}/annotations/export:
+    $ref: ./paths/annotations.yaml#/book-annotations-export
+  /api/annotations:
+    $ref: ./paths/annotations.yaml#/annotations
+  /api/annotations/import:
+    $ref: ./paths/annotations.yaml#/annotations-import
+  /api/bookmarks:
+    $ref: ./paths/annotations.yaml#/bookmarks
+  /api/bookmarks/{bookmarkId}:
+    $ref: ./paths/annotations.yaml#/bookmark
+  /api/highlights:
+    $ref: ./paths/annotations.yaml#/highlights
+  /api/highlights/{highlightId}:
+    $ref: ./paths/annotations.yaml#/highlight
+  /api/notes:
+    $ref: ./paths/annotations.yaml#/notes
+  /api/notes/{noteId}:
+    $ref: ./paths/annotations.yaml#/note
+
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: ab_session
+      description: |
+        Opaque session token set by `POST /api/auth/login`
+        (`HttpOnly`, `Secure` in production, `SameSite=Lax`, `Path=/`).
+        Sessions are stored server-side (table `sessions`, hashed id) and expire after
+        **7 days of inactivity** (sliding). **Normative:** whenever the server extends
+        `expires_at` (throttled to at most once per hour per session), it MUST re-send
+        `Set-Cookie: ab_session=<same token>; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax`
+        on that response so the browser-side expiry slides together with the server-side one.
+        The token value never changes on extension.
+        Changing/resetting a password revokes the user's other sessions.
+        In `dev` builds only, the stub middleware (AB-004) also accepts `X-Dev-User: <id>:<role>`.

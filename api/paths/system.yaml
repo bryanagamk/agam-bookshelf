@@ -1,0 +1,34 @@
+# Owner: BE-1 (AB-004). Edit only via PRs for that track.
+
+healthz:
+  get:
+    operationId: getHealth
+    tags: [System]
+    summary: Liveness/readiness probe
+    description: |
+      Used by the Railway healthcheck. Unauthenticated, never rate-limited, not under `/api`.
+      Returns `503` with `status: unavailable` when the database ping fails.
+    security: []
+    responses:
+      '200':
+        description: Service and database are healthy.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/system.yaml#/Health
+            example:
+              status: ok
+              db: ok
+              version: v1.0.0
+              time: '2026-12-22T10:00:00Z'
+      '503':
+        description: Database unavailable.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/system.yaml#/Health
+            example:
+              status: unavailable
+              db: error
+              version: v1.0.0
+              time: '2026-12-22T10:00:00Z'

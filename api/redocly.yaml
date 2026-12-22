@@ -1,0 +1,36 @@
+# Redocly CLI config for the Agam Bookshelf contract.
+# Run from the repo root:  npx -y @redocly/cli@2.98.0 lint --config api/redocly.yaml
+apis:
+  main:
+    root: ./openapi.yaml
+    output: ./dist/openapi.bundled.yaml
+
+extends:
+  - recommended-strict
+
+rules:
+  # Examples feed the MSW mocks (phase 2) -> they must validate against their schemas.
+  no-invalid-media-type-examples:
+    severity: error
+    allowAdditionalProperties: false
+  no-invalid-parameter-examples: error
+  no-invalid-schema-examples: error
+  operation-operationId: error
+  operation-operationId-unique: error
+  operation-summary: error
+  operation-tag-defined: error
+  operation-singular-tag: error
+  tags-alphabetical: off
+  security-defined: error
+  no-unused-components: error
+  # 2xx/3xx + at least one 4xx on every operation (healthz is the only exception, see lint-ignore).
+  operation-4xx-response: error
+  # Project conventions.
+  rule/operation-id-camel-case:
+    subject:
+      type: Operation
+      property: operationId
+    assertions:
+      casing: camelCase
+    message: operationId must be camelCase.
+    severity: error

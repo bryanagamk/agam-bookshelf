@@ -1,0 +1,252 @@
+# Owner: OPS (AB-020). Edit only via PRs for that track.
+#
+# Visibility: own shelves are read/write; other users' public shelves are read-only;
+# other users' private shelves are invisible (404). Mutations on a visible-but-not-owned
+# shelf -> 403.
+
+shelves:
+  get:
+    operationId: listShelves
+    tags: [Shelves]
+    summary: List own shelves + other users' public shelves
+    responses:
+      '200':
+        description: Shelves visible to the current user.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/shelves.yaml#/ShelfList
+            examples:
+              budi:
+                summary: As seen by Budi
+                value:
+                  items:
+                    - id: 1
+                      name: Favorit
+                      is_public: true
+                      owner:
+                        id: 2
+                        display_name: Budi
+                      is_owner: true
+                      book_count: 2
+                    - id: 2
+                      name: Untuk dibaca
+                      is_public: false
+                      owner:
+                        id: 2
+                        display_name: Budi
+                      is_owner: true
+                      book_count: 2
+                    - id: 3
+                      name: Sastra Indonesia
+                      is_public: true
+                      owner:
+                        id: 3
+                        display_name: Siti Rahma
+                      is_owner: false
+                      book_count: 3
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+  post:
+    operationId: createShelf
+    tags: [Shelves]
+    summary: Create a shelf
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/shelves.yaml#/ShelfCreate
+          example:
+            name: Bacaan liburan
+            is_public: false
+    responses:
+      '201':
+        description: Created.
+        headers:
+          Location:
+            schema:
+              type: string
+            example: /api/shelves/4
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/shelves.yaml#/Shelf
+            example:
+              id: 4
+              name: Bacaan liburan
+              is_public: false
+              owner:
+                id: 2
+                display_name: Budi
+              is_owner: true
+              book_count: 0
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '409':
+        description: The user already has a shelf with this name (`duplicate`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            example:
+              error:
+                code: duplicate
+                message: Anda sudah punya rak dengan nama ini.
+                details:
+                  field: name
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+shelf:
+  parameters:
+    - $ref: ../components/parameters.yaml#/ShelfId
+  get:
+    operationId: getShelf
+    tags: [Shelves]
+    summary: Get a shelf
+    responses:
+      '200':
+        description: The shelf.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/shelves.yaml#/Shelf
+            example:
+              id: 3
+              name: Sastra Indonesia
+              is_public: true
+              owner:
+                id: 3
+                display_name: Siti Rahma
+              is_owner: false
+              book_count: 3
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+  patch:
+    operationId: updateShelf
+    tags: [Shelves]
+    summary: Rename a shelf or toggle public (owner only)
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/shelves.yaml#/ShelfUpdate
+          example:
+            name: Favorit sepanjang masa
+    responses:
+      '200':
+        description: Updated shelf.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/shelves.yaml#/Shelf
+            example:
+              id: 1
+              name: Favorit sepanjang masa
+              is_public: true
+              owner:
+                id: 2
+                display_name: Budi
+              is_owner: true
+              book_count: 2
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '409':
+        $ref: ../components/responses.yaml#/Conflict
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+  delete:
+    operationId: deleteShelf
+    tags: [Shelves]
+    summary: Delete a shelf (owner only; books are not deleted)
+    responses:
+      '204':
+        description: Deleted.
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+shelf-books:
+  parameters:
+    - $ref: ../components/parameters.yaml#/ShelfId
+  get:
+    operationId: listShelfBooks
+    tags: [Shelves]
+    summary: List books on a shelf (catalog query)
+    description: Same query semantics and response shape as `listBooks`, restricted to the shelf.
+    parameters:
+      - $ref: ../components/parameters.yaml#/Q
+      - $ref: ../components/parameters.yaml#/BookSort
+      - $ref: ../components/parameters.yaml#/AuthorFilter
+      - $ref: ../components/parameters.yaml#/TagFilter
+      - $ref: ../components/parameters.yaml#/SeriesFilter
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: A page of books.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/BookPage
+            examples:
+              tetralogi:
+                $ref: ../components/examples/books.yaml#/BookPageSeries
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+shelf-book:
+  parameters:
+    - $ref: ../components/parameters.yaml#/ShelfId
+    - $ref: ../components/parameters.yaml#/BookId
+  post:
+    operationId: addBookToShelf
+    tags: [Shelves]
+    summary: Add a book to a shelf (owner only, idempotent)
+    description: Adding a book that is already on the shelf is a no-op `204`.
+    responses:
+      '204':
+        description: Book is on the shelf.
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+  delete:
+    operationId: removeBookFromShelf
+    tags: [Shelves]
+    summary: Remove a book from a shelf (owner only, idempotent)
+    description: Removing a book that is not on the shelf is a no-op `204`.
+    responses:
+      '204':
+        description: Book is not on the shelf.
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound

@@ -1,0 +1,78 @@
+# Shared primitives + error envelope. Cross-track: changes need the `contract-change` label.
+
+Id:
+  type: integer
+  format: int64
+  minimum: 1
+  description: SQLite `INTEGER PRIMARY KEY`.
+
+Timestamp:
+  type: string
+  format: date-time
+  description: RFC 3339 timestamp, always UTC with `Z` suffix, second precision.
+  examples:
+    - "2026-12-22T10:00:00Z"
+
+NextCursor:
+  type:
+    - string
+    - "null"
+  description: Opaque cursor for the next page; `null` when there are no more items.
+
+UserRef:
+  type: object
+  description: Minimal public identity of a user (used for owners of public annotations/shelves).
+  required: [id, display_name]
+  properties:
+    id:
+      $ref: '#/Id'
+    display_name:
+      type: string
+      minLength: 1
+      maxLength: 50
+
+ErrorCode:
+  type: string
+  description: |
+    Machine-readable error code. Clients must switch on `code`, never on `message`.
+    See `docs/api-conventions.md` §Error codes for the HTTP status and `details` shape of each.
+  enum:
+    - bad_request
+    - validation_failed
+    - unauthorized
+    - invalid_credentials
+    - forbidden
+    - origin_mismatch
+    - not_found
+    - duplicate
+    - last_admin
+    - upload_incomplete
+    - payload_too_large
+    - unsupported_media_type
+    - password_protected
+    - invalid_pdf
+    - sha_mismatch
+    - unsupported_format_version
+    - invalid_format
+    - rate_limited
+    - upstream_error
+    - internal_error
+
+Error:
+  type: object
+  description: Error envelope returned by every non-2xx/3xx JSON response.
+  required: [error]
+  properties:
+    error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          $ref: '#/ErrorCode'
+        message:
+          type: string
+          description: Human-readable message (Indonesian, safe to show in the UI).
+        details:
+          type: object
+          description: Optional machine-readable context; shape depends on `code`.
+          additionalProperties: true

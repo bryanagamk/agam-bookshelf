@@ -1,0 +1,159 @@
+# Shared parameters. Changing anything here affects several tracks -> `contract-change` label.
+
+BookId:
+  name: bookId
+  in: path
+  required: true
+  description: Book id (`books.id`).
+  schema:
+    $ref: ./schemas/common.yaml#/Id
+  example: 1
+
+UserId:
+  name: userId
+  in: path
+  required: true
+  description: User id (`users.id`).
+  schema:
+    $ref: ./schemas/common.yaml#/Id
+  example: 2
+
+ShelfId:
+  name: shelfId
+  in: path
+  required: true
+  description: Shelf id (`shelves.id`).
+  schema:
+    $ref: ./schemas/common.yaml#/Id
+  example: 1
+
+UploadId:
+  name: uploadId
+  in: path
+  required: true
+  description: Upload session id returned by `createUpload`.
+  schema:
+    type: string
+    format: uuid
+  example: 0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90
+
+BookmarkId:
+  name: bookmarkId
+  in: path
+  required: true
+  description: Bookmark id.
+  schema:
+    $ref: ./schemas/common.yaml#/Id
+  example: 1
+
+HighlightId:
+  name: highlightId
+  in: path
+  required: true
+  description: Highlight id.
+  schema:
+    $ref: ./schemas/common.yaml#/Id
+  example: 10
+
+NoteId:
+  name: noteId
+  in: path
+  required: true
+  description: Note id.
+  schema:
+    $ref: ./schemas/common.yaml#/Id
+  example: 20
+
+Cursor:
+  name: cursor
+  in: query
+  required: false
+  description: |
+    Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
+    Cursors are only valid with the same filters/sort they were issued for; a malformed or
+    mismatched cursor yields `400 bad_request`.
+  schema:
+    type: string
+    maxLength: 512
+  example: eyJpZCI6MjQsInNvcnQiOiJuZXdlc3QifQ
+
+Limit:
+  name: limit
+  in: query
+  required: false
+  description: Page size. Values outside 1–100 are rejected with `422 validation_failed`.
+  schema:
+    type: integer
+    minimum: 1
+    maximum: 100
+    default: 24
+  example: 24
+
+Q:
+  name: q
+  in: query
+  required: false
+  description: |
+    Free-text search. Interpreted by the server as an FTS5 **prefix** query (each term gets
+    an implicit `*`); FTS5 syntax characters (`"`, `*`, `-`, `:`, `(`, `)`, `^`) are treated as
+    literals, never as operators. Empty/whitespace-only `q` is ignored.
+  schema:
+    type: string
+    maxLength: 200
+  example: arsitektur
+
+NameQ:
+  name: q
+  in: query
+  required: false
+  description: Case-insensitive name prefix filter (for autocomplete).
+  schema:
+    type: string
+    maxLength: 100
+  example: pram
+
+AuthorFilter:
+  name: author
+  in: query
+  required: false
+  description: Exact author name (as returned by `listAuthors`).
+  schema:
+    type: string
+    maxLength: 200
+  example: Pramoedya Ananta Toer
+
+TagFilter:
+  name: tag
+  in: query
+  required: false
+  description: Exact tag name (as returned by `listTags`).
+  schema:
+    type: string
+    maxLength: 50
+  example: sastra
+
+SeriesFilter:
+  name: series
+  in: query
+  required: false
+  description: Exact series name (as returned by `listSeries`).
+  schema:
+    type: string
+    maxLength: 200
+  example: Tetralogi Buru
+
+BookSort:
+  name: sort
+  in: query
+  required: false
+  description: |
+    * `relevance` — FTS5 `bm25` rank (only meaningful with `q`; without `q` it behaves like `newest`).
+    * `newest` — `created_at` descending.
+    * `title` — title A–Z (case-insensitive).
+    * `last_read` — the current user's `reading_progress.updated_at` descending; books the user
+      never opened come last, ordered by `newest`.
+
+    Default: `relevance` when `q` is present, otherwise `newest`.
+  schema:
+    $ref: ./schemas/books.yaml#/BookSort
+  example: newest

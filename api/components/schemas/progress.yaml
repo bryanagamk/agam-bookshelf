@@ -1,0 +1,101 @@
+# Reading progress schemas. Owner: BE-1.
+
+ReadingStatus:
+  type: string
+  enum: [unread, reading, finished]
+
+Percentage:
+  type: number
+  minimum: 0
+  maximum: 100
+  description: Reading position as a percentage of the document (0–100, fractional allowed).
+
+ReadingProgress:
+  type: object
+  description: |
+    The current user's progress for one book.
+
+    **Never opened** (no `reading_progress` row) is represented in exactly two ways:
+    * embedded in `Book.progress` → `null` (catalog badge: none);
+    * `getProgress` → `200` with this same object shape filled with defaults:
+      `{book_id, page: 1, percentage: 0, status: "unread", client_updated_at: null, updated_at: null}`.
+
+    `client_updated_at`/`updated_at` are `null` only in that default object.
+  required: [book_id, page, percentage, status, client_updated_at, updated_at]
+  properties:
+    book_id:
+      $ref: ./common.yaml#/Id
+    page:
+      type: integer
+      minimum: 1
+    percentage:
+      $ref: '#/Percentage'
+    status:
+      $ref: '#/ReadingStatus'
+    client_updated_at:
+      description: Client clock of the write that produced this state (last-write-wins key).
+      type:
+        - string
+        - "null"
+      format: date-time
+    updated_at:
+      description: Server time of the last accepted write.
+      type:
+        - string
+        - "null"
+      format: date-time
+
+ProgressUpdate:
+  description: |
+    Send either a position (`ProgressPositionUpdate`: `page` + `percentage`, optionally `status`) or a
+    status only (`ProgressStatusUpdate`). **Omitted fields keep their stored values** (for a book never
+    opened: page 1, 0 %, `unread`).
+
+    * `page` must be ≤ the book's `page_count` (else `422`).
+    * **Last-write-wins:** the write is applied only if `client_updated_at` is strictly newer than
+      the stored `client_updated_at`; otherwise nothing changes and the stored state is returned with
+      `applied: false`.
+    * **Status:** if `status` is sent, it is stored as-is (manual choice, e.g. from the detail page).
+      If omitted (position-only sync from the reader) the server derives it from the new percentage:
+      `finished` when `percentage ≥ 99`, else `reading` when `percentage > 0`, else `unread` — except
+      that a stored `finished` is never auto-downgraded.
+  anyOf:
+    - $ref: '#/ProgressPositionUpdate'
+    - $ref: '#/ProgressStatusUpdate'
+
+ProgressPositionUpdate:
+  type: object
+  additionalProperties: false
+  required: [page, percentage, client_updated_at]
+  description: Position sync (reader); `status` optional (manual override when present).
+  properties:
+    page:
+      type: integer
+      minimum: 1
+    percentage:
+      $ref: '#/Percentage'
+    status:
+      $ref: '#/ReadingStatus'
+    client_updated_at:
+      $ref: ./common.yaml#/Timestamp
+
+ProgressStatusUpdate:
+  type: object
+  additionalProperties: false
+  required: [status, client_updated_at]
+  description: Status-only write (manual status from the detail page); page/percentage are kept.
+  properties:
+    status:
+      $ref: '#/ReadingStatus'
+    client_updated_at:
+      $ref: ./common.yaml#/Timestamp
+
+ProgressWriteResult:
+  allOf:
+    - $ref: '#/ReadingProgress'
+    - type: object
+      required: [applied]
+      properties:
+        applied:
+          type: boolean
+          description: '`false` when the write was ignored because a newer state exists (stale device).'

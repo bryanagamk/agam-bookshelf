@@ -1,0 +1,193 @@
+# Owner: BE-1 (AB-013, AB-014). Edit only via PRs for that track.
+
+login:
+  post:
+    operationId: login
+    tags: [Auth]
+    summary: Log in with email + password
+    description: |
+      On success sets the `ab_session` cookie (opaque token, 7-day sliding expiry) and returns the
+      user. Failed attempts are counted **per client IP**: after 5 failures the IP is locked for
+      15 minutes and every attempt (even with correct credentials) gets `429` + `Retry-After`.
+      The FE 401 interceptor must not redirect on this endpoint (`invalid_credentials`).
+      Like every mutating request, `login` is subject to the `Origin` check (`403 origin_mismatch`).
+    security: []
+    x-rate-limit:
+      bucket: login_failures
+      limit: 5
+      window_seconds: 900
+      key: ip
+      counts: failed_attempts_only
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/users.yaml#/LoginRequest
+          example:
+            email: budi@example.com
+            password: rahasia-budi-123
+    responses:
+      '200':
+        description: Logged in.
+        headers:
+          Set-Cookie:
+            description: Session cookie.
+            schema:
+              type: string
+            example: ab_session=q8Xv0n3fM2kZ7yTj1cWbR4uE9sLhA6pD; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/LoginResponse
+            examples:
+              budi:
+                $ref: ../components/examples/users.yaml#/LoginBudi
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        description: Wrong email or password (`invalid_credentials`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              invalidCredentials:
+                $ref: ../components/examples/users.yaml#/ErrorInvalidCredentials
+      '403':
+        description: '`Origin` header does not match `APP_BASE_URL` (`origin_mismatch`). `login` is a mutating request and is subject to the Origin check like every other one.'
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            example:
+              error:
+                code: origin_mismatch
+                message: Origin permintaan tidak diizinkan.
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+      '429':
+        description: IP locked after 5 failed attempts (15 minutes).
+        headers:
+          Retry-After:
+            description: Seconds until the lock expires.
+            schema:
+              type: integer
+              minimum: 1
+            example: 900
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              locked:
+                $ref: ../components/examples/users.yaml#/ErrorLoginLocked
+
+logout:
+  post:
+    operationId: logout
+    tags: [Auth]
+    summary: Log out (revoke current session)
+    description: Idempotent. Deletes the session row (if any) and clears the cookie. Always `204`.
+    security: []
+    responses:
+      '204':
+        description: Logged out.
+        headers:
+          Set-Cookie:
+            schema:
+              type: string
+            example: ab_session=; Path=/; Max-Age=0; HttpOnly; Secure; SameSite=Lax
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+
+me:
+  get:
+    operationId: getMe
+    tags: [Auth]
+    summary: Current user
+    description: Used by the SPA auth context on boot. `401` means "not logged in".
+    responses:
+      '200':
+        description: The authenticated user.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/User
+            examples:
+              budi:
+                $ref: ../components/examples/users.yaml#/UserBudi
+              admin:
+                $ref: ../components/examples/users.yaml#/UserAdmin
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+  patch:
+    operationId: updateMe
+    tags: [Auth]
+    summary: Change own display name
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/users.yaml#/MeUpdate
+          example:
+            display_name: Budi Santoso
+    responses:
+      '200':
+        description: Updated user.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/User
+            example:
+              id: 2
+              email: budi@example.com
+              display_name: Budi Santoso
+              role: reader
+              created_at: '2026-12-02T09:15:00Z'
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+me-password:
+  patch:
+    operationId: changeMyPassword
+    tags: [Auth]
+    summary: Change own password
+    description: |
+      Verifies `current_password`, stores the new argon2id hash and **revokes all other sessions**
+      of the user (the current session stays valid). A wrong current password is a `422`
+      (not `401`, so the FE does not log the user out).
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/users.yaml#/PasswordChange
+          example:
+            current_password: rahasia-budi-123
+            new_password: lebih-rahasia-456
+    responses:
+      '204':
+        description: Password changed.
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '422':
+        description: Validation failed or wrong current password.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              wrongCurrent:
+                $ref: ../components/examples/users.yaml#/ErrorWrongCurrentPassword

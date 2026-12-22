@@ -1,0 +1,333 @@
+# Canonical sample books (see api/README.md "Sample dataset"). Perspective: current user = Budi (id 2).
+
+BookPageNewest:
+  summary: Catalog, sort=newest (all 5 books)
+  value:
+    items:
+      - id: 5
+        title: Filosofi Teras
+        authors: [Henry Manampiring]
+        tags: [filsafat, pengembangan-diri]
+        series: null
+        series_index: null
+        language: id
+        published_year: 2018
+        page_count: 346
+        cover_url: /api/books/5/cover?v=20261220033000
+        progress: null
+        created_at: '2026-12-20T03:30:00Z'
+        updated_at: '2026-12-20T03:30:00Z'
+      - id: 4
+        title: Laskar Pelangi
+        authors: [Andrea Hirata]
+        tags: [novel, sastra]
+        series: null
+        series_index: null
+        language: id
+        published_year: 2005
+        page_count: 529
+        cover_url: /api/books/4/cover?v=20261207090000
+        progress:
+          book_id: 4
+          page: 529
+          percentage: 100
+          status: finished
+          client_updated_at: '2026-12-15T21:02:11Z'
+          updated_at: '2026-12-15T21:02:12Z'
+        created_at: '2026-12-07T09:00:00Z'
+        updated_at: '2026-12-07T09:00:00Z'
+      - id: 3
+        title: Anak Semua Bangsa
+        authors: [Pramoedya Ananta Toer]
+        tags: [sastra, sejarah]
+        series: Tetralogi Buru
+        series_index: 2
+        language: id
+        published_year: 1981
+        page_count: 539
+        cover_url: null
+        progress: null
+        created_at: '2026-12-06T08:05:00Z'
+        updated_at: '2026-12-06T08:05:00Z'
+      - id: 2
+        title: Bumi Manusia
+        authors: [Pramoedya Ananta Toer]
+        tags: [sastra, sejarah]
+        series: Tetralogi Buru
+        series_index: 1
+        language: id
+        published_year: 1980
+        page_count: 535
+        cover_url: /api/books/2/cover?v=20261206080000
+        progress: null
+        created_at: '2026-12-06T08:00:00Z'
+        updated_at: '2026-12-06T08:00:00Z'
+      - id: 1
+        title: Clean Architecture
+        authors: [Robert C. Martin]
+        tags: [arsitektur-perangkat-lunak, pemrograman]
+        series: null
+        series_index: null
+        language: en
+        published_year: 2017
+        page_count: 432
+        cover_url: /api/books/1/cover?v=20261205070000
+        progress:
+          book_id: 1
+          page: 120
+          percentage: 27.78
+          status: reading
+          client_updated_at: '2026-12-21T20:14:05Z'
+          updated_at: '2026-12-21T20:14:06Z'
+        created_at: '2026-12-05T07:00:00Z'
+        updated_at: '2026-12-05T07:00:00Z'
+    next_cursor: null
+
+BookPageSearch:
+  summary: Search q=arsitektur (relevance) — only book 1 matches
+  value:
+    items:
+      - id: 1
+        title: Clean Architecture
+        authors: [Robert C. Martin]
+        tags: [arsitektur-perangkat-lunak, pemrograman]
+        series: null
+        series_index: null
+        language: en
+        published_year: 2017
+        page_count: 432
+        cover_url: /api/books/1/cover?v=20261205070000
+        progress:
+          book_id: 1
+          page: 120
+          percentage: 27.78
+          status: reading
+          client_updated_at: '2026-12-21T20:14:05Z'
+          updated_at: '2026-12-21T20:14:06Z'
+        created_at: '2026-12-05T07:00:00Z'
+        updated_at: '2026-12-05T07:00:00Z'
+    next_cursor: null
+
+BookPageSeries:
+  summary: Filter series=Tetralogi Buru, sort=title
+  value:
+    items:
+      - id: 3
+        title: Anak Semua Bangsa
+        authors: [Pramoedya Ananta Toer]
+        tags: [sastra, sejarah]
+        series: Tetralogi Buru
+        series_index: 2
+        language: id
+        published_year: 1981
+        page_count: 539
+        cover_url: null
+        progress: null
+        created_at: '2026-12-06T08:05:00Z'
+        updated_at: '2026-12-06T08:05:00Z'
+      - id: 2
+        title: Bumi Manusia
+        authors: [Pramoedya Ananta Toer]
+        tags: [sastra, sejarah]
+        series: Tetralogi Buru
+        series_index: 1
+        language: id
+        published_year: 1980
+        page_count: 535
+        cover_url: /api/books/2/cover?v=20261206080000
+        progress: null
+        created_at: '2026-12-06T08:00:00Z'
+        updated_at: '2026-12-06T08:00:00Z'
+    next_cursor: null
+
+BookListContinueReading:
+  summary: Books Budi is currently reading
+  value:
+    items:
+      - id: 1
+        title: Clean Architecture
+        authors: [Robert C. Martin]
+        tags: [arsitektur-perangkat-lunak, pemrograman]
+        series: null
+        series_index: null
+        language: en
+        published_year: 2017
+        page_count: 432
+        cover_url: /api/books/1/cover?v=20261205070000
+        progress:
+          book_id: 1
+          page: 120
+          percentage: 27.78
+          status: reading
+          client_updated_at: '2026-12-21T20:14:05Z'
+          updated_at: '2026-12-21T20:14:06Z'
+        created_at: '2026-12-05T07:00:00Z'
+        updated_at: '2026-12-05T07:00:00Z'
+
+BookDetailCleanArchitecture:
+  summary: Detail of book 1 as seen by Budi
+  value:
+    id: 1
+    title: Clean Architecture
+    authors: [Robert C. Martin]
+    tags: [arsitektur-perangkat-lunak, pemrograman]
+    series: null
+    series_index: null
+    language: en
+    published_year: 2017
+    page_count: 432
+    cover_url: /api/books/1/cover?v=20261205070000
+    progress:
+      book_id: 1
+      page: 120
+      percentage: 27.78
+      status: reading
+      client_updated_at: '2026-12-21T20:14:05Z'
+      updated_at: '2026-12-21T20:14:06Z'
+    created_at: '2026-12-05T07:00:00Z'
+    updated_at: '2026-12-05T07:00:00Z'
+    description: Panduan Robert C. Martin tentang struktur dan desain perangkat lunak yang tahan lama.
+    isbn: '9780134494166'
+    publisher: Prentice Hall
+    file_size_bytes: 8734112
+    file_sha256: 9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08
+    my_annotation_counts:
+      bookmarks: 2
+      highlights: 2
+      notes: 2
+    my_shelf_ids: [1]
+
+BookDetailBumiManusiaUpdated:
+  summary: Book 2 after an admin metadata edit
+  value:
+    id: 2
+    title: Bumi Manusia
+    authors: [Pramoedya Ananta Toer]
+    tags: [klasik, sastra, sejarah]
+    series: Tetralogi Buru
+    series_index: 1
+    language: id
+    published_year: 1980
+    page_count: 535
+    cover_url: /api/books/2/cover?v=20261222100000
+    progress: null
+    created_at: '2026-12-06T08:00:00Z'
+    updated_at: '2026-12-22T10:00:00Z'
+    description: Kisah Minke, pemuda pribumi di akhir abad ke-19, dan perjuangannya melawan ketidakadilan kolonial.
+    isbn: '9789799731234'
+    publisher: Hasta Mitra
+    file_size_bytes: 3145728
+    file_sha256: 213131f1cd60ebb265125027a68b4902faa0e11618df6008259fd3b4cd55d255
+    my_annotation_counts:
+      bookmarks: 0
+      highlights: 0
+      notes: 0
+    my_shelf_ids: []
+
+BookUpdateBumiManusia:
+  summary: Edit description and tags
+  value:
+    description: Kisah Minke, pemuda pribumi di akhir abad ke-19, dan perjuangannya melawan ketidakadilan kolonial.
+    tags: [sastra, sejarah, klasik]
+    isbn: '9789799731234'
+    publisher: Hasta Mitra
+
+DeleteImpactCleanArchitecture:
+  summary: Impact of deleting book 1
+  value:
+    book_id: 1
+    annotation_count: 9
+    bookmark_count: 2
+    highlight_count: 3
+    note_count: 4
+    affected_user_count: 2
+    shelf_count: 1
+
+EnrichBumiManusia:
+  summary: Fetch Info candidates for book 2
+  value:
+    query:
+      isbn: '9789799731234'
+      title: Bumi Manusia
+      author: Pramoedya Ananta Toer
+    candidates:
+      - source: open_library
+        source_id: /works/OL1968368W
+        title: Bumi Manusia
+        authors: [Pramoedya Ananta Toer]
+        description: Novel pertama dari Tetralogi Buru.
+        isbn: '9789799731234'
+        publisher: Hasta Mitra
+        published_year: 1980
+        language: id
+        cover_image_url: https://covers.openlibrary.org/b/id/240727-L.jpg
+      - source: google_books
+        source_id: kq5xDwAAQBAJ
+        title: This Earth of Mankind
+        authors: [Pramoedya Ananta Toer]
+        description: null
+        isbn: null
+        publisher: Penguin Books
+        published_year: 1996
+        language: en
+        cover_image_url: null
+
+AuthorPageAll:
+  summary: All authors
+  value:
+    items:
+      - id: 2
+        name: Andrea Hirata
+        book_count: 1
+      - id: 4
+        name: Henry Manampiring
+        book_count: 1
+      - id: 3
+        name: Pramoedya Ananta Toer
+        book_count: 2
+      - id: 1
+        name: Robert C. Martin
+        book_count: 1
+    next_cursor: null
+
+TagPageAll:
+  summary: All tags
+  value:
+    items:
+      - id: 1
+        name: arsitektur-perangkat-lunak
+        book_count: 1
+      - id: 5
+        name: filsafat
+        book_count: 1
+      - id: 6
+        name: novel
+        book_count: 1
+      - id: 2
+        name: pemrograman
+        book_count: 1
+      - id: 7
+        name: pengembangan-diri
+        book_count: 1
+      - id: 3
+        name: sastra
+        book_count: 3
+      - id: 4
+        name: sejarah
+        book_count: 2
+    next_cursor: null
+
+SeriesPageAll:
+  summary: All series
+  value:
+    items:
+      - name: Tetralogi Buru
+        book_count: 2
+    next_cursor: null
+
+ErrorEnrichUpstream:
+  summary: Both Open Library and Google Books failed
+  value:
+    error:
+      code: upstream_error
+      message: Layanan Fetch Info sedang tidak tersedia. Coba lagi nanti.

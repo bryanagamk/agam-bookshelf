@@ -1,0 +1,155 @@
+# Owner: BE-1 (AB-019). Edit only via PRs for that track.
+
+book-progress:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: getProgress
+    tags: [Progress]
+    summary: Current user's reading progress for a book
+    description: |
+      Never `404` for a visible book: when there is no row yet it returns `200` with the default unread
+      object (page 1, 0 %, `unread`, timestamps `null`) — same shape as a stored row. (Embedded
+      `Book.progress` is `null` in that case.)
+    responses:
+      '200':
+        description: Progress.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/progress.yaml#/ReadingProgress
+            examples:
+              reading:
+                summary: Budi is on page 120 of Clean Architecture
+                value:
+                  book_id: 1
+                  page: 120
+                  percentage: 27.78
+                  status: reading
+                  client_updated_at: '2026-12-21T20:14:05Z'
+                  updated_at: '2026-12-21T20:14:06Z'
+              neverOpened:
+                summary: No progress row yet
+                value:
+                  book_id: 2
+                  page: 1
+                  percentage: 0
+                  status: unread
+                  client_updated_at: null
+                  updated_at: null
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+  put:
+    operationId: putProgress
+    tags: [Progress]
+    summary: Save reading progress (last-write-wins)
+    description: |
+      Called debounced by the reader (≤ 1 request / 5 s and on page change, AB-031) and by the
+      detail page for a manual status change. See `ProgressUpdate` for LWW and status rules.
+      A stale write (older `client_updated_at`) is **not** an error: `200` with `applied: false`
+      and the stored (newer) state.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/progress.yaml#/ProgressUpdate
+          examples:
+            readerSync:
+              summary: Automatic sync from the reader (status derived)
+              value:
+                page: 121
+                percentage: 28.01
+                client_updated_at: '2026-12-22T10:00:00Z'
+            manualFinished:
+              summary: Manual status from the detail page (position unchanged)
+              value:
+                status: finished
+                client_updated_at: '2026-12-22T10:01:00Z'
+    responses:
+      '200':
+        description: Stored state after the write.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/progress.yaml#/ProgressWriteResult
+            examples:
+              applied:
+                summary: Write accepted
+                value:
+                  book_id: 1
+                  page: 121
+                  percentage: 28.01
+                  status: reading
+                  client_updated_at: '2026-12-22T10:00:00Z'
+                  updated_at: '2026-12-22T10:00:01Z'
+                  applied: true
+              manualFinished:
+                summary: After the status-only write (page/percentage kept)
+                value:
+                  book_id: 1
+                  page: 121
+                  percentage: 28.01
+                  status: finished
+                  client_updated_at: '2026-12-22T10:01:00Z'
+                  updated_at: '2026-12-22T10:01:01Z'
+                  applied: true
+              stale:
+                summary: Another device already wrote a newer position
+                value:
+                  book_id: 1
+                  page: 140
+                  percentage: 32.41
+                  status: reading
+                  client_updated_at: '2026-12-22T10:03:00Z'
+                  updated_at: '2026-12-22T10:03:01Z'
+                  applied: false
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+  post:
+    operationId: postProgressBeacon
+    tags: [Progress]
+    summary: Save reading progress via navigator.sendBeacon
+    description: |
+      Same semantics as `putProgress`, for `navigator.sendBeacon()` on `pagehide` /
+      `visibilitychange` (beacons can only POST). Accepts the JSON body as `application/json`
+      **or** `text/plain` (what `sendBeacon(url, string)` sends). The session cookie and `Origin`
+      header are checked as usual. Always answers `204` on success (beacon responses are ignored).
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/progress.yaml#/ProgressUpdate
+          example:
+            page: 122
+            percentage: 28.24
+            client_updated_at: '2026-12-22T10:02:30Z'
+        text/plain:
+          schema:
+            type: string
+            description: JSON text of a `ProgressUpdate`.
+          example: '{"page":122,"percentage":28.24,"client_updated_at":"2026-12-22T10:02:30Z"}'
+    responses:
+      '204':
+        description: Accepted (applied or ignored as stale).
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed

@@ -1,0 +1,57 @@
+# Shelves schemas. Owner: OPS.
+
+ShelfName:
+  type: string
+  minLength: 1
+  maxLength: 100
+  description: Trimmed; unique per owner (case-sensitive, as in `UNIQUE (user_id, name)`).
+
+Shelf:
+  type: object
+  required: [id, name, is_public, owner, is_owner, book_count]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    name:
+      $ref: '#/ShelfName'
+    is_public:
+      type: boolean
+    owner:
+      $ref: ./common.yaml#/UserRef
+    is_owner:
+      type: boolean
+      description: '`true` when the current user owns the shelf (only then may it be modified).'
+    book_count:
+      type: integer
+      minimum: 0
+
+ShelfList:
+  type: object
+  required: [items]
+  description: Bounded list (not paginated). Own shelves first (by name), then others' public shelves (by owner, name).
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Shelf'
+
+ShelfCreate:
+  type: object
+  additionalProperties: false
+  required: [name]
+  properties:
+    name:
+      $ref: '#/ShelfName'
+    is_public:
+      type: boolean
+      default: false
+
+ShelfUpdate:
+  type: object
+  additionalProperties: false
+  minProperties: 1
+  properties:
+    name:
+      $ref: '#/ShelfName'
+    is_public:
+      type: boolean

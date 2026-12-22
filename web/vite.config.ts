@@ -1,13 +1,45 @@
+import { existsSync, readFileSync, statSync } from 'node:fs'
+import { extname, join, normalize } from 'node:path'
 import { fileURLToPath, URL } from 'node:url'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
+import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 
 // Go server address used by the dev proxy (see `make dev`).
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:8080'
 
+// Dev-only static files for the MSW mocks (AB-002): mockServiceWorker.js and the sample
+// PDF/cover the mocked getBookFile/getBookCover redirect to. Served by the dev server only, so
+// they never end up in the production build (web/dist/app).
+const mockPublicDir = fileURLToPath(new URL('./src/mocks/public', import.meta.url))
+const MIME: Record<string, string> = {
+  '.js': 'text/javascript; charset=utf-8',
+  '.pdf': 'application/pdf',
+  '.jpg': 'image/jpeg',
+}
+
+function mockPublic(): Plugin {
+  return {
+    name: 'agam-mock-public',
+    apply: 'serve',
+    configureServer(server) {
+      server.middlewares.use((req, res, next) => {
+        const pathname = decodeURIComponent((req.url ?? '/').split('?')[0])
+        const file = normalize(join(mockPublicDir, pathname))
+        if (!file.startsWith(mockPublicDir + '/') || !existsSync(file) || !statSync(file).isFile()) {
+          return next()
+        }
+        res.setHeader('Content-Type', MIME[extname(file)] ?? 'application/octet-stream')
+        res.setHeader('Cache-Control', 'no-cache')
+        res.end(readFileSync(file))
+      })
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss()],
+  plugins: [react(), tailwindcss(), mockPublic()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
@@ -19,6 +51,7 @@ export default defineConfig({
     proxy: {
       '/api': { target: apiTarget, changeOrigin: false },
       '/opds': { target: apiTarget, changeOrigin: false },
+      '/healthz': { target: apiTarget, changeOrigin: false },
     },
   },
   build: {

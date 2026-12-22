@@ -73,6 +73,14 @@ jobs:
           cache-dependency-path: web/pnpm-lock.yaml
 
       - run: pnpm install --frozen-lockfile
+
+      # API contract (AB-002): lint the OpenAPI spec, then regenerate the bundle,
+      # web/src/api/schema.ts and the MSW mock data and fail if anything changed.
+      - name: redocly lint
+        run: pnpm lint:api
+      - name: generated API artifacts are up to date
+        run: pnpm check:api
+
       - run: pnpm lint
       - run: pnpm typecheck
       - run: pnpm test

@@ -1,0 +1,487 @@
+# Bookmarks, highlights, notes, public layer, search, import/export. Owner: BE-1.
+
+HighlightColor:
+  type: string
+  enum: [yellow, green, blue, red]
+
+Page:
+  type: integer
+  minimum: 1
+  description: 1-based PDF page number; must be ≤ the book's `page_count` (else `422`).
+
+Rect:
+  type: array
+  description: |
+    One rectangle `[x, y, w, h]` normalised to the page size (0–1, origin top-left, as rendered
+    by pdf.js at any zoom). Every number must be within 0–1 inclusive **and** the rectangle must lie
+    on the page: `x + w ≤ 1` and `y + h ≤ 1` (server check with tolerance 1e-6; violation →
+    `422 validation_failed`, `details: {fields: {rects: …}, reason_code: "invalid_rects"}`;
+    in imports → item `invalid_rects`). JSON Schema cannot express the sum constraint.
+  minItems: 4
+  maxItems: 4
+  items:
+    type: number
+    minimum: 0
+    maximum: 1
+  examples:
+    - [0.12, 0.34, 0.7, 0.02]
+
+Rects:
+  type: array
+  description: Line rectangles of one text selection (merged per line by the highlight engine).
+  minItems: 1
+  maxItems: 200
+  items:
+    $ref: '#/Rect'
+
+Quote:
+  type: string
+  minLength: 1
+  maxLength: 10000
+  description: Selected text as extracted from the pdf.js text layer (plain text).
+
+NoteBody:
+  type: string
+  minLength: 1
+  maxLength: 10000
+  description: |
+    Plain text with simple Markdown (bold, italic, lists, links). Max 10 000 characters
+    (Unicode code points). Stored verbatim; clients must render it sanitised (no raw HTML).
+
+    **Link rule** (so that everything creatable can be exported and re-imported): `createNote` /
+    `updateNote` reject with `422 validation_failed`,
+    `details: {fields: {body: …}, reason_code: "unsafe_content"}` a body containing a Markdown
+    link/image `[…](dest)` whose `dest` (after trimming whitespace and an optional `<`) does not start
+    with `http:`, `https:`, `mailto:` (case-insensitive) or `#` (fragment link). Schemeless/relative
+    links (`foo`, `/x`, `//host`) and other schemes (`javascript:`, `data:`, `vbscript:` …) are rejected.
+    Raw `<` text (e.g. `List<String>`, `a < b`) is **allowed** in API notes: the exporter escapes `<`,
+    `>` and `&`, so it round-trips; the raw-HTML check applies to imported files only.
+
+BookmarkLabel:
+  type: string
+  maxLength: 200
+  description: Optional label; empty string when none.
+
+# ---------- Bookmarks ----------
+
+Bookmark:
+  type: object
+  description: Bookmarks are always private (owner only).
+  required: [id, book_id, page, label, created_at]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    book_id:
+      $ref: ./common.yaml#/Id
+    page:
+      $ref: '#/Page'
+    label:
+      $ref: '#/BookmarkLabel'
+    created_at:
+      $ref: ./common.yaml#/Timestamp
+
+BookmarkCreate:
+  type: object
+  additionalProperties: false
+  required: [book_id, page]
+  properties:
+    book_id:
+      $ref: ./common.yaml#/Id
+    page:
+      $ref: '#/Page'
+    label:
+      $ref: '#/BookmarkLabel'
+
+BookmarkUpdate:
+  type: object
+  additionalProperties: false
+  required: [label]
+  properties:
+    label:
+      $ref: '#/BookmarkLabel'
+
+# ---------- Notes ----------
+
+Note:
+  type: object
+  required: [id, book_id, highlight_id, page, body, is_public, created_at, updated_at]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    book_id:
+      $ref: ./common.yaml#/Id
+    highlight_id:
+      description: '`null` = page note; otherwise the highlight this note is attached to.'
+      type:
+        - integer
+        - "null"
+      format: int64
+    page:
+      $ref: '#/Page'
+    body:
+      $ref: '#/NoteBody'
+    is_public:
+      type: boolean
+      description: |
+        **Effective** visibility. For a highlight note this always equals the highlight's
+        `is_public` (the stored column is ignored).
+    created_at:
+      $ref: ./common.yaml#/Timestamp
+    updated_at:
+      $ref: ./common.yaml#/Timestamp
+
+NoteCreate:
+  type: object
+  additionalProperties: false
+  required: [book_id, body]
+  description: |
+    * **Page note:** omit `highlight_id`; `page` is required; `is_public` optional (default `false`).
+    * **Highlight note:** set `highlight_id` (must be the caller's own highlight in `book_id`;
+      another user's **public** highlight → `403 forbidden`; another user's private highlight or a
+      nonexistent id → `404 not_found`);
+      `page` may be omitted (copied from the highlight; if sent it must match) and `is_public`
+      must be omitted (visibility follows the highlight) — otherwise `422`.
+      Max one note per highlight: a second one → `409 duplicate` (edit the existing note instead).
+  properties:
+    book_id:
+      $ref: ./common.yaml#/Id
+    highlight_id:
+      $ref: ./common.yaml#/Id
+    page:
+      $ref: '#/Page'
+    body:
+      $ref: '#/NoteBody'
+    is_public:
+      type: boolean
+      default: false
+
+NoteUpdate:
+  type: object
+  additionalProperties: false
+  minProperties: 1
+  description: '`is_public` is only allowed on page notes (highlight notes → `422`).'
+  properties:
+    body:
+      $ref: '#/NoteBody'
+    is_public:
+      type: boolean
+
+# ---------- Highlights ----------
+
+Highlight:
+  type: object
+  required: [id, book_id, page, color, quote, rects, is_public, note, created_at, updated_at]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    book_id:
+      $ref: ./common.yaml#/Id
+    page:
+      $ref: '#/Page'
+    color:
+      $ref: '#/HighlightColor'
+    quote:
+      $ref: '#/Quote'
+    rects:
+      $ref: '#/Rects'
+    is_public:
+      type: boolean
+    note:
+      description: The attached note (max one), or `null`.
+      anyOf:
+        - $ref: '#/Note'
+        - type: "null"
+    created_at:
+      $ref: ./common.yaml#/Timestamp
+    updated_at:
+      $ref: ./common.yaml#/Timestamp
+
+HighlightCreate:
+  type: object
+  additionalProperties: false
+  required: [book_id, page, quote, rects]
+  properties:
+    book_id:
+      $ref: ./common.yaml#/Id
+    page:
+      $ref: '#/Page'
+    color:
+      allOf:
+        - $ref: '#/HighlightColor'
+      default: yellow
+    quote:
+      $ref: '#/Quote'
+    rects:
+      $ref: '#/Rects'
+    is_public:
+      type: boolean
+      default: false
+
+HighlightUpdate:
+  type: object
+  additionalProperties: false
+  minProperties: 1
+  description: Only colour and visibility can change; `page`, `quote` and `rects` are immutable.
+  properties:
+    color:
+      $ref: '#/HighlightColor'
+    is_public:
+      type: boolean
+
+# ---------- Per-book bundles ----------
+
+BookAnnotations:
+  type: object
+  description: |
+    All of the **current user's** annotations for one book in one request (AB-021).
+    Each list is sorted by `page`, then `created_at`. Highlight notes are embedded in
+    `highlights[].note`; `page_notes` only contains notes with `highlight_id = null`.
+  required: [book_id, bookmarks, highlights, page_notes]
+  properties:
+    book_id:
+      $ref: ./common.yaml#/Id
+    bookmarks:
+      type: array
+      items:
+        $ref: '#/Bookmark'
+    highlights:
+      type: array
+      items:
+        $ref: '#/Highlight'
+    page_notes:
+      type: array
+      items:
+        $ref: '#/Note'
+
+PublicHighlight:
+  allOf:
+    - $ref: '#/Highlight'
+    - type: object
+      required: [owner]
+      properties:
+        owner:
+          $ref: ./common.yaml#/UserRef
+
+PublicNote:
+  allOf:
+    - $ref: '#/Note'
+    - type: object
+      required: [owner]
+      properties:
+        owner:
+          $ref: ./common.yaml#/UserRef
+
+PublicAnnotations:
+  type: object
+  description: |
+    Public highlights (with their notes) and public page notes of **other** users for one book
+    (the caller's own public annotations are already in `getBookAnnotations`). Sorted by `page`,
+    then `created_at`. Read-only for everyone except admins, who may delete (moderation).
+  required: [book_id, highlights, page_notes]
+  properties:
+    book_id:
+      $ref: ./common.yaml#/Id
+    highlights:
+      type: array
+      items:
+        $ref: '#/PublicHighlight'
+    page_notes:
+      type: array
+      items:
+        $ref: '#/PublicNote'
+
+# ---------- Cross-book search ("Semua Anotasi") ----------
+
+AnnotationTypeFilter:
+  type: string
+  enum: [highlight, note, page_note]
+  description: |
+    `type` filter of `searchAnnotations`:
+    * `highlight` — highlight items (with or without a note).
+    * `note` — **any note**: page-note items **plus** highlight items that have a note.
+    * `page_note` — page-note items only (standalone notes).
+
+    Result items are always of type `highlight` or `page_note` (see `AnnotationSearchItem`).
+    Bookmarks are not part of the search.
+
+HighlightSearchItem:
+  type: object
+  required: [type, book, highlight]
+  properties:
+    type:
+      type: string
+      const: highlight
+    book:
+      $ref: ./books.yaml#/BookRef
+    highlight:
+      $ref: '#/Highlight'
+
+PageNoteSearchItem:
+  type: object
+  required: [type, book, note]
+  properties:
+    type:
+      type: string
+      const: page_note
+    book:
+      $ref: ./books.yaml#/BookRef
+    note:
+      $ref: '#/Note'
+
+AnnotationSearchItem:
+  oneOf:
+    - $ref: '#/HighlightSearchItem'
+    - $ref: '#/PageNoteSearchItem'
+  discriminator:
+    propertyName: type
+    mapping:
+      highlight: '#/HighlightSearchItem'
+      page_note: '#/PageNoteSearchItem'
+
+AnnotationSearchPage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/AnnotationSearchItem'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor
+
+# ---------- Import ----------
+
+ImportItemKind:
+  type: string
+  enum: [bookmark, highlight, page_note]
+  description: |
+    Same vocabulary as the rest of the API. Mapping from the Markdown comment kinds:
+    `agam:bookmark` → `bookmark`, `agam:highlight` → `highlight` (its `**Note:**` is part of the
+    highlight item), `agam:note` → `page_note`.
+
+ImportItemStatus:
+  type: string
+  enum: [added, skipped, failed]
+  description: |
+    * `added` — stored (or, with `dry_run=true`, *would be* stored).
+    * `skipped` — identical annotation already exists for the importer (or earlier in the same file).
+    * `failed` — invalid item, not stored; see `reason_code`.
+
+ImportItemReason:
+  type: string
+  description: |
+    Per-item reason (normative rules in `testdata/annotations/README.md`):
+    `duplicate` (only with status `skipped`), `malformed_comment`, `unknown_kind`, `malformed_json`,
+    `invalid_page` (missing / not a positive integer), `page_out_of_range` (> `page_count`),
+    `invalid_color`, `invalid_rects`, `missing_quote`, `empty_body`, `content_too_long`, `unsafe_content`.
+  enum:
+    - duplicate
+    - malformed_comment
+    - unknown_kind
+    - malformed_json
+    - invalid_page
+    - page_out_of_range
+    - invalid_color
+    - invalid_rects
+    - missing_quote
+    - empty_body
+    - content_too_long
+    - unsafe_content
+
+ImportItem:
+  type: object
+  required: [line, kind, status, page, reason_code, reason, preview]
+  properties:
+    line:
+      type: integer
+      minimum: 1
+      description: 1-based line number (in the uploaded file) of the item's `<!-- agam:* -->` comment.
+    kind:
+      description: '`null` only when the comment kind itself is unknown/unparsable.'
+      anyOf:
+        - $ref: '#/ImportItemKind'
+        - type: "null"
+    status:
+      $ref: '#/ImportItemStatus'
+    page:
+      type:
+        - integer
+        - "null"
+      description: Page from the comment JSON when it is a valid page number (integer ≥ 1), else `null`.
+    reason_code:
+      description: '`null` when `status = added`.'
+      anyOf:
+        - $ref: '#/ImportItemReason'
+        - type: "null"
+    reason:
+      type:
+        - string
+        - "null"
+      description: Human-readable reason (Indonesian), `null` when `status = added`.
+    preview:
+      type:
+        - string
+        - "null"
+      maxLength: 121
+      description: |
+        Plain-text excerpt of the item's content — highlight quote, page-note body or bookmark label —
+        as extracted by the context rules (independent of whether the JSON is valid), **unescaped**
+        (`&lt;` → `<` …), with every whitespace run (incl. newlines) collapsed to one space and trimmed.
+        It is the **first 120 Unicode code points, followed by `…` only if truncated**.
+        `null` only when no text could be extracted: `malformed_comment`, `unknown_kind`,
+        `missing_quote`, `empty_body`, or an empty bookmark label. Render as text, never as HTML.
+
+ImportHeader:
+  type: object
+  description: Front-matter of the imported file. String fields are informational plain text.
+  required: [format_version, book_sha256, book_title, exported_by, exported_at]
+  properties:
+    format_version:
+      type: integer
+      const: 1
+    book_sha256:
+      $ref: ./books.yaml#/Sha256
+    book_title:
+      type:
+        - string
+        - "null"
+    exported_by:
+      type:
+        - string
+        - "null"
+    exported_at:
+      type:
+        - string
+        - "null"
+
+ImportReport:
+  type: object
+  required: [dry_run, book, header, summary, items]
+  properties:
+    dry_run:
+      type: boolean
+    book:
+      $ref: ./books.yaml#/BookRef
+    header:
+      $ref: '#/ImportHeader'
+    summary:
+      type: object
+      required: [total, added, skipped, failed]
+      properties:
+        total:
+          type: integer
+          minimum: 0
+        added:
+          type: integer
+          minimum: 0
+        skipped:
+          type: integer
+          minimum: 0
+        failed:
+          type: integer
+          minimum: 0
+    items:
+      type: array
+      description: One entry per `agam:*` comment, in file order.
+      items:
+        $ref: '#/ImportItem'

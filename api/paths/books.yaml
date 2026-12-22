@@ -1,0 +1,427 @@
+# Owner: BE-2 (AB-015, AB-017, AB-018). Edit only via PRs for that track.
+
+books:
+  get:
+    operationId: listBooks
+    tags: [Books]
+    summary: List / search the catalog
+    description: |
+      Catalog grid/list and search (AB-017, AB-025). FTS5 prefix match over title, description,
+      authors, tags and series, ranked by `bm25` when `sort=relevance`. Filters combine with AND.
+      Each item embeds the current user's `progress` for the badge.
+      Pagination is keyset-based and stable (no duplicates/gaps while paging).
+    parameters:
+      - $ref: ../components/parameters.yaml#/Q
+      - $ref: ../components/parameters.yaml#/BookSort
+      - $ref: ../components/parameters.yaml#/AuthorFilter
+      - $ref: ../components/parameters.yaml#/TagFilter
+      - $ref: ../components/parameters.yaml#/SeriesFilter
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: A page of books.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/BookPage
+            examples:
+              newest:
+                $ref: ../components/examples/books.yaml#/BookPageNewest
+              search:
+                $ref: ../components/examples/books.yaml#/BookPageSearch
+              series:
+                $ref: ../components/examples/books.yaml#/BookPageSeries
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+books-continue-reading:
+  get:
+    operationId: listContinueReading
+    tags: [Books]
+    summary: '"Lanjutkan membaca" shelf'
+    description: |
+      Books whose current-user progress status is `reading`, most recently read first
+      (`reading_progress.updated_at` desc). Bounded list, not paginated.
+    parameters:
+      - name: limit
+        in: query
+        required: false
+        description: Maximum number of books.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 24
+          default: 12
+    responses:
+      '200':
+        description: Books in progress.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/BookList
+            examples:
+              reading:
+                $ref: ../components/examples/books.yaml#/BookListContinueReading
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+book:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: getBook
+    tags: [Books]
+    summary: Book detail (incl. current user's progress)
+    responses:
+      '200':
+        description: Book detail.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/BookDetail
+            examples:
+              cleanArchitecture:
+                $ref: ../components/examples/books.yaml#/BookDetailCleanArchitecture
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+  patch:
+    operationId: updateBook
+    tags: [Books]
+    summary: Edit book metadata (admin)
+    x-required-role: admin
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/books.yaml#/BookUpdate
+          examples:
+            bumiManusia:
+              $ref: ../components/examples/books.yaml#/BookUpdateBumiManusia
+    responses:
+      '200':
+        description: Updated book.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/BookDetail
+            examples:
+              bumiManusia:
+                $ref: ../components/examples/books.yaml#/BookDetailBumiManusiaUpdated
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+  delete:
+    operationId: deleteBook
+    tags: [Books]
+    summary: Delete a book permanently (admin)
+    description: |
+      Deletes the record, the PDF and cover objects in R2, all reading progress, shelf entries and
+      **all annotations of all users** for the book (cascade, PRD D19). The UI must show
+      `getBookDeleteImpact` first. Irreversible.
+    x-required-role: admin
+    responses:
+      '204':
+        description: Deleted.
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+book-delete-impact:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: getBookDeleteImpact
+    tags: [Books]
+    summary: Preview what deleting a book removes (admin)
+    x-required-role: admin
+    responses:
+      '200':
+        description: Impact counts.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/DeleteImpact
+            examples:
+              cleanArchitecture:
+                $ref: ../components/examples/books.yaml#/DeleteImpactCleanArchitecture
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+book-file:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: getBookFile
+    tags: [Books]
+    summary: Read or download the PDF (302 to presigned GET)
+    description: |
+      Checks the session, then redirects to a presigned R2 GET URL (TTL 15 minutes) whose
+      response carries `Content-Disposition: <disposition>; filename="<safe-title>.pdf"`
+      (illegal filename characters removed). HTTP Range requests (pdf.js) go straight to R2.
+      Response is `Cache-Control: no-store`.
+    parameters:
+      - name: disposition
+        in: query
+        required: false
+        description: '`inline` for the reader (pdf.js), `attachment` for the Download button.'
+        schema:
+          type: string
+          enum: [inline, attachment]
+          default: inline
+    responses:
+      '302':
+        description: Redirect to the presigned R2 URL.
+        headers:
+          Location:
+            description: Presigned R2 GET URL.
+            schema:
+              type: string
+              format: uri
+            example: https://abc123.r2.cloudflarestorage.com/agam-bookshelf/books/3f2b9c1e-6a7d-4f0e-8b5a-1c2d3e4f5a6b.pdf?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=5d41402abc4b2a76
+          Cache-Control:
+            schema:
+              type: string
+            example: no-store
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+book-cover:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: getBookCover
+    tags: [Books]
+    summary: Cover image (302 to presigned GET)
+    description: |
+      Redirects to a presigned R2 GET for the cover JPEG. The redirect itself is cacheable by the
+      browser (`Cache-Control: private, max-age=600`, shorter than the 15-minute URL TTL); use the
+      versioned `cover_url` from `Book` so a replaced cover busts the cache. `404` when the book has
+      no cover (UI shows a placeholder).
+    parameters:
+      - name: v
+        in: query
+        required: false
+        description: Cache-busting version token copied from `cover_url`; ignored by the server.
+        schema:
+          type: string
+          maxLength: 32
+    responses:
+      '302':
+        description: Redirect to the presigned R2 URL.
+        headers:
+          Location:
+            schema:
+              type: string
+              format: uri
+            example: https://abc123.r2.cloudflarestorage.com/agam-bookshelf/covers/3f2b9c1e-6a7d-4f0e-8b5a-1c2d3e4f5a6b.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=7f9a2b
+          Cache-Control:
+            schema:
+              type: string
+            example: private, max-age=600
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+  put:
+    operationId: replaceBookCover
+    tags: [Books]
+    summary: Replace the cover (admin)
+    description: |
+      Raw JPEG body (the client converts/resizes to JPEG, max width 600 px). Max 2 MB.
+      The old cover object is deleted. Returns the book with a new versioned `cover_url`.
+    x-required-role: admin
+    requestBody:
+      required: true
+      content:
+        image/jpeg:
+          schema:
+            type: string
+            contentMediaType: image/jpeg
+            maxLength: 2097152
+    responses:
+      '200':
+        description: Book with the new cover.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/BookDetail
+            examples:
+              bumiManusia:
+                $ref: ../components/examples/books.yaml#/BookDetailBumiManusiaUpdated
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
+
+book-enrich:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: enrichBook
+    tags: [Books]
+    summary: Fetch Info candidates (admin)
+    description: |
+      Queries Open Library (primary) then Google Books (fallback), 5 s timeout each, generic
+      User-Agent. By default uses the book's ISBN, else title + first author; the query params
+      override. Never writes to the DB. An empty `candidates` list is a normal 200; `502` only when
+      every provider failed.
+    x-required-role: admin
+    parameters:
+      - name: isbn
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 17
+      - name: title
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 500
+      - name: author
+        in: query
+        required: false
+        schema:
+          type: string
+          maxLength: 200
+    responses:
+      '200':
+        description: Candidate metadata.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/EnrichResponse
+            examples:
+              bumiManusia:
+                $ref: ../components/examples/books.yaml#/EnrichBumiManusia
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '502':
+        description: All metadata providers failed or timed out.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              upstream:
+                $ref: ../components/examples/books.yaml#/ErrorEnrichUpstream
+
+authors:
+  get:
+    operationId: listAuthors
+    tags: [Books]
+    summary: List authors (filter & autocomplete)
+    description: Sorted by name (case-insensitive). Only authors with at least one book.
+    parameters:
+      - $ref: ../components/parameters.yaml#/NameQ
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: Authors.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/AuthorPage
+            examples:
+              all:
+                $ref: ../components/examples/books.yaml#/AuthorPageAll
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+tags:
+  get:
+    operationId: listTags
+    tags: [Books]
+    summary: List tags (filter & autocomplete)
+    description: Sorted by name. Only tags with at least one book.
+    parameters:
+      - $ref: ../components/parameters.yaml#/NameQ
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: Tags.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/TagPage
+            examples:
+              all:
+                $ref: ../components/examples/books.yaml#/TagPageAll
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+series:
+  get:
+    operationId: listSeries
+    tags: [Books]
+    summary: List series (filter & autocomplete)
+    description: Distinct non-empty `books.series` values, sorted by name.
+    parameters:
+      - $ref: ../components/parameters.yaml#/NameQ
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: Series.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/SeriesPage
+            examples:
+              all:
+                $ref: ../components/examples/books.yaml#/SeriesPageAll
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed

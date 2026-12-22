@@ -1,0 +1,419 @@
+# Books, catalog & Fetch Info schemas. Owner: BE-2.
+
+BookSort:
+  type: string
+  enum: [relevance, newest, title, last_read]
+
+Sha256:
+  type: string
+  pattern: '^[0-9a-f]{64}$'
+  description: Lower-case hex SHA-256 of the PDF file.
+
+Book:
+  type: object
+  description: Catalog card. Returned by list endpoints and embedded in other responses.
+  required:
+    - id
+    - title
+    - authors
+    - tags
+    - series
+    - series_index
+    - language
+    - published_year
+    - page_count
+    - cover_url
+    - progress
+    - created_at
+    - updated_at
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    title:
+      type: string
+      minLength: 1
+      maxLength: 500
+    authors:
+      type: array
+      description: Author names in display order.
+      items:
+        type: string
+    tags:
+      type: array
+      items:
+        type: string
+    series:
+      type:
+        - string
+        - "null"
+      description: '`null` when the book is not in a series (the DB stores `''''`; the server normalises `''''` → `null` in responses).'
+    series_index:
+      type:
+        - number
+        - "null"
+      description: Position in the series (REAL, e.g. `1`, `2.5`).
+    language:
+      type: string
+      description: BCP 47 language tag, default `id`.
+    published_year:
+      type:
+        - integer
+        - "null"
+    page_count:
+      type: integer
+      minimum: 1
+    cover_url:
+      type:
+        - string
+        - "null"
+      description: |
+        Same-origin URL of `getBookCover` with a cache-busting `v` query (changes when the cover
+        changes), or `null` when the book has no cover (UI shows a placeholder).
+    progress:
+      description: |
+        The **current user's** progress; `null` when the user never opened the book (no badge).
+        (`getProgress` returns the default unread object in that case — see `ReadingProgress`.)
+      anyOf:
+        - $ref: ./progress.yaml#/ReadingProgress
+        - type: "null"
+    created_at:
+      $ref: ./common.yaml#/Timestamp
+    updated_at:
+      $ref: ./common.yaml#/Timestamp
+
+BookDetail:
+  description: Full book record for the detail page (AB-026) and edit form (AB-028).
+  allOf:
+    - $ref: '#/Book'
+    - type: object
+      required:
+        - description
+        - isbn
+        - publisher
+        - file_size_bytes
+        - file_sha256
+        - my_annotation_counts
+        - my_shelf_ids
+      properties:
+        description:
+          type: string
+        isbn:
+          type: string
+          description: Empty string when unknown.
+        publisher:
+          type: string
+        file_size_bytes:
+          type: integer
+          minimum: 1
+        file_sha256:
+          $ref: '#/Sha256'
+        my_annotation_counts:
+          $ref: '#/AnnotationCounts'
+        my_shelf_ids:
+          type: array
+          description: Ids of the current user's own shelves that contain this book.
+          items:
+            $ref: ./common.yaml#/Id
+
+AnnotationCounts:
+  type: object
+  required: [bookmarks, highlights, notes]
+  properties:
+    bookmarks:
+      type: integer
+      minimum: 0
+    highlights:
+      type: integer
+      minimum: 0
+    notes:
+      type: integer
+      minimum: 0
+      description: Highlight notes + page notes.
+
+BookPage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Book'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor
+
+BookList:
+  type: object
+  description: Bounded (non-paginated) list of books.
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Book'
+
+BookUpdate:
+  type: object
+  additionalProperties: false
+  minProperties: 1
+  description: |
+    Partial metadata update (admin). Omitted fields are unchanged. `authors` and `tags`
+    **replace** the whole list (names are upserted; orphan relations removed). Send
+    `series: null` (or `""`) to remove the book from its series; this also clears `series_index`.
+    The server re-syncs `authors_text`, `tags_text` and `books_fts` in the same transaction.
+  properties:
+    title:
+      type: string
+      minLength: 1
+      maxLength: 500
+    description:
+      type: string
+      maxLength: 10000
+    authors:
+      type: array
+      maxItems: 20
+      items:
+        type: string
+        minLength: 1
+        maxLength: 200
+    tags:
+      type: array
+      maxItems: 30
+      items:
+        type: string
+        minLength: 1
+        maxLength: 50
+    series:
+      type:
+        - string
+        - "null"
+      maxLength: 200
+    series_index:
+      type:
+        - number
+        - "null"
+      minimum: 0
+    isbn:
+      type: string
+      pattern: '^$|^[0-9]{9}[0-9Xx]$|^[0-9]{13}$'
+      description: ISBN-10 or ISBN-13 without hyphens, or empty string.
+    publisher:
+      type: string
+      maxLength: 200
+    published_year:
+      type:
+        - integer
+        - "null"
+      minimum: 0
+      maximum: 2100
+    language:
+      type: string
+      pattern: '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'
+
+DeleteImpact:
+  type: object
+  description: What `deleteBook` will permanently remove (AB-015, AB-028 dialog).
+  required:
+    - book_id
+    - annotation_count
+    - bookmark_count
+    - highlight_count
+    - note_count
+    - affected_user_count
+    - shelf_count
+  properties:
+    book_id:
+      $ref: ./common.yaml#/Id
+    annotation_count:
+      type: integer
+      minimum: 0
+      description: bookmark_count + highlight_count + note_count (all users).
+    bookmark_count:
+      type: integer
+      minimum: 0
+    highlight_count:
+      type: integer
+      minimum: 0
+    note_count:
+      type: integer
+      minimum: 0
+    affected_user_count:
+      type: integer
+      minimum: 0
+      description: Distinct users owning at least one annotation or progress row for the book.
+    shelf_count:
+      type: integer
+      minimum: 0
+      description: Shelves (any owner) that contain the book.
+
+EnrichSource:
+  type: string
+  enum: [open_library, google_books]
+
+EnrichCandidate:
+  type: object
+  description: |
+    Normalised metadata candidate from Fetch Info. Nothing is written to the DB; the UI lets the
+    admin pick fields and then calls `updateBook`. Fields the provider lacks are `null`.
+  required:
+    - source
+    - source_id
+    - title
+    - authors
+    - description
+    - isbn
+    - publisher
+    - published_year
+    - language
+    - cover_image_url
+  properties:
+    source:
+      $ref: '#/EnrichSource'
+    source_id:
+      type: string
+      description: Provider identifier (Open Library work/edition key or Google Books volume id).
+    title:
+      type:
+        - string
+        - "null"
+    authors:
+      type: array
+      items:
+        type: string
+    description:
+      type:
+        - string
+        - "null"
+    isbn:
+      type:
+        - string
+        - "null"
+    publisher:
+      type:
+        - string
+        - "null"
+    published_year:
+      type:
+        - integer
+        - "null"
+    language:
+      type:
+        - string
+        - "null"
+    cover_image_url:
+      type:
+        - string
+        - "null"
+      format: uri
+      description: External cover URL (informational; cover replacement still goes through `replaceBookCover`).
+
+EnrichResponse:
+  type: object
+  required: [query, candidates]
+  properties:
+    query:
+      type: object
+      description: The effective query sent to the providers.
+      required: [isbn, title, author]
+      properties:
+        isbn:
+          type:
+            - string
+            - "null"
+        title:
+          type:
+            - string
+            - "null"
+        author:
+          type:
+            - string
+            - "null"
+    candidates:
+      type: array
+      maxItems: 10
+      items:
+        $ref: '#/EnrichCandidate'
+
+Author:
+  type: object
+  required: [id, name, book_count]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    name:
+      type: string
+    book_count:
+      type: integer
+      minimum: 0
+
+AuthorPage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Author'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor
+
+Tag:
+  type: object
+  required: [id, name, book_count]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    name:
+      type: string
+    book_count:
+      type: integer
+      minimum: 0
+
+TagPage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Tag'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor
+
+Series:
+  type: object
+  description: Series are free text on `books.series` (no id).
+  required: [name, book_count]
+  properties:
+    name:
+      type: string
+    book_count:
+      type: integer
+      minimum: 0
+
+SeriesPage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Series'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor
+
+BookRef:
+  type: object
+  description: Minimal book identity embedded in annotation search results and import reports.
+  required: [id, title, cover_url, page_count]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    title:
+      type: string
+    cover_url:
+      type:
+        - string
+        - "null"
+    page_count:
+      type: integer
+      minimum: 1

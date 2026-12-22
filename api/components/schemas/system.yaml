@@ -1,0 +1,18 @@
+# System schemas. Owner: BE-1.
+
+Health:
+  type: object
+  required: [status, db, version, time]
+  properties:
+    status:
+      type: string
+      enum: [ok, unavailable]
+    db:
+      type: string
+      enum: [ok, error]
+      description: Result of a cheap DB ping (`SELECT 1` on the reader pool).
+    version:
+      type: string
+      description: Build version (git describe) injected via `-ldflags`.
+    time:
+      $ref: ./common.yaml#/Timestamp

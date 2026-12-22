@@ -1,0 +1,132 @@
+# Shared error responses. Cross-track: changes need the `contract-change` label.
+
+BadRequest:
+  description: Malformed request (unparsable JSON, bad cursor, wrong parameter type).
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/common.yaml#/Error
+      example:
+        error:
+          code: bad_request
+          message: Permintaan tidak valid.
+
+Unauthorized:
+  description: No valid session (missing, expired or revoked `ab_session` cookie).
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/common.yaml#/Error
+      example:
+        error:
+          code: unauthorized
+          message: Silakan login terlebih dahulu.
+
+Forbidden:
+  description: |
+    Authenticated but not allowed: missing role (`x-required-role: admin`), not the owner of the
+    resource, or a mutating request whose `Origin` does not match `APP_BASE_URL`
+    (`code: origin_mismatch`).
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/common.yaml#/Error
+      examples:
+        forbidden:
+          summary: Role or ownership check failed
+          value:
+            error:
+              code: forbidden
+              message: Anda tidak memiliki akses untuk tindakan ini.
+        origin_mismatch:
+          summary: Cross-origin mutation rejected
+          value:
+            error:
+              code: origin_mismatch
+              message: Origin permintaan tidak diizinkan.
+
+NotFound:
+  description: |
+    Resource does not exist **or is not visible to the caller** (e.g. another user's private
+    annotation or private shelf). The API never distinguishes the two, to avoid leaking existence.
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/common.yaml#/Error
+      example:
+        error:
+          code: not_found
+          message: Data tidak ditemukan.
+
+Conflict:
+  description: Uniqueness or invariant violation (`duplicate`, `last_admin`, `upload_incomplete`).
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/common.yaml#/Error
+      example:
+        error:
+          code: duplicate
+          message: Data dengan nilai yang sama sudah ada.
+          details:
+            field: name
+
+ValidationFailed:
+  description: Request was well-formed but failed validation. `details.fields` maps field → message.
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/common.yaml#/Error
+      example:
+        error:
+          code: validation_failed
+          message: Beberapa field tidak valid.
+          details:
+            fields:
+              page: harus antara 1 dan 432
+
+PayloadTooLarge:
+  description: Request body (or declared upload size) exceeds the limit. `details.max_bytes` gives the limit.
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/common.yaml#/Error
+      example:
+        error:
+          code: payload_too_large
+          message: Ukuran file melebihi batas 1 MB.
+          details:
+            max_bytes: 1048576
+
+UnsupportedMediaType:
+  description: Wrong `Content-Type` for this operation.
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/common.yaml#/Error
+      example:
+        error:
+          code: unsupported_media_type
+          message: Tipe konten tidak didukung.
+
+RateLimited:
+  description: |
+    Too many requests. Login: 5 failed attempts per IP → locked 15 minutes.
+    Uploads & import: 30 requests/minute per user. `Retry-After` gives the wait in seconds.
+  headers:
+    Retry-After:
+      description: Seconds until the client may retry.
+      schema:
+        type: integer
+        minimum: 1
+      example: 42
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/common.yaml#/Error
+      example:
+        error:
+          code: rate_limited
+          message: Terlalu banyak permintaan. Coba lagi sebentar lagi.
+          details:
+            retry_after_seconds: 42

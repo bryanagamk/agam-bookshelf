@@ -1,0 +1,131 @@
+# Users & auth schemas. Owner: BE-1.
+
+UserRole:
+  type: string
+  enum: [admin, reader]
+
+DisplayName:
+  type: string
+  minLength: 1
+  maxLength: 50
+  description: |
+    Name shown on public annotations and shelves. Server trims surrounding whitespace before
+    validating (1–50 characters after trim). Default = local part of the email, **truncated to
+    the first 50 characters** (code points).
+
+Password:
+  type: string
+  format: password
+  minLength: 8
+  maxLength: 128
+  writeOnly: true
+
+Email:
+  type: string
+  format: email
+  maxLength: 254
+  description: Stored and compared lower-cased.
+
+User:
+  type: object
+  required: [id, email, display_name, role, created_at]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    email:
+      $ref: '#/Email'
+    display_name:
+      $ref: '#/DisplayName'
+    role:
+      $ref: '#/UserRole'
+    created_at:
+      $ref: ./common.yaml#/Timestamp
+
+UserPage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/User'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor
+
+UserCreate:
+  type: object
+  additionalProperties: false
+  required: [email, password]
+  properties:
+    email:
+      $ref: '#/Email'
+    password:
+      $ref: '#/Password'
+    display_name:
+      $ref: '#/DisplayName'
+    role:
+      allOf:
+        - $ref: '#/UserRole'
+      default: reader
+
+UserUpdate:
+  type: object
+  additionalProperties: false
+  minProperties: 1
+  description: Partial update. Demoting the last admin → `409 last_admin`.
+  properties:
+    display_name:
+      $ref: '#/DisplayName'
+    role:
+      $ref: '#/UserRole'
+
+PasswordReset:
+  type: object
+  additionalProperties: false
+  required: [new_password]
+  properties:
+    new_password:
+      $ref: '#/Password'
+
+LoginRequest:
+  type: object
+  additionalProperties: false
+  required: [email, password]
+  properties:
+    email:
+      $ref: '#/Email'
+    password:
+      type: string
+      format: password
+      minLength: 1
+      maxLength: 128
+      writeOnly: true
+
+LoginResponse:
+  type: object
+  required: [user]
+  properties:
+    user:
+      $ref: '#/User'
+
+MeUpdate:
+  type: object
+  additionalProperties: false
+  required: [display_name]
+  properties:
+    display_name:
+      $ref: '#/DisplayName'
+
+PasswordChange:
+  type: object
+  additionalProperties: false
+  required: [current_password, new_password]
+  properties:
+    current_password:
+      type: string
+      format: password
+      minLength: 1
+      maxLength: 128
+      writeOnly: true
+    new_password:
+      $ref: '#/Password'

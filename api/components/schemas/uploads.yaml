@@ -1,0 +1,116 @@
+# Upload flow schemas. Owner: BE-2.
+
+UploadCreate:
+  type: object
+  additionalProperties: false
+  required: [filename, size_bytes]
+  description: |
+    One upload session = one PDF (+ optional cover). For a multi-file drop the client calls
+    `createUpload` once per file (max 3 in parallel, AB-027).
+  properties:
+    filename:
+      type: string
+      minLength: 5
+      maxLength: 255
+      pattern: '\.[pP][dD][fF]$'
+      description: Original file name; must end in `.pdf`. Used for the title fallback and download name.
+    size_bytes:
+      type: integer
+      minimum: 1
+      description: Declared PDF size; must be ≤ `MAX_UPLOAD_MB` (default 500 MB) else `413`.
+    cover:
+      description: |
+        Present when the browser managed to render page 1 (pdf.js → JPEG, max width 600 px).
+        Omit if rendering failed; the book is then created without a cover.
+      type: object
+      additionalProperties: false
+      required: [size_bytes]
+      properties:
+        size_bytes:
+          type: integer
+          minimum: 1
+          maximum: 2097152
+          description: Cover JPEG size, ≤ 2 MB.
+
+PresignedPut:
+  type: object
+  description: |
+    Presigned R2 URL. The client must `PUT` the raw bytes to `url` sending **exactly** the
+    listed `headers` (they are part of the signature). Requires the R2 bucket CORS config
+    (`deploy/r2-cors.json`).
+  required: [url, method, headers, expires_at]
+  properties:
+    url:
+      type: string
+      format: uri
+    method:
+      type: string
+      const: PUT
+    headers:
+      type: object
+      additionalProperties:
+        type: string
+    expires_at:
+      $ref: ./common.yaml#/Timestamp
+
+UploadSession:
+  type: object
+  required: [upload_id, pdf, cover, expires_at]
+  properties:
+    upload_id:
+      type: string
+      format: uuid
+    pdf:
+      $ref: '#/PresignedPut'
+    cover:
+      description: '`null` when no `cover` was requested.'
+      anyOf:
+        - $ref: '#/PresignedPut'
+        - type: "null"
+    expires_at:
+      $ref: ./common.yaml#/Timestamp
+      description: |
+        Deadline for `completeUpload`. Objects of sessions not completed within 24 h are deleted
+        by the background cleanup job.
+
+UploadStatus:
+  type: string
+  enum: [created, skipped_duplicate]
+  description: |
+    * `created` — new book record created; `book` is the new book.
+    * `skipped_duplicate` — a book with the same SHA-256 already exists; nothing was created,
+      the uploaded objects were deleted from R2, `book` is the **existing** book and
+      `existing_book_id` is its id (UI shows "sudah ada" + link).
+
+CoverStatus:
+  type: string
+  enum: [ok, missing, invalid]
+  description: |
+    Outcome of the cover object of the upload session (cover problems never fail the upload):
+    * `ok` — cover stored; `book.cover_url` is set.
+    * `missing` — no cover was requested, or it was requested but never PUT; `cover_url: null`.
+    * `invalid` — cover object > 2 MB or does not start with the JPEG magic bytes `FF D8 FF`;
+      it was deleted and the book was created with `cover_url: null`.
+
+    For `skipped_duplicate` the value describes the uploaded cover (which is discarded either way);
+    the existing book's cover is unchanged.
+
+UploadResult:
+  type: object
+  required: [upload_id, status, book, existing_book_id, cover_status]
+  properties:
+    cover_status:
+      $ref: '#/CoverStatus'
+    upload_id:
+      type: string
+      format: uuid
+    status:
+      $ref: '#/UploadStatus'
+    book:
+      $ref: ./books.yaml#/Book
+    existing_book_id:
+      description: Non-null iff `status = skipped_duplicate`.
+      type:
+        - integer
+        - "null"
+      format: int64

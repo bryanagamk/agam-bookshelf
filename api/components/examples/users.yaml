@@ -1,0 +1,111 @@
+# Canonical sample users (see api/README.md "Sample dataset").
+# Example names are global after bundling -> keep the domain prefix.
+
+UserAdmin:
+  summary: Admin (id 1)
+  value:
+    id: 1
+    email: admin@example.com
+    display_name: Admin
+    role: admin
+    created_at: '2026-12-01T08:00:00Z'
+
+UserBudi:
+  summary: Reader Budi (id 2)
+  value:
+    id: 2
+    email: budi@example.com
+    display_name: Budi
+    role: reader
+    created_at: '2026-12-02T09:15:00Z'
+
+UserSiti:
+  summary: Reader Siti Rahma (id 3)
+  value:
+    id: 3
+    email: siti@example.com
+    display_name: Siti Rahma
+    role: reader
+    created_at: '2026-12-03T10:30:00Z'
+
+UserPageAll:
+  summary: All users
+  value:
+    items:
+      - id: 1
+        email: admin@example.com
+        display_name: Admin
+        role: admin
+        created_at: '2026-12-01T08:00:00Z'
+      - id: 2
+        email: budi@example.com
+        display_name: Budi
+        role: reader
+        created_at: '2026-12-02T09:15:00Z'
+      - id: 3
+        email: siti@example.com
+        display_name: Siti Rahma
+        role: reader
+        created_at: '2026-12-03T10:30:00Z'
+    next_cursor: null
+
+UserCreated:
+  summary: Newly created reader (id 4)
+  value:
+    id: 4
+    email: dewi@example.com
+    display_name: dewi
+    role: reader
+    created_at: '2026-12-22T10:00:00Z'
+
+LoginBudi:
+  summary: Budi logged in
+  value:
+    user:
+      id: 2
+      email: budi@example.com
+      display_name: Budi
+      role: reader
+      created_at: '2026-12-02T09:15:00Z'
+
+ErrorLastAdmin:
+  summary: Last admin protection
+  value:
+    error:
+      code: last_admin
+      message: Admin terakhir tidak dapat dihapus atau diturunkan rolenya.
+
+ErrorDuplicateEmail:
+  summary: Email already registered
+  value:
+    error:
+      code: duplicate
+      message: Email sudah terdaftar.
+      details:
+        field: email
+
+ErrorInvalidCredentials:
+  summary: Wrong email or password
+  value:
+    error:
+      code: invalid_credentials
+      message: Email atau password salah.
+
+ErrorWrongCurrentPassword:
+  summary: Current password does not match
+  value:
+    error:
+      code: validation_failed
+      message: Beberapa field tidak valid.
+      details:
+        fields:
+          current_password: password saat ini salah
+
+ErrorLoginLocked:
+  summary: Login locked after 5 failures
+  value:
+    error:
+      code: rate_limited
+      message: Terlalu banyak percobaan login. Coba lagi dalam 15 menit.
+      details:
+        retry_after_seconds: 900

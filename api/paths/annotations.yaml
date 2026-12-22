@@ -1,0 +1,619 @@
+# Owner: BE-1 (AB-021, AB-022, AB-023). Edit only via PRs for that track.
+#
+# Ownership rules (all annotation endpoints):
+#   * Users can read/modify only their own annotations.
+#   * Another user's PRIVATE annotation is invisible -> 404 (never 403, to avoid leaking existence).
+#   * Another user's PUBLIC highlight / page note: PATCH -> 403 for everyone; DELETE -> 403 for
+#     readers, allowed for admins (moderation, written to the audit log).
+#   * Bookmarks are always private.
+
+book-annotations:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: getBookAnnotations
+    tags: [Annotations]
+    summary: All of my bookmarks, highlights and notes for a book (one request)
+    description: Loaded by the reader on open (AB-033). Target < 100 ms for 1 000 items.
+    responses:
+      '200':
+        description: The current user's annotations for the book.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/BookAnnotations
+            examples:
+              budi:
+                $ref: ../components/examples/annotations.yaml#/BookAnnotationsBudi
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+book-annotations-public:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: listPublicAnnotations
+    tags: [Annotations]
+    summary: Public annotations of other users for a book
+    description: |
+      Public highlights (with their notes) and public page notes of **other** users, with the
+      owner's `display_name` (AB-022, AB-034). Private annotations never appear here.
+    responses:
+      '200':
+        description: Public layer for the book.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/PublicAnnotations
+            examples:
+              forBudi:
+                $ref: ../components/examples/annotations.yaml#/PublicAnnotationsForBudi
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+book-annotations-export:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: exportBookAnnotations
+    tags: [Annotations]
+    summary: Export my annotations for a book as Markdown
+    description: |
+      Downloads the caller's own bookmarks, highlights and notes for the book in the PRD §4.1
+      format v1 (encoder rules in `testdata/annotations/README.md`). Visibility is not exported.
+      Works (with no items) even when the user has no annotations.
+    responses:
+      '200':
+        description: Markdown file.
+        headers:
+          Content-Disposition:
+            schema:
+              type: string
+            example: attachment; filename="clean-architecture-anotasi.md"
+        content:
+          text/markdown:
+            schema:
+              type: string
+            examples:
+              budi:
+                $ref: ../components/examples/annotations.yaml#/ExportBudiCleanArchitecture
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+annotations:
+  get:
+    operationId: searchAnnotations
+    tags: [Annotations]
+    summary: Search my highlights & notes across books ("Semua Anotasi")
+    description: |
+      Lists the caller's highlights (with their note) and page notes across all books (AB-023,
+      AB-035). `q` runs FTS5 over highlight quotes **and** note bodies (a highlight matches when
+      its quote or its note matches). Ordering: `bm25` rank when `q` is present, otherwise
+      `created_at` descending. `color` only matches highlights (page notes are excluded when
+      `color` is set). `type=note` returns every note: page notes plus highlights that have a note.
+      Bookmarks are not included.
+    parameters:
+      - $ref: ../components/parameters.yaml#/Q
+      - name: book
+        in: query
+        required: false
+        description: Restrict to one book id.
+        schema:
+          $ref: ../components/schemas/common.yaml#/Id
+        example: 1
+      - name: color
+        in: query
+        required: false
+        schema:
+          $ref: ../components/schemas/annotations.yaml#/HighlightColor
+      - name: type
+        in: query
+        required: false
+        schema:
+          $ref: ../components/schemas/annotations.yaml#/AnnotationTypeFilter
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: A page of annotations.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/AnnotationSearchPage
+            examples:
+              all:
+                $ref: ../components/examples/annotations.yaml#/AnnotationSearchBudiAll
+              query:
+                $ref: ../components/examples/annotations.yaml#/AnnotationSearchBudiQuery
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+annotations-import:
+  post:
+    operationId: importAnnotations
+    tags: [Annotations]
+    summary: Import an exported Markdown file (merge, partial, with dry-run preview)
+    description: |
+      Body = the raw `.md` file (max **1 MB**, checked before parsing → `413`). The target book is
+      found by `book_sha256` (none → `422 sha_mismatch`).
+
+      * `dry_run=true` → parse, validate and compute per-item `added | skipped | failed` without
+        writing anything (preview step of AB-035).
+      * `dry_run=false` (default) → same report, and every `added` item is stored **in one
+        transaction**, owned by the importer and **private**. Items that fail are skipped and
+        reported (partial import, PRD D21). Re-importing the same file → all `skipped`.
+
+      Duplicate identity (merge): bookmark = same page; highlight = page + quote + rects + note
+      body; page note = page + body. Compared against the importer's existing annotations on that
+      book and against earlier items in the same file. File-level problems (no/invalid
+      front-matter, unknown version, unknown hash, too large) reject the whole file. Full parsing
+      rules: `testdata/annotations/README.md`.
+    x-rate-limit:
+      bucket: import
+      limit: 30
+      window_seconds: 60
+      key: user
+    parameters:
+      - name: dry_run
+        in: query
+        required: false
+        schema:
+          type: boolean
+          default: false
+        example: true
+    requestBody:
+      required: true
+      description: |
+        Send the file as the raw body, e.g.
+        `fetch(url, {method: 'POST', body: file, headers: {'Content-Type': 'text/markdown'}})`.
+      content:
+        text/markdown:
+          schema:
+            type: string
+            maxLength: 1048576
+          examples:
+            budiExport:
+              $ref: ../components/examples/annotations.yaml#/ExportBudiCleanArchitecture
+        text/plain:
+          schema:
+            type: string
+            maxLength: 1048576
+    responses:
+      '200':
+        description: Import report (preview when `dry_run=true`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/ImportReport
+            examples:
+              dryRunValid:
+                $ref: ../components/examples/annotations.yaml#/ImportReportValidBasicDryRun
+              reimport:
+                $ref: ../components/examples/annotations.yaml#/ImportReportValidBasicReimport
+              partial:
+                $ref: ../components/examples/annotations.yaml#/ImportReportMixedInvalid
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '413':
+        description: File larger than 1 MB.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              tooLarge:
+                $ref: ../components/examples/annotations.yaml#/ErrorImportTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
+      '422':
+        description: Whole file rejected (`sha_mismatch`, `unsupported_format_version`, `invalid_format`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              shaMismatch:
+                $ref: ../components/examples/annotations.yaml#/ErrorImportShaMismatch
+              wrongVersion:
+                $ref: ../components/examples/annotations.yaml#/ErrorImportWrongVersion
+              invalidFormat:
+                $ref: ../components/examples/annotations.yaml#/ErrorImportInvalidFormat
+      '429':
+        $ref: ../components/responses.yaml#/RateLimited
+
+# ---------------- Bookmarks ----------------
+
+bookmarks:
+  post:
+    operationId: createBookmark
+    tags: [Annotations]
+    summary: Bookmark a page (idempotent upsert)
+    description: |
+      **Toggle semantics** (one bookmark per user, book and page): the reader's bookmark button
+      calls `createBookmark` when the page is not bookmarked and `deleteBookmark` when it is.
+      `createBookmark` is idempotent: if a bookmark already exists on that page it is returned
+      with `200` (its `label` is updated when `label` is sent); otherwise it is created with `201`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/annotations.yaml#/BookmarkCreate
+          example:
+            book_id: 1
+            page: 20
+            label: Mulai bab 3
+    responses:
+      '200':
+        description: Bookmark already existed on this page (returned, label possibly updated).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Bookmark
+            examples:
+              existing:
+                $ref: ../components/examples/annotations.yaml#/BookmarkP20
+      '201':
+        description: Bookmark created.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Bookmark
+            examples:
+              created:
+                $ref: ../components/examples/annotations.yaml#/BookmarkP20
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+bookmark:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookmarkId
+  get:
+    operationId: getBookmark
+    tags: [Annotations]
+    summary: Get one of my bookmarks
+    responses:
+      '200':
+        description: The bookmark.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Bookmark
+            examples:
+              p20:
+                $ref: ../components/examples/annotations.yaml#/BookmarkP20
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+  patch:
+    operationId: updateBookmark
+    tags: [Annotations]
+    summary: Change a bookmark's label
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/annotations.yaml#/BookmarkUpdate
+          example:
+            label: Mulai bab 3
+    responses:
+      '200':
+        description: Updated bookmark.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Bookmark
+            examples:
+              p20:
+                $ref: ../components/examples/annotations.yaml#/BookmarkP20
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+  delete:
+    operationId: deleteBookmark
+    tags: [Annotations]
+    summary: Remove a bookmark
+    description: '`404` if it does not exist (or is not yours); the toggle UI may treat `404` as success.'
+    responses:
+      '204':
+        description: Deleted.
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+# ---------------- Highlights ----------------
+
+highlights:
+  post:
+    operationId: createHighlight
+    tags: [Annotations]
+    summary: Create a highlight from a text selection
+    description: |
+      `rects` come from the highlight engine (AB-032), normalised 0–1 with `x + w ≤ 1` and
+      `y + h ≤ 1` (see `Rect`; violations → `422`, `reason_code: invalid_rects`). `page` ≤ `page_count`.
+      Add a note afterwards with `createNote` (`highlight_id`). Syncs `highlights_fts`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/annotations.yaml#/HighlightCreate
+          examples:
+            p45:
+              $ref: ../components/examples/annotations.yaml#/HighlightCreateP45
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Highlight
+            examples:
+              p45:
+                $ref: ../components/examples/annotations.yaml#/HighlightBudiP45
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        description: Validation failed (page range, colour, rects incl. off-page rects).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              offPage:
+                $ref: ../components/examples/annotations.yaml#/ErrorRectsOffPage
+
+highlight:
+  parameters:
+    - $ref: ../components/parameters.yaml#/HighlightId
+  get:
+    operationId: getHighlight
+    tags: [Annotations]
+    summary: Get one of my highlights
+    description: Own highlights only; other users' highlights (even public ones) → `404`. Use `listPublicAnnotations` for the public layer.
+    responses:
+      '200':
+        description: The highlight.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Highlight
+            examples:
+              p12:
+                $ref: ../components/examples/annotations.yaml#/HighlightBudiP12
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+  patch:
+    operationId: updateHighlight
+    tags: [Annotations]
+    summary: Change colour or visibility of my highlight
+    description: Making a highlight public/private also changes the effective visibility of its note.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/annotations.yaml#/HighlightUpdate
+          example:
+            color: blue
+    responses:
+      '200':
+        description: Updated highlight.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Highlight
+            examples:
+              blue:
+                $ref: ../components/examples/annotations.yaml#/HighlightBudiP45Blue
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+  delete:
+    operationId: deleteHighlight
+    tags: [Annotations]
+    summary: Delete my highlight (or moderate a public one as admin)
+    description: |
+      Deletes the highlight **and its note**. Owners can always delete. Admins may also delete
+      another user's **public** highlight (moderation, AB-022; recorded in the audit log).
+      Readers get `403` on others' public highlights and `404` on others' private ones.
+    x-moderation: admin may delete other users' public highlights
+    responses:
+      '204':
+        description: Deleted.
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+# ---------------- Notes ----------------
+
+notes:
+  post:
+    operationId: createNote
+    tags: [Annotations]
+    summary: Create a page note or a note on my highlight
+    description: |
+      See `NoteCreate` for the page-note vs highlight-note rules and `NoteBody` for the
+      unsafe-content rule (`422`, `reason_code: unsafe_content`). Syncs `notes_fts`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/annotations.yaml#/NoteCreate
+          examples:
+            onHighlight:
+              $ref: ../components/examples/annotations.yaml#/NoteCreateOnHighlight
+            pageNote:
+              $ref: ../components/examples/annotations.yaml#/NoteCreatePage
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Note
+            examples:
+              onHighlight:
+                $ref: ../components/examples/annotations.yaml#/NoteHighlightBudi
+              pageNote:
+                $ref: ../components/examples/annotations.yaml#/NotePageBudi
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '409':
+        description: The highlight already has a note (`duplicate`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              duplicate:
+                $ref: ../components/examples/annotations.yaml#/ErrorNoteDuplicate
+      '422':
+        description: Validation failed (length, page, visibility rules, unsafe content).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              unsafe:
+                $ref: ../components/examples/annotations.yaml#/ErrorNoteUnsafe
+
+note:
+  parameters:
+    - $ref: ../components/parameters.yaml#/NoteId
+  get:
+    operationId: getNote
+    tags: [Annotations]
+    summary: Get one of my notes
+    description: Own notes only; other users' notes (even public ones) → `404`. Use `listPublicAnnotations` for the public layer.
+    responses:
+      '200':
+        description: The note.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Note
+            examples:
+              pageNote:
+                $ref: ../components/examples/annotations.yaml#/NotePageBudi
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+  patch:
+    operationId: updateNote
+    tags: [Annotations]
+    summary: Edit my note (body; visibility for page notes only)
+    description: '`body` is subject to the `NoteBody` unsafe-content rule (`422`, `reason_code: unsafe_content`).'
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/annotations.yaml#/NoteUpdate
+          example:
+            body: Catatan halaman tanpa highlight.
+    responses:
+      '200':
+        description: Updated note.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Note
+            examples:
+              pageNote:
+                $ref: ../components/examples/annotations.yaml#/NotePageBudi
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        description: Validation failed (length, page, visibility rules, unsafe content).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              unsafe:
+                $ref: ../components/examples/annotations.yaml#/ErrorNoteUnsafe
+  delete:
+    operationId: deleteNote
+    tags: [Annotations]
+    summary: Delete my note (or moderate a public one as admin)
+    description: |
+      Deleting a highlight note keeps the highlight. Admins may also delete another user's
+      **public** note — a public page note, or the note of a public highlight (moderation,
+      AB-022; audit-logged). Readers get `403` on others' public notes, `404` on private ones.
+    x-moderation: admin may delete other users' public notes
+    responses:
+      '204':
+        description: Deleted.
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
