@@ -19,6 +19,7 @@ AB-009/AB-023; changing them is a `contract-change`.
 | Size > 1 MB (1 048 576 bytes), checked before parsing | `413 payload_too_large` |
 | Not valid UTF-8 | `invalid_format` |
 | Line 1 (after an optional UTF-8 BOM) is not exactly `---`, or no closing `---` line, or YAML does not parse to a mapping | `invalid_format` |
+| Front-matter > 64 KB (65 536 bytes, from the opening `---` up to and including the closing `---`; BOM and the final line ending not counted), checked before the YAML is parsed | `invalid_format` |
 | `agam_annotations` missing / not an integer | `invalid_format` |
 | `agam_annotations` ≠ `1` | `unsupported_format_version` (`details: {found, supported: [1]}`) |
 | `book_sha256` missing or not 64 lower-case hex chars | `invalid_format` |
@@ -52,7 +53,7 @@ with `>` (after ≤ 3 spaces), a line containing `<!-- agam:` (any annotation co
 Consequence: human text typed *inside* a note region (before the next heading/blockquote/comment)
 becomes part of that note; text after a heading is ignored.
 
-**Unescaping** (after the safety check below): in quote, note body and label replace `&lt;` → `<`,
+**Unescaping** (after the raw-HTML check and before the link check of step 8 below): in quote, note body and label replace `&lt;` → `<`,
 `&gt;` → `>`, `&amp;` → `&` (only these three entities, single pass). In note bodies, a line matching
 `^\\+#` (one or more backslashes followed by `#`) loses **exactly one** leading backslash (inverse of
 the encoder rule in §2, so `#`, `\#`, `\\#` … all round-trip).
@@ -74,7 +75,7 @@ if truncated. `null` only when no text could be extracted (`malformed_comment`, 
 | 5 | (highlight) `color` missing or not `yellow`/`green`/`blue`/`red` | `invalid_color` |
 | 6 | (highlight) `rects` missing, not a non-empty array (≤ 200) of arrays of exactly 4 numbers each within 0–1, or a rect off the page: `x + w > 1` or `y + h > 1` (tolerance 1e-6) — same rule as `createHighlight` | `invalid_rects` |
 | 7 | (highlight) no quote → `missing_quote`; (note) empty body → `empty_body` | `missing_quote` / `empty_body` |
-| 8 | Raw (still escaped) quote / note body / label contains `<` followed by an ASCII letter, `/`, `!` or `?` (raw HTML / comments — **import only**; legitimate `<` text is always exported escaped as `&lt;`), **or** a Markdown link/image destination `](dest)` where `dest` (whitespace and an optional `<` trimmed) does not start with `http:`, `https:`, `mailto:` or `#` (case-insensitive). This rejects `javascript:`, `data:`, `vbscript:` **and** schemeless/relative links (`foo`, `/x`, `//host`); fragment links (`#bab-3`) are allowed. The API applies **only the link part** to `createNote`/`updateNote` bodies (`422`, `reason_code: unsafe_content`), so every creatable note is importable | `unsafe_content` |
+| 8 | Raw (still escaped) quote / note body / label contains `<` followed by an ASCII letter, `/`, `!` or `?` (raw HTML / comments — **import only**; legitimate `<` text is always exported escaped as `&lt;`), **or** a note body (page note or highlight note, **after unescaping**, so that `[x](&lt;https://a.id&gt;)` is checked as `[x](<https://a.id>)`) contains a Markdown link/image destination `](dest)` where `dest` (whitespace and an optional `<` trimmed) does not start with `http:`, `https:`, `mailto:` or `#` (case-insensitive). This rejects `javascript:`, `data:`, `vbscript:` **and** schemeless/relative links (`foo`, `/x`, `//host`); fragment links (`#bab-3`) are allowed. Quotes and labels are plain text and are **not** link-checked (`f[i](x)` is a valid quote). The API applies **only the link part** to `createNote`/`updateNote` bodies (`422`, `reason_code: unsafe_content`), so every creatable note is importable | `unsafe_content` |
 | 9 | After unescaping: quote > 10 000, note body > 10 000, or label > 200 characters | `content_too_long` |
 | 10 | (needs the target book) `page` > `page_count` | `page_out_of_range` |
 | 11 | (merge, AB-023) identical annotation already owned by the importer, or earlier in the same file → status `skipped` | `duplicate` |
@@ -91,7 +92,7 @@ AB-023). Step 11 is AB-023 merge logic.
 ## 2. Encoding rules (exporter)
 
 * Front-matter: the five keys of PRD §4.1 in that order, string values double-quoted (JSON-style
-  escaping); `exported_by` = exporter's `display_name`; `exported_at` = RFC 3339 UTC.
+  escaping), `book_title` and `exported_by` cut off after 1 000 characters; `exported_by` = exporter's `display_name`; `exported_at` = RFC 3339 UTC.
 * `# <book title> — Anotasi`, then one `## Halaman <n>` section per page with items, pages ascending;
   within a page: highlights ordered by their first rect (`y`, then `x`), then page notes by `created_at`.
 * Highlight: quote lines each prefixed `> ` (empty line → `>`), then the comment
