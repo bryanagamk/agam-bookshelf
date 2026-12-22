@@ -1,0 +1,81 @@
+// Package auth defines who the current user is and who may call a route.
+//
+// An authenticator middleware (the session middleware of AB-013, or the stub
+// in builds tagged `dev`) puts the User into the request context with
+// WithUser. Feature packages only use CurrentUser and RequireRole:
+//
+//	r.With(auth.RequireRole(auth.RoleAdmin)).Patch("/books/{bookId}", h)
+//	u, ok := auth.CurrentUser(r.Context())
+//
+// Tests of feature packages inject a user with WithUser; they do not need the
+// dev stub. This is an infrastructure package: it must not import feature
+// packages such as internal/user.
+package auth
+
+import (
+	"context"
+	"net/http"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
+)
+
+// Role is a user role, as stored in users.role.
+type Role string
+
+// Roles. An admin may do everything a reader may do.
+const (
+	RoleReader Role = "reader"
+	RoleAdmin  Role = "admin"
+)
+
+// Valid reports whether r is a known role.
+func (r Role) Valid() bool { return r == RoleReader || r == RoleAdmin }
+
+func (r Role) satisfies(required Role) bool {
+	return r == required || (r == RoleAdmin && required == RoleReader)
+}
+
+// User is the authenticated caller.
+type User struct {
+	ID   int64
+	Role Role
+}
+
+// IsAdmin reports whether the user is an admin.
+func (u User) IsAdmin() bool { return u.Role == RoleAdmin }
+
+type userKey struct{}
+
+// WithUser returns a context carrying the authenticated user.
+func WithUser(ctx context.Context, u User) context.Context {
+	return context.WithValue(ctx, userKey{}, u)
+}
+
+// CurrentUser returns the authenticated user; ok is false when the request is
+// not authenticated.
+func CurrentUser(ctx context.Context) (u User, ok bool) {
+	u, ok = ctx.Value(userKey{}).(User)
+	return u, ok
+}
+
+// RequireRole answers 401 to unauthenticated requests and 403 to users
+// without the role. RequireRole(RoleReader) admits every logged-in user.
+// It panics on an unknown role, which is a programming error.
+func RequireRole(role Role) func(http.Handler) http.Handler {
+	if !role.Valid() {
+		panic("auth: RequireRole with unknown role " + string(role))
+	}
+	return func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			u, ok := CurrentUser(r.Context())
+			switch {
+			case !ok:
+				httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "Silakan login terlebih dahulu.")
+			case !u.Role.satisfies(role):
+				httpx.WriteError(w, http.StatusForbidden, "forbidden", "Anda tidak memiliki akses untuk tindakan ini.")
+			default:
+				next.ServeHTTP(w, r)
+			}
+		})
+	}
+}

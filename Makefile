@@ -28,7 +28,7 @@ deps: $(WEB)/node_modules/.modules.yaml ## Install Go and web dependencies
 # real PIDs: if either process exits, or on Ctrl-C, both are stopped.
 # Portable to macOS bash 3.2. No Go hot reload: re-run `make dev` after Go changes.
 dev: $(WEB)/node_modules/.modules.yaml ## Run Go server (PORT, default 8080) + Vite on :5173 (proxies /api, /opds)
-	@mkdir -p bin && go build -o bin/server-dev ./cmd/server
+	@mkdir -p bin && go build -tags dev -o bin/server-dev ./cmd/server
 	@echo "Go API on http://localhost:$(PORT) — open the app at http://localhost:5173"
 	@cleanup() { trap - INT TERM EXIT; kill $$GO_PID $$VITE_PID 2>/dev/null; wait 2>/dev/null; }; \
 	trap cleanup INT TERM EXIT; \

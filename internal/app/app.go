@@ -14,15 +14,43 @@
 // feature -> app -> infra -> feature becomes an import cycle.
 package app
 
-// Deps holds shared dependencies. It is intentionally empty in AB-001.
-// Fields are added by the tickets that create them, for example:
+import (
+	"context"
+	"log/slog"
+	"net/http"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/config"
+)
+
+// Pinger is a cheap health check of the database (`SELECT 1`).
+type Pinger interface {
+	Ping(ctx context.Context) error
+}
+
+// Deps holds shared dependencies. Fields are added by the tickets that create
+// them, for example:
 //
-//   - Config  (AB-004, internal/config)
-//   - Logger  (AB-004, *slog.Logger)
-//   - Auth    (AB-004, internal/auth)
 //   - DB      (AB-003, internal/db)
 //   - Storage (AB-005, internal/storage)
 //
 // Only add fields (never remove/rename them in a feature PR) to keep
 // parallel work conflict-free.
-type Deps struct{}
+type Deps struct {
+	// Config is the validated configuration (AB-004).
+	Config *config.Config
+
+	// Logger writes structured logs; use the *Context methods so lines carry
+	// the request id. server.New replaces nil with slog.Default().
+	Logger *slog.Logger
+
+	// Version is the build version reported by /healthz.
+	Version string
+
+	// Authenticate puts the auth.User into the context of /api requests. Nil
+	// means nobody is authenticated, so auth.RequireRole answers 401.
+	Authenticate func(http.Handler) http.Handler
+
+	// DBPinger is used by /healthz. Nil (no database yet, until AB-003) is
+	// reported as an unavailable database.
+	DBPinger Pinger
+}
