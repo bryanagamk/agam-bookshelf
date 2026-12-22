@@ -1,61 +1,215 @@
 @import 'tailwindcss';
+@import 'tw-animate-css';
 
-/* Tema dipasang di <html data-theme> oleh public/theme-init.js dan src/app/theme.ts. */
+/* Hanya subset Latin (27 KB): cukup untuk Indonesia dan Inggris, huruf lain memakai font sistem. */
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 200 800;
+  font-display: swap;
+  src: url('@fontsource-variable/plus-jakarta-sans/files/plus-jakarta-sans-latin-wght-normal.woff2')
+    format('woff2');
+  unicode-range:
+    U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/*
+ * Tema dipasang di <html data-theme> oleh public/theme-init.js dan src/app/theme.ts. Token di bawah
+ * berganti sendiri, jadi komponen tidak perlu `dark:`. Di dalam reader `dark:` malah salah: reader
+ * punya tema sendiri.
+ */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
-/* Token warna: berganti sendiri per tema, jadi komponen tidak perlu pasangan `dark:`. */
-:root {
-  --canvas: var(--color-stone-50);
-  --surface: var(--color-white);
-  --ink: var(--color-stone-900);
-  --muted: var(--color-stone-600);
-  --line: var(--color-stone-200);
-  --control: var(--color-stone-500);
-  --hover: var(--color-stone-100);
-  --accent: var(--color-teal-700);
-  --accent-hover: var(--color-teal-800);
-  --accent-soft: var(--color-teal-50);
-  --on-accent: var(--color-white);
-  --danger: var(--color-red-700);
-  --danger-hover: var(--color-red-800);
+/* Layar lebar dengan mouse: kontrol boleh lebih pendek dari target sentuh 44px. */
+@custom-variant dense {
+  @media (width >= 48rem) and (hover: hover) and (pointer: fine) {
+    @slot;
+  }
 }
-:root[data-theme='dark'] {
-  --canvas: var(--color-stone-900);
-  --surface: var(--color-stone-800);
-  --ink: var(--color-stone-100);
-  --muted: var(--color-stone-400);
-  --line: var(--color-stone-700);
-  --control: var(--color-stone-400);
-  --hover: var(--color-stone-700);
-  --accent: var(--color-teal-300);
-  --accent-hover: var(--color-teal-200);
-  --accent-soft: var(--color-teal-950);
-  --on-accent: var(--color-stone-950);
-  --danger: var(--color-red-300);
-  --danger-hover: var(--color-red-200);
+
+:root {
+  --radius: 0.625rem;
+}
+
+/* `data-reader-theme` memakai token yang sama; Sepia ada di features/reader/reader.css. */
+:root,
+[data-reader-theme='light'] {
+  --background: oklch(0.995 0.001 170);
+  --foreground: oklch(0.23 0.014 175);
+  --card: oklch(0.995 0.001 170);
+  --card-foreground: var(--foreground);
+  --popover: oklch(1 0 0);
+  --popover-foreground: var(--foreground);
+  --field: oklch(1 0 0);
+
+  /* Satu warna aksen: hijau pinus. `soft` untuk latar tipis di belakang ikon atau pilihan aktif. */
+  --primary: oklch(0.44 0.08 172);
+  --primary-hover: oklch(0.38 0.07 172);
+  --primary-foreground: oklch(0.99 0.005 170);
+  --primary-soft: oklch(0.945 0.028 170);
+  --primary-soft-foreground: oklch(0.38 0.07 172);
+
+  --secondary: oklch(0.95 0.007 170);
+  --secondary-hover: oklch(0.92 0.01 170);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.962 0.005 170);
+  --muted-foreground: oklch(0.48 0.016 175);
+  --accent: oklch(0.955 0.007 170);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.51 0.18 27);
+  --destructive-hover: oklch(0.45 0.165 27);
+  --destructive-foreground: oklch(0.99 0.005 30);
+
+  --border: oklch(0.915 0.006 170);
+  /* Batas kontrol isian: minimal 3:1 terhadap latar. */
+  --input: oklch(0.64 0.014 175);
+  --ring: oklch(0.52 0.09 172);
+  /* Rel progres, skeleton. */
+  --track: oklch(0.92 0.008 170);
+  /* Pilihan aktif di kontrol bersegmen (Tabs, Pas lebar/Pas halaman). */
+  --segment: oklch(1 0 0);
+  --overlay: oklch(0.2 0.015 175 / 0.45);
+
+  --sidebar: oklch(0.955 0.008 170);
+  --sidebar-foreground: oklch(0.4 0.016 175);
+  --sidebar-accent: oklch(0.91 0.014 170);
+  --sidebar-accent-foreground: oklch(0.25 0.02 175);
+  --sidebar-border: oklch(0.89 0.01 170);
+  --sidebar-ring: var(--ring);
+
+  /* Empat warna highlight (PRD §3.D); teks di atasnya selalu gelap. */
+  --highlight-yellow: oklch(0.88 0.15 95);
+  --highlight-green: oklch(0.84 0.13 150);
+  --highlight-blue: oklch(0.82 0.09 235);
+  --highlight-red: oklch(0.79 0.12 20);
+
+  --shadow-tint: oklch(0.3 0.03 175);
+}
+
+:root[data-theme='dark'],
+[data-reader-theme='dark'] {
+  --background: oklch(0.225 0.009 175);
+  --foreground: oklch(0.94 0.005 170);
+  --card: oklch(0.255 0.01 175);
+  --card-foreground: var(--foreground);
+  --popover: oklch(0.275 0.011 175);
+  --popover-foreground: var(--foreground);
+  --field: oklch(0.255 0.01 175);
+
+  --primary: oklch(0.82 0.095 170);
+  --primary-hover: oklch(0.87 0.085 170);
+  --primary-foreground: oklch(0.22 0.03 175);
+  --primary-soft: oklch(0.33 0.04 172);
+  --primary-soft-foreground: oklch(0.87 0.08 170);
+
+  --secondary: oklch(0.32 0.012 175);
+  --secondary-hover: oklch(0.37 0.014 175);
+  --secondary-foreground: var(--foreground);
+  --muted: oklch(0.275 0.01 175);
+  --muted-foreground: oklch(0.73 0.012 172);
+  --accent: oklch(0.32 0.013 175);
+  --accent-foreground: var(--foreground);
+  --destructive: oklch(0.75 0.13 25);
+  --destructive-hover: oklch(0.81 0.1 25);
+  --destructive-foreground: oklch(0.22 0.04 25);
+
+  --border: oklch(0.335 0.011 175);
+  --input: oklch(0.6 0.014 175);
+  --ring: oklch(0.78 0.1 170);
+  --track: oklch(0.36 0.012 175);
+  --segment: oklch(0.44 0.016 175);
+  --overlay: oklch(0.1 0.01 175 / 0.6);
+
+  --sidebar: oklch(0.175 0.008 175);
+  --sidebar-foreground: oklch(0.78 0.01 172);
+  --sidebar-accent: oklch(0.28 0.016 173);
+  --sidebar-accent-foreground: oklch(0.96 0.006 170);
+  --sidebar-border: oklch(0.29 0.011 175);
+
+  --shadow-tint: oklch(0.05 0.01 175);
 }
 
 @theme inline {
-  --color-canvas: var(--canvas);
-  --color-surface: var(--surface);
-  --color-ink: var(--ink);
+  --font-sans:
+    'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji',
+    'Segoe UI Emoji';
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
+  --radius-3xl: calc(var(--radius) + 14px);
+
+  --shadow-xs: 0 1px 2px 0 --alpha(var(--shadow-tint) / 6%);
+  --shadow-sm:
+    0 1px 2px 0 --alpha(var(--shadow-tint) / 8%), 0 2px 8px -2px --alpha(var(--shadow-tint) / 8%);
+  --shadow-md: 0 2px 4px -1px --alpha(var(--shadow-tint) / 10%),
+    0 8px 20px -4px --alpha(var(--shadow-tint) / 16%);
+  --shadow-lg: 0 4px 8px -2px --alpha(var(--shadow-tint) / 12%),
+    0 18px 40px -8px --alpha(var(--shadow-tint) / 24%);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-field: var(--field);
+  --color-primary: var(--primary);
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary-soft: var(--primary-soft);
+  --color-primary-soft-foreground: var(--primary-soft-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-hover: var(--secondary-hover);
+  --color-secondary-foreground: var(--secondary-foreground);
   --color-muted: var(--muted);
-  --color-line: var(--line);
-  --color-control: var(--control);
-  --color-hover: var(--hover);
+  --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
-  --color-accent-hover: var(--accent-hover);
-  --color-accent-soft: var(--accent-soft);
-  --color-on-accent: var(--on-accent);
-  --color-danger: var(--danger);
-  --color-danger-hover: var(--danger-hover);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-hover: var(--destructive-hover);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-track: var(--track);
+  --color-segment: var(--segment);
+  --color-overlay: var(--overlay);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-highlight-yellow: var(--highlight-yellow);
+  --color-highlight-green: var(--highlight-green);
+  --color-highlight-blue: var(--highlight-blue);
+  --color-highlight-red: var(--highlight-red);
 }
 
 @layer base {
+  * {
+    @apply border-border;
+  }
   body {
-    @apply bg-canvas text-ink antialiased;
+    @apply bg-background text-foreground antialiased;
+  }
+  /* Dialog, sheet, menu, dan tooltip langsung tampil. Bukan 0: Radix menunggu animasinya selesai. */
+  @media (prefers-reduced-motion: reduce) {
+    [data-state],
+    .animate-in {
+      animation-duration: 1ms !important;
+      transition-duration: 1ms !important;
+    }
   }
   :focus-visible {
-    @apply outline-2 outline-offset-2 outline-accent;
+    @apply outline-2 outline-offset-2 outline-ring;
+  }
+  button:not(:disabled),
+  [role='button']:not([aria-disabled='true']) {
+    cursor: pointer;
   }
 }

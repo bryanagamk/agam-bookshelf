@@ -13,12 +13,12 @@ export function RootLayout() {
           event.preventDefault()
           document.getElementById('main')?.focus()
         }}
-        className="fixed top-2 left-2 z-50 -translate-y-20 rounded-lg bg-accent px-4 py-3 text-on-accent focus:translate-y-0"
+        className="fixed top-2 left-2 z-50 -translate-y-20 rounded-lg bg-primary px-4 py-3 text-primary-foreground focus:translate-y-0"
       >
         Lewati ke konten utama
       </a>
       {navigating && (
-        <div aria-hidden className="fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse bg-accent" />
+        <div aria-hidden className="fixed inset-x-0 top-0 z-50 h-0.5 animate-pulse bg-primary" />
       )}
       <Outlet />
       <ScrollRestoration />

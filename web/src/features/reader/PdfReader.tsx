@@ -1,4 +1,9 @@
 import { useCallback, useEffect, useState, type ReactNode, type Ref } from 'react'
+import { LoaderCircle } from 'lucide-react'
+import { TextField } from '@/components/TextField'
+import { Button } from '@/components/ui/button'
+import { PortalContainerProvider } from '@/components/ui/portal-container'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { DocumentView, type PdfReaderHandle } from './DocumentView'
 import { clampPage, type Size } from './layout'
@@ -6,10 +11,19 @@ import type { RenderPageOverlay } from './PageView'
 import { READER_ERROR_TEXT, toReaderError, type ReaderError } from './pdf/errors'
 import { loadPdfjs, type PdfjsModule } from './pdf/pdfjs'
 import { openPdf } from './pdf/source'
-import { loadPreferences, savePreferences, type ReaderPreferences } from './preferences'
+import {
+  loadPreferences,
+  savePreferences,
+  type ReaderPreferences,
+  type ReaderTheme,
+} from './preferences'
+import { ReaderPlaceContext, useIsCompactReader } from './reader-place'
+import { useAppTheme } from './useAppTheme'
 import './reader.css'
 
 export interface PdfReaderProps {
+  /** Shown at the top; long titles are cut off. */
+  title?: string
   /** URL of the PDF. A same-origin URL that redirects to a presigned GET works, with Range. */
   src: string
   /** 1-based page to open; clamped to the document. Only read when a document is opened. */
@@ -24,21 +38,35 @@ export interface PdfReaderProps {
    * Overlay slot, drawn above the text layer of every mounted page. The slot itself ignores the
    * pointer so text stays selectable. Children can opt in with `pointer-events: auto`, but then they
    * block selecting the text underneath. The slot is its own stacking context, so `mix-blend-mode`
-   * on a child does not blend with the page canvas; use translucent colours.
+   * on a child does not blend with the page canvas. Mark a child with `data-overlay-blend` to
+   * multiply the whole slot with the page (Light and Sepia); in Dark, use translucent colours.
    * Keep the function stable (`useCallback`): a new one re-renders every overlay.
    */
   renderPageOverlay?: RenderPageOverlay
-  /** Extra controls at both ends of the toolbar. */
+  /** Extra controls at both ends of the top of the reader. Build them with `ReaderAction`. */
   toolbarStart?: ReactNode
   toolbarEnd?: ReactNode
+  /** Extra `ReaderAction`s next to "Daftar isi" and "Tampilan". */
+  actions?: ReactNode
+  /** Extra `DropdownMenuItem`s for the "…" menu. */
+  menuItems?: ReactNode
+  /** Panels (`ReaderPanel`) and floating menus, placed next to and over the pages. */
+  children?: ReactNode
   ref?: Ref<PdfReaderHandle>
 }
 
 /** Continuous, virtualized PDF reader. Fills its parent, which must have a definite height. */
 export function PdfReader({ src, initialPage = 1, ...rest }: PdfReaderProps) {
   const [preferences, setPreferences] = useState(loadPreferences)
+  const [portal, setPortal] = useState<HTMLElement | null>(null)
+  const appTheme = useAppTheme()
+  const theme = preferences.theme === 'auto' ? appTheme : preferences.theme
   /** Bumped to reopen the same `src`; `page` is where the user was. */
-  const [reopened, setReopened] = useState({ src, count: 0, page: initialPage })
+  const [reopened, setReopened] = useState({
+    src,
+    count: 0,
+    page: initialPage,
+  })
   const attempt = reopened.src === src ? reopened : { src, count: 0, page: initialPage }
 
   const onPreferencesChange = useCallback(
@@ -51,35 +79,57 @@ export function PdfReader({ src, initialPage = 1, ...rest }: PdfReaderProps) {
   )
   const onReload = useCallback(
     (page: number) => {
-      setReopened((old) => ({ src, count: (old.src === src ? old.count : 0) + 1, page }))
+      setReopened((old) => ({
+        src,
+        count: (old.src === src ? old.count : 0) + 1,
+        page,
+      }))
     },
     [src],
   )
 
   return (
-    <div className="agam-reader" data-reader-theme={preferences.theme}>
-      <DocumentSession
-        key={`${attempt.count}:${src}`}
-        {...rest}
-        src={src}
-        initialPage={attempt.count === 0 ? initialPage : attempt.page}
-        preferences={preferences}
-        onPreferencesChange={onPreferencesChange}
-        onReload={onReload}
-      />
+    <div className="agam-reader" data-reader-theme={theme}>
+      <PortalContainerProvider value={portal}>
+        <TooltipProvider delayDuration={500}>
+          <DocumentSession
+            key={`${attempt.count}:${src}`}
+            {...rest}
+            src={src}
+            initialPage={attempt.count === 0 ? initialPage : attempt.page}
+            preferences={preferences}
+            theme={theme}
+            onPreferencesChange={onPreferencesChange}
+            onReload={onReload}
+          />
+        </TooltipProvider>
+      </PortalContainerProvider>
+      {/* Menus and sheets go here, so they take the reader's theme. */}
+      <div ref={setPortal} />
     </div>
   )
 }
 
 type SessionState =
   | { status: 'loading'; percent: number | null }
-  | { status: 'password'; incorrect: boolean; submit: (password: string) => void }
+  | {
+      status: 'password'
+      incorrect: boolean
+      submit: (password: string) => void
+    }
   | { status: 'error'; error: ReaderError }
-  | { status: 'ready'; pdfjs: PdfjsModule; doc: PDFDocumentProxy; page: number; size: Size }
+  | {
+      status: 'ready'
+      pdfjs: PdfjsModule
+      doc: PDFDocumentProxy
+      page: number
+      size: Size
+    }
 
 interface DocumentSessionProps extends Omit<PdfReaderProps, 'initialPage'> {
   initialPage: number
   preferences: ReaderPreferences
+  theme: ReaderTheme
   onPreferencesChange: (change: Partial<ReaderPreferences>) => void
   onReload: (page: number) => void
 }
@@ -88,8 +138,12 @@ interface DocumentSessionProps extends Omit<PdfReaderProps, 'initialPage'> {
 function DocumentSession(props: DocumentSessionProps) {
   const { src, onLoad, onError, ...view } = props
   const [initialPage] = useState(props.initialPage)
-  const [state, setState] = useState<SessionState>({ status: 'loading', percent: null })
+  const [state, setState] = useState<SessionState>({
+    status: 'loading',
+    percent: null,
+  })
   const [incomplete, setIncomplete] = useState(false)
+  const compact = useIsCompactReader()
 
   useEffect(() => {
     const controller = new AbortController()
@@ -131,7 +185,9 @@ function DocumentSession(props: DocumentSessionProps) {
       }
       const doc = await task.promise
       const page = clampPage(initialPage, doc.numPages)
-      const { width, height } = (await doc.getPage(page)).getViewport({ scale: 1 })
+      const { width, height } = (await doc.getPage(page)).getViewport({
+        scale: 1,
+      })
       if (signal.aborted) return
       opened = true
       setState({ status: 'ready', pdfjs, doc, page, size: { width, height } })
@@ -162,7 +218,18 @@ function DocumentSession(props: DocumentSessionProps) {
   return (
     <div className="agam-document">
       {/* The caller's controls (such as a way back) stay available without a document. */}
-      {props.toolbarStart && <div className="agam-toolbar">{props.toolbarStart}</div>}
+      {props.toolbarStart && (
+        <ReaderPlaceContext value={compact ? 'floating' : 'bar'}>
+          <div className={compact ? 'agam-chrome-top' : 'agam-bar'}>
+            <div className="agam-bar-side">
+              {props.toolbarStart}
+              {!compact && props.title && (
+                <p className="ml-2 truncate font-semibold">{props.title}</p>
+              )}
+            </div>
+          </div>
+        </ReaderPlaceContext>
+      )}
       {state.status === 'loading' && <LoadingMessage percent={state.percent} />}
       {state.status === 'password' && (
         <PasswordForm incorrect={state.incorrect} onSubmit={state.submit} />
@@ -177,7 +244,7 @@ function DocumentSession(props: DocumentSessionProps) {
 function LoadingMessage({ percent }: { percent: number | null }) {
   return (
     <div className="agam-message" role="status">
-      <span className="agam-spinner" aria-hidden="true" />
+      <LoaderCircle aria-hidden="true" className="size-8 text-primary motion-safe:animate-spin" />
       <p>Memuat PDF…{percent !== null && ` ${Math.round(percent)}%`}</p>
     </div>
   )
@@ -189,9 +256,7 @@ function ErrorMessage({ error, onRetry }: { error: ReaderError; onRetry: () => v
     <div className="agam-message" role="alert">
       <h2>{title}</h2>
       <p>{description}</p>
-      <button type="button" className="agam-button agam-button-solid" onClick={onRetry}>
-        Coba lagi
-      </button>
+      <Button onClick={onRetry}>Coba lagi</Button>
     </div>
   )
 }
@@ -207,21 +272,18 @@ function PasswordForm(props: { incorrect: boolean; onSubmit: (password: string) 
       }}
     >
       <h2>PDF ini dilindungi kata sandi</h2>
-      <label>
-        Kata sandi PDF
-        <input
-          type="password"
-          autoComplete="off"
-          autoFocus
-          value={password}
-          aria-invalid={props.incorrect}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-      </label>
-      {props.incorrect && <p role="alert">Kata sandi salah. Coba lagi.</p>}
-      <button type="submit" className="agam-button agam-button-solid" disabled={!password}>
+      <TextField
+        label="Kata sandi PDF"
+        type="password"
+        autoComplete="off"
+        autoFocus
+        value={password}
+        error={props.incorrect ? 'Kata sandi salah. Coba lagi.' : undefined}
+        onChange={(event) => setPassword(event.target.value)}
+      />
+      <Button type="submit" disabled={!password}>
         Buka
-      </button>
+      </Button>
     </form>
   )
 }

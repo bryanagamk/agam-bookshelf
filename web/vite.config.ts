@@ -48,8 +48,20 @@ function mockPublic(): Plugin {
   }
 }
 
+// Tailwind membaca semua file di src. Kelas yang hanya dipakai halaman dev tidak perlu ikut build.
+function skipDevStyles(): Plugin {
+  return {
+    name: 'agam-skip-dev-styles',
+    apply: 'build',
+    enforce: 'pre',
+    transform(code, id) {
+      if (id.endsWith('/src/index.css')) return `${code}\n@source not './app/dev';\n`
+    },
+  }
+}
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), mockPublic(), bundleBudget()],
+  plugins: [skipDevStyles(), react(), tailwindcss(), mockPublic(), bundleBudget()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

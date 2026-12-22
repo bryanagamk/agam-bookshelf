@@ -1,7 +1,7 @@
 import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { StrictMode } from 'react'
+import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { PageOverlayContext } from '.'
+import { ReaderPanel, type PageOverlayContext } from '.'
 import { PdfReader, type PdfReaderProps } from './PdfReader'
 import { openPdf } from './pdf/source'
 
@@ -18,16 +18,26 @@ vi.mock('./pdf/pdfjs', () => ({
     },
   }),
 }))
-vi.mock('./pdf/source', async (original) => ({ ...(await original()), openPdf: vi.fn() }))
+vi.mock('./pdf/source', async (original) => ({
+  ...(await original()),
+  openPdf: vi.fn(),
+}))
 
 const renders: { page: number; cancel: ReturnType<typeof vi.fn> }[] = []
 const destroy = vi.fn(async () => {})
 
 /** A document whose page renders never finish, so every one that is dropped must be cancelled. */
-function fakeTask(numPages: number) {
+function fakeTask(
+  numPages: number,
+  outline: { title: string; page: number }[] = [],
+  size = { width: 600, height: 800 },
+) {
   const getPage = async (page: number) => ({
     userUnit: 1,
-    getViewport: ({ scale }: { scale: number }) => ({ width: 600 * scale, height: 800 * scale }),
+    getViewport: ({ scale }: { scale: number }) => ({
+      width: size.width * scale,
+      height: size.height * scale,
+    }),
     streamTextContent: () => null,
     render: () => {
       const cancel = vi.fn()
@@ -36,29 +46,45 @@ function fakeTask(numPages: number) {
     },
     cleanup: () => true,
   })
-  const doc = { numPages, getPage, getOutline: async () => null }
+  const doc = {
+    numPages,
+    getPage,
+    getPageIndex: async () => 0,
+    getOutline: async () =>
+      outline.map(({ title, page }) => ({
+        title,
+        dest: [page - 1, { name: 'Fit' }],
+        items: [],
+      })),
+  }
   return { promise: Promise.resolve(doc), destroy }
+}
+
+/** Phones get other controls; both layouts are chosen by a width query. */
+function setCompact(compact: boolean) {
+  vi.stubGlobal('matchMedia', (query: string) => ({
+    matches: compact && query.includes('width < 48rem'),
+    addEventListener() {},
+    removeEventListener() {},
+  }))
 }
 
 beforeEach(() => {
   vi.stubGlobal(
     'ResizeObserver',
     class {
-      private readonly notify: () => void
-      constructor(notify: () => void) {
+      private readonly notify: (entries: []) => void
+      constructor(notify: (entries: []) => void) {
         this.notify = notify
       }
       observe() {
-        this.notify()
+        this.notify([])
       }
+      unobserve() {}
       disconnect() {}
     },
   )
-  vi.stubGlobal('matchMedia', () => ({
-    matches: false,
-    addEventListener() {},
-    removeEventListener() {},
-  }))
+  setCompact(false)
   vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1000)
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(800)
   vi.mocked(openPdf).mockImplementation(async () => fakeTask(320) as never)
@@ -93,7 +119,11 @@ describe('PdfReader', () => {
     const onPageChange = vi.fn()
     const onLoad = vi.fn()
     await open({ initialPage: 999, onPageChange, onLoad })
-    expect(onLoad).toHaveBeenCalledExactlyOnceWith({ page: 320, pageCount: 320 })
+    await waitFor(() => expect(onLoad).toHaveBeenCalled())
+    expect(onLoad).toHaveBeenCalledExactlyOnceWith({
+      page: 320,
+      pageCount: 320,
+    })
     expect(onPageChange).not.toHaveBeenCalled()
 
     fireEvent.keyDown(document.body, { key: 'Home' })
@@ -153,6 +183,8 @@ describe('PdfReader', () => {
     const onError = vi.fn()
     render(<PdfReader src="/a.pdf" onError={onError} toolbarStart={<a href="/">Kembali</a>} />)
     expect((await screen.findByRole('alert')).textContent).toContain('Gagal memuat PDF')
+    // Reported in an effect, which runs after the message has appeared.
+    await waitFor(() => expect(onError).toHaveBeenCalled())
     expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'network' }))
     expect(screen.getByRole('link', { name: 'Kembali' })).toBeTruthy()
 
@@ -169,5 +201,276 @@ describe('PdfReader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Muat ulang' }))
     await waitFor(() => expect(onLoad).toHaveBeenLastCalledWith({ page: 2, pageCount: 320 }))
     expect(screen.queryByRole('button', { name: 'Muat ulang' })).toBeNull()
+  })
+})
+
+const outline = [
+  { title: 'Bab 1', page: 5 },
+  { title: 'Bab 2', page: 90 },
+]
+const controls = () => screen.getByRole('group', { name: 'Kontrol pembaca' })
+const documentRegion = () => screen.getByRole('region', { name: 'Isi dokumen' })
+const readerTheme = () => document.querySelector<HTMLElement>('.agam-reader')!.dataset.readerTheme
+
+describe('PdfReader on wide screens', () => {
+  it('lists the chapters with their page, marks the current one and offers the way back', async () => {
+    vi.mocked(openPdf).mockImplementation(async () => fakeTask(320, outline) as never)
+    await open({ initialPage: 40, title: 'Laut Bercerita' })
+    expect(controls().textContent).toContain('Laut Bercerita')
+    fireEvent.click(await screen.findByRole('button', { name: 'Daftar isi' }))
+    const current = await screen.findByRole('button', {
+      name: 'Bab 1, halaman 5',
+      current: true,
+    })
+    expect(current).toBeTruthy()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Bab 2, halaman 90' }))
+    await waitFor(() => expect(mountedPages()).toContain(90))
+    fireEvent.click(screen.getByRole('button', { name: 'Kembali ke hlm. 40' }))
+    expect(mountedPages()).toContain(40)
+    expect(screen.queryByRole('button', { name: /Kembali ke hlm/ })).toBeNull()
+  })
+
+  it('does not offer a way back after turning a page', async () => {
+    await open()
+    fireEvent.click(screen.getByRole('button', { name: 'Halaman berikutnya' }))
+    expect(mountedPages()).toContain(2)
+    expect(screen.queryByRole('button', { name: /Kembali ke hlm/ })).toBeNull()
+  })
+
+  it('stops offering the way back once pages were turned, by button, key or swipe', async () => {
+    const turns: Record<string, () => void> = {
+      button: () => fireEvent.click(screen.getByRole('button', { name: 'Halaman berikutnya' })),
+      key: () => fireEvent.keyDown(document.body, { key: 'ArrowRight' }),
+      swipe: () => {
+        for (const [type, clientX] of [
+          ['touchstart', 600],
+          ['touchend', 400],
+        ] as const) {
+          const event = new Event(type, { bubbles: true, cancelable: true })
+          const touches = [{ clientX, clientY: 300 }]
+          Object.assign(event, { touches: type === 'touchend' ? [] : touches })
+          fireEvent(documentRegion(), Object.assign(event, { changedTouches: touches }))
+        }
+      },
+    }
+    const back = () => screen.queryByRole('button', { name: 'Kembali ke hlm. 1' })
+    for (const [name, turn] of Object.entries(turns)) {
+      await open()
+      const field = screen.getByRole('textbox', { name: /Lompat ke halaman/ })
+      fireEvent.change(field, { target: { value: '100' } })
+      fireEvent.blur(field)
+      turn()
+      expect(back(), name).toBeTruthy()
+      turn()
+      turn()
+      expect(back(), name).toBeNull()
+      cleanup()
+    }
+  })
+
+  it('keeps one panel open at a time where two would leave no room for the page', async () => {
+    vi.mocked(openPdf).mockImplementation(async () => fakeTask(320, outline) as never)
+    const Notes = () => {
+      const [shown, setShown] = useState(false)
+      return (
+        <>
+          <button onClick={() => setShown(true)}>Anotasi</button>
+          <ReaderPanel open={shown} onClose={() => setShown(false)} title="Catatan" side="right">
+            Isi
+          </ReaderPanel>
+        </>
+      )
+    }
+    const openBoth = async () => {
+      await open({ children: <Notes /> })
+      fireEvent.click(await screen.findByRole('button', { name: 'Daftar isi' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Anotasi' }))
+    }
+    await openBoth()
+    expect(screen.getByRole('region', { name: 'Catatan' })).toBeTruthy()
+    expect(screen.getByRole('region', { name: 'Daftar isi' })).toBeTruthy()
+    cleanup()
+
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width < 72rem)',
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    await openBoth()
+    expect(screen.getByRole('region', { name: 'Catatan' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Daftar isi' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Daftar isi' }))
+    expect(screen.getByRole('region', { name: 'Daftar isi' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Catatan' })).toBeNull()
+  })
+
+  it('enters focus mode with F and leaves it with Escape', async () => {
+    await open()
+    fireEvent.keyDown(document.body, { key: 'f' })
+    expect(screen.getByRole('button', { name: 'Keluar dari mode fokus' })).toBeTruthy()
+    fireEvent.keyDown(document.body, { key: 'Escape' })
+    expect(screen.getByRole('button', { name: 'Mode fokus' })).toBeTruthy()
+  })
+
+  it('follows the theme of the app until another one is chosen', async () => {
+    await open()
+    expect(readerTheme()).toBe('light')
+    document.documentElement.dataset.theme = 'dark'
+    await waitFor(() => expect(readerTheme()).toBe('dark'))
+    fireEvent.click(screen.getByRole('button', { name: 'Tampilan' }))
+    fireEvent.click(screen.getByRole('radio', { name: 'Sepia' }))
+    expect(readerTheme()).toBe('sepia')
+    delete document.documentElement.dataset.theme
+  })
+})
+
+const fingers = (type: string, distance: number) => {
+  const touches = [195 - distance / 2, 195 + distance / 2].map((clientX) => ({
+    clientX,
+    clientY: 400,
+  }))
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  Object.assign(event, { touches: type === 'touchend' ? [] : touches, changedTouches: touches })
+  fireEvent(documentRegion(), event)
+}
+
+describe('pages so large that fitting them needs less than 25%', () => {
+  const width = () =>
+    parseInt(document.querySelector<HTMLElement>('[data-page-number="1"]')!.style.width)
+  const view = (clientWidth: number, clientHeight: number) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(clientWidth)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(clientHeight)
+    const size = { width: 2480, height: 3508 }
+    vi.mocked(openPdf).mockImplementation(async () => fakeTask(3, [], size) as never)
+  }
+
+  it('follows the fingers from the first movement, in both directions', async () => {
+    setCompact(true)
+    view(390, 800)
+    await open()
+    expect(width()).toBe(390)
+    fingers('touchstart', 100)
+    fingers('touchmove', 110)
+    expect(width()).toBeCloseTo(429, -1)
+    fingers('touchmove', 200)
+    expect(width()).toBeCloseTo(780, -1)
+    fingers('touchend', 200)
+    fingers('touchstart', 200)
+    fingers('touchmove', 110)
+    expect(width()).toBeCloseTo(429, -1)
+    fingers('touchmove', 20) // no further than the smallest zoom
+    const smallest = width()
+    expect(smallest).toBeLessThanOrEqual(390)
+    fingers('touchend', 20)
+    fireEvent.wheel(documentRegion(), { deltaY: 50, ctrlKey: true })
+    expect(width()).toBe(smallest)
+    fireEvent.wheel(documentRegion(), { deltaY: -20, ctrlKey: true })
+    expect(width()).toBeCloseTo(smallest * Math.exp(0.1), -1)
+  })
+
+  it('zooms out to the whole page with the button, and no further', async () => {
+    view(1000, 800)
+    await open()
+    const wholePage = width()
+    const zoomOut = screen.getByRole<HTMLButtonElement>('button', { name: 'Perkecil' })
+    expect(zoomOut.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Perbesar' }))
+    expect(width()).toBe(826)
+    fireEvent.click(zoomOut)
+    expect(width()).toBe(wholePage)
+    expect(zoomOut.disabled).toBe(true)
+
+    // Saved as a number: another book must not open at that size.
+    vi.mocked(openPdf).mockImplementation(async () => fakeTask(3) as never)
+    cleanup()
+    await open()
+    expect(width()).toBe(200)
+  })
+})
+
+describe('PdfReader on phones', () => {
+  beforeEach(() => setCompact(true))
+
+  it('pinches out to the fitted page and no further, ready for a double tap', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    await open()
+    const width = () =>
+      parseInt(document.querySelector<HTMLElement>('[data-page-number="1"]')!.style.width)
+    fingers('touchstart', 100)
+    fingers('touchmove', 250)
+    expect(width()).toBeCloseTo(975, -1)
+    fingers('touchend', 250)
+    for (let count = 0; count < 2; count++) {
+      fingers('touchstart', 250)
+      fingers('touchmove', 40)
+      expect(width()).toBe(390)
+      fingers('touchend', 40)
+      expect(width()).toBe(390)
+    }
+
+    const doubleTap = () => {
+      for (const type of ['touchstart', 'touchend', 'touchstart', 'touchend']) {
+        const touches = [{ clientX: 195, clientY: 400 }]
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        Object.assign(event, { touches: type === 'touchend' ? [] : touches })
+        fireEvent(documentRegion(), Object.assign(event, { changedTouches: touches }))
+      }
+    }
+    doubleTap()
+    expect(width()).toBe(780)
+    doubleTap()
+    expect(width()).toBe(390)
+  })
+
+  it('has no buttons for what is a gesture there', async () => {
+    await open()
+    for (const name of ['Perbesar', 'Perkecil', 'Halaman berikutnya', 'Halaman sebelumnya']) {
+      expect(screen.queryByRole('button', { name })).toBeNull()
+    }
+  })
+
+  it('hides the controls on a tap and shows them on the next one', async () => {
+    await open()
+    expect(controls().dataset.visible).toBe('true')
+    fireEvent.click(documentRegion())
+    expect(controls().dataset.visible).toBe('false')
+    fireEvent.click(documentRegion())
+    expect(controls().dataset.visible).toBe('true')
+  })
+
+  it('goes to a typed page and back', async () => {
+    await open({ initialPage: 12 })
+    fireEvent.click(screen.getByRole('button', { name: /Halaman 12 dari 320/ }))
+    const field = await screen.findByRole('textbox', {
+      name: 'Nomor halaman, 1 sampai 320',
+    })
+    fireEvent.change(field, { target: { value: '999' } })
+    expect(field.getAttribute('aria-invalid')).toBe('true')
+    fireEvent.submit(field)
+    expect(mountedPages()).toContain(12)
+    fireEvent.change(field, { target: { value: '200' } })
+    fireEvent.submit(field)
+    expect(mountedPages()).toContain(200)
+    fireEvent.click(await screen.findByRole('button', { name: 'Kembali ke hlm. 12' }))
+    expect(mountedPages()).toContain(12)
+  })
+
+  it('moves with the slider and tells its page', async () => {
+    await open({ initialPage: 12 })
+    const slider = screen.getByRole('slider', { name: 'Halaman' })
+    expect(slider.getAttribute('aria-valuetext')).toBe('Halaman 12 dari 320')
+    fireEvent.keyDown(slider, { key: 'ArrowRight' })
+    expect(slider.getAttribute('aria-valuetext')).toBe('Halaman 13 dari 320')
+    expect(mountedPages()).toContain(13)
+  })
+
+  it('zooms with ctrl + wheel without saving it for the next book', async () => {
+    await open()
+    const width = () => document.querySelector<HTMLElement>('[data-page-number="1"]')!.style.width
+    const before = parseInt(width())
+    fireEvent.wheel(documentRegion(), { deltaY: -50, ctrlKey: true })
+    expect(parseInt(width())).toBeGreaterThan(before)
+    expect(localStorage.getItem('agam.reader.preferences')).toBeNull()
   })
 })

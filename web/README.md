@@ -26,8 +26,7 @@ export const shelvesRoutes: RouteObject[] = [
 ]
 ```
 
-**Reader (FE-2):** ganti satu baris `export` di `src/app/reader-routes.ts` menjadi
-`export { readerRoutes } from '@/features/reader/routes'`. Route itu layar penuh, di luar `AppShell`.
+Reader adalah route layar penuh di luar `AppShell`; lihat [Reader](#reader).
 
 ## Memanggil API
 
@@ -43,14 +42,67 @@ useQuery({
 401 dengan `code: unauthorized` otomatis mengarah ke `/login?next=…`. 401 lain (mis.
 `invalid_credentials`) tidak. Setelah login, tujuan yang aman dibaca dengan `returnPath()`.
 
-## Tema
+## Komponen dan tema
 
-Warna memakai token (`bg-surface`, `text-muted`, `border-line`, `bg-accent`, …) yang berganti
-sendiri antara terang dan gelap. Preferensi tersimpan di `localStorage['agam.theme']`;
-`public/theme-init.js` memasangnya sebelum render pertama. Tema reader (Light/Sepia/Dark) terpisah:
-jangan memakai key itu atau mengubah `data-theme` di `<html>`.
+Komponen dasar berasal dari **shadcn/ui** (gaya `new-york-v4`, Radix) di `src/components/ui`.
+Pakai yang ada; jangan membuat tombol, input, atau dialog sendiri di halaman fitur.
+
+```tsx
+import { Button } from '@/components/ui/button'
+
+<Button loading={mutation.isPending}>Simpan</Button>
+<Button asChild variant="secondary"><Link to="/shelves">Buka rak</Link></Button>
+```
+
+Di atasnya ada pembungkus untuk pola yang berulang, di `src/components`: `TextField` (label,
+petunjuk, error, dan atribut aria), `ConfirmDialog`, `BottomSheet` (sheet ponsel yang bisa ditarik),
+`SkeletonGroup`, `StatusMessage`, `PageHeader`, dan `toast`. Contohnya ada di `/_komponen`.
+
+**Menambah komponen.** `npx shadcn add <nama>` bekerja bila `ui.shadcn.com` bisa diakses. Bila
+diblokir, salin sumbernya dari GitHub:
+`https://raw.githubusercontent.com/shadcn-ui/ui/main/apps/v4/registry/new-york-v4/ui/<nama>.tsx`.
+Lalu sesuaikan:
+
+1. Impor `cn` dari `@/lib/utils`; hapus `"use client"`.
+2. Hapus semua kelas `dark:`. Token sudah berganti sendiri, dan reader punya tema terpisah.
+3. Target sentuh minimal 44px. Ukuran lebih kecil hanya lewat varian `dense:` (layar lebar + mouse).
+4. Yang memakai `Portal`: beri `container={usePortalContainer()}` supaya ikut tema reader.
+5. Terjemahkan teks bawaan seperti "Close", dan pasang hanya bila ada halaman yang memakainya.
+
+**Token** ada di `src/index.css`:
+
+| Token | Untuk |
+| :--- | :--- |
+| `background`, `card`, `popover`, `muted`, `secondary` | Permukaan, dari halaman sampai lapisan mengambang |
+| `foreground`, `muted-foreground` | Teks utama dan sekunder |
+| `primary`, `primary-soft` | Satu-satunya warna aksen: aksi utama, pilihan aktif, progres |
+| `destructive` | Hapus dan error |
+| `border`, `input`, `ring`, `track`, `segment` | Garis, batas isian, fokus, rel progres, pilihan aktif bersegmen |
+| `highlight-{yellow,green,blue,red}` | Warna highlight |
+| `sidebar-*` | Sidebar desktop |
+
+Preferensi tersimpan di `localStorage['agam.theme']`; `public/theme-init.js` memasangnya sebelum
+render pertama. Tema reader terpisah (Otomatis/Terang/Sepia/Gelap): jangan memakai key itu atau
+mengubah `data-theme` di `<html>`. Huruf Plus Jakarta Sans disajikan sendiri, subset Latin (27 KB).
+
+Lisensi shadcn/ui dan huruf itu ada di `public/THIRD_PARTY_NOTICES.txt`, yang ikut ke build karena
+OFL mewajibkannya. Tambahkan di sana bila menyalin kode atau huruf lain.
+
+## Reader
+
+`PdfReader` mengurus kontrolnya sendiri: mengambang dan bisa disembunyikan di ponsel, satu bilah
+tipis di layar lebar. Halaman menambah kontrol lewat `toolbarStart`, `toolbarEnd`, `actions`,
+`menuItems`, dan `children`. Pakai `ReaderAction` untuk tombol (bentuknya mengikuti tempatnya) dan
+`ReaderPanel` untuk panel (samping di desktop, sheet di ponsel). Contoh lengkap dengan bookmark dan
+highlight: `src/app/dev/desain/ReaderPreview.tsx`.
+
+## Pratinjau desain
+
+Hanya ada di dev server, dengan data contoh dan tanpa API: `/_desain/katalog` (juga
+`?keadaan=kosong` dan `?keadaan=memuat`), `/_desain/buku/muson`, `/_desain/reader`.
 
 ## Batas bundle
 
 `vite build` **gagal** bila kerangka + salah satu halaman (selain reader) mencapai 200 KB gzip, atau
-bila MSW, data mock, atau `src/app/dev` ikut ter-bundle (`scripts/bundle-budget.ts`).
+bila MSW, data mock, atau `src/app/dev` ikut ter-bundle (`scripts/bundle-budget.ts`). File huruf
+tidak termasuk hitungan itu.

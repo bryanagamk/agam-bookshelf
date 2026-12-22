@@ -4,8 +4,13 @@ import type { Plugin, Rollup } from 'vite'
 /** PRD §5: bundle awal SPA (tanpa reader) < 200 KB gzip. */
 const DEFAULT_LIMIT_KB = 200
 
-/** Tidak boleh ada di chunk mana pun: MSW, data mock, dan halaman khusus dev. */
-const DEV_ONLY = [/\/node_modules\/(\.pnpm\/)?@?msw/, /\/src\/mocks\//, /\/src\/app\/dev\//]
+/** Tidak boleh ikut build: MSW, data mock, halaman khusus dev, dan huruf sampul contoh. */
+const DEV_ONLY = [
+  /\/node_modules\/(\.pnpm\/)?@?msw/,
+  /\bsrc\/mocks\//,
+  /\bsrc\/app\/dev\//,
+  /@fontsource-variable[+/]literata/,
+]
 const READER = /\/src\/features\/reader\/|\/src\/app\/ReaderPlaceholderPage/
 
 export interface BudgetReport {
@@ -24,6 +29,13 @@ export function checkBundle(bundle: Rollup.OutputBundle, limitKb: number): Budge
     const leaked = chunk.moduleIds.filter((id) => DEV_ONLY.some((pattern) => pattern.test(id)))
     if (leaked.length > 0)
       violations.push(`${chunk.fileName} memuat modul khusus dev: ${leaked[0]}`)
+  }
+
+  for (const output of Object.values(bundle)) {
+    if (output.type !== 'asset') continue
+    // Path relatif terhadap root proyek, mis. `src/app/dev/desain/sampul.css`.
+    const leaked = output.originalFileNames.find((id) => DEV_ONLY.some((dev) => dev.test(id)))
+    if (leaked) violations.push(`${output.fileName} adalah aset khusus dev: ${leaked}`)
   }
 
   /** Semua file yang harus diunduh sebelum chunk bisa berjalan (import statis + CSS-nya). */

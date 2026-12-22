@@ -23,6 +23,7 @@ describe('keyToAction', () => {
       expect(press(target, { key: 'ArrowRight' })).toBe('next-page')
     }
     expect(press(document.body, { key: '+', shiftKey: true })).toBe('zoom-in')
+    expect(press(document.body, { key: 'f' })).toBe('toggle-focus')
   })
 
   it('leaves typing, other widgets and shortcuts alone', () => {

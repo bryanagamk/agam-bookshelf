@@ -1,62 +1,67 @@
-/* PDF reader. Colours come from the reader's own theme, independent of the app's dark mode. */
+/*
+ * PDF reader. It has its own theme next to the app's: Light and Dark use the app's tokens (see
+ * index.css), Sepia redefines them here. Controls are the components from `components/ui`.
+ */
 .agam-reader {
-  --reader-bg: #d6d3d1;
-  --reader-surface: #fafaf9;
-  --reader-fg: #1c1917;
-  --reader-muted: #57534e;
-  --reader-border: #a8a29e;
-  --reader-hover: #e7e5e4;
-  --reader-accent: #1d4ed8;
-  --reader-accent-fg: #fff;
+  --reader-bg: oklch(0.9 0.007 170);
   --reader-paper: #fff;
-  --reader-selection: rgb(37 99 235 / 0.35);
+  --reader-selection: rgb(20 130 100 / 0.3);
   --reader-filter: none;
 
-  container-type: inline-size;
   height: 100%;
   min-height: 0;
   overflow: hidden;
   background: var(--reader-bg);
-  color: var(--reader-fg);
+  color: var(--foreground);
   color-scheme: light;
   font-size: 0.875rem;
 
-  &[data-reader-theme='sepia'] {
-    --reader-bg: #d9c9a8;
-    --reader-surface: #f7eedb;
-    --reader-fg: #3b2f1e;
-    --reader-muted: #6b5638;
-    --reader-border: #b59d74;
-    --reader-hover: #ebdcbd;
-    --reader-accent: #8a4b12;
-    --reader-paper: #f6ecd6;
-    --reader-selection: rgb(180 95 20 / 0.35);
-    --reader-filter: sepia(0.55) brightness(0.96);
-  }
-
   &[data-reader-theme='dark'] {
-    --reader-bg: #0c0a09;
-    --reader-surface: #1c1917;
-    --reader-fg: #f5f5f4;
-    --reader-muted: #a8a29e;
-    --reader-border: #57534e;
-    --reader-hover: #292524;
-    --reader-accent: #93c5fd;
-    --reader-accent-fg: #0c0a09;
+    --reader-bg: oklch(0.13 0.006 175);
     --reader-paper: #1a1a1a;
-    --reader-selection: rgb(96 165 250 / 0.45);
+    --reader-selection: rgb(110 220 185 / 0.35);
     /* Inverts lightness while roughly keeping hues; paper becomes #1a1a1a instead of pure black. */
     --reader-filter: invert(0.9) hue-rotate(180deg);
     color-scheme: dark;
   }
 
-  :focus-visible {
-    outline: 2px solid var(--reader-accent);
-    outline-offset: -2px;
+  &[data-reader-theme='sepia'] {
+    --reader-bg: #dccdae;
+    --reader-paper: #f6ecd6;
+    --reader-selection: rgb(180 95 20 / 0.3);
+    --reader-filter: sepia(0.55) brightness(0.96);
+
+    --background: #f8f0df;
+    --foreground: #35291a;
+    --card: #f8f0df;
+    --card-foreground: var(--foreground);
+    --popover: #fbf5e8;
+    --popover-foreground: var(--foreground);
+    --field: #fdf9f0;
+    --primary: #8a4b12;
+    --primary-hover: #733c0b;
+    --primary-foreground: #fffaf0;
+    --primary-soft: #f0dfc0;
+    --primary-soft-foreground: #733c0b;
+    --secondary: #efe3cb;
+    --secondary-hover: #e7d8ba;
+    --secondary-foreground: var(--foreground);
+    --muted: #f1e7d2;
+    --muted-foreground: #6b5638;
+    --accent: #efe3cb;
+    --accent-foreground: var(--foreground);
+    --border: #e2d3b4;
+    --input: #947d56;
+    --ring: #a0601f;
+    --track: #e2d3b4;
+    --segment: #fffaf0;
+    --overlay: rgb(53 41 26 / 0.45);
+    --shadow-tint: #4a3410;
   }
 }
 
 .agam-document {
+  position: relative;
   display: flex;
   height: 100%;
   flex-direction: column;
@@ -71,145 +76,216 @@
 
 /* ---- Controls ---- */
 
-.agam-toolbar {
-  position: relative;
-  z-index: 3;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0 0.5rem;
-  border-bottom: 1px solid var(--reader-border);
-  background: var(--reader-surface);
-  padding: 0.25rem;
+/* Something that floats over the page. Nearly opaque: the page behind can have any colour. */
+.agam-float {
+  border-radius: 9999px;
+  background: --alpha(var(--popover) / 94%);
+  color: var(--popover-foreground);
+  box-shadow:
+    0 0 0 1px --alpha(var(--shadow-tint) / 7%),
+    0 1px 2px --alpha(var(--shadow-tint) / 10%),
+    0 6px 20px -4px --alpha(var(--shadow-tint) / 22%);
+  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: blur(16px);
 }
 
-.agam-toolbar-group {
-  display: flex;
-  align-items: center;
+.agam-chrome > * {
+  transition:
+    opacity 200ms,
+    transform 200ms;
 }
 
-.agam-button {
-  display: inline-flex;
-  min-width: 2.5rem;
-  height: 2.5rem;
-  align-items: center;
-  justify-content: center;
-  border-radius: 0.375rem;
-  cursor: pointer;
-
-  &:hover:not(:disabled),
-  &[aria-expanded='true'] {
-    background: var(--reader-hover);
-  }
-
-  &:disabled {
-    cursor: default;
-    opacity: 0.4;
-  }
-}
-
-.agam-button-solid,
-.agam-button-solid:hover:not(:disabled) {
-  background: var(--reader-accent);
-  color: var(--reader-accent-fg);
-  padding: 0 1rem;
-  font-weight: 600;
-}
-
-.agam-page-input {
-  display: flex;
-  align-items: center;
-  gap: 0.25rem;
-  white-space: nowrap;
-
-  input {
-    width: 3rem;
-    height: 2rem;
-    border: 1px solid var(--reader-border);
-    border-radius: 0.25rem;
-    background: transparent;
-    font-size: 1rem; /* below 16px iOS zooms the page on focus */
-    text-align: center;
-  }
-}
-
-.agam-zoom-value {
-  display: none;
-  min-width: 3rem;
-  text-align: center;
-  font-variant-numeric: tabular-nums;
-}
-
-@container (min-width: 480px) {
-  .agam-zoom-value {
-    display: inline-block;
-  }
-}
-
-.agam-menu {
-  position: relative;
-}
-
-.agam-menu-panel {
+.agam-chrome-top {
   position: absolute;
-  top: calc(100% + 0.25rem);
-  right: 0;
-  width: 12rem;
-  border: 1px solid var(--reader-border);
-  border-radius: 0.5rem;
-  background: var(--reader-surface);
-  padding: 0.75rem;
-  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
-
-  fieldset + fieldset {
-    margin-top: 0.75rem;
-  }
-
-  legend {
-    color: var(--reader-muted);
-    font-size: 0.75rem;
-    font-weight: 600;
-  }
-}
-
-.agam-choice {
+  inset: 0 0 auto;
+  z-index: 10;
   display: flex;
-  min-height: 2.25rem;
   align-items: center;
   gap: 0.5rem;
-  cursor: pointer;
+  padding: calc(env(safe-area-inset-top) + 0.5rem) calc(env(safe-area-inset-right) + 0.75rem) 0
+    calc(env(safe-area-inset-left) + 0.75rem);
 }
 
-.agam-choice input {
-  accent-color: var(--reader-accent);
+.agam-chrome-title {
+  overflow: hidden;
+  max-width: max-content;
+  margin-inline: auto;
+  flex: 1;
+  padding: 0.5rem 1rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.agam-chrome-bottom {
+  position: absolute;
+  inset: auto 0 0;
+  z-index: 10;
+  display: flex;
+  max-width: 32rem;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.625rem;
+  margin-inline: auto;
+  padding: 0 0.75rem calc(env(safe-area-inset-bottom) + 0.75rem);
+}
+
+.agam-dock {
+  width: 100%;
+  border-radius: 1.5rem;
+  padding: 0.125rem 1.125rem 0.375rem;
+}
+
+.agam-bubble {
+  display: flex;
+  max-width: 100%;
+  align-items: baseline;
+  gap: 0.5rem;
+  padding: 0.5rem 1rem;
+
+  strong {
+    font-size: 1.125rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  span {
+    overflow: hidden;
+    color: var(--muted-foreground);
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+}
+
+/* Only the controls take the pointer, not the space between them. Hidden ones stay focusable. */
+.agam-chrome-top,
+.agam-chrome-bottom {
+  pointer-events: none;
+
+  > * {
+    pointer-events: auto;
+  }
+}
+
+.agam-chrome[data-visible='false'],
+/* Sheets do not dim the page, so controls that cannot be used meanwhile must not look usable. */
+.agam-reader:has([data-slot='sheet-content'][data-state='open']) .agam-chrome {
+  > .agam-chrome-top,
+  > .agam-chrome-bottom {
+    opacity: 0;
+
+    > * {
+      pointer-events: none;
+    }
+  }
+
+  > .agam-chrome-top {
+    transform: translateY(-1rem);
+  }
+
+  > .agam-chrome-bottom {
+    transform: translateY(1.5rem);
+  }
+}
+
+.agam-bar-area {
+  position: relative;
+  z-index: 10;
+}
+
+.agam-bar {
+  display: grid;
+  /* The page controls are centred while there is room; the title gives way first. */
+  grid-template-columns: minmax(0, 1fr) auto minmax(max-content, 1fr);
+  align-items: center;
+  gap: 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--background);
+  padding: calc(env(safe-area-inset-top) + 0.25rem) 0.5rem 0.25rem;
+}
+
+.agam-bar-side {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 0.125rem;
+}
+
+.agam-return {
+  position: absolute;
+  top: calc(100% + 0.75rem);
+  left: 50%;
+  translate: -50% 0;
+}
+
+.agam-bar-area[data-focus-mode='true'] {
+  position: absolute;
+  inset: 0 0 auto;
+  min-height: 0.75rem; /* what the pointer has to reach */
+
+  .agam-bar {
+    position: absolute;
+    inset: 0 0 auto;
+    transform: translateY(-100%);
+    transition: transform 150ms;
+  }
+
+  &:is(:hover, :has(:focus-visible), :has([data-state='open'])) .agam-bar {
+    transform: none;
+  }
+}
+
+.agam-body[data-focus-mode='true'] .agam-panel {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agam-chrome > *,
+  .agam-bar-area .agam-bar {
+    transition: none !important;
+  }
+
+  .agam-chrome > * {
+    transform: none !important;
+  }
 }
 
 .agam-banner {
+  position: absolute;
+  top: calc(env(safe-area-inset-top) + 4.25rem);
+  left: 50%;
+  z-index: 11;
   display: flex;
-  flex-wrap: wrap;
+  width: max-content;
+  max-width: calc(100% - 1.5rem);
   align-items: center;
-  justify-content: center;
-  gap: 0.25rem 1rem;
-  border-bottom: 1px solid var(--reader-border);
-  background: var(--reader-surface);
-  padding: 0.5rem;
+  gap: 0.75rem;
+  border-radius: 1rem;
+  padding: 0.5rem 0.5rem 0.5rem 1rem;
+  translate: -50% 0;
+}
+
+.agam-panel {
+  display: flex;
+  width: 19rem;
+  flex: none;
+  flex-direction: column;
+  background: var(--background);
+
+  &[data-side='left'] {
+    border-right: 1px solid var(--border);
+  }
+
+  &[data-side='right'] {
+    border-left: 1px solid var(--border);
+  }
 }
 
 .agam-outline {
-  z-index: 2;
-  display: flex;
-  width: 18rem;
-  flex: none;
-  flex-direction: column;
-  border-right: 1px solid var(--reader-border);
-  background: var(--reader-surface);
-
-  > ul {
-    flex: 1;
-    overflow-y: auto;
-    padding-bottom: 1rem;
-  }
+  min-height: 0;
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 0.75rem 1rem;
 
   ul ul {
     padding-left: 1rem;
@@ -217,39 +293,56 @@
 
   li > button,
   li > a {
-    display: block;
+    display: flex;
     width: 100%;
-    padding: 0.625rem 0.75rem;
+    min-height: 2.75rem;
+    align-items: center;
+    gap: 1rem;
+    border-radius: var(--radius);
+    padding: 0.5rem 0.625rem;
     text-align: left;
     overflow-wrap: anywhere;
-    cursor: pointer;
 
-    &:hover:not(:disabled) {
-      background: var(--reader-hover);
+    @media (hover: hover) {
+      &:hover:not(:disabled) {
+        background: var(--accent);
+      }
+    }
+
+    &:focus-visible {
+      outline-offset: -2px;
     }
 
     &:disabled {
-      color: var(--reader-muted);
-      cursor: default;
+      color: var(--muted-foreground);
+    }
+
+    &[aria-current] {
+      background: var(--primary-soft);
+      color: var(--primary-soft-foreground);
+      font-weight: 600;
     }
   }
-}
 
-@container (max-width: 767px) {
-  .agam-outline {
-    position: absolute;
-    inset: 0 auto 0 0;
-    width: min(20rem, 88%);
-    box-shadow: 8px 0 24px rgb(0 0 0 / 0.3);
+  > ul > li > :is(button, a) {
+    font-weight: 500;
   }
 }
 
-.agam-outline-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
-  font-weight: 600;
+.agam-outline-page {
+  color: var(--muted-foreground);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+
+  [aria-current] > & {
+    color: inherit;
+  }
+}
+
+/* The colours of the choices do not depend on the current theme, so neither does their edge. */
+.agam-swatch {
+  border: 1px solid rgb(128 128 128 / 0.4);
+  background-origin: border-box;
 }
 
 .agam-message {
@@ -260,6 +353,7 @@
   align-items: center;
   justify-content: center;
   gap: 0.75rem;
+  background: var(--background);
   padding: 1.5rem;
   text-align: center;
 
@@ -268,40 +362,9 @@
     font-weight: 600;
   }
 
-  label {
-    display: grid;
-    gap: 0.25rem;
-    text-align: left;
-  }
-
-  input {
-    height: 2.5rem;
-    border: 1px solid var(--reader-border);
-    border-radius: 0.375rem;
-    background: var(--reader-surface);
-    padding: 0 0.75rem;
-    font-size: 1rem;
-  }
-}
-
-.agam-spinner {
-  width: 2rem;
-  height: 2rem;
-  border: 3px solid var(--reader-border);
-  border-top-color: var(--reader-accent);
-  border-radius: 50%;
-  animation: agam-spin 1s linear infinite;
-}
-
-@keyframes agam-spin {
-  to {
-    transform: rotate(1turn);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .agam-spinner {
-    animation-duration: 4s;
+  p {
+    max-width: 24rem;
+    color: var(--muted-foreground);
   }
 }
 
@@ -314,6 +377,10 @@
   overflow-y: scroll; /* a scrollbar that comes and goes would keep changing fit-to-width */
   overscroll-behavior: contain;
   overflow-anchor: none; /* the reader keeps its own position */
+
+  &:focus-visible {
+    outline-offset: -2px;
+  }
 }
 
 .agam-content {
@@ -346,7 +413,7 @@
   inset: 0;
   display: grid;
   place-items: center;
-  color: var(--reader-muted);
+  color: var(--muted-foreground);
   font-size: 1.5rem;
   opacity: 0.5;
 }
@@ -356,6 +423,15 @@
   inset: 0;
   z-index: 2;
   pointer-events: none;
+
+  /* Highlights colour the paper instead of veiling the text. Not on dark paper: it would vanish. */
+  &:has([data-overlay-blend]) {
+    mix-blend-mode: multiply;
+
+    [data-reader-theme='dark'] & {
+      mix-blend-mode: normal;
+    }
+  }
 }
 
 .agam-page-error {

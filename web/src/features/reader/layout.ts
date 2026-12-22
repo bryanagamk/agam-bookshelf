@@ -12,6 +12,7 @@ export type FitMode = 'fit-width' | 'fit-page'
 export type Zoom = FitMode | number
 
 export const CSS_PX_PER_POINT = 96 / 72
+/** Pages that are still too large at this zoom go further down, see `smallestZoom`. */
 export const MIN_ZOOM = 0.25
 export const MAX_ZOOM = 5
 export const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5]
@@ -26,25 +27,47 @@ export function clampPage(page: number, pageCount: number): number {
 }
 
 /** Next zoom step above/below the zoom currently on screen (which may come from a fit mode). */
-export function stepZoom(current: number, direction: 1 | -1): number {
+export function stepZoom(current: number, direction: 1 | -1, smallest = MIN_ZOOM): number {
   const epsilon = 0.005
   const next =
     direction === 1
       ? ZOOM_STEPS.find((step) => step > current + epsilon)
       : ZOOM_STEPS.findLast((step) => step < current - epsilon)
-  return next ?? (direction === 1 ? MAX_ZOOM : MIN_ZOOM)
+  return next ?? (direction === 1 ? MAX_ZOOM : smallest)
 }
 
-/** CSS px per PDF point for one page. Fit modes are per page, so mixed page sizes all fit. */
+/** CSS px per PDF point below which even a poster would not be readable. */
+const MIN_SCALE = 0.05
+
+/**
+ * CSS px per PDF point for one page. Fit modes are per page, so mixed page sizes all fit. A fixed
+ * zoom is the same for every page; callers keep it above `smallestZoom`.
+ */
 export function pageScale(size: Size, zoom: Zoom, container: Size): number {
-  if (typeof zoom === 'number') return clamp(zoom, MIN_ZOOM, MAX_ZOOM) * CSS_PX_PER_POINT
-  const margin = container.width >= 640 ? PAGE_GAP : 4
+  if (typeof zoom === 'number') {
+    return clamp(zoom * CSS_PX_PER_POINT, MIN_SCALE, MAX_ZOOM * CSS_PX_PER_POINT)
+  }
+  // On phones the page is the interface: it goes from edge to edge.
+  const margin = container.width >= 640 ? PAGE_GAP : 0
   const byWidth = (container.width - 2 * margin) / size.width
   const scale =
     zoom === 'fit-width'
       ? byWidth
       : Math.min(byWidth, (container.height - 2 * PAGE_GAP) / size.height)
-  return clamp(scale, 0.05, MAX_ZOOM * CSS_PX_PER_POINT)
+  return clamp(scale, MIN_SCALE, MAX_ZOOM * CSS_PX_PER_POINT)
+}
+
+/** Lower zoom limit of a document: every page can at least be seen whole. */
+export function smallestZoom(sizes: Iterable<Size>, container: Size): number {
+  let smallest = MIN_ZOOM
+  for (const size of sizes) {
+    const fit = Math.min(
+      pageScale(size, 'fit-width', container),
+      pageScale(size, 'fit-page', container),
+    )
+    smallest = Math.min(smallest, fit / CSS_PX_PER_POINT)
+  }
+  return smallest
 }
 
 export interface PageBox extends Size {
@@ -148,12 +171,44 @@ export function anchorAt(layout: Layout, scrollTop: number): Anchor {
   const { top, height } = layout.pages[index]
   if (scrollTop < top) return { page: index + 1, ratio: 0, offset: scrollTop - top }
   const inside = Math.min(scrollTop - top, height)
-  return { page: index + 1, ratio: inside / height, offset: scrollTop - top - inside }
+  return {
+    page: index + 1,
+    ratio: inside / height,
+    offset: scrollTop - top - inside,
+  }
 }
 
 export function anchorTop(layout: Layout, anchor: Anchor): number {
   const { top, height } = layout.pages[clampPage(anchor.page, layout.pages.length) - 1]
   return Math.max(0, top + anchor.ratio * height + anchor.offset)
+}
+
+/** A point on a page, as fractions of its box, that zooming keeps in place on screen. */
+export interface FocalPoint {
+  page: number
+  x: number
+  y: number
+}
+
+/** The page is centred when it is narrower than the content. */
+export function pageLeft(layout: Layout, page: number): number {
+  return Math.floor((layout.width - layout.pages[page - 1].width) / 2)
+}
+
+/** The point of the document at (`x`, `y`) in the viewport; in a gap, the nearest page edge. */
+export function focalPointAt(
+  layout: Layout,
+  scroll: { left: number; top: number },
+  x: number,
+  y: number,
+): FocalPoint {
+  const page = indexAt(layout, scroll.top + y) + 1
+  const box = layout.pages[page - 1]
+  return {
+    page,
+    x: clamp((scroll.left + x - pageLeft(layout, page)) / box.width, 0, 1),
+    y: clamp((scroll.top + y - box.top) / box.height, 0, 1),
+  }
 }
 
 /** Browsers silently blank canvases above these limits (iOS Safari: 16.7 M px per canvas). */

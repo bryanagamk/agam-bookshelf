@@ -4,3 +4,6 @@ export type { PageOverlayContext, RenderPageOverlay, TextLayerStatus } from './P
 export type { ReaderError, ReaderErrorCode } from './pdf/errors'
 export type { ReaderTheme } from './preferences'
 export { documentOptions, loadPdfjs } from './pdf/pdfjs'
+export { ReaderAction } from './ReaderAction'
+export { ReaderPanel } from './ReaderPanel'
+export { useIsCompactReader } from './reader-place'

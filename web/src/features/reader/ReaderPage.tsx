@@ -1,7 +1,8 @@
-import { ArrowLeft } from 'lucide-react'
+import { ChevronLeft } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { PdfReader } from './PdfReader'
+import { ReaderAction } from './ReaderAction'
 
 /** Reads the book's file. Resuming at and syncing the reading position is AB-031. */
 export function Component() {
@@ -15,14 +16,9 @@ export function Component() {
       <PdfReader
         src={`/api/books/${bookId}/file`}
         toolbarStart={
-          <Link
-            to={`/books/${bookId}`}
-            className="agam-button"
-            aria-label="Kembali ke detail buku"
-            title="Kembali ke detail buku"
-          >
-            <ArrowLeft size={20} aria-hidden="true" />
-          </Link>
+          <ReaderAction asChild icon={ChevronLeft} label="Kembali ke detail buku">
+            <Link to={`/books/${bookId}`} />
+          </ReaderAction>
         }
       />
     </main>
