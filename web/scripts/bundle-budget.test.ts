@@ -73,6 +73,19 @@ describe('checkBundle', () => {
     expect(violations[0]).toContain(id)
   })
 
+  it.each([
+    'src/app/dev/desain/gambar.png',
+    'node_modules/@fontsource-variable/literata/files/literata-latin-wght-normal.woff2',
+  ])('rejects dev-only asset %s', (id) => {
+    const files = bundle({ 'main.js': { isEntry: true } })
+    files['aset'] = {
+      type: 'asset',
+      fileName: 'aset',
+      originalFileNames: [id],
+    } as unknown as Rollup.OutputAsset
+    expect(checkBundle(files, 100).violations).toEqual([expect.stringContaining(id)])
+  })
+
   it('fails when there is nothing to measure', () => {
     expect(checkBundle({}, 100).violations).toHaveLength(1)
   })

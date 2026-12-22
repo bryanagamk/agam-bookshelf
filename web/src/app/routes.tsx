@@ -10,9 +10,16 @@ import { readerRoutes } from './reader-routes'
 import { RootLayout } from './RootLayout'
 import { InitialLoading, NotFoundPage, RouteErrorPage } from './status-pages'
 
-// Galeri komponen; cabang ini hilang dari build produksi.
+// Galeri komponen dan pratinjau desain; kedua cabang ini hilang dari build produksi.
 const devRoutes: RouteObject[] = import.meta.env.DEV
-  ? [{ path: '_komponen', lazy: () => import('./dev/ComponentGallery') }]
+  ? [
+      { path: '_komponen', lazy: () => import('./dev/ComponentGallery') },
+      { path: '_desain/katalog', lazy: () => import('./dev/desain/CatalogPreview') },
+      { path: '_desain/buku/:id', lazy: () => import('./dev/desain/BookPreview') },
+    ]
+  : []
+const devFullScreenRoutes: RouteObject[] = import.meta.env.DEV
+  ? [{ path: '_desain/reader', lazy: () => import('./dev/desain/ReaderPreview') }]
   : []
 
 /** Hanya merangkai: setiap halaman dimiliki dan di-lazy-load oleh `routes.tsx` fiturnya. */
@@ -24,6 +31,7 @@ export const routes: RouteObject[] = [
     children: [
       ...loginRoutes,
       ...readerRoutes,
+      ...devFullScreenRoutes,
       {
         Component: AppShell,
         children: [

@@ -1,0 +1,152 @@
+<!doctype html>
+<!--
+  Sumber src/mocks/public/mock-assets/contoh-buku.pdf: buku fiktif untuk pratinjau desain. Isi dan
+  gambarnya karangan sendiri; tokoh, tempat, dan angkanya bukan fakta. Dicetak dengan Chromium:
+  page.pdf({ preferCSSPageSize: true, printBackground: true, outline: true, tagged: true })
+-->
+<html lang="id">
+<meta charset="utf-8" />
+<title>Angin Muson dan Kota Pelabuhan</title>
+<style>
+  @font-face { font-family: Literata; font-weight: 200 900; src: url('../../../../node_modules/@fontsource-variable/literata/files/literata-latin-wght-normal.woff2'); }
+  @font-face { font-family: Literata; font-weight: 200 900; font-style: italic; src: url('../../../../node_modules/@fontsource-variable/literata/files/literata-latin-wght-italic.woff2'); }
+  @page { size: 128mm 192mm; margin: 17mm 15mm 19mm; @bottom-center { content: counter(page); font: 8.5pt Literata; color: #666; } }
+  @page polos { margin: 0; @bottom-center { content: none; } }
+  @page tengah { @bottom-center { content: none; } }
+  body { margin: 0; font: 10.8pt/1.62 Literata; color: #1d1b18; hyphens: auto; }
+  p { margin: 0; text-align: left; text-indent: 1.4em; orphans: 2; widows: 2; }
+  h1 + p, h2 + p, .awal, figure + p, blockquote + p { text-indent: 0; }
+  h1 { break-before: page; margin: 21mm 0 10mm; font-size: 16.5pt; line-height: 1.2; font-weight: 600; text-align: left; white-space: nowrap; }
+  .bab { break-before: page; break-after: avoid; margin: 15mm 0 3mm; font-size: 9pt; font-weight: 500; letter-spacing: .14em; text-transform: uppercase; text-indent: 0; color: #a3552b; }
+  .bab + h1 { break-before: avoid; margin-top: 0; }
+  h2 { margin: 7mm 0 2mm; font-size: 12.5pt; font-weight: 650; break-after: avoid; }
+  blockquote { margin: 5mm 7mm; font-style: italic; }
+  blockquote p { text-indent: 0; text-align: left; }
+  figure { margin: 6mm 0; break-inside: avoid; }
+  figcaption { margin-top: 2mm; font-size: 8.5pt; line-height: 1.4; color: #555; text-align: center; }
+  table { width: 100%; border-collapse: collapse; font-size: 9.3pt; }
+  th, td { padding: 1.6mm 1mm; border-bottom: .3pt solid #bbb; text-align: left; }
+  .sampul { page: polos; height: 192mm; display: block; }
+  .judul { page: tengah; break-before: page; height: 150mm; display: flex; flex-direction: column; justify-content: center; text-align: center; }
+  .judul b { font-size: 22pt; line-height: 1.2; font-weight: 600; } .judul i { margin-top: 6mm; } .judul span { margin-top: 24mm; letter-spacing: .04em; }
+  .isi div { display: flex; gap: 2mm; margin: 0 0 2.6mm; } .isi div::after { content: attr(data-h); order: 2; } .isi div::before { content: ''; flex: 1; order: 1; border-bottom: .6pt dotted #999; margin-bottom: 1.8mm; }
+  .kecil p { font-size: 9pt; text-indent: 0; text-align: left; margin-bottom: 3mm; }
+</style>
+<svg class="sampul" width="128mm" height="192mm" viewBox="0 0 200 300">
+  <rect width="200" height="300" fill="#e9b872" /><circle cx="138" cy="118" r="37" fill="#c8553d" />
+  <path d="M0 178q25-14 50 0t50 0 50 0 50 0v122H0z" fill="#2d6a6a" /><path d="M0 204q25-14 50 0t50 0 50 0 50 0v96H0z" fill="#1f4e54" /><path d="M0 232q25-14 50 0t50 0 50 0 50 0v68H0z" fill="#16383f" />
+  <path d="M52 176h62l-12 17H66z" fill="#3b2417" /><path d="M80 173V96l34 70z" fill="#fbf3e2" /><path d="M76 173v-62l-24 56z" fill="#f3dfb8" />
+  <g font-family="Literata" fill="#33200f"><text x="16" y="38" font-size="21" font-weight="700">Angin Muson</text><text x="16" y="60" font-size="13" font-style="italic">dan Kota Pelabuhan</text><text x="16" y="282" font-size="9.5" fill="#f3dfb8" letter-spacing=".6">RATNA WULANDARI</text></g>
+</svg>
+<div class="judul"><b>Angin Muson<br />dan Kota Pelabuhan</b><i>Catatan tentang musim, kapal,<br />dan orang-orang yang menunggu</i><span>Ratna Wulandari</span></div>
+<div class="judul kecil" style="justify-content: flex-end"><p>Buku ini fiktif. Teksnya ditulis khusus sebagai contoh untuk aplikasi Agam Bookshelf. Kota Tanjung Sela, tokoh, dan semua angka di dalamnya rekaan.</p><p>Diset dengan huruf Literata.</p></div>
+<div class="isi" style="break-before: page"><p style="font-size: 17pt; font-weight: 600; text-indent: 0; margin: 15mm 0 9mm">Daftar Isi</p><!--ISI--></div>
+
+<h1>Prakata</h1>
+<p>Di rumah nenek saya ada sebuah jendela yang selalu dibuka pada pagi hari, sebelum air dijerang dan sebelum ayam diberi makan. Dari jendela itu orang bisa melihat sepotong laut di antara dua atap seng. Nenek berdiri di sana sebentar, menghirup udara, lalu berkata pendek: barat, atau timur, atau belum tentu.</p>
+<p>Lama saya mengira itu semacam doa. Baru ketika sekolah saya paham bahwa nenek sedang membaca angin, seperti orang lain membaca koran. Dari satu kata itu ia tahu apakah ikan akan murah, apakah kapal kakek pulang minggu ini, dan apakah cucian perlu dijemur di dalam.</p>
+<p>Buku ini berangkat dari jendela itu. Saya ingin tahu bagaimana sebuah kota bisa hidup dengan jadwal yang tidak ditulis siapa pun, dan apa yang tersisa dari jadwal itu setelah mesin membuat kapal bisa berangkat kapan saja.</p>
+<p>Terima kasih kepada para nakhoda, penjual tali, penjaga suar, dan ibu-ibu di pasar pagi yang mau ditanyai berulang kali. Kekeliruan yang tersisa adalah milik saya.</p>
+
+<p class="bab">Bab 1</p>
+<h1>Kota yang Menunggu Angin</h1>
+<p>Tanjung Sela tidak pernah benar-benar sepi, tetapi ada bulan-bulan ketika kota itu menahan napas. Gudang-gudang penuh, tali-tali sudah digulung, layar sudah ditambal, dan tidak ada satu kapal pun yang bergerak. Orang duduk di kedai menghadap laut dan membicarakan hal lain.</p>
+<p>Menunggu, di kota ini, adalah pekerjaan. Ada yang menunggu muatan, ada yang menunggu upah, ada yang menunggu surat. Semuanya bergantung pada satu hal yang tidak bisa dibujuk: arah angin.</p>
+<h2>Pelabuhan sebelum fajar</h2>
+<p>Pukul empat pagi lampu pertama menyala di kedai Mak Ijah. Kopi dituang sebelum dipesan, sebab pelanggannya itu-itu juga. Di meja paling ujung duduk para juru mudi. Mereka jarang memandang laut. Mereka memandang asap dari tungku Mak Ijah, yang condong ke darat atau ke laut lebih dulu daripada bendera di menara.</p>
+<p>Seorang juru mudi tua bernama Daeng Rala mengajari saya aturan pertama. Angin yang baik, katanya, bukan angin yang kencang, melainkan angin yang setia. Angin kencang membawamu jauh dalam sehari lalu meninggalkanmu. Angin yang setia membawamu pelan, tetapi sampai.</p>
+<blockquote><p>Laut tidak pernah terburu-buru. Yang terburu-buru selalu orang yang belum mengenalnya.</p></blockquote>
+<p>Saya mencatat kalimat itu di halaman pertama buku catatan, lalu selama bertahun-tahun menemukan versinya yang lain dari mulut orang lain. Barangkali semua orang di pelabuhan pernah mendengarnya dari seorang juru mudi tua, dan semua juru mudi tua pernah menjadi anak muda yang terburu-buru.</p>
+<h2>Tiga jenis penantian</h2>
+<p>Penantian pertama paling pendek: menunggu air pasang. Penantian ini diukur dengan jam dan diisi dengan pekerjaan tangan. Penantian kedua diukur dengan minggu, yaitu menunggu muatan lengkap. Penantian ketiga diukur dengan bulan, dan hanya angin yang bisa mengakhirinya.</p>
+<p>Dari penantian ketiga itulah kota ini lahir. Orang yang harus tinggal empat bulan membutuhkan rumah, dan rumah membutuhkan dapur. Dapur membutuhkan pasar. Tidak lama kemudian ada sekolah, tempat ibadah, dan pertengkaran tentang batas pekarangan. Sebuah kota, pada mulanya, hanyalah sekumpulan orang yang tidak bisa segera pulang.</p>
+
+<p class="bab">Bab 2</p>
+<h1>Dua Musim, Satu Laut</h1>
+<p>Muson adalah angin yang berganti arah dua kali setahun. Daratan yang luas memanas dan mendingin lebih cepat daripada laut di sekitarnya, dan udara bergerak untuk menyeimbangkan perbedaan itu. Begitulah penjelasan singkat di buku pelajaran. Di pelabuhan, penjelasannya lebih singkat lagi: ada musim pergi, ada musim pulang.</p>
+<p>Di antara keduanya ada masa peralihan yang oleh nelayan disebut pancaroba. Angin berputar tanpa niat, hujan turun dari langit yang cerah, dan orang-orang yang biasanya sabar menjadi mudah tersinggung.</p>
+<figure>
+  <svg viewBox="0 0 360 170" width="100%"><g fill="none" stroke="#2d6a6a" stroke-width="2"><path d="M20 60q40-22 80 0t80 0 80 0 80 0" /><path d="M20 78q40-22 80 0t80 0 80 0 80 0" opacity=".6" /></g><g fill="none" stroke="#c8553d" stroke-width="2"><path d="M20 118q40 22 80 0t80 0 80 0 80 0" /><path d="M20 136q40 22 80 0t80 0 80 0 80 0" opacity=".6" /></g><path d="M334 52l12 9-14 6zM28 110l-14 7 13 9z" fill="#333" /><g font-family="Literata" font-size="12" fill="#333"><text x="20" y="28">Musim barat: Desember sampai Maret</text><text x="118" y="166">Musim timur: Juni sampai September</text></g></svg>
+  <figcaption>Gambar 1. Arah angin pada dua musim, digambar ulang dari buku catatan Daeng Rala.</figcaption>
+</figure>
+<p>Nakhoda yang berpengalaman menyusun setahun hidupnya di sekitar dua garis itu. Berangkat pada awal musim terlalu berani, sebab angin belum mapan. Berangkat pada akhir musim terlalu nekat, sebab angin bisa berbalik sebelum tujuan tercapai. Waktu terbaik adalah tengah musim, dan semua orang mengetahuinya, sehingga dermaga selalu sesak pada minggu yang sama.</p>
+<h2>Kalender di dinding gudang</h2>
+<p>Di dinding gudang milik keluarga Lim tergantung papan kayu dengan dua belas paku. Setiap paku mewakili satu bulan, dan pada tiap paku digantungkan kepingan timah bertanda jenis barang yang harus sudah berada di gudang. Anak-anak keluarga itu belajar membaca musim dari papan sebelum belajar membaca huruf.</p>
+<table>
+  <tr><th>Masa</th><th>Angin</th><th>Yang bergerak</th></tr>
+  <tr><td>Des–Mar</td><td>Barat</td><td>Kain, keramik, beras</td></tr>
+  <tr><td>Apr–Mei</td><td>Berubah-ubah</td><td>Perbaikan kapal</td></tr>
+  <tr><td>Jun–Sep</td><td>Timur</td><td>Pala, cengkih, damar</td></tr>
+  <tr><td>Okt–Nov</td><td>Berubah-ubah</td><td>Penagihan utang</td></tr>
+</table>
+<p style="margin-top: 5mm">Baris terakhir bukan kelakar. Pada masa peralihan kedua, ketika semua kapal sudah pulang dan belum ada yang berangkat lagi, barulah hitungan dibuka. Siapa yang untung membayar minum, dan siapa yang rugi menceritakan badai.</p>
+
+<p class="bab">Bab 3</p>
+<h1>Kapal, Tali, dan Tangan</h1>
+<p>Kapal di Tanjung Sela tidak dibuat dari gambar. Ia dibuat dari ingatan seorang kepala tukang, yang mengukur dengan jengkal, depa, dan panjang lengannya sendiri. Dua kapal dari tukang yang sama akan bersaudara, tetapi tidak pernah kembar.</p>
+<p>Papan dipasang lebih dulu, rangka menyusul kemudian. Orang yang terbiasa dengan cara sebaliknya sering menggeleng tidak percaya. Kepala tukang hanya mengangkat bahu. Badan kita juga begitu, katanya, kulitnya terlihat dulu, tulangnya baru ketahuan kalau sudah tua.</p>
+<h2>Suara yang dicari tukang</h2>
+<p>Setiap papan diketuk sebelum dipasang. Kayu yang baik menjawab dengan bunyi yang bulat. Kayu yang menyimpan retak menjawab pendek dan kering. Muridnya diminta memejamkan mata dan memilih sepuluh papan terbaik dari tumpukan, dan barulah ketika kesepuluhnya benar ia boleh memegang kapak.</p>
+<p>Saya mencoba dan hanya benar empat. Bagus, kata kepala tukang, kebanyakan orang kota benar dua.</p>
+<h2>Rumah tali</h2>
+<p>Bangunan terpanjang di kota ini bukan istana, melainkan rumah tali. Panjangnya hampir dua ratus langkah, sebab tali harus dipilin lurus dalam sekali tarikan. Pekerjanya berjalan mundur sepanjang hari. Seorang perempuan bernama Suri menghitung bahwa selama tiga puluh tahun ia telah berjalan mundur sejauh jarak ke negeri seberang dan kembali.</p>
+<p>Tali yang selesai diuji dengan digantungi batu semalaman. Bila pagi hari batunya masih di tempat, tali itu diberi benang merah di ujungnya. Benang itu tidak menambah kekuatan apa pun, tetapi nakhoda tidak mau membeli tali tanpanya.</p>
+
+<p class="bab">Bab 4</p>
+<h1>Bahasa Orang Dermaga</h1>
+<p>Orang yang bertemu setahun sekali harus cepat saling mengerti. Di dermaga tumbuh bahasa yang longgar aturannya dan murah hati kosakatanya. Kata kerja dipinjam dari satu pulau, bilangan dari pulau lain, dan sumpah serapah dari mana saja asalkan bunyinya enak.</p>
+<p>Tidak ada yang pernah mengajarkan bahasa ini di kelas. Orang mempelajarinya dengan menawar. Karena itu kalimat pertama yang dikuasai pendatang selalu sama: berapa, terlalu mahal, dan baiklah.</p>
+<h2>Kata yang ikut berlayar</h2>
+<p>Seperti benih yang menempel pada pakaian, kata terbawa tanpa sengaja. Ada nama kue yang berpindah tiga pelabuhan dan berganti isi di setiap tempat, tetapi tetap disebut dengan nama yang sama. Ada pula kata untuk angin sejuk yang di tempat asalnya berarti kabar baik.</p>
+<p>Suri mengumpulkan kata seperti orang lain mengumpulkan kerang. Ia menuliskannya di balik kertas pembungkus, satu kata satu kertas, lalu menyimpannya di kaleng biskuit. Ketika saya datang, kaleng itu sudah tujuh.</p>
+<blockquote><p>Kalau orang tidak lagi meminjam kata, berarti mereka sudah berhenti saling berkunjung.</p></blockquote>
+<h2>Diam yang dimengerti</h2>
+<p>Sebagian percakapan di pelabuhan tidak memakai kata. Topi yang diletakkan terbalik di atas karung berarti barang itu sudah ada pemiliknya. Lampu yang digerakkan dua kali dari geladak berarti ada yang sakit. Dayung yang ditegakkan di pasir berarti nakhoda sedang mencari awak, dan dayung yang direbahkan berarti ia sudah berhenti mencari.</p>
+
+<p class="bab">Bab 5</p>
+<h1>Rempah di Gudang Tua</h1>
+<p>Gudang nomor tujuh sudah kosong selama empat puluh tahun, tetapi baunya belum pergi. Pada siang yang lembap dinding batunya seperti berkeringat cengkih. Penjaganya berkata bahwa tikus pun enggan tinggal di sana, karena segala yang dimakan akan terasa seperti obat batuk.</p>
+<p>Rempah adalah muatan yang sempurna untuk zaman layar. Ia ringan, tahan lama, dan harganya naik setiap kali berpindah tangan. Satu karung pala yang berangkat dari kebun bisa berganti pemilik enam kali sebelum tiba di dapur orang yang tidak tahu seperti apa pohonnya.</p>
+<h2>Timbangan Tuan Lim</h2>
+<p>Timbangan keluarga Lim masih disimpan di ruang depan. Anak timbangannya dari kuningan, dan satu di antaranya sedikit lebih ringan daripada seharusnya. Semua orang tahu, termasuk pembelinya. Selisih itu dihitung sebagai upah menimbang, dan membicarakannya dianggap tidak sopan.</p>
+<p>Ketika seorang petugas baru mengganti anak timbangan itu dengan yang tepat, pembeli justru gelisah. Selama tiga minggu tidak ada transaksi. Akhirnya anak timbangan lama dipasang kembali, dan perdagangan berjalan lagi. Kepercayaan, rupanya, tidak selalu sama dengan ketepatan.</p>
+<h2>Yang tertinggal di lantai</h2>
+<p>Setiap sore anak-anak diizinkan menyapu lantai gudang dan membawa pulang apa yang tersapu. Segenggam biji lada, beberapa batang kayu manis yang patah, debu pala. Dari sapuan itulah lahir bubur khas kota ini, yang resepnya berbeda di setiap rumah karena isi sapuannya tidak pernah sama.</p>
+
+<p class="bab">Bab 6</p>
+<h1>Surat yang Datang Terlambat</h1>
+<p>Surat dari seberang tiba enam bulan setelah ditulis. Pada saat dibaca, bayi yang dikabarkan akan lahir sudah bisa duduk, dan orang yang dikabarkan sakit sudah sembuh atau sudah dimakamkan. Pembaca surat di kota ini terbiasa membaca dua kali: sekali untuk kabar yang tertulis, sekali lagi untuk menebak apa yang terjadi sesudahnya.</p>
+<p>Kantor pos menyimpan satu laci untuk surat yang penerimanya tidak ditemukan. Saya diizinkan melihatnya selama satu sore. Kebanyakan berisi uang yang tidak seberapa, permintaan maaf, dan pertanyaan tentang cuaca.</p>
+<h2>Surat untuk Suri</h2>
+<p>Salah satu surat itu ditujukan kepada Suri di rumah tali. Alamatnya jelas, tetapi tukang pos yang lama rupanya tidak bisa membaca huruf sambung. Surat itu sudah tersimpan dua puluh dua tahun. Saya mengantarnya sendiri.</p>
+<p>Suri membacanya sambil berdiri, melipatnya kembali mengikuti lipatan lama, lalu memasukkannya ke dalam kaleng kata-kata. Dari seorang juru mudi, katanya. Ia menanyakan apakah saya masih marah. Saya bertanya apakah ia akan membalas. Suri melihat ke arah laut cukup lama. Anginnya belum tepat, jawabnya.</p>
+
+<p class="bab">Bab 7</p>
+<h1>Mesin Uap dan Akhir Penantian</h1>
+<p>Kapal uap pertama masuk ke Tanjung Sela pada bulan yang salah. Semua orang berlari ke dermaga, bukan karena kagum, melainkan karena cemas. Tidak ada kapal yang datang pada bulan itu kecuali membawa kabar buruk.</p>
+<p>Kapal itu ternyata hanya membawa kentang. Ia menurunkannya, mengisi batu bara, dan berangkat lagi sebelum malam. Tidak seorang pun awaknya menginap. Pemilik penginapan mengingat hari itu sebagai awal dari segala kerugiannya.</p>
+<h2>Kota yang kehilangan jeda</h2>
+<p>Mesin tidak menunggu, maka orang pun berhenti menunggu. Kedai yang dulu penuh selama empat bulan kini ramai dua jam. Rumah tali mengurangi pekerjanya setiap tahun. Pertunjukan yang biasa berlangsung tujuh malam dipadatkan menjadi satu malam, lalu ditiadakan.</p>
+<p>Tidak semua orang bersedih. Anak-anak muda senang karena bisa pergi kapan saja, dan ibu mereka senang karena anak-anak itu bisa pulang kapan saja. Yang jarang disebut adalah bahwa kapan saja sering kali berarti nanti, dan nanti sering kali berarti tidak jadi.</p>
+<blockquote><p>Dulu kami tahu kapan harus berpisah. Sekarang kami harus memutuskannya sendiri.</p></blockquote>
+<h2>Layar terakhir</h2>
+<p>Daeng Rala membawa kapal layarnya keluar untuk terakhir kali pada tengah musim timur. Tidak ada muatan. Ia hanya ingin, katanya, mengembalikan kapal itu kepada anginnya. Seluruh kedai Mak Ijah berdiri di dermaga. Ketika layar itu mengembang, tidak ada yang bersorak. Semua orang menengok ke arah asap tungku.</p>
+
+<p class="bab">Bab 8</p>
+<h1>Jendela Nenek</h1>
+<p>Sekarang ada aplikasi yang memberi tahu arah angin untuk sepuluh hari ke depan. Ketepatannya mengagumkan. Saya memakainya setiap pagi, lalu tetap membuka jendela.</p>
+<p>Dari jendela yang sama, di antara dua atap seng yang kini sudah berkarat, laut masih terlihat sepotong. Saya menghirup udara dan mencoba menebak sebelum memeriksa layar. Barat, kata saya pagi ini. Layar mengatakan barat laut. Nenek pasti akan menerima jawaban itu.</p>
+<h2>Yang masih ditunggu</h2>
+<p>Kota ini tidak lagi hidup dari angin, tetapi ia masih mengingatnya di tempat-tempat yang tidak terduga. Upacara pernikahan masih dihindari pada bulan peralihan. Orang tua masih menyebut anak yang sulit diatur sebagai anak pancaroba. Dan pada tengah musim timur, tanpa ada yang mengatur, orang-orang berjalan ke dermaga pada sore hari dan duduk menghadap laut.</p>
+<p>Mereka tidak menunggu apa-apa. Mereka hanya duduk, seperti orang yang mampir ke rumah lama dan mendapati kuncinya masih cocok.</p>
+
+<h1>Daftar Istilah</h1>
+<p class="awal"><b>Depa.</b> Ukuran sepanjang kedua lengan yang direntangkan.</p>
+<p class="awal"><b>Geladak.</b> Lantai terbuka di atas badan kapal.</p>
+<p class="awal"><b>Juru mudi.</b> Orang yang memegang kemudi dan membaca haluan.</p>
+<p class="awal"><b>Muson.</b> Angin yang berganti arah mengikuti musim.</p>
+<p class="awal"><b>Nakhoda.</b> Pemimpin kapal.</p>
+<p class="awal"><b>Pancaroba.</b> Masa peralihan di antara dua musim.</p>
+<h1>Tentang Penulis</h1>
+<p>Ratna Wulandari adalah penulis rekaan. Ia tinggal di kota yang tidak ada di peta dan mengumpulkan cerita dari orang-orang yang tidak pernah ada, tetapi rasanya pernah kita temui di suatu pelabuhan.</p>
+</html>
