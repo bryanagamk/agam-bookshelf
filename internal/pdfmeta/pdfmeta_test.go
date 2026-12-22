@@ -178,6 +178,7 @@ func TestExtractPageTree(t *testing.T) {
 		"negative count":  {[]string{"<< /Type /Pages /Count -1 /Kids [2 0 R] >>", page}, 1},
 		"no count":        {[]string{"<< /Type /Pages /Kids [2 0 R] >>", page}, 1},
 		"cycle and page":  {[]string{"<< /Type /Pages /Count 9 /Kids [2 0 R 3 0 R] >>", page, "<< /Type /Pages /Count 7 /Kids [1 0 R 3 0 R] >>"}, 1},
+		"listed twice":    {[]string{"<< /Type /Pages /Count 4 /Kids [2 0 R 4 0 R] >>", "<< /Type /Pages /Count 3 /Kids [3 0 R 4 0 R] >>", "<< /Type /Pages /Count 2 /Kids [4 0 R 5 0 R] >>", page, page}, 4},
 		"only cycle":      {[]string{"<< /Type /Pages /Count 9 /Kids [1 0 R] >>"}, 0},
 		"empty":           {[]string{"<< /Type /Pages /Count 0 /Kids [] >>"}, 0},
 		"no such objects": {[]string{"<< /Type /Pages /Count 3 /Kids [7 0 R 8 0 R] >>"}, 0},
@@ -203,6 +204,20 @@ func TestExtractPageTree(t *testing.T) {
 	}
 }
 
+// Each node lists the next one twice: 2^40 pages in a small file.
+func TestExtractSharedNodes(t *testing.T) {
+	var buf bytes.Buffer
+	b := newBuilder(&buf)
+	for i := range 40 {
+		b.add(fmt.Sprintf("<< /Type /Pages /Count 9 /Kids [%d 0 R %d 0 R] >>", i+2, i+2))
+	}
+	b.add("<< /Type /Page /MediaBox [0 0 1 1] >>")
+	b.finish(1, "")
+	if _, err := extractBytes(buf.Bytes(), "x.pdf"); !errors.Is(err, ErrTooComplex) {
+		t.Errorf("err = %v", err)
+	}
+}
+
 // Every truncated or altered file must end quickly in a result or in one of
 // the errors for bad files.
 func TestExtractDamaged(t *testing.T) {
@@ -218,7 +233,7 @@ func TestExtractDamaged(t *testing.T) {
 	check := func(b []byte, what string) {
 		start := time.Now()
 		_, err := extractBytes(b, "x.pdf")
-		if err != nil && !errors.Is(err, ErrInvalidPDF) && !errors.Is(err, ErrPasswordRequired) && !errors.Is(err, ErrTooComplex) {
+		if err != nil && !errors.Is(err, ErrInvalidPDF) && !errors.Is(err, ErrPasswordRequired) && !errors.Is(err, ErrTooComplex) && !errors.Is(err, ErrResourceLimit) {
 			t.Errorf("%s: %v", what, err)
 		}
 		if d := time.Since(start); d > 20*time.Second {
@@ -256,20 +271,19 @@ func TestExtractLimits(t *testing.T) {
 	tests := map[string]struct {
 		file   []byte
 		change func(*limits)
+		err    error
 	}{
-		"time":           {big(false, 2000), func(l *limits) { l.timeout = time.Nanosecond }},
-		"memory":         {big(false, 40_000), func(l *limits) { l.heapGrowth = 1 }},
-		"objects":        {big(false, 100), func(l *limits) { l.objects = 50 }},
-		"object streams": {big(true, 1000), func(l *limits) { l.keptBytes = 100 }},
+		"time":           {big(false, 2000), func(l *limits) { l.timeout = time.Nanosecond }, ErrResourceLimit},
+		"memory":         {big(false, 40_000), func(l *limits) { l.heapGrowth = 1 }, ErrResourceLimit},
+		"objects":        {big(false, 100), func(l *limits) { l.objects = 50 }, ErrTooComplex},
+		"object streams": {big(true, 1000), func(l *limits) { l.keptBytes = 100 }, ErrTooComplex},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			lim := defaultLimits
 			tt.change(&lim)
 			_, err := extract(context.Background(), bytes.NewReader(tt.file), "x.pdf", lim)
-			// pdfcpu reports its own limits, which this package does not tell
-			// from damage.
-			if !errors.Is(err, ErrTooComplex) && !errors.Is(err, ErrInvalidPDF) || name != "objects" && !errors.Is(err, ErrTooComplex) {
+			if !errors.Is(err, tt.err) {
 				t.Errorf("err = %v", err)
 			}
 		})
@@ -294,7 +308,7 @@ func TestExtractDeepNesting(t *testing.T) {
 			b.finish(b.add(deep), "")
 			for i, file := range [][]byte{info.Bytes(), catalog.Bytes(), tree.Bytes()} {
 				_, err := extractBytes(file, "x.pdf")
-				if err != nil && !errors.Is(err, ErrInvalidPDF) && !errors.Is(err, ErrTooComplex) {
+				if err != nil && !errors.Is(err, ErrInvalidPDF) && !errors.Is(err, ErrResourceLimit) {
 					t.Errorf("%q, file %d: %v", unit, i, err)
 				}
 			}
@@ -427,7 +441,7 @@ func FuzzExtract(f *testing.F) {
 			t.Fatalf("took %v: %v", d, err)
 		}
 		switch {
-		case errors.Is(err, ErrInvalidPDF), errors.Is(err, ErrPasswordRequired), errors.Is(err, ErrTooComplex):
+		case errors.Is(err, ErrInvalidPDF), errors.Is(err, ErrPasswordRequired), errors.Is(err, ErrTooComplex), errors.Is(err, ErrResourceLimit):
 		case err != nil:
 			t.Fatalf("unexpected error: %v", err)
 		case m.PageCount < 1 || m.Title == "" || m.Size != int64(len(b)):

@@ -111,7 +111,11 @@ func (b *builder) finishRoot(root int) {
 	xref := b.pos
 	b.raw(fmt.Sprintf("xref\n0 %d\n0000000000 65535 f \n", b.next))
 	for nr := 1; nr < b.next; nr++ {
-		b.raw(fmt.Sprintf("%010d 00000 n \n", b.offsets[nr]))
+		if at, ok := b.offsets[nr]; ok {
+			b.raw(fmt.Sprintf("%010d 00000 n \n", at))
+		} else {
+			b.raw("0000000000 65535 f \n")
+		}
 	}
 	b.raw(fmt.Sprintf("trailer\n<< /Size %d %s >>\nstartxref\n%d\n%%%%EOF\n", b.next, trailer, xref))
 }

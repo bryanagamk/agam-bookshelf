@@ -2,4 +2,7 @@
 
 package pdfmeta
 
-const memoryLimitMB = 80
+const (
+	bigFileSize   = 200_000_000
+	memoryLimitMB = 80
+)

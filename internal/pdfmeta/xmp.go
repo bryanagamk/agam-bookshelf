@@ -84,7 +84,7 @@ func first(items []string) string {
 }
 
 // readItems reads up to the end of the current element and returns the texts
-// of its rdf:li elements, the default language first, or its own text if there
+// of its non-empty rdf:li elements, the default language first, or its own text if there
 // are none.
 func readItems(d *xml.Decoder) []string {
 	var items []string
@@ -110,7 +110,9 @@ func readItems(d *xml.Decoder) []string {
 		case xml.EndElement:
 			if depth == inItem {
 				inItem = 0
-				if isDefault {
+				if clean(item.String(), 1) == "" {
+					// Not even as the default language.
+				} else if isDefault {
 					items = append([]string{item.String()}, items...)
 				} else {
 					items = append(items, item.String())

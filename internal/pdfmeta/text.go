@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -135,31 +136,33 @@ func chooseTitle(xmp, info, filename string) string {
 
 var junkTitles = []*regexp.Regexp{
 	// Names that programs give to new documents, with an optional number.
-	regexp.MustCompile(`(?i)^\W*(untitled|no title|tanpa judul|title|judul|unknown|unnamed|none|null|(new |untitled |scanned )?document|dokumen( baru)?|(powerpoint )?presentation|presentasi|layout|slide|scan(ned)?|page|halaman|cover|img|image|print|pdf|book|buku|sheet|doc)[\s_-]*\d*\W*$`),
+	regexp.MustCompile(`(?i)^[^\pL\pN]*(untitled|no title|tanpa judul|title|judul|unknown|unnamed|none|null|(new |untitled |scanned )?document|dokumen( baru)?|(powerpoint )?presentation|presentasi|layout|slide|scan(ned)?|page|halaman|cover|img|image|print|pdf|book|buku|sheet|doc)[\s_-]*\d*[^\pL\pN]*$`),
 	// Print drivers: "Microsoft Word - thesis.docx".
-	regexp.MustCompile(`(?i)^microsoft (office )?(word|excel|powerpoint|publisher|visio)\b`),
+	regexp.MustCompile(`(?i)^microsoft (office )?(word|excel|powerpoint|publisher|visio) - `),
+	// Scanner apps: "CamScanner 01-12-2024 10.30".
+	regexp.MustCompile(`(?i)^(camscanner|adobe scan|new doc)\b.*\d`),
 	// File names, paths and addresses.
-	regexp.MustCompile(`(?i)\.(docx?|docm|dotx?|rtf|odt|txt|pdf|ps|eps|dvi|tex|indd|indb|qxd|qxp|pmd|p65|fm|book|pptx?|ppsx?|odp|xlsx?|csv|pub|cdr|ai|psd|html?|xml|epub|mobi|djvu|jpe?g|png|tiff?|bmp)$`),
+	regexp.MustCompile(`(?i)\.(docx?|docm|dotx?|rtf|odt|txt|pdf|ps|eps|dvi|tex|indd|indb|qxd|qxp|pmd|p65|pptx?|ppsx?|odp|xlsx?|csv|cdr|psd|html?|xml|epub|mobi|djvu|jpe?g|png|tiff?|bmp)$`),
 	regexp.MustCompile(`(?i)^([a-z]:[\\/]|\\\\|(file|https?|about):)`),
 	// Identifiers.
 	regexp.MustCompile(`(?i)^\{?[0-9a-f]{8}-?([0-9a-f]{4}-?){3}[0-9a-f]{12}\}?$`),
-	regexp.MustCompile(`^[\d\W_]{8,}$`),
+	regexp.MustCompile(`^[^\pL]{8,}$`),
 }
 
+// years is a title such as "1945-1950".
+var years = regexp.MustCompile(`^(1\d|20)\d\d\s*\pP\s*(1\d|20)\d\d$`)
+
 func junkTitle(s string) bool {
-	if !strings.ContainsFunc(s, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) ||
-		strings.ContainsRune(s, utf8.RuneError) {
+	if !strings.ContainsFunc(s, isAlnum) || strings.ContainsRune(s, utf8.RuneError) {
 		return true
 	}
-	ascii := strings.IndexFunc(s, func(r rune) bool { return r >= 0x80 }) < 0
-	for i, re := range junkTitles {
-		// In the last pattern, \W would also match non-Latin letters.
-		if (ascii || i < len(junkTitles)-1) && re.MatchString(s) {
-			return true
-		}
+	if years.MatchString(s) {
+		return false
 	}
-	return false
+	return slices.ContainsFunc(junkTitles, func(re *regexp.Regexp) bool { return re.MatchString(s) })
 }
+
+func isAlnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
 
 var (
 	pdfExt     = regexp.MustCompile(`(?i)(\s*\.pdf)+$`)
@@ -183,28 +186,57 @@ func titleFromFilename(name string) string {
 		name = separator.ReplaceAllString(name, "$1 $2")
 	}
 	name = clean(name, maxTitle)
-	if !strings.ContainsFunc(name, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) {
+	if !strings.ContainsFunc(name, isAlnum) {
 		return ""
 	}
 	return name
 }
 
 // junkAuthors are account names that programs fill in.
-var junkAuthors = regexp.MustCompile(`(?i)^\W*(user|(windows|microsoft( office)?) user|pengguna|admin(istrator)?|owner|author|penulis|unknown|anonymous|none|null|pc|asus|acer|lenovo|hp|dell|toshiba)?\W*\d*$`)
+var junkAuthors = regexp.MustCompile(`(?i)^[^\pL\pN]*(user|(windows|microsoft( office)?) user|pengguna|admin(istrator)?|owner|author|penulis|unknown|anonymous|none|null|pc|asus|acer|lenovo|hp|dell|toshiba)?[^\pL\pN]*\d*$`)
 
-// splitAuthors splits a list of names. A comma may also belong to a name
-// ("Tolkien, J.R.R."), so it separates only parts of two or more words.
+var (
+	conjunction = regexp.MustCompile(`(?i)^\s*(dan|and|&)\s+`)
+	// Initials and degrees: "J.R.R.", "S. Kom.", "M.Hum", "Ph.D.", "MBA".
+	suffix = regexp.MustCompile(`(?i)^\s*((\pL{1,5}\.\s*)+(\pL|kom|hum|pd|pdi|si|ag|sc|eng|psi|farm|ked|kep|sos|ak|kes|kn|ds|sn|ikom|stat|litt)?|jr|sr|ii|iii|iv|phd|mba|msc|bsc|md)\s*$`)
+)
+
+// splitAuthors splits a list of names at semicolons. Without any, it splits at
+// commas if that is safe, since commas also occur in names: "Tolkien, J.R.R.",
+// "Budi Santoso, S. Kom.". That is, if each name has two or more words, or if
+// the last one starts with "and". "García Márquez, Gabriel José" is thus taken
+// for two authors: it looks just like "Budi Santoso, Siti Aminah", which is
+// more common.
 func splitAuthors(s string) []string {
+	var names []string
+	safe := true
 	if strings.Contains(s, ";") {
-		return strings.Split(s, ";")
-	}
-	parts := strings.Split(s, ",")
-	for _, p := range parts {
-		if len(strings.Fields(p)) < 2 {
-			return []string{s}
+		names = strings.Split(s, ";")
+	} else {
+		for _, part := range strings.Split(s, ",") {
+			switch {
+			case strings.TrimSpace(part) == "":
+			case len(names) > 0 && suffix.MatchString(part):
+				names[len(names)-1] += "," + part
+			default:
+				safe = safe && len(strings.Fields(part)) >= 2
+				names = append(names, part)
+			}
 		}
 	}
-	return parts
+	if len(names) < 2 {
+		return []string{s}
+	}
+	last := &names[len(names)-1]
+	if name := conjunction.ReplaceAllString(*last, ""); name != *last {
+		*last, safe = name, true
+	} else if strings.Contains(s, ";") {
+		safe = true
+	}
+	if !safe {
+		return []string{s}
+	}
+	return names
 }
 
 func splitKeywords(s string) []string {

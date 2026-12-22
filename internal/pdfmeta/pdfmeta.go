@@ -15,6 +15,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"runtime"
 	"runtime/metrics"
 	"sync"
 	"time"
@@ -33,10 +34,14 @@ var (
 	// ErrPasswordRequired means that the file cannot be opened without a user
 	// password (or certificate).
 	ErrPasswordRequired = errors.New("pdfmeta: PDF requires a password")
-	// ErrTooComplex means that the file exceeds a limit on time, memory or
-	// number of objects. Such files are either enormous or malicious.
+	// ErrTooComplex means that the file has too many objects or pages.
 	ErrTooComplex = errors.New("pdfmeta: PDF is too complex")
 )
+
+// ErrResourceLimit means that parsing took too much time or memory. That is
+// nearly always due to an enormous or malicious file, but memory is that of the
+// whole process, and a busy server is slow: the same file may succeed later.
+var ErrResourceLimit = errors.New("pdfmeta: PDF exceeds the resource limits")
 
 // Metadata describes a PDF. Texts are valid UTF-8 without control characters or
 // surrounding space and fit the limits of the API (BookUpdate).
@@ -54,7 +59,7 @@ type Metadata struct {
 // the hash, which reads the file once.
 type limits struct {
 	timeout    time.Duration
-	heapGrowth uint64 // of the whole process while parsing
+	heapGrowth uint64 // live heap of the whole process, while parsing
 	objects    int    // indirect objects
 	keptBytes  int64  // encoded size of all streams that pdfcpu may load
 	decodeSize int64  // decoded size of one stream
@@ -62,7 +67,7 @@ type limits struct {
 
 var defaultLimits = limits{
 	timeout:    30 * time.Second,
-	heapGrowth: 256 << 20,
+	heapGrowth: 128 << 20,
 	objects:    500_000,
 	keptBytes:  64 << 20,
 	decodeSize: 32 << 20,
@@ -86,7 +91,7 @@ func extract(ctx context.Context, rs io.ReadSeeker, filename string, lim limits)
 		return Metadata{}, err
 	}
 
-	parseCtx, cancel := context.WithTimeoutCause(ctx, lim.timeout, fmt.Errorf("%w: time limit", ErrTooComplex))
+	parseCtx, cancel := context.WithTimeoutCause(ctx, lim.timeout, fmt.Errorf("%w: time", ErrResourceLimit))
 	defer cancel()
 	src.setContext(parseCtx)
 
@@ -221,8 +226,9 @@ func readDocument(ctx context.Context, src *source, size int64, lim limits) (doc
 		done <- result{doc, err}
 	}()
 
-	limit := heapBytes() + lim.heapGrowth
-	tick := time.NewTicker(10 * time.Millisecond)
+	start := heapBytes()
+	nextGC := start + gcFirst
+	tick := time.NewTicker(5 * time.Millisecond)
 	defer tick.Stop()
 	for {
 		select {
@@ -230,16 +236,31 @@ func readDocument(ctx context.Context, src *source, size int64, lim limits) (doc
 			return r.doc, r.err
 		case <-ctx.Done():
 		case <-tick.C:
-			if heapBytes() <= limit {
+			if heapBytes() < nextGC {
 				continue
 			}
-			cancel(fmt.Errorf("%w: memory limit", ErrTooComplex))
+			// pdfcpu leaves much more garbage than data. Collecting it early
+			// keeps memory low and shows how much is really in use.
+			runtime.GC()
+			live := heapBytes()
+			if live <= start+lim.heapGrowth {
+				nextGC = live + max(gcStep, live/8)
+				continue
+			}
+			cancel(fmt.Errorf("%w: memory", ErrResourceLimit))
 		}
 		src.setContext(ctx) // wait for a read in progress; later ones fail
 		return document{}, context.Cause(ctx)
 	}
 }
 
+// The first collection is late enough to spare ordinary files.
+const (
+	gcFirst = 24 << 20
+	gcStep  = 12 << 20
+)
+
+// heapBytes includes garbage that has not been collected.
 func heapBytes() uint64 {
 	s := []metrics.Sample{{Name: "/memory/classes/heap/objects:bytes"}}
 	metrics.Read(s)
@@ -256,14 +277,27 @@ func parse(ctx context.Context, src io.ReadSeeker, size int64, lim limits) (doc 
 	if err != nil {
 		return document{}, err
 	}
-	doc, err = parseMasked(ctx, newMaskedFile(src, size, masks.all(false)), lim)
-	if errors.Is(err, ErrInvalidPDF) && len(masks.xmp) > 0 && ctx.Err() == nil {
+	views := [][]mask{masks.all(false)}
+	if len(masks.xmp) > 0 {
 		// A broken XMP stream, for example one that is wrongly encrypted, makes
-		// pdfcpu reject the whole file. Try without.
-		doc, err = parseMasked(ctx, newMaskedFile(src, size, masks.all(true)), lim)
+		// pdfcpu reject the whole file.
+		views = append(views, masks.all(true))
+	}
+	if size <= maxUnmasked {
+		// In damaged files, pdfcpu may need what was hidden to find its way.
+		views = append(views, nil)
+	}
+	for _, view := range views {
+		doc, err = parseMasked(ctx, newMaskedFile(src, size, view), lim)
+		if !errors.Is(err, ErrInvalidPDF) || ctx.Err() != nil {
+			break
+		}
 	}
 	return doc, err
 }
+
+// maxUnmasked is the size up to which a file may be loaded as a whole.
+const maxUnmasked = 16 << 20
 
 func parseMasked(ctx context.Context, rs io.ReadSeeker, lim limits) (document, error) {
 	// Not model.NewDefaultConfiguration: that creates a configuration directory
@@ -304,26 +338,34 @@ func parseMasked(ctx context.Context, rs io.ReadSeeker, lim limits) (document, e
 	return doc, nil
 }
 
-// countPages counts the leaves of the page tree. /Count is only used to avoid
+// countPages counts the leaves of the page tree. A page that is listed twice is
+// two pages, as in PDF viewers. /Count is only used to avoid
 // loading every page: if it equals the number of children, all are pages.
 func countPages(ctx context.Context, x *model.XRefTable, root types.Object, lim limits) (int, error) {
-	pages := 0
-	seen := map[int]bool{}
-	todo := []types.Object{root}
+	type entry struct {
+		o     types.Object
+		leave int // if not 0: all below this object number is done
+	}
+	pages, steps := 0, 0
+	above := map[int]bool{} // object numbers of the nodes above the current one
+	todo := []entry{{o: root}}
 	for len(todo) > 0 {
 		if err := ctx.Err(); err != nil {
 			return 0, err
 		}
-		o := todo[len(todo)-1]
+		e := todo[len(todo)-1]
 		todo = todo[:len(todo)-1]
-		if ref, ok := o.(types.IndirectRef); ok {
-			nr := ref.ObjectNumber.Value()
-			if seen[nr] {
-				continue // a cycle, or a page listed twice
-			}
-			seen[nr] = true
+		if e.leave != 0 {
+			delete(above, e.leave)
+			continue
 		}
-		node, err := x.DereferenceDict(o)
+		nr := 0
+		if ref, ok := e.o.(types.IndirectRef); ok {
+			if nr = ref.ObjectNumber.Value(); above[nr] {
+				continue // a cycle
+			}
+		}
+		node, err := x.DereferenceDict(e.o)
 		if err != nil {
 			return 0, fmt.Errorf("%w: page tree: %w", ErrInvalidPDF, err)
 		}
@@ -344,10 +386,17 @@ func countPages(ctx context.Context, x *model.XRefTable, root types.Object, lim 
 		if count, err := x.DereferenceInteger(node["Count"]); err == nil && count != nil && count.Value() == len(kids) {
 			pages += len(kids)
 		} else {
-			todo = append(todo, kids...)
+			if nr != 0 {
+				above[nr] = true
+				todo = append(todo, entry{leave: nr})
+			}
+			for _, kid := range kids {
+				todo = append(todo, entry{o: kid})
+			}
 		}
-		if pages+len(todo) > lim.objects {
-			return 0, fmt.Errorf("%w: more than %d pages", ErrTooComplex, lim.objects)
+		// Nodes may be shared, so a small file can have a huge tree.
+		if steps += 1 + len(kids); steps > 2*lim.objects || pages > lim.objects {
+			return 0, fmt.Errorf("%w: page tree", ErrTooComplex)
 		}
 	}
 	if pages == 0 {

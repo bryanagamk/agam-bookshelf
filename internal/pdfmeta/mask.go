@@ -6,15 +6,15 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"regexp"
 	"slices"
-	"strconv"
 )
 
 // pdfcpu keeps all objects of a file in memory, including the encoded content
 // of every stream, so a 200 MB scan would need more than 200 MB. This file
 // finds the objects that are irrelevant for metadata, in one pass and without
 // trusting the cross-reference table. pdfcpu then sees `null` in their place.
+// Hiding too little costs memory, hiding too much makes a good file unreadable,
+// so whatever is not perfectly clear is left alone.
 // All other bytes keep their offsets, so its handling of cross-references,
 // encryption and damaged files works as usual.
 
@@ -38,29 +38,23 @@ func (m masks) all(withXMP bool) []mask {
 
 const (
 	scanChunk = 64 << 10
-	maxHead   = 1 << 20 // longest dictionary that is examined
-	lookBack  = 40      // room for "N G " before "obj"
+	maxHead   = 16 << 20 // longest object, without stream data, that is examined
+	maxWasted = 64 << 20 // total size of objects that could not be understood
+	lookBack  = 40       // room for "N G " before "obj"
 
 	// XMP is also attached to images. The document's own cannot be told apart
 	// here, so all are kept up to these sizes.
-	maxXMP      = 1 << 20
+	maxXMP      = 4 << 20
 	maxXMPTotal = 8 << 20
 	// maxXMPDecoded bounds the XML of a compressed XMP stream.
 	maxXMPDecoded = 4 << 20
 )
 
-var (
-	structureStream = regexp.MustCompile(`/Type\s*/(ObjStm|XRef)\b`)
-	xmpStream       = regexp.MustCompile(`/Type\s*/Metadata\b|/Subtype\s*/XML\b`)
-	directLength    = regexp.MustCompile(`/Length\s+(\d{1,18})(\s+\d+\s+R\b)?`)
-	typeEntry       = regexp.MustCompile(`/Type\s*/(\w+)`)
-
-	// irrelevantTypes are the types of dictionaries that big files have many of.
-	irrelevantTypes = map[string]bool{
-		"StructElem": true, "OBJR": true, "MCR": true, "Annot": true, "Action": true, "Border": true,
-		"Font": true, "FontDescriptor": true, "Encoding": true, "ExtGState": true, "Group": true,
-	}
-)
+// irrelevantTypes are the types of dictionaries that big files have many of.
+var irrelevantTypes = map[string]bool{
+	"StructElem": true, "OBJR": true, "MCR": true, "Annot": true, "Action": true, "Border": true,
+	"Font": true, "FontDescriptor": true, "Encoding": true, "ExtGState": true, "Group": true,
+}
 
 // keyword finds the next occurrence of a word in the window of a scanner.
 type keyword struct {
@@ -68,6 +62,9 @@ type keyword struct {
 	at      int64 // position of the match found last, or -1
 	scanned int64 // no other match starts before this
 }
+
+// reset makes the next search start at position from.
+func (k *keyword) reset(from int64) { k.at, k.scanned = -1, from }
 
 // scanner is a sliding window over the file.
 type scanner struct {
@@ -79,75 +76,64 @@ type scanner struct {
 	buf  []byte
 	pos  int64 // everything before is done
 
-	obj, stream, endstream keyword
-
-	head        int64 // start of the open object's body, or -1
-	noEndstream bool  // there is none after pos
+	obj, endstream keyword
 }
 
 func findMasks(ctx context.Context, rs io.ReadSeeker, size int64, lim limits) (masks, error) {
 	s := &scanner{
-		ctx: ctx, rs: rs, size: size, head: -1,
+		ctx: ctx, rs: rs, size: size,
 		obj:       keyword{word: []byte("obj"), at: -1},
-		stream:    keyword{word: []byte("stream"), at: -1},
 		endstream: keyword{word: []byte("endstream"), at: -1},
 	}
 	if err := s.jump(0); err != nil {
 		return masks{}, err
 	}
 	var m masks
-	var kept, xmpTotal int64
-	for {
-		o, st := s.next(&s.obj), s.next(&s.stream)
-		if o < 0 && st < 0 {
-			if s.end() >= s.size {
-				return m, nil
-			}
-			if err := s.fill(); err != nil {
-				return masks{}, err
+	var kept, xmpTotal, wasted int64
+	for wasted <= maxWasted {
+		if err := ctx.Err(); err != nil {
+			return masks{}, err
+		}
+		body, err := s.nextObject()
+		if err != nil || body < 0 {
+			return m, err
+		}
+		o, err := s.readObject(body)
+		if err != nil {
+			return masks{}, err
+		}
+		if !o.ok {
+			wasted += o.end
+			s.pos = body + o.resume
+			continue
+		}
+		end := body + o.end
+		s.pos = end
+		if !o.stream {
+			if o.irrelevant() {
+				m.irrelevant = append(m.irrelevant, mask{body, end})
 			}
 			continue
 		}
-		if o >= 0 && (st < 0 || o < st) {
-			s.pos = o + 3
-			body := s.head
-			switch {
-			case bytes.HasSuffix(s.before(o), []byte("end")):
-				s.head = -1
-				if body >= 0 && irrelevantDict(s.bytes(body, o)) {
-					m.irrelevant = append(m.irrelevant, mask{body, o + 3})
-				}
-			case isObjectHeader(s.before(o)):
-				s.head = o + 3
-			}
-		} else {
-			s.pos = st + 6
-			body := s.head
-			if body < 0 || !bytes.HasSuffix(bytes.TrimRight(s.before(st), pdfSpace), []byte(">>")) {
-				continue // also "endstream"
-			}
-			s.head = -1
-			dict := bytes.Clone(s.bytes(body, st))
-			start := s.dataStart(st + 6)
-			end, err := s.streamEnd(dict, start)
-			if err != nil {
-				return masks{}, err
-			}
-			if end < 0 {
-				continue // damaged; leave it to pdfcpu
-			}
-			if err := s.jump(end); err != nil {
-				return masks{}, err
-			}
-			switch n := end - start; {
-			case structureStream.Match(dict):
-				kept += n
-			case xmpStream.Match(dict) && n <= maxXMP && xmpTotal+n <= maxXMPTotal:
-				xmpTotal += n
-				m.xmp = append(m.xmp, mask{body, end})
-			default:
-				m.irrelevant = append(m.irrelevant, mask{body, end})
-			}
+		start := s.dataStart(end)
+		if end, err = s.streamEnd(o.length, start); err != nil {
+			return masks{}, err
+		}
+		if err := s.jump(max(start, end)); err != nil {
+			return masks{}, err
+		}
+		if end < 0 {
+			continue
+		}
+		switch n := end - start; {
+		case !o.typeKnown:
+		case o.typ == "ObjStm" || o.typ == "XRef" || o.keys&keyStructure != 0:
+			kept += n
+		case (o.typ == "Metadata" || o.subtype == "XML") && n <= maxXMP && xmpTotal+n <= maxXMPTotal:
+			xmpTotal += n
+			m.xmp = append(m.xmp, mask{body, end})
+		default:
+			m.irrelevant = append(m.irrelevant, mask{body, end})
 		}
 		if kept > lim.keptBytes {
 			return masks{}, fmt.Errorf("%w: more than %d bytes of object streams", ErrTooComplex, lim.keptBytes)
@@ -156,12 +142,48 @@ func findMasks(ctx context.Context, rs io.ReadSeeker, size int64, lim limits) (m
 			return masks{}, fmt.Errorf("%w: more than %d objects", ErrTooComplex, 2*lim.objects)
 		}
 	}
+	return m, nil
 }
 
 const pdfSpace = "\x00\t\n\f\r "
 
-// isObjectHeader reports whether b, the bytes before "obj", ends in "N G ".
-func isObjectHeader(b []byte) bool {
+// nextObject returns the position after the next "N G obj", or -1.
+func (s *scanner) nextObject() (int64, error) {
+	for {
+		if at := s.next(&s.obj); at >= 0 {
+			s.pos = at + 3
+			if s.isHeader(at) {
+				return s.pos, nil
+			}
+			continue
+		}
+		if s.end() >= s.size {
+			return -1, nil
+		}
+		if err := s.fill(s.pos, scanChunk); err != nil {
+			return -1, err
+		}
+	}
+}
+
+// readObject lexes the object at body, reading on as necessary.
+func (s *scanner) readObject(body int64) (object, error) {
+	for chunk := scanChunk; ; chunk *= 2 {
+		o, more := lexObject(s.bytes(body, s.end()))
+		if !more || s.end() >= s.size || s.end()-body >= maxHead {
+			return o, nil
+		}
+		if err := s.fill(body, chunk); err != nil {
+			return object{}, err
+		}
+	}
+}
+
+// isHeader reports whether the "obj" at position at ends an object header: it
+// follows "N G " and is not in a comment.
+func (s *scanner) isHeader(at int64) bool {
+	b := s.before(at)
+	line := b[bytes.LastIndexAny(b, "\r\n")+1:]
 	digits := func() bool {
 		t := bytes.TrimRight(b, "0123456789")
 		found := len(t) < len(b)
@@ -174,17 +196,7 @@ func isObjectHeader(b []byte) bool {
 		b = t
 		return found
 	}
-	return space() && digits() && space() && digits()
-}
-
-func irrelevantDict(b []byte) bool {
-	found := typeEntry.FindAllSubmatch(b, -1)
-	for _, t := range found {
-		if !irrelevantTypes[string(t[1])] {
-			return false
-		}
-	}
-	return len(found) > 0
+	return space() && digits() && space() && digits() && bytes.IndexByte(line, '%') < 0
 }
 
 func (s *scanner) end() int64 { return s.base + int64(len(s.buf)) }
@@ -217,30 +229,17 @@ func (s *scanner) next(k *keyword) int64 {
 	return k.at
 }
 
-// fill drops what is no longer needed from the window and reads on.
-func (s *scanner) fill() error {
-	if s.head >= 0 && s.end()-s.head > maxHead {
-		s.head = -1
-	}
-	keep := max(s.pos, s.end()-lookBack)
-	if s.head >= 0 {
-		keep = min(keep, s.head)
-	}
-	keep = max(s.base, min(keep, s.end()-lookBack))
-	n := copy(s.buf, s.bytes(keep, s.end()))
-	s.base = keep
-	s.buf = slices.Grow(s.buf[:n], scanChunk)
-	return s.read()
-}
-
-func (s *scanner) read() error {
+// fill reads n more bytes and drops what precedes from, except for lookBack.
+func (s *scanner) fill(from int64, n int) error {
 	if err := s.ctx.Err(); err != nil {
 		return err
 	}
-	n := len(s.buf)
-	want := int(min(scanChunk, s.size-s.end()))
-	s.buf = s.buf[:n+want]
-	if _, err := io.ReadFull(s.rs, s.buf[n:]); err != nil {
+	keep := max(s.base, min(from, s.end())-lookBack)
+	have := copy(s.buf, s.bytes(keep, s.end()))
+	s.base = keep
+	n = int(min(int64(n), s.size-keep-int64(have)))
+	s.buf = slices.Grow(s.buf[:have], n)[:have+n]
+	if _, err := io.ReadFull(s.rs, s.buf[have:]); err != nil {
 		return fmt.Errorf("pdfmeta: scan: %w", err)
 	}
 	return nil
@@ -248,19 +247,22 @@ func (s *scanner) read() error {
 
 // jump continues at position to.
 func (s *scanner) jump(to int64) error {
+	if to < s.pos {
+		s.obj.reset(to)
+		s.endstream.reset(to)
+	}
 	s.pos = to
-	if to >= s.base && to <= s.end() && s.buf != nil {
+	if to >= s.base && to <= s.end() && len(s.buf) > 0 {
 		return nil
 	}
 	if _, err := s.rs.Seek(to, io.SeekStart); err != nil {
 		return err
 	}
 	s.base = to
-	s.buf = slices.Grow(s.buf[:0], scanChunk)
-	for _, k := range []*keyword{&s.obj, &s.stream, &s.endstream} {
-		k.at, k.scanned = -1, to
-	}
-	return s.read()
+	s.buf = s.buf[:0]
+	s.obj.reset(to)
+	s.endstream.reset(to)
+	return s.fill(to, scanChunk)
 }
 
 // dataStart skips the line break after the keyword "stream".
@@ -275,36 +277,42 @@ func (s *scanner) dataStart(at int64) int64 {
 	return at
 }
 
-// streamEnd returns the position after "endstream", or -1 if there is none. It
-// uses /Length if that is right and searches otherwise.
-func (s *scanner) streamEnd(dict []byte, start int64) (int64, error) {
-	if m := directLength.FindSubmatch(dict); m != nil && len(m[2]) == 0 {
-		length, err := strconv.ParseInt(string(m[1]), 10, 64)
-		if err == nil && length < s.size-start {
-			b, err := s.peek(start + length)
-			if err != nil {
-				return 0, err
-			}
-			rest := bytes.TrimLeft(b, pdfSpace)
-			if bytes.HasPrefix(rest, s.endstream.word) {
-				return start + length + int64(len(b)-len(rest)+len(s.endstream.word)), nil
-			}
+// streamEnd returns the position after "endstream", or -1 if the end is not
+// clear. It uses length if that is right and searches otherwise, but not past
+// the start of another object: then either "endstream" is missing or the data
+// contain a PDF, and the first "endobj" is taken for the end.
+func (s *scanner) streamEnd(length, start int64) (int64, error) {
+	if length >= 0 && length < s.size-start {
+		b, err := s.peek(start + length)
+		if err != nil {
+			return 0, err
+		}
+		rest := bytes.TrimLeft(b, pdfSpace)
+		if bytes.HasPrefix(rest, s.endstream.word) {
+			return start + length + int64(len(b)-len(rest)+len(s.endstream.word)), nil
 		}
 	}
-	if s.noEndstream {
-		return -1, nil
-	}
+	endobj := int64(-1)
 	s.pos = start
 	for {
-		if at := s.next(&s.endstream); at >= 0 {
-			return at + int64(len(s.endstream.word)), nil
-		}
-		if s.end() >= s.size {
-			s.noEndstream = true // or the next search would be as long
-			return -1, s.jump(start)
-		}
-		if err := s.fill(); err != nil {
-			return 0, err
+		end, obj := s.next(&s.endstream), s.next(&s.obj)
+		switch {
+		case obj >= 0 && (end < 0 || obj < end):
+			if s.isHeader(obj) {
+				return endobj, nil
+			}
+			s.pos = obj + 3
+			if endobj < 0 && bytes.HasSuffix(s.before(obj), []byte("end")) {
+				endobj = s.pos
+			}
+		case end >= 0:
+			return end + int64(len(s.endstream.word)), nil
+		case s.end() >= s.size:
+			return endobj, nil
+		default:
+			if err := s.fill(s.pos, scanChunk); err != nil {
+				return 0, err
+			}
 		}
 	}
 }

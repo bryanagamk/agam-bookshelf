@@ -166,28 +166,43 @@ func textPDF(pages, contentSize int, objStm bool) func(*builder) {
 	}
 }
 
-// Peak resident memory of a whole process for files of 200 MB. The race
-// detector multiplies memory, so the limit is higher with it, but still far
-// below what loading the file would need.
+// taggedPDF has structure elements, a big number tree and one image per page.
+func taggedPDF(pages, imageSize, elements int) func(*builder) {
+	return func(b *builder) {
+		var nums strings.Builder
+		for i := range elements {
+			fmt.Fprintf(&nums, "%d [%d 0 R] ", i, b.add("<< /Type /StructElem /S /P /P 1 0 R /Pg 2 0 R /K [0 1] /A << /O /Layout /SpaceBefore 0.24 >> >>"))
+		}
+		b.add("<< /Nums [" + nums.String() + "] >>")
+		scanPDF(pages, imageSize)(b)
+	}
+}
+
+// Peak resident memory of a whole process for files of 190 MB. The race
+// detector is slow and multiplies memory, so with it the files are half as big
+// and the limit is higher, but still below what loading the file would need.
 func TestMemoryBigFiles(t *testing.T) {
 	if testing.Short() || runtime.GOOS != "linux" {
 		t.Skip("writes files of 200 MB and reads /proc")
 	}
+	const size, n = bigFileSize, bigFileSize / 1_000_000
 	for _, tt := range []struct {
 		name  string
 		pages int
 		write func(*builder)
 	}{
-		{"400 scans", 400, scanPDF(400, 500_000)},
-		{"4 huge images", 4, scanPDF(4, 50_000_000)},
-		{"5000 text pages", 5000, textPDF(5000, 40_000, false)},
-		{"5000 text pages, object streams", 5000, textPDF(5000, 40_000, true)},
+		{"scans", 2 * n, scanPDF(2*n, 500_000)},
+		{"4 huge images", 4, scanPDF(4, size/4)},
+		{"text pages", 25 * n, textPDF(25*n, 40_000, false)},
+		{"text pages, object streams", 25 * n, textPDF(25*n, 40_000, true)},
+		{"tagged", 5 * n, taggedPDF(5*n, 200_000, 500*n)},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel() // each is measured in its own process
 			path := writeFile(t, "big.pdf", tt.write)
 			r := runChild(t, path)
-			t.Logf("%d MB: idle %d MB, peak %d MB, %d ms", r.Metadata.Size>>20, r.IdleMB, r.PeakMB, r.Millis)
-			if r.Err != "" || r.Metadata.PageCount != tt.pages || r.Metadata.Title != "Big" || r.Metadata.Size < 190<<20 {
+			t.Logf("%d MB, %d pages: idle %d MB, peak %d MB, %d ms", r.Metadata.Size>>20, tt.pages, r.IdleMB, r.PeakMB, r.Millis)
+			if r.Err != "" || r.Metadata.PageCount != tt.pages || r.Metadata.Title != "Big" || r.Metadata.Size < size*19/20 {
 				t.Errorf("got %+v", r)
 			}
 			if limit := memoryLimitMB; r.PeakMB > limit {
