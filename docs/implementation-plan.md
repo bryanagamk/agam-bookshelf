@@ -605,3 +605,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-023 (dari AB-003) | Pakai `db.Savepoint` per item import. Jangan `recover` panic di dalam `db.Write`: perubahan item yang panic ikut tersimpan. |
 | AB-012, AB-039 (dari AB-003) | Server tidak bisa start bila volume benar-benar penuh (server yang sudah berjalan tetap melayani baca): pantau sisa ruang volume dan tulis langkah pemulihannya di runbook. |
 | AB-017 (dari AB-003) | Ukuran ulang di mesin lebih senggang: p95 9–29 ms untuk 1 klien, 51–84 ms untuk 4 klien paralel. `mmap_size` 64 MB menurunkan p95 paralel dari 84 ke 24 ms (sekali ukur, dampak RAM belum diukur). |
+| AB-012 (dari AB-008) | Runbook: file DB korup membuat container terus gagal start, karena restore hanya jalan bila file DB tidak ada: pindahkan dulu file rusaknya. Request yang menggantung saat shutdown membuat exit code 1 walau data tetap tereplikasi (terukur 8,2 detik). |
