@@ -38,7 +38,8 @@ export interface PdfReaderProps {
    * Overlay slot, drawn above the text layer of every mounted page. The slot itself ignores the
    * pointer so text stays selectable. Children can opt in with `pointer-events: auto`, but then they
    * block selecting the text underneath. The slot is its own stacking context, so `mix-blend-mode`
-   * on a child does not blend with the page canvas; use translucent colours.
+   * on a child does not blend with the page canvas. Mark a child with `data-overlay-blend` to
+   * multiply the whole slot with the page (Light and Sepia); in Dark, use translucent colours.
    * Keep the function stable (`useCallback`): a new one re-renders every overlay.
    */
   renderPageOverlay?: RenderPageOverlay

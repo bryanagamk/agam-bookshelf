@@ -67,6 +67,8 @@
   --ring: oklch(0.52 0.09 172);
   /* Rel progres, skeleton. */
   --track: oklch(0.92 0.008 170);
+  /* Pilihan aktif di kontrol bersegmen (Tabs, Pas lebar/Pas halaman). */
+  --segment: oklch(1 0 0);
   --overlay: oklch(0.2 0.015 175 / 0.45);
 
   --sidebar: oklch(0.955 0.008 170);
@@ -116,6 +118,7 @@
   --input: oklch(0.6 0.014 175);
   --ring: oklch(0.78 0.1 170);
   --track: oklch(0.36 0.012 175);
+  --segment: oklch(0.44 0.016 175);
   --overlay: oklch(0.1 0.01 175 / 0.6);
 
   --sidebar: oklch(0.175 0.008 175);
@@ -173,6 +176,7 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-track: var(--track);
+  --color-segment: var(--segment);
   --color-overlay: var(--overlay);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);

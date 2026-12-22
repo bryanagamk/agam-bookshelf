@@ -159,7 +159,9 @@ export function DocumentView({
   )
 
   const page = position.page
-  const zoom = gestureZoom ?? preferences.zoom
+  // A page as wide as a desktop screen is too large to read; on a phone nothing else is legible.
+  const baseZoom = preferences.zoom ?? (compact ? 'fit-width' : 'fit-page')
+  const zoom = gestureZoom ?? baseZoom
   const layout = useMemo(
     () =>
       container && computeLayout(pageCount, (n) => sizes.get(n) ?? defaultSize, zoom, container),
@@ -251,11 +253,10 @@ export function DocumentView({
   const goToPage = useCallback(
     (target: number, options: { y?: number } = {}) => {
       const next = clampPage(target, pageCount)
-      const anchor = {
-        page: next,
-        ratio: clamp(options.y ?? 0, 0, 1),
-        offset: -PAGE_GAP,
-      }
+      // A heading in the middle of a page must not end up under the floating controls.
+      const covered = options.y ? rootRef.current?.querySelector('.agam-chrome-top') : null
+      const offset = -PAGE_GAP - (covered?.clientHeight ?? 0)
+      const anchor = { page: next, ratio: clamp(options.y ?? 0, 0, 1), offset }
       setPosition({ anchor, page: next })
       setJump((count) => count + 1)
     },
@@ -369,7 +370,7 @@ export function DocumentView({
       point,
       zoom: layout.pages[point.page - 1].scale / CSS_PX_PER_POINT,
       fitWidth: fit('fit-width'),
-      smallest: Math.min(fit('fit-width'), fit('fit-page')),
+      fitPage: fit('fit-page'),
     }
   }
   const pinch = useRef<ReturnType<typeof zoomAt>>(null)
@@ -381,7 +382,8 @@ export function DocumentView({
   })
   const onPinch = useEffectEvent((x: number, y: number, ratio: number) => {
     if (!pinch.current) return
-    const { point, zoom: from, smallest } = pinch.current
+    const { point, zoom: from, fitWidth, fitPage } = pinch.current
+    const smallest = Math.min(fitWidth, fitPage)
     zoomAround(point, x, y, clamp(from * ratio, smallest, MAX_ZOOM))
   })
   const onPinchEnd = useEffectEvent(() => {
@@ -398,8 +400,10 @@ export function DocumentView({
   const onDoubleTap = useEffectEvent((x: number, y: number) => {
     const at = zoomAt(x, y)
     if (!at) return
-    const enlarged = at.zoom > at.fitWidth * (1 + SNAP_TO_FIT)
-    const next = enlarged ? 'fit-width' : Math.min(at.fitWidth * DOUBLE_TAP_ZOOM, MAX_ZOOM)
+    const normal = typeof baseZoom === 'number' ? 'fit-width' : baseZoom
+    const size = normal === 'fit-width' ? at.fitWidth : at.fitPage
+    const enlarged = at.zoom > size * (1 + SNAP_TO_FIT)
+    const next = enlarged ? normal : Math.min(size * DOUBLE_TAP_ZOOM, MAX_ZOOM)
     zoomAround(at.point, x, y, next)
   })
   const onTap = useEffectEvent(() => {

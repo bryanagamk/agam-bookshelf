@@ -60,7 +60,7 @@ const fieldVariants = cva(
         vertical: ["flex-col [&>*]:w-full [&>.sr-only]:w-auto"],
         horizontal: [
           "flex-row items-center",
-          "[&>[data-slot=field-label]]:flex-auto",
+          "[&>[data-slot=field-label]]:min-h-11 [&>[data-slot=field-label]]:flex-auto dense:[&>[data-slot=field-label]]:min-h-9",
           "has-[>[data-slot=field-content]]:items-start has-[>[data-slot=field-content]]:[&>[role=checkbox],[role=radio]]:mt-px",
         ],
         responsive: [

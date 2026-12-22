@@ -8,15 +8,13 @@ export const THEME_CHOICES = ['auto', ...READER_THEMES] as const
 export type ReaderThemeChoice = (typeof THEME_CHOICES)[number]
 
 export interface ReaderPreferences {
-  zoom: Zoom
+  /** null: never chosen, so it depends on the screen (see `DocumentView`). */
+  zoom: Zoom | null
   theme: ReaderThemeChoice
 }
 
 export const PREFERENCES_KEY = 'agam.reader.preferences'
-export const DEFAULT_PREFERENCES: ReaderPreferences = {
-  zoom: 'fit-width',
-  theme: 'auto',
-}
+export const DEFAULT_PREFERENCES: ReaderPreferences = { zoom: null, theme: 'auto' }
 
 function isZoom(value: unknown): value is Zoom {
   return (

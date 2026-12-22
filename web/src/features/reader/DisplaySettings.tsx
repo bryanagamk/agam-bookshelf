@@ -82,7 +82,7 @@ export function DisplaySettings(props: DisplaySettingsProps) {
           type="single"
           spacing={1}
           aria-labelledby={`${id}-fit`}
-          className="grid w-full auto-cols-fr grid-flow-col rounded-xl bg-muted p-1"
+          className="grid w-full auto-cols-fr grid-flow-col rounded-xl bg-secondary p-1"
           value={String(props.zoom)}
           onValueChange={(value) => {
             const fit = FITS.find((option) => option.value === value)
@@ -93,7 +93,7 @@ export function DisplaySettings(props: DisplaySettingsProps) {
             <ToggleGroupItem
               key={value}
               value={value}
-              className="px-1 text-muted-foreground data-[state=on]:bg-popover data-[state=on]:text-foreground data-[state=on]:shadow-sm"
+              className="px-1 text-muted-foreground data-[state=on]:bg-segment data-[state=on]:text-foreground data-[state=on]:shadow-sm"
             >
               {label}
             </ToggleGroupItem>
