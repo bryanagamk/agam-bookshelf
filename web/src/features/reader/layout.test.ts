@@ -1,0 +1,121 @@
+import { describe, expect, it } from 'vitest'
+import {
+  anchorAt,
+  anchorTop,
+  canvasSize,
+  clampPage,
+  computeLayout,
+  currentPageAt,
+  MAX_CANVAS_PIXELS,
+  MAX_CANVAS_SIDE,
+  PAGE_GAP,
+  stepZoom,
+  visiblePages,
+  type Size,
+} from './layout'
+
+const letter: Size = { width: 612, height: 792 }
+const landscape: Size = { width: 792, height: 612 }
+const view: Size = { width: 1000, height: 800 }
+
+describe('computeLayout', () => {
+  it('fits every page to the width, also when page sizes differ', () => {
+    const layout = computeLayout(4, (n) => (n === 2 ? landscape : letter), 'fit-width', view)
+    for (const page of layout.pages) expect(page.width).toBeCloseTo(view.width - 2 * PAGE_GAP, -1)
+    expect(layout.width).toBe(view.width)
+  })
+
+  it('fits a whole page into the view', () => {
+    const [page] = computeLayout(1, () => letter, 'fit-page', view).pages
+    expect(page.height).toBeLessThanOrEqual(view.height - 2 * PAGE_GAP)
+    expect(page.width).toBeLessThanOrEqual(view.width)
+  })
+
+  it('uses 96 CSS px per inch at 100%', () => {
+    expect(computeLayout(1, () => letter, 1, view).pages[0]).toMatchObject({
+      width: 816,
+      height: 1056,
+    })
+  })
+})
+
+describe('virtualization', () => {
+  const layout = computeLayout(320, () => letter, 'fit-width', view)
+
+  it('needs only a few pages at any scroll position', () => {
+    for (let top = 0; top < layout.height - view.height; top += 977) {
+      const { first, last } = visiblePages(layout, top, view.height, 1)
+      expect(last - first + 1).toBeLessThanOrEqual(4)
+      const current = currentPageAt(layout, top, view.height)
+      expect(current).toBeGreaterThanOrEqual(first)
+      expect(current).toBeLessThanOrEqual(last)
+    }
+  })
+
+  it('reaches the last page at the very end, even when it is a short one', () => {
+    const short = computeLayout(9, (n) => (n === 9 ? { width: 612, height: 40 } : letter), 1, view)
+    expect(currentPageAt(short, short.height - view.height, view.height)).toBe(9)
+  })
+
+  it('takes the topmost page when several are fully visible', () => {
+    const small = computeLayout(20, () => letter, 0.25, view)
+    expect(currentPageAt(small, small.pages[4].top - PAGE_GAP, view.height)).toBe(5)
+  })
+})
+
+describe('anchor', () => {
+  const before = computeLayout(50, () => letter, 'fit-width', view)
+
+  it('keeps the position within the page across zoom, resize and size discovery', () => {
+    const top = before.pages[29].top + 0.4 * before.pages[29].height
+    const anchor = anchorAt(before, top)
+    for (const after of [
+      computeLayout(50, () => letter, 3, view),
+      computeLayout(50, () => letter, 'fit-width', { width: 360, height: 640 }),
+      computeLayout(50, (n) => (n < 10 ? landscape : letter), 'fit-width', view),
+    ]) {
+      const page = after.pages[29]
+      expect((anchorTop(after, anchor) - page.top) / page.height).toBeCloseTo(0.4, 5)
+    }
+  })
+
+  it('round-trips every scroll position, including the gaps between pages', () => {
+    for (let top = 0; top < 4000; top += 7) {
+      expect(anchorTop(before, anchorAt(before, top))).toBeCloseTo(top, 6)
+    }
+  })
+})
+
+describe('zoom and page numbers', () => {
+  it('steps from a fit zoom to the neighbouring step and stops at the limits', () => {
+    expect(stepZoom(1.19, 1)).toBe(1.25)
+    expect(stepZoom(1.19, -1)).toBe(1)
+    expect(stepZoom(1, 1)).toBe(1.25)
+    expect(stepZoom(5, 1)).toBe(5)
+    expect(stepZoom(0.25, -1)).toBe(0.25)
+  })
+
+  it('clamps page numbers', () => {
+    expect([0, -3, 7, 999, NaN].map((page) => clampPage(page, 10))).toEqual([1, 1, 7, 10, 1])
+  })
+})
+
+describe('canvasSize', () => {
+  it('uses the full device resolution when possible', () => {
+    expect(canvasSize({ width: 360, height: 480 }, 3, MAX_CANVAS_PIXELS)).toEqual({
+      width: 1080,
+      height: 1440,
+    })
+  })
+
+  it.each([
+    [4080, 5280],
+    [100, 60000],
+    [60000, 100],
+  ])('stays within browser limits for %i×%i', (width, height) => {
+    const size = canvasSize({ width, height }, 3, MAX_CANVAS_PIXELS)
+    expect(size.width * size.height).toBeLessThanOrEqual(MAX_CANVAS_PIXELS)
+    expect(Math.max(size.width, size.height)).toBeLessThanOrEqual(MAX_CANVAS_SIDE)
+    expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(1)
+  })
+})

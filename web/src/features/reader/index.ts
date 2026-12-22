@@ -1,0 +1,6 @@
+export { PdfReader, type PdfReaderProps } from './PdfReader'
+export type { PdfReaderHandle } from './DocumentView'
+export type { PageOverlayContext, RenderPageOverlay, TextLayerStatus } from './PageView'
+export type { ReaderError, ReaderErrorCode } from './pdf/errors'
+export type { ReaderTheme } from './preferences'
+export { documentOptions, loadPdfjs } from './pdf/pdfjs'

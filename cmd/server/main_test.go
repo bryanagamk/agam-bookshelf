@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
@@ -14,19 +15,14 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
-	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/config"
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
+	"github.com/bryanagamk/agam-bookshelf/internal/storage"
 )
-
-type fakeDB struct {
-	closed   atomic.Int32
-	closeErr error
-}
-
-func (*fakeDB) Ping(context.Context) error { return nil }
-func (f *fakeDB) Close() error             { f.closed.Add(1); return f.closeErr }
 
 func listen(t *testing.T) net.Listener {
 	t.Helper()
@@ -38,7 +34,7 @@ func listen(t *testing.T) net.Listener {
 }
 
 // startServe runs serve until a real SIGTERM, with one request in flight.
-func startServe(t *testing.T, db *fakeDB, timeout time.Duration, release <-chan struct{}) (served, response chan error) {
+func startServe(t *testing.T, timeout time.Duration, release <-chan struct{}) (served, response chan error) {
 	t.Helper()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM)
 	t.Cleanup(stop)
@@ -53,7 +49,7 @@ func startServe(t *testing.T, db *fakeDB, timeout time.Duration, release <-chan 
 	})
 	ln := listen(t)
 	served, response = make(chan error, 1), make(chan error, 1)
-	go func() { served <- serve(ctx, ln, h, db, slog.New(slog.DiscardHandler), timeout) }()
+	go func() { served <- serve(ctx, ln, h, slog.New(slog.DiscardHandler), timeout) }()
 	go func() {
 		resp, err := http.Get("http://" + ln.Addr().String())
 		if err == nil {
@@ -73,18 +69,13 @@ func startServe(t *testing.T, db *fakeDB, timeout time.Duration, release <-chan 
 	return served, response
 }
 
-func TestSIGTERMDrainsRequestsThenClosesDB(t *testing.T) {
-	db := &fakeDB{}
+func TestSIGTERMDrainsRequests(t *testing.T) {
 	release := make(chan struct{})
-	served, response := startServe(t, db, 10*time.Second, release)
-
+	served, response := startServe(t, 10*time.Second, release)
 	select {
 	case err := <-served:
 		t.Fatalf("serve returned with a request in flight: %v", err)
 	case <-time.After(100 * time.Millisecond):
-	}
-	if db.closed.Load() != 0 {
-		t.Fatal("database closed with a request in flight")
 	}
 	close(release)
 	if err := <-response; err != nil {
@@ -93,33 +84,176 @@ func TestSIGTERMDrainsRequestsThenClosesDB(t *testing.T) {
 	if err := <-served; err != nil {
 		t.Errorf("serve: %v", err)
 	}
-	if n := db.closed.Load(); n != 1 {
-		t.Errorf("database closed %d times, want 1", n)
-	}
 }
 
-func TestShutdownTimeoutStillClosesDB(t *testing.T) {
-	db := &fakeDB{closeErr: errors.New("close failed")}
-	served, response := startServe(t, db, 20*time.Millisecond, nil)
-	err := <-served
-	if !errors.Is(err, context.DeadlineExceeded) || !errors.Is(err, db.closeErr) || db.closed.Load() != 1 {
-		t.Errorf("err = %v, closed = %d", err, db.closed.Load())
+func TestShutdownTimeout(t *testing.T) {
+	served, response := startServe(t, 20*time.Millisecond, nil)
+	if err := <-served; !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("serve: %v", err)
 	}
 	if err := <-response; err == nil {
 		t.Error("stuck request succeeded")
 	}
 }
 
-func TestServeFailureClosesDB(t *testing.T) {
-	db := &fakeDB{}
+// After the timeout, handlers may still be running queries, because
+// http.Server.Close does not wait for them. Their queries must be interrupted
+// and rolled back before the database closes.
+func TestShutdownTimeoutInterruptsQueries(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "x.db")
+	log := slog.New(slog.DiscardHandler)
+	database, err := db.Open(context.Background(), path, log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	entered, wrote := make(chan struct{}), make(chan error, 1)
+	h := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		// The request body is never read, so net/http itself would not notice
+		// that the connection was closed.
+		wrote <- database.Write(r.Context(), func(tx *sql.Tx) error {
+			if _, err := tx.ExecContext(r.Context(), "INSERT INTO tags (name) VALUES ('unfinished')"); err != nil {
+				return err
+			}
+			close(entered)
+			_, err := tx.ExecContext(r.Context(), `INSERT INTO tags (name)
+				WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT x FROM c WHERE x < 0`)
+			return err
+		})
+	})
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	ln := listen(t)
+	served := make(chan error, 1)
+	go func() { served <- serve(ctx, ln, h, log, 50*time.Millisecond) }()
+	go func() {
+		if resp, err := http.Post("http://"+ln.Addr().String(), "text/plain", strings.NewReader("body")); err == nil {
+			_ = resp.Body.Close()
+		}
+	}()
+	<-entered
+	cancel()
+
+	if err := <-served; !errors.Is(err, context.DeadlineExceeded) {
+		t.Errorf("serve: %v", err)
+	}
+	if err := database.Close(); err != nil { // what run does next
+		t.Error(err)
+	}
+	if err := <-wrote; err == nil {
+		t.Error("the endless write succeeded")
+	}
+	wantCleanDB(t, path)
+}
+
+// wantCleanDB checks that the database was closed properly and has no tags.
+func wantCleanDB(t *testing.T, path string) {
+	t.Helper()
+	if _, err := os.Stat(path + "-wal"); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("WAL file left behind: %v", err)
+	}
+	d, err := db.Open(context.Background(), path, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = d.Close() }()
+	var integrity string
+	var migrations, tags int
+	err = d.Read().QueryRowContext(context.Background(), `SELECT (SELECT integrity_check FROM pragma_integrity_check),
+		(SELECT count(*) FROM schema_migrations), (SELECT count(*) FROM tags)`).Scan(&integrity, &migrations, &tags)
+	if err != nil || integrity != "ok" || migrations == 0 || tags != 0 {
+		t.Errorf("integrity %q, %d migrations, %d tags, %v", integrity, migrations, tags, err)
+	}
+}
+
+func TestServeFailure(t *testing.T) {
 	ln := listen(t)
 	_ = ln.Close()
-	if err := serve(context.Background(), ln, http.NotFoundHandler(), db, slog.New(slog.DiscardHandler), time.Second); err == nil {
+	if err := serve(context.Background(), ln, http.NotFoundHandler(), slog.New(slog.DiscardHandler), time.Second); err == nil {
 		t.Error("serve on a closed listener succeeded")
 	}
-	if db.closed.Load() != 1 {
-		t.Error("database not closed")
+}
+
+// setServerEnv is serverEnv for run in this process.
+func setServerEnv(t *testing.T) (port, dbPath string) {
+	t.Helper()
+	port, env := serverEnv(t)
+	for _, kv := range env {
+		k, v, _ := strings.Cut(kv, "=")
+		t.Setenv(k, v)
 	}
+	return port, os.Getenv("DB_PATH")
+}
+
+func TestRunClosesDatabaseOnEveryExit(t *testing.T) {
+	log := slog.New(slog.DiscardHandler)
+
+	t.Run("storage fails", func(t *testing.T) {
+		_, path := setServerEnv(t)
+		boom := errors.New("boom")
+		err := run(context.Background(), log, func(*config.Config, *slog.Logger) (storage.Storage, func(), error) {
+			if _, err := os.Stat(path + "-wal"); err != nil {
+				t.Errorf("database is not open yet: %v", err)
+			}
+			return nil, nil, boom
+		})
+		if !errors.Is(err, boom) {
+			t.Errorf("err = %v, want boom", err)
+		}
+		wantCleanDB(t, path)
+	})
+
+	// opener records whether storage was closed while the database was open.
+	opener := func(path string, closed *int) storageOpener {
+		return func(*config.Config, *slog.Logger) (storage.Storage, func(), error) {
+			return nil, func() {
+				*closed++
+				if _, err := os.Stat(path + "-wal"); err != nil {
+					t.Errorf("database was closed before storage: %v", err)
+				}
+			}, nil
+		}
+	}
+
+	t.Run("port in use", func(t *testing.T) {
+		port, path := setServerEnv(t)
+		ln, err := net.Listen("tcp", net.JoinHostPort(listenHost, port))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = ln.Close() }()
+		closed := 0
+		if err := run(context.Background(), log, opener(path, &closed)); !errors.Is(err, syscall.EADDRINUSE) || closed != 1 {
+			t.Errorf("err = %v, storage closed %d times", err, closed)
+		}
+		wantCleanDB(t, path)
+	})
+
+	t.Run("shutdown", func(t *testing.T) {
+		port, path := setServerEnv(t)
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		closed, done := 0, make(chan error, 1)
+		go func() { done <- run(ctx, log, opener(path, &closed)) }()
+		if status, body := getHealthz(t, port); status != http.StatusOK || strings.Contains(body, `"version":""`) {
+			t.Errorf("healthz = %d %s", status, body)
+		}
+		cancel()
+		if err := <-done; err != nil || closed != 1 {
+			t.Errorf("err = %v, storage closed %d times", err, closed)
+		}
+		wantCleanDB(t, path)
+	})
+
+	t.Run("invalid configuration", func(t *testing.T) {
+		_, path := setServerEnv(t)
+		t.Setenv("MAX_UPLOAD_MB", "many")
+		if err := run(context.Background(), log, openStorage); err == nil {
+			t.Error("invalid configuration accepted")
+		}
+		if _, err := os.Stat(path); err == nil {
+			t.Error("database was created before the configuration was checked")
+		}
+	})
 }
 
 // serverEnv is a complete environment with a free port.
@@ -157,36 +291,6 @@ func getHealthz(t *testing.T, port string) (status int, body string) {
 	}
 	t.Fatalf("server did not start: %v", err)
 	return 0, ""
-}
-
-func TestRun(t *testing.T) {
-	port, env := serverEnv(t)
-	for _, kv := range env {
-		k, v, _ := strings.Cut(kv, "=")
-		t.Setenv(k, v)
-	}
-	log := slog.New(slog.DiscardHandler)
-	ctx, cancel := context.WithCancel(context.Background())
-	defer cancel()
-	done := make(chan error, 1)
-	go func() { done <- run(ctx, log) }()
-	if status, body := getHealthz(t, port); status != http.StatusServiceUnavailable || strings.Contains(body, `"version":""`) {
-		t.Errorf("healthz = %d %s", status, body)
-	}
-
-	// A second server on the same port fails instead of hanging.
-	if err := run(ctx, log); !errors.Is(err, syscall.EADDRINUSE) {
-		t.Errorf("port in use: err = %v", err)
-	}
-	cancel()
-	if err := <-done; err != nil {
-		t.Errorf("run: %v", err)
-	}
-
-	t.Setenv("MAX_UPLOAD_MB", "many")
-	if err := run(context.Background(), log); err == nil {
-		t.Error("invalid configuration accepted")
-	}
 }
 
 func buildBinary(t *testing.T, args ...string) string {
@@ -267,9 +371,17 @@ func TestProductionBinary(t *testing.T) {
 		defer func() { _ = cmd.Process.Kill() }()
 
 		status, body := getHealthz(t, port)
-		// AB-003 connects the database and changes this to 200 / "db":"ok".
-		if status != http.StatusServiceUnavailable || !strings.Contains(body, `"db":"error","version":"v9.9.9"`) {
+		if status != http.StatusOK || !strings.Contains(body, `"status":"ok","db":"ok","version":"v9.9.9"`) {
 			t.Errorf("healthz = %d %s", status, body)
+		}
+		var path string
+		for _, kv := range env {
+			if p, ok := strings.CutPrefix(kv, "DB_PATH="); ok {
+				path = p
+			}
+		}
+		if _, err := os.Stat(path + "-wal"); err != nil {
+			t.Errorf("no WAL while running: %v", err)
 		}
 
 		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
@@ -281,5 +393,6 @@ func TestProductionBinary(t *testing.T) {
 		if !strings.Contains(out.String(), "shutdown complete") || strings.Contains(out.String(), "s3cr3t") {
 			t.Errorf("log:\n%s", out.String())
 		}
+		wantCleanDB(t, path)
 	})
 }
