@@ -624,3 +624,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-024, AB-031 (dari AB-042) | AB-024: tambah "Keluar" di `UserMenu`. AB-031: isi `title` dan halaman awal di `ReaderPage`. |
 | AB-038 (dari AB-042) | Uji di HP kelas bawah: `touchmove` non-passive di area scroll reader bisa menunda awal scroll. Toast tidak berhenti saat mendapat fokus keyboard. |
 | AB-003 (sisa, dari PR #12) | Pembatalan context tidak memotong tunggu `busy_timeout` di dalam SQLite: SIGTERM saat start bisa tertunda ±5 detik. Dampak kecil; tangani bila mengganggu di AB-039. |
+| AB-032 (dari AB-041) | Saat menjalankan uji wajib di laporan spike: pakai Safari di iPhone dan catat versinya. Bila A, B, atau D gagal bersama E, ulangi C di halaman putar. |
