@@ -1,0 +1,105 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { api } from '@/api/client'
+import { resetMockState } from '@/mocks/handlers'
+import { mockOperations } from '@/mocks/handlers.generated'
+import { server } from '@/mocks/node'
+import { createQueryClient } from './query-client'
+import { routes } from './routes'
+import { connectSession } from './session'
+
+beforeAll(() => {
+  vi.stubGlobal('scrollTo', () => {})
+  server.listen({ onUnhandledRequest: 'error' })
+})
+afterEach(() => {
+  server.resetHandlers()
+  resetMockState()
+})
+afterAll(() => server.close())
+
+function renderApp(path: string) {
+  const queryClient = createQueryClient()
+  const router = createMemoryRouter(routes, { initialEntries: [path] })
+  const disconnect = connectSession(router, queryClient)
+  render(
+    <QueryClientProvider client={queryClient}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return { router, queryClient, disconnect }
+}
+
+describe('routes', () => {
+  it.each([
+    ['/', 'Katalog'],
+    ['/books/1', 'Detail buku'],
+    ['/books/1/edit', 'Edit buku'],
+    ['/shelves', 'Rak'],
+    ['/shelves/1', 'Isi rak'],
+    ['/annotations', 'Anotasi'],
+    ['/admin', 'Kelola'],
+    ['/admin/upload', 'Unggah buku'],
+    ['/admin/users', 'Pengguna'],
+    ['/profile', 'Profil'],
+    ['/login', 'Masuk'],
+    ['/tidak/ada', 'Halaman tidak ditemukan'],
+  ])('%s shows "%s"', async (path, heading) => {
+    renderApp(path)
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
+    await waitFor(() => expect(document.title).toBe(`${heading} · Agam Bookshelf`))
+  })
+
+  it('moves focus to the main content after navigating', async () => {
+    renderApp('/')
+    await screen.findByRole('heading', { level: 1, name: 'Katalog' })
+    await userEvent.click(screen.getAllByRole('link', { name: 'Rak' })[0]!)
+    await screen.findByRole('heading', { level: 1, name: 'Rak' })
+    await waitFor(() => expect(document.activeElement?.id).toBe('main'))
+  })
+
+  it('shows admin links only to admins', async () => {
+    renderApp('/')
+    await screen.findByRole('link', { name: 'Budi' })
+    expect(screen.queryByRole('link', { name: 'Pengguna' })).toBeNull()
+
+    const getMe = mockOperations.find((op) => op.operationId === 'getMe')!
+    const admin = getMe.responses[0]!.examples.admin as Record<string, unknown>
+    server.use(http.get('*/api/auth/me', () => HttpResponse.json(admin)))
+    renderApp('/')
+    const link = await screen.findByRole('link', { name: 'Pengguna' })
+    expect(within(link.closest('aside')!).getByRole('link', { name: 'Unggah buku' })).toBeTruthy()
+  })
+})
+
+describe('expired session', () => {
+  it('redirects once to login, remembers the page and clears the cache', async () => {
+    await api.POST('/api/auth/logout')
+    const { router, queryClient } = renderApp('/books/1?tab=info')
+    queryClient.setQueryData(['rahasia'], 'data user lama')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Masuk' })).toBeTruthy()
+    expect(router.state.location.pathname + router.state.location.search).toBe(
+      `/login?next=${encodeURIComponent('/books/1?tab=info')}`,
+    )
+    await waitFor(() => expect(queryClient.getQueryData(['rahasia'])).toBeUndefined())
+
+    await api.GET('/api/auth/me')
+    expect(router.state.location.search).toBe(`?next=${encodeURIComponent('/books/1?tab=info')}`)
+  })
+
+  it('stays on the page for wrong login credentials', async () => {
+    const { router } = renderApp('/profile')
+    await screen.findByRole('heading', { level: 1, name: 'Profil' })
+    await api.POST('/api/auth/login', {
+      body: { email: 'budi@example.com', password: 'salah' },
+      headers: { 'x-mock-status': '401' },
+    })
+    expect(router.state.location.pathname).toBe('/profile')
+    expect(router.state.navigation.state).toBe('idle')
+  })
+})
