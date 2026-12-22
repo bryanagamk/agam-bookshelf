@@ -20,8 +20,10 @@ Yang bisa mengubahnya setelah uji di ponsel (langkah A–F ada di halaman uji):
 | Hasil di ponsel | Keputusan |
 | :--- | :--- |
 | A, B, D, E pas di iOS dan Android | Rekomendasi tetap; mode ketuk boleh ditunda |
-| B atau D meleset di salah satu | Mode ketuk menjadi default di platform itu |
-| C juga meleset | Berhenti dan rancang ulang sebelum AB-032 dimulai |
+| A, B, atau D gagal di salah satu | Mode ketuk menjadi default di platform itu |
+| Hanya E gagal | Rekomendasi tetap; halaman putar dicatat sebagai batasan seleksi bawaan, pakai mode ketuk di sana |
+| Hanya C gagal | Seleksi bawaan saja; mode ketuk tidak dibuat sebelum penyebabnya jelas |
+| C gagal bersama A, B, atau D | Berhenti dan rancang ulang sebelum AB-032 dimulai |
 | F gagal (gulir/usap ikut memilih kata) | Mode ketuk perlu tombol masuk/keluar yang jelas |
 
 ## Hasil per browser
@@ -43,17 +45,21 @@ di jari.
 PDF: `testdata/pdf/text-with-metadata.pdf`, teks 12 pt. Halaman putar dibuat dengan menyisipkan
 `/Rotate` ke PDF yang sama, karena testdata tidak punya halaman putar.
 
-**Presisi rect terhadap glyph di canvas** (10 kata, zoom pas-lebar 404 px dan 300%):
+**Presisi rect terhadap glyph di canvas** (10 kata, lebar halaman 404 px dan 1224 px).
+Semua persentase zoom di laporan ini relatif terhadap pas-lebar di ponsel (404 px = 100%). Di toolbar
+pembaca, 816 px (200% di sini) tertulis 100% dan 1224 px (300% di sini) tertulis 150%.
+
 
 | Kondisi | Hasil |
 | :--- | :--- |
-| DPR 1 / 2 / 2,625 / 3 | tinta terpotong ≤ 0,5 px, ruang kosong berlebih ≤ 2 px |
+| DPR 1 / 2 / 2,625 / 3, font Liberation Sans (kasus terbaik) | tinta terpotong ≤ 0,5 px, ruang kosong berlebih ≤ 2 px |
 | Rect ternormalisasi antar zoom dan DPR | selisih ≤ 0,0012 lebar/tinggi halaman |
 | Putar 90° / 180° / 270° | selisih ≤ 0,0006 dari halaman tegak; 3 baris → 3 rect |
 | Font sans-serif perangkat = Inter | geser ≤ 0,0022 |
-| Font sans-serif perangkat = DejaVu Sans (sangat lebar) | geser ≤ 0,0037, sekitar 1,5 px pada teks 8 px |
+| Font sans-serif perangkat = DejaVu Sans (sangat lebar) | geser sampai 0,0042, yaitu 1,68 px pada teks 8 px (108 kata, diukur saat review) |
 
-Text layer memakai font perangkat, bukan font PDF. Lebar baris disamakan oleh pdf.js, tetapi posisi kata
+Angka ≤ 0,5 px berlaku bila font perangkat bermetrik sama dengan font PDF, seperti Liberation Sans untuk
+Helvetica. Text layer memakai font perangkat, bukan font PDF. Lebar baris disamakan oleh pdf.js, tetapi posisi kata
 di tengah baris bisa bergeser sedikit. Font bawaan Android dan iOS berbeda dari yang diuji di sini.
 
 **Ketepatan ketukan**, dengan galat jari acak (simpangan baku per sumbu, 20 ketukan per sel):
@@ -96,6 +102,7 @@ kanan-ke-kiri, dan CJK.
   konsisten: [pdf.js #17923](https://github.com/mozilla/pdf.js/pull/17923).
 - Seleksi yang meloncat saat jari melewati area kosong dilaporkan di Firefox Android, dan pelapor menyebut
   Chrome Android serta Safari iOS juga: [pdf.js #17912](https://github.com/mozilla/pdf.js/issues/17912).
+  Laporan itu ditutup oleh #17923 (Mei 2024), yang tidak memperbaiki Safari mobile.
 
 **[dugaan]** Risiko terbesar adalah langkah B di iOS Safari. Pembaca kita memakai teknik yang sama dengan
 pdf.js, dan sumber di atas menyebut teknik itu tidak memperbaiki Safari mobile.
