@@ -166,7 +166,9 @@
   }
 }
 
-.agam-chrome[data-visible='false'] {
+.agam-chrome[data-visible='false'],
+/* Sheets do not dim the page, so controls that cannot be used meanwhile must not look usable. */
+.agam-reader:has([data-slot='sheet-content'][data-state='open']) .agam-chrome {
   > .agam-chrome-top,
   > .agam-chrome-bottom {
     opacity: 0;

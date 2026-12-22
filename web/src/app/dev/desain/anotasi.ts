@@ -1,4 +1,26 @@
 import type { Box } from './data'
+import './sampul.css'
+
+/** Huruf isi PDF contoh; `findText` baru tepat setelah ini selesai dimuat. */
+export const bookFontReady = Promise.all([
+  document.fonts.load('16px Literata'),
+  document.fonts.load('italic 16px Literata'),
+])
+
+const ruler = document.createElement('canvas').getContext('2d')
+
+/**
+ * Letak batas huruf menurut huruf bukunya. Lapisan teks pdf.js memakai huruf pengganti yang hanya
+ * disamakan lebarnya per potongan, jadi `getClientRects` di tengah potongan meleset beberapa piksel.
+ */
+function edgeOf(node: Node, offset: number): number | null {
+  const text = node.textContent ?? ''
+  const rect = node.nodeType === Node.TEXT_NODE && node.parentElement?.getBoundingClientRect()
+  if (!rect || !ruler || !text) return null
+  ruler.font = '16px Literata'
+  const ratio = ruler.measureText(text.slice(0, offset)).width / ruler.measureText(text).width
+  return rect.left + ratio * rect.width
+}
 
 const pageBox = (page: Element) => page.getBoundingClientRect()
 
@@ -25,10 +47,19 @@ function boxesOn(page: Element, range: Range): Box[] {
     line.top = Math.min(line.top, rect.top)
     line.bottom = Math.max(line.bottom, rect.bottom)
   }
+  const first = lines[0]
+  const last = lines.at(-1)
+  if (first && page.contains(range.startContainer)) {
+    first.left = edgeOf(range.startContainer, range.startOffset) ?? first.left
+  }
+  if (last && page.contains(range.endContainer)) {
+    last.right = edgeOf(range.endContainer, range.endOffset) ?? last.right
+  }
   return lines.map((line) => ({
-    x: (line.left - area.left) / area.width,
+    // Satu piksel longgar di kiri dan kanan supaya goresan huruf paling tepi ikut tertutup.
+    x: (line.left - 1 - area.left) / area.width,
     y: (line.top - area.top) / area.height,
-    width: (line.right - line.left) / area.width,
+    width: (line.right - line.left + 2) / area.width,
     height: (line.bottom - line.top) / area.height,
   }))
 }

@@ -24,7 +24,7 @@ import {
 } from '@/features/reader'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
-import { findText, readSelection, type SelectedText } from './anotasi'
+import { bookFontReady, findText, readSelection, type SelectedText } from './anotasi'
 import {
   bookPath,
   BOOKMARKS,
@@ -224,13 +224,21 @@ interface HighlightLayerProps {
 
 function HighlightLayer({ context, highlights, emphasized, onOpen }: HighlightLayerProps) {
   const { textLayer, textLayerStatus } = context
+  const [fontReady, setFontReady] = useState(false)
+  useEffect(() => {
+    let current = true
+    void bookFontReady.finally(() => current && setFontReady(true))
+    return () => {
+      current = false
+    }
+  }, [])
   const quotes = highlights.filter((item) => item.boxes.length === 0)
   const wanted = JSON.stringify(quotes.map(({ id, text }) => [id, text]))
   const found = useMemo<Record<string, Box[]>>(() => {
-    if (!textLayer || textLayerStatus !== 'ready') return {}
+    if (!fontReady || !textLayer || textLayerStatus !== 'ready') return {}
     const entries = JSON.parse(wanted) as [id: string, text: string][]
     return Object.fromEntries(entries.map(([id, text]) => [id, findText(textLayer, text)]))
-  }, [textLayer, textLayerStatus, wanted])
+  }, [fontReady, textLayer, textLayerStatus, wanted])
 
   return highlights.map((item) => (
     <button

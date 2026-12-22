@@ -23,6 +23,7 @@ export function ReaderPanel(props: ReaderPanelProps) {
   return (
     <BottomSheet
       expandable
+      overlay="clear"
       open={props.open}
       onClose={props.onClose}
       title={props.title}

@@ -151,7 +151,7 @@ export function MobileChrome(props: MobileChromeProps) {
         onClose={() => setGoToOpen(false)}
         onGoToPage={onGoToPage}
       />
-      {/* No dimming: the page behind shows what the choice looks like. */}
+      {/* Like every sheet here: the page stays bright, the controls above it leave (reader.css). */}
       <BottomSheet
         open={displayOpen}
         onClose={() => setDisplayOpen(false)}
