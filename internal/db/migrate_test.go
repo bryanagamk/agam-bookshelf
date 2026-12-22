@@ -211,7 +211,9 @@ func TestOpenConcurrentlyAppliesOnce(t *testing.T) {
 func TestOpenWaitsForWriterBeforeWAL(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "x.db")
-	other, err := sql.Open("sqlite", "file:"+path)
+	// COMMIT needs an exclusive lock and may meet the short read lock of a
+	// connection attempt, so this writer needs a busy_timeout too.
+	other, err := sql.Open("sqlite", dsn("file:"+path, url.Values{}))
 	if err != nil {
 		t.Fatal(err)
 	}
