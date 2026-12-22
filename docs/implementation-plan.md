@@ -201,7 +201,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-003 · Layer database, migrasi & FTS5
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
 | **Deskripsi** | `modernc.org/sqlite` dengan PRAGMA sesuai PRD §4, runner migrasi embedded, seluruh skema PRD §4 (termasuk `sessions`, `tags`, `bookmarks`, `highlights`, `notes`, dan 3 tabel FTS *external content*). Helper transaksi + helper sinkronisasi FTS (`insert`/`delete`/`update`) + fixture DB in-memory untuk test. Satu koneksi writer + pool reader. |
 | **DoD** | • Migrasi otomatis saat startup dan idempoten.<br>• Test cascade delete (hapus buku → anotasi, progres, shelf entry ikut terhapus).<br>• Test helper FTS: insert/update/delete tetap konsisten dengan tabel sumber.<br>• Tidak ada `database is locked` pada test tulis paralel. |
 
@@ -495,7 +495,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
 | AB-001 | Scaffold monorepo | OPS | 0 | S | — | Done |
 | AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | Done |
-| AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | In Progress |
+| AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | In Review |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
 | AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Review |
@@ -595,3 +595,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-033 (dari AB-011) | Toolbar reader di 360 px sudah dua baris bila PDF punya outline: rapikan sebelum menambah tombol bookmark. |
 | AB-037 (dari AB-011) | CSP untuk reader: `worker-src 'self'`, `'wasm-unsafe-eval'` (JPEG2000/JBIG2), mungkin `font-src data: blob:`. Perkiraan, belum diuji dengan CSP aktif. |
 | AB-038 (dari AB-011) | Seleksi, geometri text layer, dan virtualisasi reader baru diuji lewat script sekali jalan: masukkan ke E2E. |
+| AB-013 s/d AB-023 (dari AB-003) | Panggil `dbtest.CheckFTS` di setiap test yang menulis `books`, `highlights`, atau `notes`: tulis teks terindeks tanpa helper tetap merusak indeks tanpa error. |
