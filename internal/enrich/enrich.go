@@ -1,0 +1,289 @@
+// Package enrich looks up book metadata for the "Fetch Info" button: Open
+// Library first, Google Books as fallback. It only returns candidates and
+// stores nothing. The JSON form of Result is EnrichResponse in
+// api/components/schemas/books.yaml.
+package enrich
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"net/url"
+	"strings"
+	"sync"
+	"time"
+)
+
+var (
+	// ErrNoQuery means that there is neither a valid ISBN nor a usable title.
+	ErrNoQuery = errors.New("enrich: no valid ISBN and no title to search for")
+	// ErrUnavailable means that every provider failed. It wraps their errors.
+	ErrUnavailable = errors.New("enrich: all providers failed")
+)
+
+// Source names a provider.
+type Source string
+
+// The providers.
+const (
+	OpenLibrary Source = "open_library"
+	GoogleBooks Source = "google_books"
+)
+
+// Query says what to search for. A valid ISBN is enough and wins over title and
+// author; an author alone is not enough.
+type Query struct {
+	ISBN, Title, Author string
+}
+
+// EffectiveQuery is the cleaned query. The ISBN has 13 digits, or is nil if the
+// given one was not valid. If it is set, title and author were not searched for.
+type EffectiveQuery struct {
+	ISBN   *string `json:"isbn"`
+	Title  *string `json:"title"`
+	Author *string `json:"author"`
+}
+
+// Candidate is one match. What the provider does not know is nil. All values
+// satisfy the constraints of BookUpdate.
+type Candidate struct {
+	Source        Source   `json:"source"`
+	SourceID      string   `json:"source_id"`
+	Title         *string  `json:"title"`
+	Authors       []string `json:"authors"` // never nil
+	Description   *string  `json:"description"`
+	ISBN          *string  `json:"isbn"` // 13 digits
+	Publisher     *string  `json:"publisher"`
+	PublishedYear *int     `json:"published_year"`
+	Language      *string  `json:"language"` // BCP 47
+	CoverImageURL *string  `json:"cover_image_url"`
+}
+
+// Result has at most 10 candidates, all from the same provider, best first.
+type Result struct {
+	Query      EffectiveQuery `json:"query"`
+	Candidates []Candidate    `json:"candidates"` // never nil
+	// Warnings are failures that did not prevent a result, for the log.
+	Warnings []error `json:"-"`
+}
+
+const (
+	maxCandidates = 10
+	maxResponse   = 512 << 10 // usual responses have less than 50 KB
+	maxRedirects  = 3
+	// userAgent deliberately does not identify the project or its owner.
+	userAgent = "book-metadata-client/1.0"
+
+	// totalTimeout includes the fallback, which has at least the difference.
+	totalTimeout       = 5 * time.Second
+	openLibraryTimeout = 3 * time.Second
+)
+
+// Client queries the providers. The zero value is ready to use. A Client is
+// safe for concurrent use if its fields are not changed.
+type Client struct {
+	HTTPClient     *http.Client // its CheckRedirect is not used
+	OpenLibraryURL string       // default https://openlibrary.org
+	GoogleBooksURL string       // default https://www.googleapis.com
+	// GoogleAPIKey is optional, but Google may refuse requests without one.
+	GoogleAPIKey string
+
+	total, openLibrary time.Duration // for tests
+}
+
+// Search asks Open Library, and Google Books if that fails, takes too long or
+// finds nothing. Finding nothing is not an error. If at least one provider
+// answered, failures are in Result.Warnings; if none did, the error is
+// ErrUnavailable. If ctx ends first, the error is that of ctx.
+func (c *Client) Search(ctx context.Context, q Query) (Result, error) {
+	s, ok := newSearch(q)
+	if !ok {
+		return Result{}, ErrNoQuery
+	}
+	parent := ctx
+	ctx, cancel := context.WithTimeout(ctx, orDefault(c.total, totalTimeout))
+	defer cancel()
+
+	res := Result{Query: s.effective(), Candidates: []Candidate{}}
+	answered := false
+	for _, p := range []struct {
+		source  Source
+		timeout time.Duration
+		search  func(context.Context, search) (candidates []Candidate, warnings []error, err error)
+	}{
+		{OpenLibrary, orDefault(c.openLibrary, openLibraryTimeout), c.searchOpenLibrary},
+		{GoogleBooks, orDefault(c.total, totalTimeout), c.searchGoogleBooks},
+	} {
+		pctx, cancel := context.WithTimeout(ctx, p.timeout)
+		found, warnings, err := p.search(pctx, s)
+		cancel()
+		if parent.Err() != nil {
+			return Result{}, parent.Err()
+		}
+		if err != nil {
+			warnings = append(warnings, err)
+		}
+		for _, w := range warnings {
+			res.Warnings = append(res.Warnings, fmt.Errorf("%s: %w", p.source, w))
+		}
+		answered = answered || err == nil
+		if found = selectCandidates(found); len(found) > 0 {
+			res.Candidates = found
+			return res, nil
+		}
+	}
+	if !answered {
+		return Result{}, fmt.Errorf("%w: %w", ErrUnavailable, errors.Join(res.Warnings...))
+	}
+	return res, nil
+}
+
+func orDefault[T comparable](v, def T) T {
+	var zero T
+	if v == zero {
+		return def
+	}
+	return v
+}
+
+// search is a cleaned query: either isbn or title is set.
+type search struct{ isbn, title, author string }
+
+func newSearch(q Query) (search, bool) {
+	s := search{title: cleanLine(q.Title, maxTitle), author: cleanLine(q.Author, maxName)}
+	s.isbn, _ = NormalizeISBN(q.ISBN)
+	return s, s.isbn != "" || searchWords(s.title) != ""
+}
+
+func (s search) effective() EffectiveQuery {
+	return EffectiveQuery{ISBN: optional(s.isbn), Title: optional(s.title), Author: optional(s.author)}
+}
+
+// searchWords removes the query syntax of both providers from s, so that a
+// title such as `Go: "The Good" (1-2) OR else` is searched for as plain words.
+func searchWords(s string) string {
+	words := strings.FieldsFunc(s, func(r rune) bool {
+		return r <= ' ' || strings.ContainsRune(`+-&|!(){}[]^"~*?:\/<>=,;`, r)
+	})
+	kept := words[:0]
+	for _, w := range words {
+		if w == "AND" || w == "OR" || w == "NOT" || w == "TO" {
+			w = strings.ToLower(w)
+		}
+		kept = append(kept, w)
+	}
+	return strings.Join(kept, " ")
+}
+
+// selectCandidates drops duplicates and candidates without title.
+func selectCandidates(all []Candidate) []Candidate {
+	var kept []Candidate
+	seen := map[string]bool{}
+	for _, c := range all {
+		if c.Title == nil || c.SourceID == "" {
+			continue
+		}
+		// Editions that differ in what the user can see are kept.
+		author, year := "", 0
+		if len(c.Authors) > 0 {
+			author = c.Authors[0]
+		}
+		if c.PublishedYear != nil {
+			year = *c.PublishedYear
+		}
+		keys := []string{"id " + c.SourceID, strings.ToLower(fmt.Sprintf("book %q %q %q %q %d",
+			*c.Title, author, value(c.Publisher), value(c.Language), year))}
+		if c.ISBN != nil {
+			keys = append(keys, "isbn "+*c.ISBN)
+		}
+		duplicate := false
+		for _, k := range keys {
+			duplicate = duplicate || seen[k]
+			seen[k] = true
+		}
+		if duplicate {
+			continue
+		}
+		if kept = append(kept, c); len(kept) == maxCandidates {
+			break
+		}
+	}
+	return kept
+}
+
+// getJSON fetches base+path. Errors do not contain the API key.
+func (c *Client) getJSON(ctx context.Context, base, path string, params url.Values, header http.Header, v any) error {
+	u := strings.TrimRight(base, "/") + path
+	if len(params) > 0 {
+		u += "?" + params.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return err
+	}
+	for k, values := range header {
+		req.Header[k] = values
+	}
+	req.Header.Set("User-Agent", userAgent)
+	req.Header.Set("Accept", "application/json")
+
+	client := http.Client{}
+	if c.HTTPClient != nil {
+		client = *c.HTTPClient
+	}
+	client.CheckRedirect = checkRedirect
+	resp, err := client.Do(req)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("status %d", resp.StatusCode)
+	}
+	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
+	if err != nil {
+		return fmt.Errorf("read response: %w", err)
+	}
+	if len(b) > maxResponse {
+		return fmt.Errorf("response larger than %d bytes", maxResponse)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// This cannot be interrupted, but is quick: see list.
+	if err := json.Unmarshal(b, v); err != nil {
+		return fmt.Errorf("decode response: %w", err)
+	}
+	return nil
+}
+
+func checkRedirect(req *http.Request, via []*http.Request) error {
+	first := via[0].URL
+	if req.URL.Host != first.Host || req.URL.Scheme != first.Scheme {
+		return fmt.Errorf("redirect to another host: %s", req.URL.Host)
+	}
+	if len(via) > maxRedirects {
+		return errors.New("too many redirects")
+	}
+	return nil
+}
+
+// each runs f for 0..n-1 at the same time and returns the errors.
+func each(n int, f func(i int) error) []error {
+	errs := make([]error, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() { errs[i] = f(i) })
+	}
+	wg.Wait()
+	var failed []error
+	for _, err := range errs {
+		if err != nil {
+			failed = append(failed, err)
+		}
+	}
+	return failed
+}
