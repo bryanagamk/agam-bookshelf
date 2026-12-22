@@ -208,7 +208,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-004 · Config, logging, health & auth stub
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Loader env var (PRD §5) dengan validasi *fail-fast*, `slog` JSON, middleware request-id/recover/log, `GET /healthz`, graceful shutdown. Definisikan interface `auth.CurrentUser(ctx)` dan `RequireRole`, beserta **middleware stub** (`X-Dev-User: <id>:<role>`) yang hanya aktif dengan build tag `dev`. |
 | **DoD** | • Server menolak start jika env wajib kosong.<br>• `/healthz` mengembalikan status DB.<br>• SIGTERM menutup DB dengan bersih.<br>• Build produksi terbukti tidak mengandung stub (test build tag). |
 
@@ -496,7 +496,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-001 | Scaffold monorepo | OPS | 0 | S | — | Done |
 | AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | Done |
 | AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | To Do |
-| AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | In Review |
+| AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | In Progress |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | In Progress |
 | AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | To Do |
 | AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | To Do |
