@@ -311,7 +311,7 @@ function HighlightMenu(props: HighlightMenuProps) {
             key={id}
             variant="ghost"
             size="icon"
-            className="w-10 rounded-full dense:size-10"
+            className="rounded-full max-[23.75rem]:w-10 dense:size-10"
             aria-label={`Tandai ${label.toLowerCase()}`}
             aria-pressed={props.color === id}
             onClick={() => props.onColor(id)}
