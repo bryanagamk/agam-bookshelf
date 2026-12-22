@@ -117,7 +117,9 @@ export async function openPdf(
     ...documentOptions(),
     range: transport,
     rangeChunkSize: CHUNK_SIZE,
-    // Fetch only what the pages on screen need: a 500 MB book must not be pulled into a phone.
+    // Fetch what is needed instead of the whole file in the background. This does not bound the
+    // download: for a flat page tree pdf.js reads every page object on opening, and if those are
+    // spread between the page contents, that is most of the file.
     disableStream: true,
     disableAutoFetch: true,
   })

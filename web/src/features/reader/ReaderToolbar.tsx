@@ -13,6 +13,8 @@ interface ReaderToolbarProps {
   preferences: ReaderPreferences
   onPreferencesChange: (change: Partial<ReaderPreferences>) => void
   onGoToPage: (page: number) => void
+  /** Moves focus from the page field to the document. */
+  onFocusDocument: () => void
   hasOutline: boolean
   outlineOpen: boolean
   onToggleOutline: () => void
@@ -28,6 +30,7 @@ export function ReaderToolbar({
   preferences,
   onPreferencesChange,
   onGoToPage,
+  onFocusDocument,
   hasOutline,
   outlineOpen,
   onToggleOutline,
@@ -66,7 +69,12 @@ export function ReaderToolbar({
         >
           <ChevronLeft size={20} aria-hidden="true" />
         </button>
-        <PageInput page={page} pageCount={pageCount} onGoToPage={onGoToPage} />
+        <PageInput
+          page={page}
+          pageCount={pageCount}
+          onGoToPage={onGoToPage}
+          onFocusDocument={onFocusDocument}
+        />
         <button
           type="button"
           className="agam-button"
@@ -110,7 +118,9 @@ export function ReaderToolbar({
   )
 }
 
-function PageInput(props: { page: number; pageCount: number; onGoToPage: (page: number) => void }) {
+function PageInput(
+  props: Pick<ReaderToolbarProps, 'page' | 'pageCount' | 'onGoToPage' | 'onFocusDocument'>,
+) {
   /** What the user is typing; null while the field just mirrors the current page. */
   const [draft, setDraft] = useState<string | null>(null)
   const commit = () => {
@@ -124,7 +134,8 @@ function PageInput(props: { page: number; pageCount: number; onGoToPage: (page: 
       className="agam-page-input"
       onSubmit={(event) => {
         event.preventDefault()
-        commit()
+        // Leaving the field commits it, and the arrow keys then turn pages again.
+        props.onFocusDocument()
       }}
     >
       <input

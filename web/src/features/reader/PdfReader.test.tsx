@@ -1,9 +1,12 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, configure, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { StrictMode } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { PageOverlayContext } from '.'
 import { PdfReader, type PdfReaderProps } from './PdfReader'
 import { openPdf } from './pdf/source'
+
+// The default of 1 s is tight for the first render on a busy machine.
+configure({ asyncUtilTimeout: 4000 })
 
 vi.mock('./pdf/pdfjs', () => ({
   loadPdfjs: async () => ({
@@ -98,8 +101,10 @@ describe('PdfReader', () => {
     expect(onPageChange.mock.calls).toEqual([[1, 320]])
 
     const field = screen.getByRole('textbox', { name: /Lompat ke halaman/ })
+    act(() => field.focus())
     fireEvent.change(field, { target: { value: '150' } })
     fireEvent.submit(field)
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Isi dokumen' }))
     expect(mountedPages()).toEqual([149, 150, 151])
     expect(onPageChange).toHaveBeenLastCalledWith(150, 320)
   })

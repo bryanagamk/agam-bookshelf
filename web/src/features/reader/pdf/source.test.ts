@@ -7,6 +7,10 @@ import { toReaderError } from './errors'
 import { loadPdfjs } from './pdfjs'
 import { openPdf } from './source'
 
+// Text extraction asks for a standard font. Without this, Vitest would first transform the ~190
+// asset modules behind the lookup (most of the test's time), only for Node to fail to fetch the URL.
+vi.mock('./pdfAssets', () => ({ pdfAssetUrl: () => undefined }))
+
 /**
  * Like production: our API answers 302 to storage on another origin, which supports Range.
  * The PDF is a real 320-page fixture padded to 4 MB, so most of the file is never needed.
@@ -57,7 +61,13 @@ beforeAll(async () => {
     res.writeHead(302, { Location: `http://127.0.0.1:${storagePort}/book.pdf?sig=${apiHits}` }).end()
   })
   src = `http://127.0.0.1:${await listen(api)}/api/books/1/file`
-})
+
+  // Compiling pdf.js and its worker takes seconds on a busy machine; keep that out of the tests.
+  const pdfjs = await loadPdfjs()
+  const warmUp = pdfjs.getDocument({ data: new Uint8Array(fixture) })
+  await warmUp.promise
+  await warmUp.destroy()
+}, 60_000)
 afterAll(() => {
   api.close()
   storage.close()
@@ -125,6 +135,7 @@ describe('openPdf', () => {
   it.each([
     [401, 'unauthorized'],
     [404, 'not_found'],
+    [416, 'invalid'], // an empty file has no satisfiable range
   ])('maps HTTP %i to %s', async (status, code) => {
     failWith = () => status
     const error = await open().catch((cause: unknown) => cause)

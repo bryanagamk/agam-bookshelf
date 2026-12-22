@@ -21,6 +21,8 @@ export function toReaderError(cause: unknown): ReaderError {
   if (cause instanceof HttpError) {
     const { status } = cause
     if (status === 401 || status === 403) return { code: 'unauthorized', status, cause }
+    // We always ask for the first bytes, so an unsatisfiable range means the file is empty.
+    if (status === 416) return { code: 'invalid', status, cause }
     if (status === 404 || status === 410) return { code: 'not_found', status, cause }
     return { code: 'network', status, cause }
   }
