@@ -264,7 +264,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-041 · Spike seleksi teks mobile
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-011 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-011 · **Status** `Done` |
 | **Deskripsi** | Prototipe *throwaway* di `web/src/features/annotations/spike`: seleksi teks pada text layer pdf.js lalu diubah menjadi rect ternormalisasi di **iOS Safari** dan **Android Chrome** (perangkat asli atau BrowserStack/emulator). Jika seleksi native tidak presisi, uji fallback mode **"tap kata awal → tap kata akhir"**. Hasilnya berupa rekomendasi pendekatan untuk AB-032. |
 | **DoD** | • Laporan singkat `docs/spikes/mobile-selection.md` berisi hasil per browser, rekaman/screenshot, dan pendekatan yang dipilih.<br>• Pendekatan disetujui di Gate 1.<br>• Kode spike tidak di-merge ke jalur produksi (hanya laporan). |
 
@@ -511,7 +511,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | Done |
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | Done |
-| AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | In Review |
+| AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | Done |
 | AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | Done |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
@@ -627,3 +627,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-032 (dari AB-041) | Saat menjalankan uji wajib di laporan spike: pakai Safari di iPhone dan catat versinya. Bila A, B, atau D gagal bersama E, ulangi C di halaman putar. |
 | AB-038 (sisa, dari review AB-042) | Halaman yang sudah lebih kecil dari ukuran pas melompat ke ukuran pas pada cubitan pertama; usulan (belum diuji): `Math.min(fitWidth, fitPage, from)` di `onPinch`. Test tata letak bilah reader di 768–1024 px perlu masuk E2E karena test sekarang hanya mencocokkan teks CSS. Uji ketuk dua kali dan cubit di Safari iOS dan Android asli. |
 | AB-039 (dari AB-042) | `THIRD_PARTY_NOTICES.txt` baru memuat shadcn dan font; tambahkan pustaka npm lain yang ikut di-bundle (React, Radix, pdf.js). |
+| AB-032 (syarat wajib, dari AB-041) | Uji di Android Chrome asli belum dilakukan di spike; pemilik menyetujui pemindahannya ke sini pada 2026-12-22. AB-032 tidak boleh `Done` sebelum daftar uji wajib di `docs/spikes/mobile-selection.md` lolos di Android dan iPhone. |
