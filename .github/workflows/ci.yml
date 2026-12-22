@@ -97,3 +97,22 @@ jobs:
         run: |
           test -f web/dist/app/index.html
           CGO_ENABLED=0 go build -o bin/server ./cmd/server
+
+  ci-docker:
+    name: ci-docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: shellcheck
+        run: shellcheck entrypoint.sh scripts/docker-size.sh scripts/docker-smoke.sh
+
+      - name: build image
+        run: make docker-build IMAGE=agam-bookshelf:ci
+
+      - name: image size < 50 MB (compressed layers)
+        run: scripts/docker-size.sh agam-bookshelf:ci 50
+
+      - name: container smoke test
+        run: scripts/docker-smoke.sh agam-bookshelf:ci

@@ -1,0 +1,14 @@
+# Litestream config, installed as /etc/litestream.yml. ${VAR} is expanded by
+# Litestream at startup. Only used when entrypoint.sh enables backups.
+# Minimal on purpose: retention, sync interval and the restore test are AB-012.
+dbs:
+  - path: "${DB_PATH}"
+    replica:
+      type: s3
+      bucket: "${LITESTREAM_BUCKET}"
+      path: db
+      endpoint: "${LITESTREAM_ENDPOINT}"
+      region: auto # Cloudflare R2
+      force-path-style: true
+      access-key-id: "${R2_ACCESS_KEY_ID}"
+      secret-access-key: "${R2_SECRET_ACCESS_KEY}"

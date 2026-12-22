@@ -6,13 +6,14 @@ GOLANGCI_LINT_VERSION ?= v2.12.2
 BIN        := bin/server
 WEB        := web
 PORT       ?= 8080
+IMAGE      ?= agam-bookshelf:local
 GO_LDFLAGS := -s -w
 
 .DEFAULT_GOAL := help
 
 .PHONY: help
 help: ## Show available targets
-	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-13s\033[0m %s\n", $$1, $$2}'
 
 # Install web dependencies only when the lockfile changed.
 $(WEB)/node_modules/.modules.yaml: $(WEB)/package.json $(WEB)/pnpm-lock.yaml
@@ -45,6 +46,15 @@ web-build: $(WEB)/node_modules/.modules.yaml ## Build the SPA into web/dist/app
 build: web-build ## Build the SPA and a single static binary with it embedded (bin/server)
 	CGO_ENABLED=0 go build -trimpath -ldflags="$(GO_LDFLAGS)" -o $(BIN) ./cmd/server
 	@echo "built $(BIN)"
+
+.PHONY: docker-build
+docker-build: ## Build the production image (IMAGE, default agam-bookshelf:local)
+	docker build -t $(IMAGE) .
+
+.PHONY: docker-check
+docker-check: ## Check image size (< 50 MB compressed) and smoke-test the container
+	scripts/docker-size.sh $(IMAGE)
+	scripts/docker-smoke.sh $(IMAGE)
 
 .PHONY: test
 test: $(WEB)/node_modules/.modules.yaml ## Run Go and web tests
