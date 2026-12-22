@@ -229,7 +229,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-007 · Client Fetch Info
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Package `internal/enrich`: cari via ISBN atau judul+penulis ke Open Library (utama) dan Google Books (fallback). Hasil dinormalisasi menjadi daftar kandidat metadata. |
 | **DoD** | • Timeout 5 detik, User-Agent generik.<br>• Unit test memakai HTTP mock.<br>• Mengembalikan kandidat tanpa menulis ke DB. |
 
@@ -499,7 +499,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
 | AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Progress |
-| AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | In Review |
+| AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | In Progress |
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Review |
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
@@ -598,3 +598,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-013 s/d AB-023 (dari AB-003) | Panggil `dbtest.CheckFTS` di setiap test yang menulis `books`, `highlights`, atau `notes`: tulis teks terindeks tanpa helper tetap merusak indeks tanpa error. |
 | AB-016 (dari AB-006) | Stream objek R2 ke file sementara di disk (bukan tmpfs) lalu panggil `pdfmeta.Extract`, satu per satu. RAM mengikuti jumlah objek PDF, bukan ukuran file. `ErrTooComplex` bisa dipicu beban lain di proses yang sama: jangan langsung menghapus objek karenanya. |
 | AB-012 (dari AB-006) | Set `GOMEMLIMIT` di service Railway. |
+| AB-015 (dari AB-007) | Bila admin hanya mengirim `title`/`author`, jangan sertakan ISBN tersimpan: ISBN mengalahkan judul. Pakai judul buku dari DB agar `ErrNoQuery` tidak terjadi. `ErrUnavailable` → 502; catat `Result.Warnings` ke log. Kontrak menulis batas 5 detik per provider, sedangkan implementasi 5 detik total: selaraskan teksnya. API key Google Books: perlu keputusan sebelum tiket ini mulai. |
+| AB-028 (dari AB-007) | `description` kandidat adalah teks polos: jangan dirender sebagai HTML. |
+| AB-037 (dari AB-007) | Bila cover kandidat ditampilkan, `img-src` perlu `covers.openlibrary.org` dan `books.google.com` (mungkin juga `archive.org` karena redirect). |
+| AB-039, AB-040 (dari AB-007) | Fetch Info belum pernah diuji terhadap API asli: coba satu ISBN dan satu judul+penulis di Open Library dan Google Books. |
