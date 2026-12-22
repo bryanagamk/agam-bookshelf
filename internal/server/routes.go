@@ -33,7 +33,7 @@ func registerAPIRoutes(api chi.Router, d *app.Deps) {
 }
 
 // registerRootRoutes registers non-API routes that live at the site root and
-// must not fall through to the SPA, e.g. /healthz (AB-004) and /opds (AB-036).
+// must not fall through to the SPA, e.g. /opds (AB-036). /healthz is in server.go.
 func registerRootRoutes(r chi.Router, d *app.Deps) {
 	// e.g. opds.Register(r, d)
 	_, _ = r, d
