@@ -262,7 +262,8 @@ func FuzzDecode(f *testing.F) {
 		}
 		lines := strings.Count(string(data), "\n") + 1
 		for _, e := range file.Errors {
-			if e.Line < 5 || e.Line > lines || e.Reason == "" || e.Message == "" || e.Page < 0 ||
+			// The shortest valid front-matter is one line of flow YAML.
+			if e.Line < 4 || e.Line > lines || e.Reason == "" || e.Message == "" || e.Page < 0 ||
 				utf8.RuneCountInString(e.Preview) > maxPreviewChars+1 {
 				t.Fatalf("bad error %+v", e)
 			}

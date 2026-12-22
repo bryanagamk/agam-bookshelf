@@ -22,14 +22,6 @@ type File struct {
 }
 
 var (
-	// commentOpen starts an annotation comment; it ends at the next "-->".
-	commentOpen   = regexp.MustCompile(`<!--\s*agam:([a-z_]+)`)
-	anyComment    = regexp.MustCompile(`<!--\s*agam:`)
-	heading       = regexp.MustCompile(`^#{1,6}(\s|$)`)
-	quoteLine     = regexp.MustCompile(`^ {0,3}>`)
-	listItem      = regexp.MustCompile(`^\s*[-*+]\s+(.*)$`)
-	labelPage     = regexp.MustCompile(`^Halaman \d+`)
-	labelDash     = regexp.MustCompile(`^\s*[—–-](\s+|$)`)
 	escapedHash   = regexp.MustCompile(`(?m)^\\(\\*#)`)
 	rawHTML       = regexp.MustCompile(`<[A-Za-z/!?]`)
 	unescaper     = strings.NewReplacer("&lt;", "<", "&gt;", ">", "&amp;", "&")
@@ -37,7 +29,10 @@ var (
 	maxKindInText = 40
 )
 
-const notePrefix = "**Note:**"
+const (
+	notePrefix = "**Note:**"
+	asciiSpace = " \t\r\n\f" // `\s` in Go regular expressions
+)
 
 // Decode parses an export file. A problem with the file as a whole is returned
 // as a *FileError; problems with single annotations end up in File.Errors.
@@ -178,13 +173,74 @@ type comment struct {
 	before, name, payload, after string
 }
 
+// findComment returns the first complete agam:* comment on a line, as matched by
+// `<!--\s*agam:([a-z_]+)\s*(.*?)\s*-->`. This and the functions below run on every
+// line of a file, so they do without regexp.
 func findComment(line string) (comment, bool) {
-	m := commentOpen.FindStringSubmatchIndex(line)
-	if m == nil {
-		return comment{}, false
+	for from := 0; ; {
+		start, rest, ok := cutOpening(line, from)
+		if !ok {
+			return comment{}, false
+		}
+		payload := strings.TrimLeft(rest, "abcdefghijklmnopqrstuvwxyz_")
+		if name := rest[:len(rest)-len(payload)]; name != "" {
+			payload, after, ok := strings.Cut(payload, "-->")
+			return comment{line[:start], name, strings.TrimSpace(payload), after}, ok
+		}
+		from = len(line) - len(rest)
 	}
-	payload, after, ok := strings.Cut(line[m[1]:], "-->")
-	return comment{line[:m[0]], line[m[2]:m[3]], strings.TrimSpace(payload), after}, ok
+}
+
+// cutOpening finds the first `<!--\s*agam:` at or after from. It returns where
+// that starts and the text that follows it.
+func cutOpening(line string, from int) (start int, rest string, ok bool) {
+	for {
+		i := strings.Index(line[from:], "<!--")
+		if i < 0 {
+			return 0, "", false
+		}
+		start, from = from+i, from+i+len("<!--")
+		if rest, ok = strings.CutPrefix(strings.TrimLeft(line[from:], asciiSpace), "agam:"); ok {
+			return start, rest, true
+		}
+	}
+}
+
+// bookmarkLabel returns the label in the text before a bookmark comment, which
+// must match `^\s*[-*+]\s+(.*)$`. From that it removes `^Halaman \d+` and then
+// `^\s*[—–-](\s+|$)`.
+func bookmarkLabel(before string) (label string, ok bool) {
+	s := strings.TrimLeft(before, asciiSpace)
+	if len(s) < 2 || strings.IndexByte("-*+", s[0]) < 0 || strings.IndexByte(asciiSpace, s[1]) < 0 {
+		return "", false
+	}
+	label = strings.TrimSpace(s[1:])
+	if digits, ok := strings.CutPrefix(label, "Halaman "); ok {
+		if rest := strings.TrimLeft(digits, "0123456789"); rest != digits {
+			label = rest
+		}
+	}
+	for _, dash := range []string{"—", "–", "-"} {
+		rest, ok := strings.CutPrefix(strings.TrimLeft(label, asciiSpace), dash)
+		if ok && (rest == "" || strings.IndexByte(asciiSpace, rest[0]) >= 0) {
+			label = rest
+			break
+		}
+	}
+	return strings.TrimSpace(label), true
+}
+
+// isHeading matches `^#{1,6}(\s|$)`.
+func isHeading(line string) bool {
+	rest := strings.TrimLeft(line, "#")
+	n := len(line) - len(rest)
+	return n >= 1 && n <= 6 && (rest == "" || strings.IndexByte(asciiSpace, rest[0]) >= 0)
+}
+
+// isQuoteLine matches `^ {0,3}>`.
+func isQuoteLine(line string) bool {
+	rest := strings.TrimLeft(line, " ")
+	return len(line)-len(rest) <= 3 && strings.HasPrefix(rest, ">")
 }
 
 // decode validates the item whose comment is on lines[i]. The checks run in the
@@ -199,16 +255,10 @@ func (c comment) decode(lines []string, i int) (Annotation, *ItemError) {
 	case KindHighlight, KindPageNote:
 		malformed = malformed || strings.TrimSpace(c.before) != ""
 	case KindBookmark:
-		m := listItem.FindStringSubmatch(c.before)
-		if m == nil {
+		var ok bool
+		if label, ok = bookmarkLabel(c.before); !ok {
 			malformed = true
-			break
 		}
-		label = strings.TrimSpace(m[1])
-		if page := labelPage.FindString(label); page != "" {
-			label = label[len(page):]
-		}
-		label = strings.TrimSpace(label[len(labelDash.FindString(label)):])
 	}
 	if malformed {
 		return nil, &ItemError{
@@ -301,7 +351,7 @@ func (c comment) decode(lines []string, i int) (Annotation, *ItemError) {
 // quoteAbove returns the blockquote that ends on the line above lines[i].
 func quoteAbove(lines []string, i int) string {
 	start := i
-	for start > 0 && quoteLine.MatchString(lines[start-1]) {
+	for start > 0 && isQuoteLine(lines[start-1]) {
 		start--
 	}
 	quote := make([]string, 0, i-start)
@@ -330,9 +380,10 @@ func noteBelow(lines []string, i int) string {
 // body. It is not trimmed: blank lines can be in the middle of the whole body.
 func untilTerminator(lines []string, i int) string {
 	end := i
-	for end < len(lines) && !heading.MatchString(lines[end]) && !quoteLine.MatchString(lines[end]) &&
-		!anyComment.MatchString(lines[end]) {
-		end++
+	for ; end < len(lines) && !isHeading(lines[end]) && !isQuoteLine(lines[end]); end++ {
+		if _, _, ok := cutOpening(lines[end], 0); ok {
+			break
+		}
 	}
 	return strings.Join(lines[i:end], "\n")
 }

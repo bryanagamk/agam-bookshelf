@@ -4,6 +4,7 @@ import (
 	"errors"
 	"maps"
 	"reflect"
+	"regexp"
 	"runtime"
 	"strings"
 	"testing"
@@ -329,6 +330,9 @@ func hostileFiles() map[string][]byte {
 		"closed comments, one line":     body(fill(`<!-- agam:note {} -->`)),
 		"unknown kinds":                 body(fill("<!-- agam:a -->\n")),
 		"highlights, blank lines":       body(fill("> a\n<!-- agam:highlight {} -->\n\n\n\n")),
+		"valid bookmarks":               body(fill("- Halaman 1 — a <!-- agam:bookmark {\"page\":1} -->\n")),
+		"valid notes":                   body(fill("<!-- agam:note {\"page\":1} -->\na\n")),
+		"valid highlights":              body(fill("> a\n<!-- agam:highlight {\"page\":1,\"color\":\"red\",\"rects\":[[0,0,1,1]]} -->\n")),
 		"one long quote":                body(fill("> a\n") + "<!-- agam:highlight {} -->"),
 		"newlines":                      body(fill("\n")),
 		"links":                         body("<!-- agam:note {\"page\":1} -->\n" + fill("](#") + ")"),
@@ -359,4 +363,49 @@ func manyKeys(size int) string {
 		b.WriteString("k" + strings.Repeat("z", i%7) + string(rune('a'+i%26)) + ": 1\n")
 	}
 	return b.String()
+}
+
+// The hand-written line matchers must agree with the regular expressions of
+// testdata/annotations/README.md.
+func FuzzLineMatchers(f *testing.F) {
+	for _, s := range append([]string{
+		`<!-- agam:note {"page":1} -->`, `x<!--agam:a--> y -->`, "<!-- <!-- agam: <!-- agam:B <!--\t agam:c_d1 -->", "<!-- agam:a",
+		"###### x", "####### x", "#", "#\t", "#x", "#\u00a0", "- Halaman 5 — x", "* Halaman 5-", "+ - – x", "-  Halaman x", "-", "- ", "- Halaman 5x \u00a0- y",
+		"   >", "    >", "\t>", "  x>",
+	}, hard...) {
+		f.Add(s)
+	}
+	comments := regexp.MustCompile(`<!--\s*agam:([a-z_]+)\s*(.*?)\s*-->`)
+	opening := regexp.MustCompile(`<!--\s*agam:`)
+	heading := regexp.MustCompile(`^#{1,6}(\s|$)`)
+	quote := regexp.MustCompile(`^ {0,3}>`)
+	listItem := regexp.MustCompile(`^\s*[-*+]\s+(.*)$`)
+	page, dash := regexp.MustCompile(`^Halaman \d+`), regexp.MustCompile(`^\s*[—–-](\s+|$)`)
+	f.Fuzz(func(t *testing.T, line string) {
+		if strings.Contains(line, "\n") {
+			return
+		}
+		c, ok := findComment(line)
+		if m := comments.FindStringSubmatchIndex(line); ok != (m != nil) {
+			t.Errorf("findComment(%q) = %v", line, ok)
+		} else if ok && (c.before != line[:m[0]] || c.name != line[m[2]:m[3]] ||
+			c.payload != strings.TrimSpace(line[m[4]:m[5]]) || c.after != line[m[1]:]) {
+			t.Errorf("findComment(%q) = %+q", line, c)
+		}
+		if _, _, ok := cutOpening(line, 0); ok != opening.MatchString(line) {
+			t.Errorf("cutOpening(%q) = %v", line, ok)
+		}
+		label, ok := bookmarkLabel(line)
+		if m := listItem.FindStringSubmatch(line); ok != (m != nil) {
+			t.Errorf("bookmarkLabel(%q) = %v", line, ok)
+		} else if ok {
+			want := page.ReplaceAllString(strings.TrimSpace(m[1]), "")
+			if want = strings.TrimSpace(dash.ReplaceAllString(want, "")); label != want {
+				t.Errorf("bookmarkLabel(%q) = %q, want %q", line, label, want)
+			}
+		}
+		if isHeading(line) != heading.MatchString(line) || isQuoteLine(line) != quote.MatchString(line) {
+			t.Errorf("isHeading or isQuoteLine is wrong for %q", line)
+		}
+	})
 }
