@@ -1,39 +1,77 @@
 # AB-041 · Spike seleksi teks mobile
 
-**Status:** menunggu uji pemilik di iOS Safari dan Android Chrome sungguhan, lalu keputusan di Gate 1.
+**Status:** pendekatan **menunggu Gate 1**. Seleksi bawaan sudah dicoba di iPhone asli dengan bukti terbatas.
+Android Chrome di perangkat asli **belum diuji** dan menjadi risiko terbuka untuk AB-032.
 Kode prototipe ada di branch lokal `ab-041-spike-code` dan tidak di-merge.
 
-Penanda bukti: **[uji]** diukur di spike ini · **[kutipan]** dari sumber luar · **[dugaan]** belum terbukti.
+Penanda bukti: **[uji]** diukur di spike ini · **[pemilik]** dicoba pemilik di perangkatnya ·
+**[kutipan]** dari sumber luar · **[dugaan]** belum terbukti.
 
 ## Rekomendasi untuk AB-032
 
-1. **Satu model untuk semua cara memilih:** rentang karakter `{page, start, end}` pada teks halaman.
-   `quote` dan `rects` diturunkan dari situ.
-2. **Seleksi bawaan browser sebagai cara utama**, hasilnya dibulatkan ke kata utuh.
-3. **Mode "ketuk kata awal → ketuk kata akhir" sebagai cara kedua di layar sentuh**, ditambah tombol
-   geser awal/akhir per kata. Tombol itu berguna di kedua mode dan bisa dipakai dengan keyboard.
-4. **Menu warna di bilah bawah**, bukan mengambang di dekat seleksi, supaya tidak berebut tempat dengan
-   menu bawaan ponsel.
+1. **Seleksi bawaan browser adalah cara utama** di semua perangkat, dibulatkan ke kata utuh.
+2. **Menu warna ada di bawah layar**, tidak mengambang di dekat seleksi. Di iPhone, menu Copy/Look Up/Translate
+   muncul di atas seleksi dan menutupi baris di atasnya.
+3. **Mode "ketuk kata awal → ketuk kata akhir" adalah cadangan, bukan syarat AB-032.** Bangun hanya bila
+   seleksi bawaan gagal di Android. Alasannya: seleksi bawaan berfungsi di iPhone, sedangkan mode ketuk
+   belum pernah dicoba di ponsel dan pada teks pas-lebar hanya tepat 12 dari 20 ketukan dengan galat 6 px.
+4. **Simpan seleksi sebagai rentang karakter** `{page, start, end}`, lalu turunkan `quote` dan `rects` dari situ.
+   Dengan begitu mode ketuk bisa ditambah tanpa mengubah engine. Tombol geser awal/akhir per kata juga bisa
+   memakai model ini; disarankan untuk pengguna keyboard, tetapi bukan syarat.
 
-Yang bisa mengubahnya setelah uji di ponsel (langkah A–F ada di halaman uji):
+### Keputusan bila uji berikutnya gagal
+
+Berlaku per platform. A–F adalah langkah di halaman uji; "utama" berarti A, B, dan D. Pakai baris pertama
+yang cocok.
 
 | Hasil di ponsel | Keputusan |
 | :--- | :--- |
-| A, B, D, E pas di iOS dan Android | Rekomendasi tetap; mode ketuk boleh ditunda |
-| A, B, atau D gagal di salah satu | Mode ketuk menjadi default di platform itu |
-| Hanya E gagal | Rekomendasi tetap; halaman putar dicatat sebagai batasan seleksi bawaan, pakai mode ketuk di sana |
-| Hanya C gagal | Seleksi bawaan saja; mode ketuk tidak dibuat sebelum penyebabnya jelas |
-| C gagal bersama A, B, atau D | Berhenti dan rancang ulang sebelum AB-032 dimulai |
-| F gagal (gulir/usap ikut memilih kata) | Mode ketuk perlu tombol masuk/keluar yang jelas |
+| Utama gagal, C pas | Bangun mode ketuk dan jadikan default di platform itu |
+| Utama gagal, C gagal | Berhenti dan rancang ulang sebelum AB-032 dilanjutkan |
+| Utama pas, E gagal, C pas | Seleksi bawaan tetap; halaman putar dicatat sebagai batasan, mode ketuk boleh ditambah untuk halaman itu |
+| Utama pas, E gagal, C gagal | Seleksi bawaan tetap; highlight di halaman putar tidak didukung di platform itu dan pengguna diberi tahu |
+| Utama pas, E pas, C gagal | Seleksi bawaan tetap; mode ketuk tidak dibuat |
+| Semua pas | Seleksi bawaan tetap; mode ketuk tidak dibuat |
+
+F (gulir dan usap dalam mode ketuk) hanya relevan bila mode ketuk dibangun. Bila F gagal, mode itu perlu
+tombol masuk/keluar yang jelas.
 
 ## Hasil per browser
 
 | Browser | Seleksi bawaan | Ketuk dua kata |
 | :--- | :--- | :--- |
 | Chromium 159 Linux, emulasi ponsel | Konversi ke rect **lolos**; gerakan jarinya **tidak teruji** | **Lolos** |
-| Chromium 159 Linux, mouse | **Lolos** | **Lolos** (klik) |
-| Android Chrome sungguhan | Menunggu uji pemilik | Menunggu uji pemilik |
-| iOS Safari sungguhan | Menunggu uji pemilik | Menunggu uji pemilik |
+| Chromium 159 Linux, mouse | **Lolos** pada skenario di bawah; kadang kosong pada sebagian baris (lihat "Masalah terbuka") | **Lolos** (klik) |
+| iPhone asli | **Berfungsi**, bukti terbatas (lihat di bawah) | Belum diuji |
+| Android Chrome, perangkat asli | **Belum diuji** | Belum diuji |
+
+### Bukti iPhone [pemilik]
+
+1. **Halaman uji v2, satu screenshot.** iPhone asli, WebKit di dalam viewer aplikasi; ini bukan Safari yang
+   terverifikasi. Seleksi bawaan dengan "per kata" memilih "bookmark quiet index." di halaman 2. Gagang iOS
+   terlihat, hasilnya 1 kotak, dan kotak itu menutupi teksnya. Menu iOS muncul di atas seleksi. Halaman uji
+   menandai "belum sesuai" hanya karena teks itu bukan target langkah A.
+2. **Pratinjau AB-042**, yaitu reader baru dengan pilihan warna di bawah layar. Pemilik diminta menahan kata,
+   menggeser gagang ke baris berikutnya, memilih warna, lalu mengulang 2–3 kali. Jawabannya: "Highlight sudah
+   ok". Browser dan jumlah percobaan tidak disebut.
+
+Yang **tidak** diketahui: langkah A–F tidak diselesaikan, jadi tidak ada hasil salinan, versi iOS, atau user
+agent. Halaman putar, zoom, dan mode ketuk belum diuji di iPhone.
+
+### Uji wajib di Android sebelum AB-032 dinyatakan selesai
+
+Jalankan di Android Chrome pada perangkat asli, dengan reader sungguhan. Catat versi Android dan Chrome.
+
+- [ ] Tahan satu kata: hanya kata itu yang terpilih.
+- [ ] Geser gagang ke baris berikutnya, lewati ruang kosong di ujung baris: seleksi tidak meloncat.
+- [ ] Pilih warna: highlight menutupi teks yang dipilih, dan `quote` sama dengan teks itu.
+- [ ] Ulangi tiga kali berturut-turut tanpa memuat ulang halaman.
+- [ ] Ulangi setelah zoom diperbesar.
+- [ ] Ulangi di halaman putar 90°.
+- [ ] Menu bawaan Android tidak menutupi pilihan warna.
+- [ ] Gulir dan usap ganti halaman tetap berfungsi setelah seleksi dibatalkan.
+
+Di iPhone, jalankan juga butir zoom dan halaman putar, dan catat browser serta versi iOS.
 
 **Batas emulasi [uji]:** tekan-lama di Chromium Linux tidak memilih kata, sudah dicoba dengan headless
 lama dan baru serta beberapa flag sentuh. Gagang seleksi dan menu Android juga tidak ada. Seleksi
@@ -48,7 +86,6 @@ PDF: `testdata/pdf/text-with-metadata.pdf`, teks 12 pt. Halaman putar dibuat den
 **Presisi rect terhadap glyph di canvas** (10 kata, lebar halaman 404 px dan 1224 px).
 Semua persentase zoom di laporan ini relatif terhadap pas-lebar di ponsel (404 px = 100%). Di toolbar
 pembaca, 816 px (200% di sini) tertulis 100% dan 1224 px (300% di sini) tertulis 150%.
-
 
 | Kondisi | Hasil |
 | :--- | :--- |
@@ -70,7 +107,8 @@ di tengah baris bisa bergeser sedikit. Font bawaan Android dan iOS berbeda dari 
 | 16 px (200%) | 20/20 | 20/20 |
 | 24 px (300%) | 20/20 | 20/20 |
 
-Pada ukuran pas-lebar, baris terlalu rapat untuk ujung jari. Karena itu tombol geser per kata diperlukan.
+Pada ukuran pas-lebar, baris terlalu rapat untuk ujung jari. Bila mode ketuk dibangun, tombol geser per kata
+diperlukan.
 
 **Perilaku:**
 
@@ -86,7 +124,7 @@ Pada ukuran pas-lebar, baris terlalu rapat untuk ujung jari. Karena itu tombol g
 | PDF hasil pindai | dikenali lewat `textLayerStatus = 'empty'` |
 | Tombol geser per kata dengan keyboard | berfungsi |
 
-Belum diuji: pembaca layar, menu bawaan, dokumen multi-kolom, teks miring selain kelipatan 90°, teks
+Belum diuji: pembaca layar, dokumen multi-kolom, teks miring selain kelipatan 90°, teks
 kanan-ke-kiri, dan CJK.
 
 ![Mode ketuk dua kata, emulasi ponsel](ab-041-ketuk-dua-kata.png)
@@ -104,8 +142,17 @@ kanan-ke-kiri, dan CJK.
   Chrome Android serta Safari iOS juga: [pdf.js #17912](https://github.com/mozilla/pdf.js/issues/17912).
   Laporan itu ditutup oleh #17923 (Mei 2024), yang tidak memperbaiki Safari mobile.
 
-**[dugaan]** Risiko terbesar adalah langkah B di iOS Safari. Pembaca kita memakai teknik yang sama dengan
-pdf.js, dan sumber di atas menyebut teknik itu tidak memperbaiki Safari mobile.
+**[dugaan]** Risiko terbesar sekarang adalah menggeser gagang melewati ruang kosong di Android Chrome. Laporan di
+atas menyebut gejala itu di sana, dan kita belum mengujinya.
+
+## Masalah terbuka untuk AB-032
+
+- **Batas highlight di tengah baris bisa meleset beberapa piksel** pada PDF nyata (temuan AB-042), karena text
+  layer memakai huruf pengganti. Ini sejalan dengan pengukuran font di atas.
+- **Seleksi dengan seret mouse kadang kosong pada sebagian baris:** 6 dari 21 di zoom 100%, juga sebelum AB-042
+  (temuan AB-042). Cari sebabnya sebelum membangun engine. Petunjuk dari AB-011: di Chromium, seret pada teks
+  kecil berposisi absolut kadang menghasilkan seleksi kosong tergantung posisi sub-piksel, juga tanpa pdf.js.
+  Belum dipastikan sebabnya sama.
 
 ## Dampak pada API overlay
 
@@ -113,8 +160,8 @@ pdf.js, dan sumber di atas menyebut teknik itu tidak memperbaiki Safari mobile.
 
 - Baca seleksi dari `selectionchange` dengan jeda (200 ms di prototipe); jangan menunggu `pointerup`.
 - Simpan hasil terakhir saat seleksi hilang, karena mengetuk tombol dapat menghapus seleksi.
-- Mode ketuk memakai `click` di pembungkus `PdfReader` dan mematikan `user-select` pada text layer. Klik
-  pada highlight harus diuji lewat koordinat di handler yang sama.
+- Bila mode ketuk dibangun: pakai `click` di pembungkus `PdfReader` dan matikan `user-select` pada text layer.
+- Deteksi klik pada highlight lewat koordinat. Highlight berupa tombol menghalangi seleksi teks di bawahnya.
 - Seleksi panjang hanya mempertahankan halaman kedua ujungnya; halaman di tengah bisa hilang dari hasil.
   Batasi seleksi ke satu halaman, atau minta pembaca mempertahankan seluruh rentang.
 - Gabungkan rect per baris menurut arah teks; pada halaman putar 90°/270° baris berjalan vertikal.
