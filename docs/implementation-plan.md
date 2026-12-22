@@ -215,7 +215,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-005 · Storage client (R2 + local FS)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `Done` |
 | **Deskripsi** | Interface `Storage`: `PresignPut`, `PresignGet`, `Open` (stream + range), `Put`, `Delete`, `Stat`. Implementasi R2 (AWS SDK v2) dan `LocalFS` untuk dev/test. Konvensi key `books/{uuid}.pdf`, `covers/{uuid}.jpg`. Siapkan `deploy/r2-cors.json`. |
 | **DoD** | • Kedua implementasi lolos test suite kontrak yang sama.<br>• Integration test presign PUT/GET di MinIO (CI).<br>• Streaming terbukti tidak me-load seluruh file ke RAM (file ≥ 100 MB). |
 
@@ -497,7 +497,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | Done |
 | AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | In Progress |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
-| AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | In Review |
+| AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
 | AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Progress |
 | AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | To Do |
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
@@ -576,3 +576,8 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-003 (dari AB-008) | Wajib menghapus toleransi `/healthz` 503 bertanda `TODO(AB-003)` di `scripts/docker-smoke.sh` (file OPS, izin koordinator sudah diberikan), supaya DB yang gagal dibuka memerahkan `ci-docker`. |
 | AB-012 (dari AB-008) | Bila DB sudah ada tetapi bucket backup salah, container tetap jalan dan Litestream hanya menulis `sync error`: tulis cara memantaunya di runbook. SIGTERM saat restore awal belum diteruskan. Sebutkan `make docker-build` dan `make docker-check` di README. |
 | AB-039 (dari AB-008) | Server memakai maks. 8 detik untuk shutdown, lalu Litestream melakukan sync terakhir: periksa dan atur masa draining Railway (usul ≥ 20 detik). Pantau RAM idle terhadap target 20–60 MB; proses Litestream terukur ±49 MB RSS sebelum DB aktif. |
+| AB-015 (dari AB-005) | Pakai UUID baru untuk tiap penggantian cover, lalu hapus yang lama. `Storage.Put` tidak berhenti saat context batal bila reader-nya memblokir: baca cover ke memori dulu (ukuran dibatasi) atau pasang read deadline. |
+| AB-016 (dari AB-005) | Presigned PUT tidak membatasi ukuran: periksa dengan `Stat`. Berikan `Info.ETag` objek yang diperiksa ke `Copy`, karena URL PUT masih berlaku setelahnya. `Open` tidak bisa seek, jadi stream ke file sementara di disk untuk AB-006. Job yatim memakai `List(UploadsPrefix)` dan umur objek, bukan hanya tabel sesi. `Stat` pada bucket yang salah juga menghasilkan `ErrNotFound`: bedakan dari `upload_incomplete`. |
+| AB-018 (dari AB-005) | Bersihkan nama file sebelum mengisi `ContentDisposition` (storage menolak karakter kontrol). Range `Offset+Length` yang overflow gagal di R2: validasi angka dari klien. |
+| AB-037 (dari AB-005) | CSP perlu mengizinkan host R2 di `connect-src` dan `img-src`. |
+| AB-039 (dari AB-005) | Uji di R2 asli: `x-amz-copy-source-if-match`, `response-content-disposition`, dan Content-Type yang ditandatangani. Terapkan `deploy/r2-cors.json` (format wrangler) dan tambahkan origin staging. Periksa `R2_BUCKET` benar saat deploy. |
