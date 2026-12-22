@@ -222,14 +222,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-006 · Ekstraktor metadata PDF
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
 | **Deskripsi** | Package murni `internal/pdfmeta` (pure Go, **`pdfcpu`**): dari `io.ReadSeeker`, ambil judul, penulis, subjek, kata kunci (Info dictionary/XMP) dan jumlah halaman. Deteksi enkripsi: kembalikan `ErrPasswordRequired` jika PDF butuh *user password*; PDF dengan *owner password* saja tetap diproses. Hitung SHA-256 secara streaming. Fallback judul dari nama file yang dibersihkan. |
 | **DoD** | • Test dengan seluruh PDF di `testdata/pdf/`, termasuk PDF tanpa metadata.<br>• PDF ber-*user password* → `ErrPasswordRequired`; ber-*owner password* → sukses.<br>• File rusak mengembalikan error tanpa panic (fuzz test dasar).<br>• Pemakaian RAM terbatas pada PDF besar. |
 
 #### AB-007 · Client Fetch Info
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-001 · **Status** `To Do` |
+| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Package `internal/enrich`: cari via ISBN atau judul+penulis ke Open Library (utama) dan Google Books (fallback). Hasil dinormalisasi menjadi daftar kandidat metadata. |
 | **DoD** | • Timeout 5 detik, User-Agent generik.<br>• Unit test memakai HTTP mock.<br>• Mengembalikan kandidat tanpa menulis ke DB. |
 
@@ -498,8 +498,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | In Progress |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
-| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Progress |
-| AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | To Do |
+| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Review |
+| AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | In Progress |
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Review |
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
