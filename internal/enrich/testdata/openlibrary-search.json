@@ -1,0 +1,50 @@
+{
+  "numFound": 4,
+  "start": 0,
+  "numFoundExact": true,
+  "num_found": 4,
+  "q": "",
+  "offset": null,
+  "docs": [
+    {
+      "key": "/works/OL100001W",
+      "title": "This Earth of Mankind",
+      "author_name": ["Pramoedya Ananta Toer"],
+      "first_publish_year": 1980,
+      "cover_i": 111,
+      "editions": {
+        "numFound": 12,
+        "start": 0,
+        "numFoundExact": true,
+        "docs": [
+          {
+            "key": "/books/OL200001M",
+            "title": "Bumi Manusia",
+            "isbn": ["979973123X", "9789799731234"],
+            "publisher": ["Hasta Mitra", "Lentera"],
+            "publish_date": ["August 2005"],
+            "language": ["ind"],
+            "cover_i": 240727
+          }
+        ]
+      }
+    },
+    {
+      "key": "/works/OL100002W",
+      "title": "Bumi Manusia: sebuah telaah",
+      "first_publish_year": 1999,
+      "cover_i": -1,
+      "editions": { "numFound": 0, "start": 0, "numFoundExact": true, "docs": [] }
+    },
+    {
+      "key": "/works/OL100003W",
+      "title": "Bumi manusia",
+      "author_name": ["Pramoedya Ananta Toer"],
+      "editions": {
+        "docs": [{ "key": "/books/OL200003M", "publisher": "Hasta Mitra", "publish_date": "2005", "language": "ind" }]
+      }
+    },
+    { "key": 7, "title": null, "editions": "unexpected" },
+    "unexpected"
+  ]
+}

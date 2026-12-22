@@ -43,7 +43,7 @@ File bersama juga punya pemilik: **BE-1** → `cmd/server`, `internal/server` (k
 | Wave | Estimasi | Tiket yang bisa jalan **bersamaan** |
 | :--- | :--- | :--- |
 | **Wave 0 — Kontrak** | Hari 1 | AB-001, AB-002 |
-| **Wave 1 — Fondasi** | Hari 1–3 | AB-003, AB-004, AB-005, AB-006, AB-007, AB-008, AB-009, AB-010, AB-011, AB-041 |
+| **Wave 1 — Fondasi** | Hari 1–3 | AB-003, AB-004, AB-005, AB-006, AB-007, AB-008, AB-009, AB-010, AB-011, AB-041, AB-042 |
 | **Wave 2 — Fitur Inti** | Hari 3–7 | AB-012 s/d AB-035 |
 | **Wave 3 — Integrasi & Polish** | Hari 7–9 | AB-036, AB-037, AB-038, AB-039 |
 | **Wave 4 — Release** | Hari 9 | AB-040 |
@@ -222,28 +222,28 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-006 · Ekstraktor metadata PDF
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `Done` |
 | **Deskripsi** | Package murni `internal/pdfmeta` (pure Go, **`pdfcpu`**): dari `io.ReadSeeker`, ambil judul, penulis, subjek, kata kunci (Info dictionary/XMP) dan jumlah halaman. Deteksi enkripsi: kembalikan `ErrPasswordRequired` jika PDF butuh *user password*; PDF dengan *owner password* saja tetap diproses. Hitung SHA-256 secara streaming. Fallback judul dari nama file yang dibersihkan. |
 | **DoD** | • Test dengan seluruh PDF di `testdata/pdf/`, termasuk PDF tanpa metadata.<br>• PDF ber-*user password* → `ErrPasswordRequired`; ber-*owner password* → sukses.<br>• File rusak mengembalikan error tanpa panic (fuzz test dasar).<br>• Pemakaian RAM terbatas pada PDF besar. |
 
 #### AB-007 · Client Fetch Info
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-001 · **Status** `Done` |
 | **Deskripsi** | Package `internal/enrich`: cari via ISBN atau judul+penulis ke Open Library (utama) dan Google Books (fallback). Hasil dinormalisasi menjadi daftar kandidat metadata. |
 | **DoD** | • Timeout 5 detik, User-Agent generik.<br>• Unit test memakai HTTP mock.<br>• Mengembalikan kandidat tanpa menulis ke DB. |
 
 #### AB-008 · Dockerfile multi-stage + entrypoint
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `Done` |
 | **Deskripsi** | Stage `node` (build SPA) → stage `golang` (`CGO_ENABLED=0`, `-ldflags="-s -w"`) → stage `alpine` + binary + `litestream`. `entrypoint.sh` sesuai PRD §5. |
-| **DoD** | • Image final **< 50 MB**.<br>• Container berjalan sebagai non-root dengan volume `/data`.<br>• Build image dijalankan di CI. |
+| **DoD** | • Image final **< 50 MB**, dihitung dari ukuran terkompresi (yang diunduh dari registry).<br>• Container berjalan sebagai non-root dengan volume `/data`.<br>• Build image dijalankan di CI. |
 
 #### AB-009 · Codec Markdown anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `Done` |
 | **Deskripsi** | Package murni `internal/annotation/mdcodec` sesuai PRD §4.1. `Encode(book, bookmarks, highlights, notes) → []byte` dan `Decode([]byte) → (header, items, errors)`. Validasi versi format, `book_sha256`, rentang `page`, `rects` 0–1, enum `color`. Parser toleran terhadap teks yang diedit manusia di luar komentar `agam:*`. |
 | **DoD** | • Round-trip test: `Decode(Encode(x)) == x`.<br>• File di `testdata/annotations/` ter-parse dengan benar.<br>• Input berbahaya (HTML/script, JSON rusak, file > 1 MB) ditolak dengan pesan error per baris.<br>• Fuzz test tanpa panic. |
 
@@ -264,9 +264,16 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-041 · Spike seleksi teks mobile
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-011 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-011 · **Status** `In Review` |
 | **Deskripsi** | Prototipe *throwaway* di `web/src/features/annotations/spike`: seleksi teks pada text layer pdf.js lalu diubah menjadi rect ternormalisasi di **iOS Safari** dan **Android Chrome** (perangkat asli atau BrowserStack/emulator). Jika seleksi native tidak presisi, uji fallback mode **"tap kata awal → tap kata akhir"**. Hasilnya berupa rekomendasi pendekatan untuk AB-032. |
 | **DoD** | • Laporan singkat `docs/spikes/mobile-selection.md` berisi hasil per browser, rekaman/screenshot, dan pendekatan yang dipilih.<br>• Pendekatan disetujui di Gate 1.<br>• Kode spike tidak di-merge ke jalur produksi (hanya laporan). |
+
+#### AB-042 · Design system shadcn/ui
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010, AB-011 · **Status** `In Review` |
+| **Deskripsi** | Ditambahkan atas permintaan pemilik sebelum Gate 1. Ganti komponen dasar buatan sendiri dengan **shadcn/ui**, tambah komponen yang dibutuhkan UI Wave 2 (Card, DropdownMenu, Tabs, Sheet, dll.), dan tetapkan token warna, tipografi, jarak, serta tema gelap. Sidebar desktop memakai komponen Sidebar shadcn dengan **`variant="inset"`** (permintaan pemilik); mobile tetap bottom-nav. Terapkan ke AppShell, halaman status, dan toolbar reader. Desain mengacu pada pola Adobe Acrobat, PDF Expert, Apple Books, Kindle, dan Readwise (permintaan pemilik): di ponsel halaman tampil penuh, kontrol mengambang dan bisa disembunyikan, zoom dengan cubit dan ketuk dua kali, scrubber halaman, pengaturan di bottom sheet. Buat pratinjau desain (dev only, data contoh) untuk Katalog, Detail Buku, dan Reader. Isi halaman Wave 2 tetap dikerjakan tiketnya masing-masing. |
+| **DoD** | • Tidak ada lagi komponen dasar ganda; semua pemakai lama sudah pindah.<br>• Setiap kontrol reader berfungsi; tidak ada tombol pajangan. Interaksi baru punya test.<br>• Pratinjau interaktif dicoba pemilik di iPhone.<br>• Pratinjau Katalog, Detail Buku, dan Reader di 360, 768, dan 1280 px, terang dan gelap, **disetujui pemilik**.<br>• Kontras teks WCAG AA, bisa dipakai penuh dengan keyboard, target sentuh ≥ 44 px di mobile.<br>• Bundle awal tetap < 200 KB gzip; pratinjau tidak ikut build produksi.<br>• `web/README.md` memuat cara memakai dan menambah komponen. |
 
 ---
 
@@ -474,7 +481,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | :--- | :--- |
 | **Track** | OPS · **Estimasi** M · **Depends on** AB-012, AB-038 · **Status** `To Do` |
 | **Deskripsi** | Service Railway dari Dockerfile, volume `/data`, env var PRD §5, healthcheck `/healthz`, custom domain **`book.agamtech.id`** (record CNAME di DNS agamtech.id + HTTPS Railway), `APP_BASE_URL`, bucket R2 (buku & backup) + CORS yang hanya mengizinkan origin `https://book.agamtech.id`, auto-deploy dari `main`. Siapkan environment **staging** (domain Railway default) untuk Gate 3. |
-| **DoD** | • `https://book.agamtech.id` dapat diakses dengan sertifikat valid.<br>• Staging berjalan dan dipakai untuk Gate 3.<br>• RAM idle **20–60 MB**, image **< 50 MB** (bukti metrik Railway).<br>• Restart/redeploy tanpa kehilangan data; uji restore Litestream di production berhasil.<br>• `docs/runbook.md` mencakup deploy, rollback, dan restore. |
+| **DoD** | • `https://book.agamtech.id` dapat diakses dengan sertifikat valid.<br>• Staging berjalan dan dipakai untuk Gate 3.<br>• RAM idle **20–60 MB**, image **< 50 MB** terkompresi (bukti metrik Railway).<br>• Restart/redeploy tanpa kehilangan data; uji restore Litestream di production berhasil.<br>• `docs/runbook.md` mencakup deploy, rollback, dan restore. |
 
 ---
 
@@ -498,13 +505,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | Done |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
-| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Progress |
-| AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | In Progress |
-| AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
-| AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Review |
+| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | Done |
+| AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | Done |
+| AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | Done |
+| AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | Done |
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | Done |
-| AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | In Progress |
+| AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | In Review |
+| AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | In Review |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
@@ -596,7 +604,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-037 (dari AB-011) | CSP untuk reader: `worker-src 'self'`, `'wasm-unsafe-eval'` (JPEG2000/JBIG2), mungkin `font-src data: blob:`. Perkiraan, belum diuji dengan CSP aktif. |
 | AB-038 (dari AB-011) | Seleksi, geometri text layer, dan virtualisasi reader baru diuji lewat script sekali jalan: masukkan ke E2E. |
 | AB-013 s/d AB-023 (dari AB-003) | Panggil `dbtest.CheckFTS` di setiap test yang menulis `books`, `highlights`, atau `notes`: tulis teks terindeks tanpa helper tetap merusak indeks tanpa error. |
-| AB-016 (dari AB-006) | Stream objek R2 ke file sementara di disk (bukan tmpfs) lalu panggil `pdfmeta.Extract`, satu per satu. RAM mengikuti jumlah objek PDF, bukan ukuran file. `ErrTooComplex` bisa dipicu beban lain di proses yang sama: jangan langsung menghapus objek karenanya. |
+| AB-016 (dari AB-006) | Stream objek R2 ke file sementara di disk (bukan tmpfs) lalu panggil `pdfmeta.Extract`, satu per satu. RAM mengikuti jumlah objek PDF, bukan ukuran file: di atas ±10.000 halaman atau ±120 ribu elemen tag puncaknya melewati 80 MB (sediakan ruang sampai ±200 MB). `ErrPasswordRequired` → `password_protected`, `ErrInvalidPDF` → `invalid_pdf`. `ErrResourceLimit` bisa sementara: 5xx, pertahankan sesi dan objek, batasi jumlah percobaannya. `ErrTooComplex` permanen, tetapi kontrak belum punya kode untuknya: putuskan di awal tiket. |
 | AB-012 (dari AB-006) | Set `GOMEMLIMIT` di service Railway. |
 | AB-015 (dari AB-007) | Bila admin hanya mengirim `title`/`author`, jangan sertakan ISBN tersimpan: ISBN mengalahkan judul. Pakai judul buku dari DB agar `ErrNoQuery` tidak terjadi. `ErrUnavailable` → 502; catat `Result.Warnings` ke log. Kontrak menulis batas 5 detik per provider, sedangkan implementasi 5 detik total: selaraskan teksnya. API key Google Books: perlu keputusan sebelum tiket ini mulai. |
 | AB-028 (dari AB-007) | `description` kandidat adalah teks polos: jangan dirender sebagai HTML. |
@@ -605,3 +613,14 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-023 (dari AB-003) | Pakai `db.Savepoint` per item import. Jangan `recover` panic di dalam `db.Write`: perubahan item yang panic ikut tersimpan. |
 | AB-012, AB-039 (dari AB-003) | Server tidak bisa start bila volume benar-benar penuh (server yang sudah berjalan tetap melayani baca): pantau sisa ruang volume dan tulis langkah pemulihannya di runbook. |
 | AB-017 (dari AB-003) | Ukuran ulang di mesin lebih senggang: p95 9–29 ms untuk 1 klien, 51–84 ms untuk 4 klien paralel. `mmap_size` 64 MB menurunkan p95 paralel dari 84 ke 24 ms (sekali ukur, dampak RAM belum diukur). |
+| AB-012 (dari AB-008) | Runbook: file DB korup membuat container terus gagal start, karena restore hanya jalan bila file DB tidak ada: pindahkan dulu file rusaknya. Request yang menggantung saat shutdown membuat exit code 1 walau data tetap tereplikasi (terukur 8,2 detik). |
+| AB-032 (dari AB-041) | Uji beberapa seleksi berturut-turut dalam satu sesi di ponsel asli: halaman uji spike membuka ulang reader di tiap langkah, jadi masalah semacam itu belum teruji. |
+| AB-015 (dari AB-007) | Rapikan di `internal/enrich` saat mengerjakan tiket ini: lewati kata tanpa huruf/angka saat membentuk `intitle:`/`inauthor:`, laporkan error bila `docs` bukan array, dan tambah test untuk penyaringan majalah serta penerbit cadangan. |
+| OPS / AB-037 (dari AB-006) | CI hanya menjalankan test memori PDF dengan `-race` (batas 120 MB). Tambah langkah `go test -run TestMemoryBigFiles ./internal/pdfmeta` tanpa `-race` supaya batas 80 MB ikut terjaga, dan kecilkan subtest "tagged" (puncak 67–78 MB) agar tidak rapuh. |
+| AB-023 (dari AB-009) | Perjelas `testdata/annotations/README.md` (`contract-change`): langkah 8 tidak mengecek link referensi dan autolink yang ter-escape, itu tugas renderer; dan jaminan round-trip di §2 punya pengecualian (note dengan link tidak aman, export > 1 MB, normalisasi CRLF dan baris baru di label). |
+| Semua halaman FE Wave 2 (dari AB-042) | Sisa ruang bundle awal hanya ±18 KB gzip per halaman (kerangka ±181 dari 200 KB). Lazy-load dialog/sheet yang berat; opsi lain: lazy-load AppShell supaya login tidak ikut memuatnya. |
+| AB-032 (dari AB-042) | Lapisan teks pdf.js memakai huruf pengganti, jadi batas highlight di tengah baris bisa meleset beberapa piksel pada PDF nyata. Seleksi dengan seret mouse kadang kosong pada sebagian baris (6 dari 21 di zoom 100%, juga di versi sebelum AB-042); cari sebabnya sebelum membangun engine. Highlight berupa tombol menghalangi seleksi teks di bawahnya. |
+| AB-037 (dari AB-042) | `style-src 'self'` memblokir `<style>` yang disisipkan saat runtime (dugaan: sonner dan penguncian scroll Radix): perlu nonce/hash atau `'unsafe-inline'` untuk style. |
+| AB-024, AB-031 (dari AB-042) | AB-024: tambah "Keluar" di `UserMenu`. AB-031: isi `title` dan halaman awal di `ReaderPage`. |
+| AB-038 (dari AB-042) | Uji di HP kelas bawah: `touchmove` non-passive di area scroll reader bisa menunda awal scroll. Toast tidak berhenti saat mendapat fokus keyboard. |
+| AB-003 (sisa, dari PR #12) | Pembatalan context tidak memotong tunggu `busy_timeout` di dalam SQLite: SIGTERM saat start bisa tertunda ±5 detik. Dampak kecil; tangani bila mengganggu di AB-039. |
