@@ -222,7 +222,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-006 · Ekstraktor metadata PDF
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-001 · **Status** `Done` |
 | **Deskripsi** | Package murni `internal/pdfmeta` (pure Go, **`pdfcpu`**): dari `io.ReadSeeker`, ambil judul, penulis, subjek, kata kunci (Info dictionary/XMP) dan jumlah halaman. Deteksi enkripsi: kembalikan `ErrPasswordRequired` jika PDF butuh *user password*; PDF dengan *owner password* saja tetap diproses. Hitung SHA-256 secara streaming. Fallback judul dari nama file yang dibersihkan. |
 | **DoD** | • Test dengan seluruh PDF di `testdata/pdf/`, termasuk PDF tanpa metadata.<br>• PDF ber-*user password* → `ErrPasswordRequired`; ber-*owner password* → sukses.<br>• File rusak mengembalikan error tanpa panic (fuzz test dasar).<br>• Pemakaian RAM terbatas pada PDF besar. |
 
@@ -498,7 +498,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | Done |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
-| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Review |
+| AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | Done |
 | AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | Done |
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Review |
@@ -596,7 +596,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-037 (dari AB-011) | CSP untuk reader: `worker-src 'self'`, `'wasm-unsafe-eval'` (JPEG2000/JBIG2), mungkin `font-src data: blob:`. Perkiraan, belum diuji dengan CSP aktif. |
 | AB-038 (dari AB-011) | Seleksi, geometri text layer, dan virtualisasi reader baru diuji lewat script sekali jalan: masukkan ke E2E. |
 | AB-013 s/d AB-023 (dari AB-003) | Panggil `dbtest.CheckFTS` di setiap test yang menulis `books`, `highlights`, atau `notes`: tulis teks terindeks tanpa helper tetap merusak indeks tanpa error. |
-| AB-016 (dari AB-006) | Stream objek R2 ke file sementara di disk (bukan tmpfs) lalu panggil `pdfmeta.Extract`, satu per satu. RAM mengikuti jumlah objek PDF, bukan ukuran file. `ErrTooComplex` bisa dipicu beban lain di proses yang sama: jangan langsung menghapus objek karenanya. |
+| AB-016 (dari AB-006) | Stream objek R2 ke file sementara di disk (bukan tmpfs) lalu panggil `pdfmeta.Extract`, satu per satu. RAM mengikuti jumlah objek PDF, bukan ukuran file: di atas ±10.000 halaman atau ±120 ribu elemen tag puncaknya melewati 80 MB (sediakan ruang sampai ±200 MB). `ErrPasswordRequired` → `password_protected`, `ErrInvalidPDF` → `invalid_pdf`. `ErrResourceLimit` bisa sementara: 5xx, pertahankan sesi dan objek, batasi jumlah percobaannya. `ErrTooComplex` permanen, tetapi kontrak belum punya kode untuknya: putuskan di awal tiket. |
 | AB-012 (dari AB-006) | Set `GOMEMLIMIT` di service Railway. |
 | AB-015 (dari AB-007) | Bila admin hanya mengirim `title`/`author`, jangan sertakan ISBN tersimpan: ISBN mengalahkan judul. Pakai judul buku dari DB agar `ErrNoQuery` tidak terjadi. `ErrUnavailable` → 502; catat `Result.Warnings` ke log. Kontrak menulis batas 5 detik per provider, sedangkan implementasi 5 detik total: selaraskan teksnya. API key Google Books: perlu keputusan sebelum tiket ini mulai. |
 | AB-028 (dari AB-007) | `description` kandidat adalah teks polos: jangan dirender sebagai HTML. |
@@ -608,3 +608,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-012 (dari AB-008) | Runbook: file DB korup membuat container terus gagal start, karena restore hanya jalan bila file DB tidak ada: pindahkan dulu file rusaknya. Request yang menggantung saat shutdown membuat exit code 1 walau data tetap tereplikasi (terukur 8,2 detik). |
 | AB-032 (dari AB-041) | Uji beberapa seleksi berturut-turut dalam satu sesi di ponsel asli: halaman uji spike membuka ulang reader di tiap langkah, jadi masalah semacam itu belum teruji. |
 | AB-015 (dari AB-007) | Rapikan di `internal/enrich` saat mengerjakan tiket ini: lewati kata tanpa huruf/angka saat membentuk `intitle:`/`inauthor:`, laporkan error bila `docs` bukan array, dan tambah test untuk penyaringan majalah serta penerbit cadangan. |
+| OPS / AB-037 (dari AB-006) | CI hanya menjalankan test memori PDF dengan `-race` (batas 120 MB). Tambah langkah `go test -run TestMemoryBigFiles ./internal/pdfmeta` tanpa `-race` supaya batas 80 MB ikut terjaga, dan kecilkan subtest "tagged" (puncak 67–78 MB) agar tidak rapuh. |
