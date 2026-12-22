@@ -102,6 +102,11 @@ describe('PdfReader', () => {
 
     const field = screen.getByRole('textbox', { name: /Lompat ke halaman/ })
     act(() => field.focus())
+    for (const value of ['', 'abc']) {
+      fireEvent.change(field, { target: { value } })
+      fireEvent.submit(field)
+      expect(document.activeElement).toBe(field)
+    }
     fireEvent.change(field, { target: { value: '150' } })
     fireEvent.submit(field)
     expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Isi dokumen' }))

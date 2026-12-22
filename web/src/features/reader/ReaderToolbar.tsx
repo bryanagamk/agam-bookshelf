@@ -118,6 +118,8 @@ export function ReaderToolbar({
   )
 }
 
+const isPageNumber = (text: string) => /^\d+$/.test(text.trim())
+
 function PageInput(
   props: Pick<ReaderToolbarProps, 'page' | 'pageCount' | 'onGoToPage' | 'onFocusDocument'>,
 ) {
@@ -125,7 +127,7 @@ function PageInput(
   const [draft, setDraft] = useState<string | null>(null)
   const commit = () => {
     setDraft(null)
-    if (draft === null || !/^\d+$/.test(draft.trim())) return
+    if (draft === null || !isPageNumber(draft)) return
     const page = clampPage(Number(draft), props.pageCount)
     if (page !== props.page) props.onGoToPage(page)
   }
@@ -134,6 +136,8 @@ function PageInput(
       className="agam-page-input"
       onSubmit={(event) => {
         event.preventDefault()
+        // Nothing valid to go to: stay, so the number can be corrected.
+        if (draft !== null && !isPageNumber(draft)) return
         // Leaving the field commits it, and the arrow keys then turn pages again.
         props.onFocusDocument()
       }}

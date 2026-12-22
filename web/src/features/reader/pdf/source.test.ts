@@ -89,6 +89,14 @@ async function open(onRangeError: (error: unknown) => void = () => {}, onProgres
   return { task, controller, onProgress }
 }
 
+/** Resolves once no request has arrived for a while, so background downloads are counted too. */
+async function requestsSettled() {
+  for (let seen = -1; seen !== hits.length; ) {
+    seen = hits.length
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+}
+
 describe('openPdf', () => {
   it('reads a page with 206 responses behind a cross-origin redirect, not the whole file', async () => {
     const { task } = await open()
@@ -96,6 +104,7 @@ describe('openPdf', () => {
     expect(doc.numPages).toBe(320)
     const { items } = await (await doc.getPage(300)).getTextContent()
     expect(items.map((item) => ('str' in item ? item.str : '')).join(' ')).toContain('Page 300')
+    await requestsSettled()
 
     expect(hits.length).toBeGreaterThan(1)
     expect(hits.every((hit) => hit.status === 206)).toBe(true)
