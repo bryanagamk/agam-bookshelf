@@ -236,14 +236,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-008 · Dockerfile multi-stage + entrypoint
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
 | **Deskripsi** | Stage `node` (build SPA) → stage `golang` (`CGO_ENABLED=0`, `-ldflags="-s -w"`) → stage `alpine` + binary + `litestream`. `entrypoint.sh` sesuai PRD §5. |
 | **DoD** | • Image final **< 50 MB**.<br>• Container berjalan sebagai non-root dengan volume `/data`.<br>• Build image dijalankan di CI. |
 
 #### AB-009 · Codec Markdown anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `To Do` |
+| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Package murni `internal/annotation/mdcodec` sesuai PRD §4.1. `Encode(book, bookmarks, highlights, notes) → []byte` dan `Decode([]byte) → (header, items, errors)`. Validasi versi format, `book_sha256`, rentang `page`, `rects` 0–1, enum `color`. Parser toleran terhadap teks yang diedit manusia di luar komentar `agam:*`. |
 | **DoD** | • Round-trip test: `Decode(Encode(x)) == x`.<br>• File di `testdata/annotations/` ter-parse dengan benar.<br>• Input berbahaya (HTML/script, JSON rusak, file > 1 MB) ditolak dengan pesan error per baris.<br>• Fuzz test tanpa panic. |
 
@@ -500,8 +500,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | In Progress |
 | AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | To Do |
 | AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | To Do |
-| AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Progress |
-| AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | To Do |
+| AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
+| AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Progress |
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | In Review |
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | In Progress |
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | To Do |
