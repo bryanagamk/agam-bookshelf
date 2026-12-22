@@ -566,3 +566,10 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-016, AB-027 | Ikuti tabel siklus hidup session upload & `cover_status` di `api/paths/uploads.yaml`; bucket rate limit upload = 2 request per file, antrian wajib menghormati `Retry-After`. |
 | AB-021 | Validasi rect di dalam halaman (`x+w ≤ 1`, `y+h ≤ 1`) dan aturan link note (`http:`, `https:`, `mailto:`, `#`). |
 | OPS (opsional) | `gen-msw-handlers.mjs`: tambah tie-break panjang segmen pada comparator route. |
+
+### Dari review Wave 1
+
+| Untuk tiket | Catatan |
+| :--- | :--- |
+| AB-024 (dari AB-010) | Abaikan atau batalkan 401 dari request yang dimulai sebelum login, supaya user yang baru login tidak dikeluarkan (`web/src/app/session.ts`). Pakai `returnPath(location.search)` setelah login dan kosongkan query cache saat logout. Tambah test yang me-render `<App />` dan membuktikan `connectSession` terpasang. |
+| AB-038 (dari AB-010) | Halaman error route menghilangkan AppShell dan fokus: pasang ErrorBoundary di dalam AppShell atau tambah tautan ke katalog. Kembalikan fokus saat toast ditutup dengan keyboard (`web/src/components/Toaster.tsx`). Uji di Safari/iOS dan Firefox; AB-010 baru diuji di Chromium. |
