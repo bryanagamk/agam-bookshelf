@@ -38,7 +38,10 @@ type Config struct {
 	AdminPassword Secret // ADMIN_PASSWORD
 	R2            R2
 	Litestream    Litestream
-	MaxUploadMB   int64 // MAX_UPLOAD_MB
+	// StorageLocalDir is STORAGE_LOCAL_DIR. It is set only when R2 is not
+	// configured, so never in production.
+	StorageLocalDir string
+	MaxUploadMB     int64 // MAX_UPLOAD_MB
 	// AppBaseURL is APP_BASE_URL as an origin: scheme://host[:port], lower
 	// case, no default port, no trailing slash. It compares directly with an Origin header.
 	AppBaseURL string
@@ -106,6 +109,8 @@ func parse(getenv func(string) string, lenient bool) (*Config, error) {
 			AccessKeyID:     Secret(p.required("R2_ACCESS_KEY_ID")),
 			SecretAccessKey: Secret(p.required("R2_SECRET_ACCESS_KEY")),
 		}
+	} else {
+		c.StorageLocalDir = p.required("STORAGE_LOCAL_DIR")
 	}
 	if !lenient {
 		c.Litestream = Litestream{

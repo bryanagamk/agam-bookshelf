@@ -20,18 +20,17 @@ import (
 	"net/http"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/config"
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
+	"github.com/bryanagamk/agam-bookshelf/internal/storage"
 )
 
-// Pinger is a cheap health check of the database (`SELECT 1`).
+// Pinger is a cheap health check of the database.
 type Pinger interface {
 	Ping(ctx context.Context) error
 }
 
 // Deps holds shared dependencies. Fields are added by the tickets that create
-// them, for example:
-//
-//   - DB      (AB-003, internal/db)
-//   - Storage (AB-005, internal/storage)
+// them.
 //
 // Only add fields (never remove/rename them in a feature PR) to keep
 // parallel work conflict-free.
@@ -50,7 +49,13 @@ type Deps struct {
 	// means nobody is authenticated, so auth.RequireRole answers 401.
 	Authenticate func(http.Handler) http.Handler
 
-	// DBPinger is used by /healthz. Nil (no database yet, until AB-003) is
-	// reported as an unavailable database.
+	// DBPinger is used by /healthz; nil is reported as an unavailable database.
+	// It is an interface so that tests can simulate a failure.
 	DBPinger Pinger
+
+	// Storage holds PDFs and covers (AB-005).
+	Storage storage.Storage
+
+	// DB is the SQLite database (AB-003).
+	DB *db.DB
 }

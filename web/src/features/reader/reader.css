@@ -1,0 +1,453 @@
+/* PDF reader. Colours come from the reader's own theme, independent of the app's dark mode. */
+.agam-reader {
+  --reader-bg: #d6d3d1;
+  --reader-surface: #fafaf9;
+  --reader-fg: #1c1917;
+  --reader-muted: #57534e;
+  --reader-border: #a8a29e;
+  --reader-hover: #e7e5e4;
+  --reader-accent: #1d4ed8;
+  --reader-accent-fg: #fff;
+  --reader-paper: #fff;
+  --reader-selection: rgb(37 99 235 / 0.35);
+  --reader-filter: none;
+
+  container-type: inline-size;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--reader-bg);
+  color: var(--reader-fg);
+  color-scheme: light;
+  font-size: 0.875rem;
+
+  &[data-reader-theme='sepia'] {
+    --reader-bg: #d9c9a8;
+    --reader-surface: #f7eedb;
+    --reader-fg: #3b2f1e;
+    --reader-muted: #6b5638;
+    --reader-border: #b59d74;
+    --reader-hover: #ebdcbd;
+    --reader-accent: #8a4b12;
+    --reader-paper: #f6ecd6;
+    --reader-selection: rgb(180 95 20 / 0.35);
+    --reader-filter: sepia(0.55) brightness(0.96);
+  }
+
+  &[data-reader-theme='dark'] {
+    --reader-bg: #0c0a09;
+    --reader-surface: #1c1917;
+    --reader-fg: #f5f5f4;
+    --reader-muted: #a8a29e;
+    --reader-border: #57534e;
+    --reader-hover: #292524;
+    --reader-accent: #93c5fd;
+    --reader-accent-fg: #0c0a09;
+    --reader-paper: #1a1a1a;
+    --reader-selection: rgb(96 165 250 / 0.45);
+    /* Inverts lightness while roughly keeping hues; paper becomes #1a1a1a instead of pure black. */
+    --reader-filter: invert(0.9) hue-rotate(180deg);
+    color-scheme: dark;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--reader-accent);
+    outline-offset: -2px;
+  }
+}
+
+.agam-document {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+
+.agam-body {
+  position: relative;
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+/* ---- Controls ---- */
+
+.agam-toolbar {
+  position: relative;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0 0.5rem;
+  border-bottom: 1px solid var(--reader-border);
+  background: var(--reader-surface);
+  padding: 0.25rem;
+}
+
+.agam-toolbar-group {
+  display: flex;
+  align-items: center;
+}
+
+.agam-button {
+  display: inline-flex;
+  min-width: 2.5rem;
+  height: 2.5rem;
+  align-items: center;
+  justify-content: center;
+  border-radius: 0.375rem;
+  cursor: pointer;
+
+  &:hover:not(:disabled),
+  &[aria-expanded='true'] {
+    background: var(--reader-hover);
+  }
+
+  &:disabled {
+    cursor: default;
+    opacity: 0.4;
+  }
+}
+
+.agam-button-solid,
+.agam-button-solid:hover:not(:disabled) {
+  background: var(--reader-accent);
+  color: var(--reader-accent-fg);
+  padding: 0 1rem;
+  font-weight: 600;
+}
+
+.agam-page-input {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  white-space: nowrap;
+
+  input {
+    width: 3rem;
+    height: 2rem;
+    border: 1px solid var(--reader-border);
+    border-radius: 0.25rem;
+    background: transparent;
+    font-size: 1rem; /* below 16px iOS zooms the page on focus */
+    text-align: center;
+  }
+}
+
+.agam-zoom-value {
+  display: none;
+  min-width: 3rem;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+@container (min-width: 480px) {
+  .agam-zoom-value {
+    display: inline-block;
+  }
+}
+
+.agam-menu {
+  position: relative;
+}
+
+.agam-menu-panel {
+  position: absolute;
+  top: calc(100% + 0.25rem);
+  right: 0;
+  width: 12rem;
+  border: 1px solid var(--reader-border);
+  border-radius: 0.5rem;
+  background: var(--reader-surface);
+  padding: 0.75rem;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.25);
+
+  fieldset + fieldset {
+    margin-top: 0.75rem;
+  }
+
+  legend {
+    color: var(--reader-muted);
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+}
+
+.agam-choice {
+  display: flex;
+  min-height: 2.25rem;
+  align-items: center;
+  gap: 0.5rem;
+  cursor: pointer;
+}
+
+.agam-choice input {
+  accent-color: var(--reader-accent);
+}
+
+.agam-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem 1rem;
+  border-bottom: 1px solid var(--reader-border);
+  background: var(--reader-surface);
+  padding: 0.5rem;
+}
+
+.agam-outline {
+  z-index: 2;
+  display: flex;
+  width: 18rem;
+  flex: none;
+  flex-direction: column;
+  border-right: 1px solid var(--reader-border);
+  background: var(--reader-surface);
+
+  > ul {
+    flex: 1;
+    overflow-y: auto;
+    padding-bottom: 1rem;
+  }
+
+  ul ul {
+    padding-left: 1rem;
+  }
+
+  li > button,
+  li > a {
+    display: block;
+    width: 100%;
+    padding: 0.625rem 0.75rem;
+    text-align: left;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+
+    &:hover:not(:disabled) {
+      background: var(--reader-hover);
+    }
+
+    &:disabled {
+      color: var(--reader-muted);
+      cursor: default;
+    }
+  }
+}
+
+@container (max-width: 767px) {
+  .agam-outline {
+    position: absolute;
+    inset: 0 auto 0 0;
+    width: min(20rem, 88%);
+    box-shadow: 8px 0 24px rgb(0 0 0 / 0.3);
+  }
+}
+
+.agam-outline-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.25rem 0.25rem 0.25rem 0.75rem;
+  font-weight: 600;
+}
+
+.agam-message {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  padding: 1.5rem;
+  text-align: center;
+
+  h2 {
+    font-size: 1.125rem;
+    font-weight: 600;
+  }
+
+  label {
+    display: grid;
+    gap: 0.25rem;
+    text-align: left;
+  }
+
+  input {
+    height: 2.5rem;
+    border: 1px solid var(--reader-border);
+    border-radius: 0.375rem;
+    background: var(--reader-surface);
+    padding: 0 0.75rem;
+    font-size: 1rem;
+  }
+}
+
+.agam-spinner {
+  width: 2rem;
+  height: 2rem;
+  border: 3px solid var(--reader-border);
+  border-top-color: var(--reader-accent);
+  border-radius: 50%;
+  animation: agam-spin 1s linear infinite;
+}
+
+@keyframes agam-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .agam-spinner {
+    animation-duration: 4s;
+  }
+}
+
+/* ---- Pages ---- */
+
+.agam-scroller {
+  min-width: 0;
+  flex: 1;
+  overflow-x: auto;
+  overflow-y: scroll; /* a scrollbar that comes and goes would keep changing fit-to-width */
+  overscroll-behavior: contain;
+  overflow-anchor: none; /* the reader keeps its own position */
+}
+
+.agam-content {
+  position: relative;
+}
+
+.agam-page {
+  position: absolute;
+  isolation: isolate;
+  overflow: clip;
+  background: var(--reader-paper);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.3);
+}
+
+.agam-page-canvas {
+  position: absolute;
+  inset: 0;
+
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    /* Colour-only filter, on the canvas alone: text layer and overlay are unaffected. */
+    filter: var(--reader-filter);
+  }
+}
+
+.agam-page-placeholder {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--reader-muted);
+  font-size: 1.5rem;
+  opacity: 0.5;
+}
+
+.agam-page-overlay {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+}
+
+.agam-page-error {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  background: var(--reader-paper);
+}
+
+/* Text layer rules required by pdf.js' TextLayer; adapted from its pdf_viewer.css (Apache-2.0). */
+.agam-text-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  /* pdf.js sets its own rounded size inline; the layer must match the page box exactly. */
+  width: 100% !important;
+  height: 100% !important;
+  overflow: clip;
+  line-height: 1;
+  letter-spacing: normal;
+  word-spacing: normal;
+  text-align: initial;
+  text-size-adjust: none;
+  -webkit-text-size-adjust: none;
+  forced-color-adjust: none;
+  transform-origin: 0 0;
+
+  --min-font-size: 1;
+  --text-scale-factor: calc(var(--total-scale-factor) * var(--min-font-size));
+  --min-font-size-inv: calc(1 / var(--min-font-size));
+
+  &[data-main-rotation='90'] {
+    transform: rotate(90deg) translateY(-100%);
+  }
+
+  &[data-main-rotation='180'] {
+    transform: rotate(180deg) translate(-100%, -100%);
+  }
+
+  &[data-main-rotation='270'] {
+    transform: rotate(270deg) translateX(-100%);
+  }
+
+  &:is([data-main-rotation='90'], [data-main-rotation='270']) {
+    width: var(--page-height) !important;
+    height: var(--page-width) !important;
+  }
+
+  span,
+  br {
+    position: absolute;
+    color: transparent;
+    white-space: pre;
+    cursor: text;
+    transform-origin: 0 0;
+    -webkit-user-select: text;
+    user-select: text;
+  }
+
+  span {
+    z-index: 1;
+    --font-height: 0;
+    --scale-x: 1;
+    --rotate: 0deg;
+    font-size: calc(var(--text-scale-factor) * var(--font-height));
+    transform: rotate(var(--rotate)) scaleX(var(--scale-x)) scale(var(--min-font-size-inv));
+  }
+
+  ::selection {
+    background: var(--reader-selection);
+    color: transparent;
+  }
+
+  br::selection {
+    background: transparent;
+  }
+}
+
+.agam-end-of-content {
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.agam-text-layer.selecting .agam-end-of-content {
+  top: 0;
+}

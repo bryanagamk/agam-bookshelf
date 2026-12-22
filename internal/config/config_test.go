@@ -53,8 +53,8 @@ func TestParseValid(t *testing.T) {
 		t.Fatalf("Configured = %v, MaxUploadBytes = %d", c.R2.Configured(), c.MaxUploadBytes())
 	}
 
-	c, err = parse(with(map[string]string{"PORT": "9000", "MAX_UPLOAD_MB": "20"}), false)
-	if err != nil || c.Port != 9000 || c.MaxUploadMB != 20 {
+	c, err = parse(with(map[string]string{"PORT": "9000", "MAX_UPLOAD_MB": "20", "STORAGE_LOCAL_DIR": "/ignored"}), false)
+	if err != nil || c.Port != 9000 || c.MaxUploadMB != 20 || c.StorageLocalDir != "" {
 		t.Fatalf("got %+v, %v", c, err)
 	}
 }
@@ -138,13 +138,13 @@ func TestParseLenient(t *testing.T) {
 	c, err := parse(with(map[string]string{
 		"SESSION_SECRET": "change-me-to-a-long-random-string", "ADMIN_PASSWORD": "change-me",
 		"R2_ENDPOINT": "https://<account-id>.r2.cloudflarestorage.com", "R2_ACCESS_KEY_ID": "", "R2_SECRET_ACCESS_KEY": "",
-		"LITESTREAM_BUCKET": "", "LITESTREAM_ENDPOINT": "",
+		"LITESTREAM_BUCKET": "", "LITESTREAM_ENDPOINT": "", "STORAGE_LOCAL_DIR": "/tmp/storage",
 	}), true)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.R2.Configured() {
-		t.Errorf("R2 = %+v, want not configured", c.R2)
+	if c.R2.Configured() || c.StorageLocalDir != "/tmp/storage" {
+		t.Errorf("R2 = %+v, StorageLocalDir = %q; want local storage", c.R2, c.StorageLocalDir)
 	}
 	if _, err := parse(with(map[string]string{"R2_ACCESS_KEY_ID": ""}), true); err == nil {
 		t.Error("half-configured R2 keys were accepted")

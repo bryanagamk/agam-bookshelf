@@ -23,6 +23,12 @@ jobs:
     name: ci-go
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      MINIO_VERSION: RELEASE.2025-09-07T16-13-09Z
+      # For every `go test` step; internal/storage fails in CI without them.
+      S3_TEST_ENDPOINT: http://127.0.0.1:9000
+      S3_TEST_ACCESS_KEY_ID: minio-ci
+      S3_TEST_SECRET_ACCESS_KEY: minio-ci-secret
     steps:
       - uses: actions/checkout@v4
 
@@ -46,8 +52,36 @@ jobs:
         with:
           version: ${{ env.GOLANGCI_LINT_VERSION }}
 
+      # Files behind the `dev` build tag (auth stub, dev config) are invisible
+      # to the default lint and test runs.
+      - name: golangci-lint (dev tag)
+        uses: golangci/golangci-lint-action@v8
+        with:
+          version: ${{ env.GOLANGCI_LINT_VERSION }}
+          args: --build-tags=dev
+          skip-cache: true
+
+      # S3 server for the storage contract tests (AB-005), built from the Go
+      # module (verified by the Go checksum database).
+      - uses: actions/cache@v4
+        with:
+          path: ~/minio
+          key: minio-${{ runner.os }}-${{ runner.arch }}-${{ env.MINIO_VERSION }}
+      - name: start MinIO
+        env:
+          MINIO_BROWSER: "off"
+        run: |
+          test -x ~/minio/minio || GOBIN="$HOME/minio" go install "github.com/minio/minio@$MINIO_VERSION"
+          MINIO_ROOT_USER="$S3_TEST_ACCESS_KEY_ID" MINIO_ROOT_PASSWORD="$S3_TEST_SECRET_ACCESS_KEY" \
+            ~/minio/minio server --address 127.0.0.1:9000 "$RUNNER_TEMP/minio-data" > "$RUNNER_TEMP/minio.log" 2>&1 &
+          curl -sSf --retry 30 --retry-delay 1 --retry-all-errors "$S3_TEST_ENDPOINT/minio/health/live" \
+            || { cat "$RUNNER_TEMP/minio.log"; exit 1; }
+
       - name: go test
         run: go test -race -coverprofile=coverage.out ./...
+
+      - name: go test (dev tag)
+        run: go test -race -tags dev ./cmd/... ./internal/...
 
       - name: build
         run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/server ./cmd/server
@@ -97,3 +131,22 @@ jobs:
         run: |
           test -f web/dist/app/index.html
           CGO_ENABLED=0 go build -o bin/server ./cmd/server
+
+  ci-docker:
+    name: ci-docker
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: shellcheck
+        run: shellcheck entrypoint.sh scripts/docker-size.sh scripts/docker-smoke.sh
+
+      - name: build image
+        run: make docker-build IMAGE=agam-bookshelf:ci
+
+      - name: image size < 50 MB (compressed layers)
+        run: scripts/docker-size.sh agam-bookshelf:ci 50
+
+      - name: container smoke test
+        run: scripts/docker-smoke.sh agam-bookshelf:ci
