@@ -257,7 +257,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-011 · PDF reader core (pdf.js)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-001 · **Status** `In Review` |
 | **Deskripsi** | Komponen `<PdfReader src initialPage onPageChange>` di `web/src/features/reader`: render lazy per halaman (virtualized), **text layer aktif**, navigasi tombol/keyboard/swipe, lompat ke halaman, outline PDF, zoom, fit-to-width, fit-to-page, tema Light/Sepia/Dark, preferensi di `localStorage`. Sediakan *slot overlay* per halaman untuk layer anotasi. |
 | **DoD** | • PDF 300+ halaman tetap lancar (hanya halaman di sekitar viewport yang dirender).<br>• Text layer bisa diseleksi di semua level zoom.<br>• Bekerja dengan HTTP Range (presigned GET).<br>• pdf.js + worker di-lazy-load. |
 
@@ -503,7 +503,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Progress |
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
-| AB-011 | PDF reader core | FE-2 | 1 | L | 001 | In Progress |
+| AB-011 | PDF reader core | FE-2 | 1 | L | 001 | In Review |
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | To Do |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
