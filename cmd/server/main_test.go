@@ -203,8 +203,9 @@ func buildBinary(t *testing.T, args ...string) string {
 func TestProductionBinary(t *testing.T) {
 	prod := buildBinary(t, "-ldflags=-s -w -X main.version=v9.9.9")
 
+	dev := buildBinary(t, "-tags=dev", "-ldflags=-s -w")
+
 	t.Run("no dev stub", func(t *testing.T) {
-		dev := buildBinary(t, "-tags=dev", "-ldflags=-s -w")
 		// Function names stay in the binary (pclntab) even with -s -w. The dev
 		// build is the control: the markers must be found there.
 		for _, marker := range []string{"internal/auth.devStubMiddleware", "X-Dev-User", "dev-only-session-secret"} {
@@ -216,6 +217,27 @@ func TestProductionBinary(t *testing.T) {
 				if got := bytes.Contains(data, []byte(marker)); got != want {
 					t.Errorf("%q in %s: %v, want %v", marker, map[bool]string{true: "dev", false: "production"}[want], got, want)
 				}
+			}
+		}
+	})
+
+	t.Run("only the dev build is limited to loopback", func(t *testing.T) {
+		for bin, loopback := range map[string]bool{prod: false, dev: true} {
+			port, env := serverEnv(t)
+			var out bytes.Buffer
+			cmd := exec.Command(bin)
+			cmd.Dir = t.TempDir() // no .env
+			cmd.Env, cmd.Stdout, cmd.Stderr = env, &out, &out
+			if err := cmd.Start(); err != nil {
+				t.Fatal(err)
+			}
+			getHealthz(t, port)
+			_ = cmd.Process.Signal(syscall.SIGTERM)
+			if err := cmd.Wait(); err != nil {
+				t.Errorf("exit: %v", err)
+			}
+			if got := strings.Contains(out.String(), `"addr":"127.0.0.1:`+port); got != loopback {
+				t.Errorf("loopback only = %v, want %v\n%s", got, loopback, out.String())
 			}
 		}
 	})

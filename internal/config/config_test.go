@@ -89,12 +89,17 @@ func TestParseInvalidValues(t *testing.T) {
 		{"ADMIN_PASSWORD", "s3cr3t7"},
 		{"ADMIN_PASSWORD", strings.Repeat("x", 129)},
 		{"ADMIN_PASSWORD", "change-me"},
+		{"ADMIN_PASSWORD", "s3cr3t-admin\n"},
+		{"ADMIN_PASSWORD", "\r\ns3cr3t-admin"},
 		{"ADMIN_EMAIL", "admin"},
 		{"ADMIN_EMAIL", "Admin <admin@example.com>"},
 		{"APP_BASE_URL", "book.agamtech.id"},
 		{"APP_BASE_URL", "ftp://book.agamtech.id"},
 		{"APP_BASE_URL", "https://book.agamtech.id/app"},
 		{"APP_BASE_URL", "https://"},
+		{"APP_BASE_URL", "https://book.agamtech.id:0"},
+		{"APP_BASE_URL", "https://book.agamtech.id:65536"},
+		{"APP_BASE_URL", "https://book.agamtech.id:99999999999999999999"},
 		{"R2_ENDPOINT", "https://<account-id>.r2.cloudflarestorage.com"},
 		{"R2_ENDPOINT", "https://user:s3cr3t@example.com"},
 	}
@@ -107,6 +112,24 @@ func TestParseInvalidValues(t *testing.T) {
 		}
 		if strings.Contains(err.Error(), "s3cr3t") {
 			t.Errorf("%s: error leaks the value: %v", tt.key, err)
+		}
+	}
+}
+
+// The result must equal the Origin header a browser sends for that URL.
+func TestAppBaseURLIsAnOrigin(t *testing.T) {
+	for in, want := range map[string]string{
+		"https://book.agamtech.id:443/": "https://book.agamtech.id",
+		"http://localhost:80":           "http://localhost",
+		"http://localhost:5173":         "http://localhost:5173",
+		"https://example.com:80":        "https://example.com:80",
+		"http://example.com:443":        "http://example.com:443",
+		"http://[::1]:80":               "http://[::1]",
+		"http://[::1]:8080":             "http://[::1]:8080",
+	} {
+		c, err := parse(with(map[string]string{"APP_BASE_URL": in}), false)
+		if err != nil || c.AppBaseURL != want {
+			t.Errorf("%s: got %+v, %v, want %s", in, c, err, want)
 		}
 	}
 }

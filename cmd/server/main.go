@@ -86,7 +86,7 @@ func run(ctx context.Context, log *slog.Logger) error {
 		log.Warn("SPA not built; serving placeholder page (run `make build`)")
 	}
 
-	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", ":"+strconv.Itoa(cfg.Port))
+	ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", net.JoinHostPort(listenHost, strconv.Itoa(cfg.Port)))
 	if err != nil {
 		return errors.Join(err, closeDB(db))
 	}

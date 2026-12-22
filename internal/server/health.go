@@ -40,7 +40,7 @@ func healthHandler(d *app.Deps, log *slog.Logger) http.HandlerFunc {
 		body := health{Status: "ok", DB: "ok", Version: d.Version, Time: time.Now().UTC().Format(time.RFC3339)}
 		status := http.StatusOK
 		if err := pingDB(r.Context(), d.DBPinger); err != nil {
-			log.WarnContext(r.Context(), "health check failed", "err", err)
+			log.ErrorContext(r.Context(), "health check failed", "err", err)
 			body.Status, body.DB = "unavailable", "error"
 			status = http.StatusServiceUnavailable
 		}

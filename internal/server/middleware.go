@@ -47,10 +47,13 @@ func accessLog(log *slog.Logger) func(http.Handler) http.Handler {
 				}
 				level := slog.LevelInfo
 				switch {
-				case status >= 500 || !completed:
+				case !completed:
 					level = slog.LevelError
 				case r.URL.Path == healthPath:
-					level = slog.LevelDebug // probes would drown everything else
+					// Probes would drown everything else; healthHandler logs failures.
+					level = slog.LevelDebug
+				case status >= 500:
+					level = slog.LevelError
 				}
 				log.LogAttrs(r.Context(), level, "http request",
 					slog.String("method", r.Method),

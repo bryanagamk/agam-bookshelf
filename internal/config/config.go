@@ -40,7 +40,7 @@ type Config struct {
 	Litestream    Litestream
 	MaxUploadMB   int64 // MAX_UPLOAD_MB
 	// AppBaseURL is APP_BASE_URL as an origin: scheme://host[:port], lower
-	// case, no trailing slash. It compares directly with an Origin header.
+	// case, no default port, no trailing slash. It compares directly with an Origin header.
 	AppBaseURL string
 }
 
@@ -175,6 +175,11 @@ func (p *parser) sessionSecret(key string) Secret {
 
 func (p *parser) password(key string) Secret {
 	v, ok := p.secret(key)
+	if ok && strings.Trim(v, "\r\n") != v {
+		// Typical for a value piped from a file; nobody could log in with it.
+		p.fail(key, "must not start or end with a line break")
+		return ""
+	}
 	if n := utf8.RuneCountInString(v); ok && (n < minPasswordChars || n > maxPasswordChars) {
 		p.fail(key, "must be %d to %d characters", minPasswordChars, maxPasswordChars)
 	}
@@ -209,5 +214,18 @@ func (p *parser) origin(key string) string {
 		p.fail(key, "must be an http(s) URL without path, e.g. https://example.com")
 		return ""
 	}
-	return u.Scheme + "://" + strings.ToLower(u.Host)
+	host := strings.ToLower(u.Host)
+	if u.Port() != "" {
+		port, err := strconv.Atoi(u.Port())
+		if err != nil || port < 1 || port > 65535 {
+			p.fail(key, "must have a port between 1 and 65535")
+			return ""
+		}
+		host = strings.TrimSuffix(host, ":"+u.Port())
+		// Browsers leave the default port out of the Origin header.
+		if (u.Scheme == "https" && port != 443) || (u.Scheme == "http" && port != 80) {
+			host += ":" + strconv.Itoa(port)
+		}
+	}
+	return u.Scheme + "://" + host
 }

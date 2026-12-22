@@ -169,6 +169,14 @@ func TestHealth(t *testing.T) {
 			if rec.Code != tt.code || len(body) != 4 || body["status"] != tt.status || body["db"] != tt.dB || body["version"] != "v1.2.3" {
 				t.Fatalf("got %d %v", rec.Code, body)
 			}
+			// One line per failed probe, with the reason; none when healthy.
+			lines := logLines(t, &buf)
+			if tt.code == 200 && len(lines) != 0 {
+				t.Errorf("healthy probe logged %v", lines)
+			}
+			if tt.code != 200 && (len(lines) != 1 || lines[0]["err"] == nil || lines[0]["level"] != "ERROR" || lines[0]["request_id"] == nil) {
+				t.Errorf("failed probe logged %v, want one line with err", lines)
+			}
 			if ts, err := time.Parse("2006-01-02T15:04:05Z", body["time"]); err != nil || time.Since(ts) > time.Minute {
 				t.Errorf("time = %q", body["time"])
 			}
