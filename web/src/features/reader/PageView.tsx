@@ -1,4 +1,5 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Button } from '@/components/ui/button'
 import type { PDFDocumentProxy, PDFPageProxy, PageViewport } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { canvasSize, type PageBox, type Size } from './layout'
 import type { PdfjsModule } from './pdf/pdfjs'
@@ -215,9 +216,7 @@ export const PageView = memo(function PageView(props: PageViewProps) {
       {failed && (
         <div className="agam-page-error" role="alert">
           <p>Halaman {pageNumber} gagal dimuat.</p>
-          <button type="button" className="agam-button agam-button-solid" onClick={props.onReload}>
-            Muat ulang
-          </button>
+          <Button onClick={props.onReload}>Muat ulang</Button>
         </div>
       )}
     </div>

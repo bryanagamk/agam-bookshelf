@@ -6,6 +6,7 @@ export type ReaderAction =
   | 'zoom-in'
   | 'zoom-out'
   | 'fit-width'
+  | 'toggle-focus'
 
 const TEXT_ENTRY = 'input, textarea, select, [contenteditable]:not([contenteditable="false"]), [role="textbox"]'
 
@@ -38,6 +39,8 @@ export function keyToAction(event: KeyboardEvent, root: Element): ReaderAction |
       return 'zoom-out'
     case '0':
       return 'fit-width'
+    case 'f':
+      return 'toggle-focus'
     default:
       return null
   }

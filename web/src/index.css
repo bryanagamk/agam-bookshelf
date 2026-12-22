@@ -30,7 +30,11 @@
 
 :root {
   --radius: 0.625rem;
+}
 
+/* `data-reader-theme` memakai token yang sama; Sepia ada di features/reader/reader.css. */
+:root,
+[data-reader-theme='light'] {
   --background: oklch(0.995 0.001 170);
   --foreground: oklch(0.23 0.014 175);
   --card: oklch(0.995 0.001 170);
@@ -81,11 +85,14 @@
   --shadow-tint: oklch(0.3 0.03 175);
 }
 
-:root[data-theme='dark'] {
+:root[data-theme='dark'],
+[data-reader-theme='dark'] {
   --background: oklch(0.225 0.009 175);
   --foreground: oklch(0.94 0.005 170);
   --card: oklch(0.255 0.01 175);
+  --card-foreground: var(--foreground);
   --popover: oklch(0.275 0.011 175);
+  --popover-foreground: var(--foreground);
   --field: oklch(0.255 0.01 175);
 
   --primary: oklch(0.82 0.095 170);
@@ -96,9 +103,11 @@
 
   --secondary: oklch(0.32 0.012 175);
   --secondary-hover: oklch(0.37 0.014 175);
+  --secondary-foreground: var(--foreground);
   --muted: oklch(0.275 0.01 175);
   --muted-foreground: oklch(0.73 0.012 172);
   --accent: oklch(0.32 0.013 175);
+  --accent-foreground: var(--foreground);
   --destructive: oklch(0.75 0.13 25);
   --destructive-hover: oklch(0.81 0.1 25);
   --destructive-foreground: oklch(0.22 0.04 25);

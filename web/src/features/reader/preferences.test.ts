@@ -25,6 +25,12 @@ describe('reader preferences', () => {
     },
   )
 
+  it('follows the app unless a theme was chosen', () => {
+    expect(loadPreferences().theme).toBe('auto')
+    localStorage.setItem(PREFERENCES_KEY, '{"zoom":1,"theme":"light"}')
+    expect(loadPreferences().theme).toBe('light')
+  })
+
   it('keeps the valid fields next to a broken one', () => {
     localStorage.setItem(PREFERENCES_KEY, '{"zoom":"huge","theme":"dark"}')
     expect(loadPreferences()).toEqual({ zoom: DEFAULT_PREFERENCES.zoom, theme: 'dark' })

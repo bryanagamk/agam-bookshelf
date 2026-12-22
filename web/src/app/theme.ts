@@ -31,7 +31,7 @@ function apply(): void {
   root.dataset.theme = dark ? 'dark' : 'light'
   root.style.colorScheme = dark ? 'dark' : 'light'
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]')
-  if (meta) meta.content = dark ? '#1c1917' : '#fafaf9'
+  if (meta) meta.content = dark ? '#181d1b' : '#fdfefd'
 }
 
 export function setThemePreference(next: ThemePreference): void {

@@ -24,6 +24,7 @@ function SheetContent({
   children,
   side = "right",
   showCloseButton = true,
+  overlay = "dim",
   onEscapeKeyDown,
   onInteractOutside,
   onOpenAutoFocus,
@@ -32,6 +33,8 @@ function SheetContent({
 }: React.ComponentProps<typeof SheetPrimitive.Content> & {
   side?: "right" | "bottom" | "left"
   showCloseButton?: boolean
+  /** `clear`: isi di belakang tetap terang, mis. untuk melihat akibat sebuah pengaturan. */
+  overlay?: "dim" | "clear"
 }) {
   const { remember, ...handlers } = useModalContent({
     dismissible: true,
@@ -42,7 +45,7 @@ function SheetContent({
   })
   return (
     <SheetPrimitive.Portal container={usePortalContainer()}>
-      <DialogOverlay />
+      <DialogOverlay className={cn(overlay === "clear" && "bg-transparent")} />
       <SheetPrimitive.Content
         data-slot="sheet-content"
         className={cn(
@@ -69,7 +72,7 @@ function SheetContent({
               className={cn(
                 "absolute right-2 text-muted-foreground",
                 side === "bottom"
-                  ? "top-2"
+                  ? "top-2.5"
                   : "top-[calc(env(safe-area-inset-top)+0.5rem)]"
               )}
             >

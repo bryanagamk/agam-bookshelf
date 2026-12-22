@@ -12,6 +12,9 @@ import {
   stepZoom,
   visiblePages,
   type Size,
+  focalPointAt,
+  pageLeft,
+  type Zoom,
 } from './layout'
 
 const letter: Size = { width: 612, height: 792 }
@@ -117,5 +120,38 @@ describe('canvasSize', () => {
     expect(size.width * size.height).toBeLessThanOrEqual(MAX_CANVAS_PIXELS)
     expect(Math.max(size.width, size.height)).toBeLessThanOrEqual(MAX_CANVAS_SIDE)
     expect(Math.min(size.width, size.height)).toBeGreaterThanOrEqual(1)
+  })
+})
+
+describe('focalPointAt', () => {
+  it('finds the point again after zooming', () => {
+    const viewport = { width: 360, height: 640 }
+    const at = (zoom: Zoom) => computeLayout(9, () => letter, zoom, viewport)
+    const [before, after] = [at('fit-width'), at(2)]
+    const scroll = { left: 0, top: before.pages[3].top + 50 }
+    const point = focalPointAt(before, scroll, 90, 100)
+    expect(point.page).toBe(4)
+    const top = anchorTop(after, {
+      page: point.page,
+      ratio: point.y,
+      offset: -100,
+    })
+    const left = pageLeft(after, point.page) + point.x * after.pages[3].width - 90
+    const again = focalPointAt(after, { left, top }, 90, 100)
+    expect(again.page).toBe(4)
+    expect(again.x).toBeCloseTo(point.x)
+    expect(again.y).toBeCloseTo(point.y)
+  })
+
+  it('stays on the page when pointing next to it', () => {
+    const layout = computeLayout(2, () => letter, 0.25, {
+      width: 1000,
+      height: 640,
+    })
+    expect(focalPointAt(layout, { left: 0, top: 0 }, 5, 0)).toEqual({
+      page: 1,
+      x: 0,
+      y: 0,
+    })
   })
 })

@@ -15,5 +15,5 @@
   root.dataset.theme = dark ? 'dark' : 'light'
   root.style.colorScheme = dark ? 'dark' : 'light'
   var meta = document.querySelector('meta[name="theme-color"]')
-  if (meta) meta.content = dark ? '#1c1917' : '#fafaf9'
+  if (meta) meta.content = dark ? '#181d1b' : '#fdfefd'
 })()
