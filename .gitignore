@@ -1,0 +1,35 @@
+# OS / editors
+.DS_Store
+.idea/
+.vscode/*
+!.vscode/extensions.json
+*.swp
+
+# Env & secrets
+.env
+.env.*
+!.env.example
+
+# Go
+/bin/
+*.test
+*.out
+coverage.*
+
+# Local data (SQLite, uploads in LocalFS storage)
+/data/
+*.db
+*.db-shm
+*.db-wal
+
+# Web
+web/node_modules/
+web/coverage/
+# Vite output goes to web/dist/app; web/dist/.gitkeep stays committed so
+# `go:embed all:dist` compiles on a fresh clone (see web/embed.go).
+web/dist/*
+!web/dist/.gitkeep
+*.tsbuildinfo
+
+# Claude Code worktrees
+.claude/worktrees/

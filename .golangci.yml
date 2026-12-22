@@ -1,0 +1,50 @@
+# golangci-lint v2 configuration. Pinned version: see GOLANGCI_LINT_VERSION in
+# the Makefile and .github/workflows/ci.yml (keep them in sync).
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  # standard = errcheck, govet, ineffassign, staticcheck, unused
+  default: standard
+  enable:
+    - bodyclose
+    - copyloopvar
+    - errorlint
+    - gosec
+    - misspell
+    - noctx
+    - nolintlint
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+  settings:
+    gosec:
+      excludes:
+        - G104 # duplicate of errcheck
+        - G706 # log injection: noisy; logs are structured JSON (slog, AB-004)
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    generated: lax
+    presets:
+      - comments
+      - common-false-positives
+      - std-error-handling
+    rules:
+      - path: _test\.go
+        linters: [bodyclose, gosec, noctx]
+      # Dev tooling: reads/writes paths given on the command line.
+      - path: ^scripts/
+        linters: [gosec]
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/bryanagamk/agam-bookshelf

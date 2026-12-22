@@ -24,6 +24,8 @@
 | FE-1 | `web/src/app`, `web/src/components`, `web/src/features/{auth,catalog,book,admin,shelves,annotations-page}` |
 | FE-2 | `web/src/features/reader`, `web/src/features/annotations` |
 
+File bersama juga punya pemilik: **BE-1** → `cmd/server`, `internal/server` (kecuali satu baris registrasi di `routes.go`), `internal/httpx`, `internal/app`; **OPS** → `Makefile`, `go.mod`/`go.sum`, `.github/`, `.golangci.yml`; **FE-1** → `web/src/main.tsx`, `web/package.json`. Penambahan dependensi di `go.mod`/`go.sum` dan `web/package.json` boleh dilakukan track mana pun; konflik diselesaikan dengan rebase ke `main` lalu `go mod tidy` / `pnpm install`.
+
 ### 1.2 Track & Peran
 
 | Track | Peran | Fokus |
@@ -140,7 +142,7 @@ flowchart LR
 
 ### 2.2 Aturan anti-konflik untuk agent paralel
 - **Migrasi DB:** nomor file per track supaya tidak bentrok: BE-1 `0001–0099`, BE-2 `0100–0199`, OPS `0200–0299`. Skema awal PRD §4 seluruhnya ada di AB-003.
-- **Routing backend:** AB-001 membuat `internal/server/routes.go` yang memanggil `Register(r chi.Router)` dari setiap package fitur. Agent hanya menambah satu baris di file ini; logika routing ada di package masing-masing.
+- **Routing backend:** AB-001 membuat `internal/server/routes.go` yang memanggil `Register(r chi.Router, d *app.Deps)` dari setiap package fitur. Agent hanya menambah satu baris di file ini; logika routing ada di package masing-masing. Dependensi bersama (DB, storage, auth, config) dioper lewat `internal/app.Deps` (tiket yang membuat dependensi menambah field-nya), dan respons JSON/error memakai `internal/httpx` (`WriteJSON`, `WriteError`).
 - **OpenAPI:** spec dipecah per domain (`api/paths/{auth,books,uploads,progress,shelves,annotations,users}.yaml`) lalu digabung dengan `redocly bundle`. Agent hanya mengubah file domain miliknya. Perubahan kontrak lintas track wajib diberi label `contract-change`; auto-merge dinonaktifkan untuk PR berlabel ini dan perlu persetujuan manusia.
 - **Routing frontend:** setiap fitur mengekspor `routes.tsx`; file router utama hanya mengimpor.
 - **Shared component** (`web/src/components`) dimiliki FE-1. FE-2 yang butuh komponen baru membuatnya di foldernya sendiri dulu, lalu FE-1 mempromosikannya ke shared jika perlu.

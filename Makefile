@@ -1,0 +1,77 @@
+# Agam Bookshelf — developer tasks. Run `make help` for the list.
+
+SHELL := /bin/bash
+
+GOLANGCI_LINT_VERSION ?= v2.12.2
+BIN        := bin/server
+WEB        := web
+PORT       ?= 8080
+GO_LDFLAGS := -s -w
+
+.DEFAULT_GOAL := help
+
+.PHONY: help
+help: ## Show available targets
+	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-10s\033[0m %s\n", $$1, $$2}'
+
+# Install web dependencies only when the lockfile changed.
+$(WEB)/node_modules/.modules.yaml: $(WEB)/package.json $(WEB)/pnpm-lock.yaml
+	pnpm --dir $(WEB) install --frozen-lockfile
+	@touch $@
+
+.PHONY: deps
+deps: $(WEB)/node_modules/.modules.yaml ## Install Go and web dependencies
+	go mod download
+
+.PHONY: dev
+# Runs the Go binary and Vite directly (not via `go run`/`pnpm`) so we hold the
+# real PIDs: if either process exits, or on Ctrl-C, both are stopped.
+# Portable to macOS bash 3.2. No Go hot reload: re-run `make dev` after Go changes.
+dev: $(WEB)/node_modules/.modules.yaml ## Run Go server (PORT, default 8080) + Vite on :5173 (proxies /api, /opds)
+	@mkdir -p bin && go build -o bin/server-dev ./cmd/server
+	@echo "Go API on http://localhost:$(PORT) — open the app at http://localhost:5173"
+	@cleanup() { trap - INT TERM EXIT; kill $$GO_PID $$VITE_PID 2>/dev/null; wait 2>/dev/null; }; \
+	trap cleanup INT TERM EXIT; \
+	PORT=$(PORT) ./bin/server-dev & GO_PID=$$!; \
+	(cd $(WEB) && VITE_API_TARGET=http://localhost:$(PORT) exec ./node_modules/.bin/vite) & VITE_PID=$$!; \
+	while kill -0 $$GO_PID 2>/dev/null && kill -0 $$VITE_PID 2>/dev/null; do sleep 1; done; \
+	echo "make dev: a process exited, stopping the other"
+
+.PHONY: web-build
+web-build: $(WEB)/node_modules/.modules.yaml ## Build the SPA into web/dist/app
+	pnpm --dir $(WEB) build
+
+.PHONY: build
+build: web-build ## Build the SPA and a single static binary with it embedded (bin/server)
+	CGO_ENABLED=0 go build -trimpath -ldflags="$(GO_LDFLAGS)" -o $(BIN) ./cmd/server
+	@echo "built $(BIN)"
+
+.PHONY: test
+test: $(WEB)/node_modules/.modules.yaml ## Run Go and web tests
+	go test ./...
+	pnpm --dir $(WEB) test
+
+.PHONY: lint
+lint: $(WEB)/node_modules/.modules.yaml ## go vet + golangci-lint + eslint + tsc
+	go vet ./...
+	@if command -v golangci-lint >/dev/null 2>&1; then \
+		golangci-lint run ./...; \
+	elif GOTOOLCHAIN=local go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) version >/dev/null 2>&1; then \
+		GOTOOLCHAIN=local go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./...; \
+	else \
+		echo "warning: golangci-lint unavailable (offline?), skipping; CI still runs it"; \
+	fi
+	pnpm --dir $(WEB) lint
+	pnpm --dir $(WEB) typecheck
+
+.PHONY: gen
+gen: $(WEB)/node_modules/.modules.yaml ## Generate code from the OpenAPI contract (AB-002)
+	pnpm --dir $(WEB) gen:api
+
+.PHONY: testdata
+testdata: ## Regenerate PDF fixtures in testdata/pdf
+	go run ./scripts/gen-testdata -out testdata/pdf
+
+.PHONY: clean
+clean: ## Remove build outputs
+	rm -rf bin $(WEB)/dist/app
