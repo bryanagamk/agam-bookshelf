@@ -201,7 +201,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-003 · Layer database, migrasi & FTS5
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | `modernc.org/sqlite` dengan PRAGMA sesuai PRD §4, runner migrasi embedded, seluruh skema PRD §4 (termasuk `sessions`, `tags`, `bookmarks`, `highlights`, `notes`, dan 3 tabel FTS *external content*). Helper transaksi + helper sinkronisasi FTS (`insert`/`delete`/`update`) + fixture DB in-memory untuk test. Satu koneksi writer + pool reader. |
 | **DoD** | • Migrasi otomatis saat startup dan idempoten.<br>• Test cascade delete (hapus buku → anotasi, progres, shelf entry ikut terhapus).<br>• Test helper FTS: insert/update/delete tetap konsisten dengan tabel sumber.<br>• Tidak ada `database is locked` pada test tulis paralel. |
 
@@ -495,7 +495,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | :--- | :--- | :--- | :---: | :---: | :--- | :--- |
 | AB-001 | Scaffold monorepo | OPS | 0 | S | — | Done |
 | AB-002 | Kontrak API (OpenAPI) + mock | BE-1 + FE-1 | 0 | M | — | Done |
-| AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | In Review |
+| AB-003 | Layer DB, migrasi & FTS5 | BE-1 | 1 | M | 001 | In Progress |
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
 | AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Progress |
@@ -584,3 +584,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-021 (dari AB-009) | Pakai `mdcodec.HasUnsafeLink` untuk body note, dan tolak body atau quote yang kosong setelah `mdcodec.NormalizeText`, supaya semua yang bisa dibuat juga bisa di-import. |
 | AB-023 (dari AB-009) | Batasi jumlah `Decode` bersamaan (semaphore 1–2) dan ukuran laporan import (file 1 MB bisa memuat ±65 ribu item error). Bandingkan duplikat pada teks yang sudah dinormalisasi. Export > 1 MB tidak bisa di-import ulang: perlu keputusan (peringatan atau pecah file). |
 | AB-033, AB-034, AB-035 (dari AB-009) | Renderer Markdown note wajib punya allow-list protokol sendiri, dengan test untuk `<javascript:alert(1)>` dan link referensi `[a]: javascript:alert(1)`; keduanya lolos aturan import. Quote dan label dirender sebagai teks polos, bukan Markdown. |
+| AB-012 (dari AB-003) | Tulis di runbook cara membangun ulang indeks FTS: `INSERT INTO <tabel>_fts(<tabel>_fts) VALUES('rebuild')`. SIGKILL saat beban tulis berat kehilangan tulisan sekitar 1 detik terakhir (perkiraan dari `sync-interval`): tentukan nilai yang bisa diterima. |
+| AB-013 s/d AB-023 (dari AB-003) | Di dalam `db.Write` pakai hanya `tx` dan ctx yang sama, jangan memanggil R2/HTTP, dan jangan `Write` bersarang. INSERT/UPDATE teks terindeks/DELETE pada `books`, `highlights`, `notes` serta DELETE `users` wajib lewat helper `internal/db`, tanpa upsert. Periksa keberadaan buku di transaksi yang sama (404, bukan error FK 500). Tambah indeks kolom FK (mis. `highlights.user_id`, `notes.user_id`, `shelf_books.book_id`) lewat migrasi track sendiri bila perlu. |
+| AB-017 (dari AB-003) | Ukur p95 di mesin senggang: prefix 1 huruf dengan 4 klien paralel terukur 105–148 ms (mesin sibuk). Pertimbangkan panjang prefix minimum. |
+| AB-023 (dari AB-003) | Import parsial: pakai `SAVEPOINT` → `ROLLBACK TO` → `RELEASE` per item di dalam satu `db.Write`; error yang diabaikan tanpa savepoint bisa membuat sebagian data tersimpan. |
