@@ -29,10 +29,10 @@ import {
   MAX_CANVAS_PIXELS,
   MAX_CANVAS_PIXELS_TOUCH,
   MAX_ZOOM,
-  MIN_ZOOM,
   PAGE_GAP,
   pageLeft,
   pageScale,
+  smallestZoom,
   stepZoom,
   visiblePages,
   type Anchor,
@@ -161,7 +161,13 @@ export function DocumentView({
   const page = position.page
   // A page as wide as a desktop screen is too large to read; on a phone nothing else is legible.
   const baseZoom = preferences.zoom ?? (compact ? 'fit-width' : 'fit-page')
-  const zoom = gestureZoom ?? baseZoom
+  const minZoom = useMemo(
+    () => (container ? smallestZoom([defaultSize, ...sizes.values()], container) : 0),
+    [container, defaultSize, sizes],
+  )
+  const wantedZoom = gestureZoom ?? baseZoom
+  // Also for a saved zoom: it may come from a book with much larger pages.
+  const zoom = typeof wantedZoom === 'number' ? clamp(wantedZoom, minZoom, MAX_ZOOM) : wantedZoom
   const layout = useMemo(
     () =>
       container && computeLayout(pageCount, (n) => sizes.get(n) ?? defaultSize, zoom, container),
@@ -309,9 +315,9 @@ export function DocumentView({
       case 'last-page':
         return jumpTo(pageCount)
       case 'zoom-in':
-        return changeZoom(stepZoom(effectiveZoom, 1))
+        return changeZoom(stepZoom(effectiveZoom, 1, minZoom))
       case 'zoom-out':
-        return changeZoom(stepZoom(effectiveZoom, -1))
+        return changeZoom(stepZoom(effectiveZoom, -1, minZoom))
       case 'fit-width':
         return changeZoom('fit-width')
       case 'toggle-focus':
@@ -382,9 +388,8 @@ export function DocumentView({
   })
   const onPinch = useEffectEvent((x: number, y: number, ratio: number) => {
     if (!pinch.current) return
-    const { point, zoom: from, fitWidth, fitPage } = pinch.current
-    const smallest = Math.min(fitWidth, fitPage)
-    zoomAround(point, x, y, clamp(from * ratio, smallest, MAX_ZOOM))
+    const { point, zoom: from } = pinch.current
+    zoomAround(point, x, y, clamp(from * ratio, minZoom, MAX_ZOOM))
   })
   const onPinchEnd = useEffectEvent(() => {
     const fitWidth = pinch.current?.fitWidth
@@ -395,7 +400,7 @@ export function DocumentView({
   })
   const onWheelZoom = useEffectEvent((x: number, y: number, ratio: number) => {
     const at = zoomAt(x, y)
-    if (at) zoomAround(at.point, x, y, clamp(at.zoom * ratio, MIN_ZOOM, MAX_ZOOM))
+    if (at) zoomAround(at.point, x, y, clamp(at.zoom * ratio, minZoom, MAX_ZOOM))
   })
   const onDoubleTap = useEffectEvent((x: number, y: number) => {
     const at = zoomAt(x, y)
@@ -517,7 +522,8 @@ export function DocumentView({
         <DesktopBar
           {...controls}
           effectiveZoom={effectiveZoom}
-          onStepZoom={(direction) => changeZoom(stepZoom(effectiveZoom, direction))}
+          smallestZoom={minZoom}
+          onStepZoom={(direction) => run(direction === 1 ? 'zoom-in' : 'zoom-out')}
           focusMode={focusMode}
           onToggleFocusMode={() => setFocusMode(!focusMode)}
           onFocusDocument={focusDocument}

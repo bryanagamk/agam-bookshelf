@@ -27,12 +27,16 @@ const renders: { page: number; cancel: ReturnType<typeof vi.fn> }[] = []
 const destroy = vi.fn(async () => {})
 
 /** A document whose page renders never finish, so every one that is dropped must be cancelled. */
-function fakeTask(numPages: number, outline: { title: string; page: number }[] = []) {
+function fakeTask(
+  numPages: number,
+  outline: { title: string; page: number }[] = [],
+  size = { width: 600, height: 800 },
+) {
   const getPage = async (page: number) => ({
     userUnit: 1,
     getViewport: ({ scale }: { scale: number }) => ({
-      width: 600 * scale,
-      height: 800 * scale,
+      width: size.width * scale,
+      height: size.height * scale,
     }),
     streamTextContent: () => null,
     render: () => {
@@ -248,6 +252,69 @@ describe('PdfReader on wide screens', () => {
     fireEvent.click(screen.getByRole('radio', { name: 'Sepia' }))
     expect(readerTheme()).toBe('sepia')
     delete document.documentElement.dataset.theme
+  })
+})
+
+describe('pages so large that fitting them needs less than 25%', () => {
+  const width = () =>
+    parseInt(document.querySelector<HTMLElement>('[data-page-number="1"]')!.style.width)
+  const view = (clientWidth: number, clientHeight: number) => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(clientWidth)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(clientHeight)
+    const size = { width: 2480, height: 3508 }
+    vi.mocked(openPdf).mockImplementation(async () => fakeTask(3, [], size) as never)
+  }
+  const fingers = (type: string, distance: number) => {
+    const touches = [195 - distance / 2, 195 + distance / 2].map((clientX) => ({
+      clientX,
+      clientY: 400,
+    }))
+    const event = new Event(type, { bubbles: true, cancelable: true })
+    Object.assign(event, { touches: type === 'touchend' ? [] : touches, changedTouches: touches })
+    fireEvent(documentRegion(), event)
+  }
+
+  it('follows the fingers from the first movement, in both directions', async () => {
+    setCompact(true)
+    view(390, 800)
+    await open()
+    expect(width()).toBe(390)
+    fingers('touchstart', 100)
+    fingers('touchmove', 110)
+    expect(width()).toBeCloseTo(429, -1)
+    fingers('touchmove', 200)
+    expect(width()).toBeCloseTo(780, -1)
+    fingers('touchend', 200)
+    fingers('touchstart', 200)
+    fingers('touchmove', 110)
+    expect(width()).toBeCloseTo(429, -1)
+    fingers('touchmove', 20) // no further than the smallest zoom
+    const smallest = width()
+    expect(smallest).toBeLessThanOrEqual(390)
+    fingers('touchend', 20)
+    fireEvent.wheel(documentRegion(), { deltaY: 50, ctrlKey: true })
+    expect(width()).toBe(smallest)
+    fireEvent.wheel(documentRegion(), { deltaY: -20, ctrlKey: true })
+    expect(width()).toBeCloseTo(smallest * Math.exp(0.1), -1)
+  })
+
+  it('zooms out to the whole page with the button, and no further', async () => {
+    view(1000, 800)
+    await open()
+    const wholePage = width()
+    const zoomOut = screen.getByRole<HTMLButtonElement>('button', { name: 'Perkecil' })
+    expect(zoomOut.disabled).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Perbesar' }))
+    expect(width()).toBe(826)
+    fireEvent.click(zoomOut)
+    expect(width()).toBe(wholePage)
+    expect(zoomOut.disabled).toBe(true)
+
+    // Saved as a number: another book must not open at that size.
+    vi.mocked(openPdf).mockImplementation(async () => fakeTask(3) as never)
+    cleanup()
+    await open()
+    expect(width()).toBe(200)
   })
 })
 

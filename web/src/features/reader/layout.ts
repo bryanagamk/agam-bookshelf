@@ -12,6 +12,7 @@ export type FitMode = 'fit-width' | 'fit-page'
 export type Zoom = FitMode | number
 
 export const CSS_PX_PER_POINT = 96 / 72
+/** Pages that are still too large at this zoom go further down, see `smallestZoom`. */
 export const MIN_ZOOM = 0.25
 export const MAX_ZOOM = 5
 export const ZOOM_STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4, 5]
@@ -26,18 +27,26 @@ export function clampPage(page: number, pageCount: number): number {
 }
 
 /** Next zoom step above/below the zoom currently on screen (which may come from a fit mode). */
-export function stepZoom(current: number, direction: 1 | -1): number {
+export function stepZoom(current: number, direction: 1 | -1, smallest = MIN_ZOOM): number {
   const epsilon = 0.005
   const next =
     direction === 1
       ? ZOOM_STEPS.find((step) => step > current + epsilon)
       : ZOOM_STEPS.findLast((step) => step < current - epsilon)
-  return next ?? (direction === 1 ? MAX_ZOOM : MIN_ZOOM)
+  return next ?? (direction === 1 ? MAX_ZOOM : smallest)
 }
 
-/** CSS px per PDF point for one page. Fit modes are per page, so mixed page sizes all fit. */
+/** CSS px per PDF point below which even a poster would not be readable. */
+const MIN_SCALE = 0.05
+
+/**
+ * CSS px per PDF point for one page. Fit modes are per page, so mixed page sizes all fit. A fixed
+ * zoom is the same for every page; callers keep it above `smallestZoom`.
+ */
 export function pageScale(size: Size, zoom: Zoom, container: Size): number {
-  if (typeof zoom === 'number') return clamp(zoom, MIN_ZOOM, MAX_ZOOM) * CSS_PX_PER_POINT
+  if (typeof zoom === 'number') {
+    return clamp(zoom * CSS_PX_PER_POINT, MIN_SCALE, MAX_ZOOM * CSS_PX_PER_POINT)
+  }
   // On phones the page is the interface: it goes from edge to edge.
   const margin = container.width >= 640 ? PAGE_GAP : 0
   const byWidth = (container.width - 2 * margin) / size.width
@@ -45,7 +54,20 @@ export function pageScale(size: Size, zoom: Zoom, container: Size): number {
     zoom === 'fit-width'
       ? byWidth
       : Math.min(byWidth, (container.height - 2 * PAGE_GAP) / size.height)
-  return clamp(scale, 0.05, MAX_ZOOM * CSS_PX_PER_POINT)
+  return clamp(scale, MIN_SCALE, MAX_ZOOM * CSS_PX_PER_POINT)
+}
+
+/** Lower zoom limit of a document: every page can at least be seen whole. */
+export function smallestZoom(sizes: Iterable<Size>, container: Size): number {
+  let smallest = MIN_ZOOM
+  for (const size of sizes) {
+    const fit = Math.min(
+      pageScale(size, 'fit-width', container),
+      pageScale(size, 'fit-page', container),
+    )
+    smallest = Math.min(smallest, fit / CSS_PX_PER_POINT)
+  }
+  return smallest
 }
 
 export interface PageBox extends Size {

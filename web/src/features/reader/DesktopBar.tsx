@@ -20,13 +20,15 @@ import {
 import { Input } from '@/components/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { DisplaySettings } from './DisplaySettings'
-import { clampPage, MAX_ZOOM, MIN_ZOOM } from './layout'
+import { clampPage, MAX_ZOOM } from './layout'
 import type { ChromeProps } from './MobileChrome'
 import { ReaderAction } from './ReaderAction'
 
 interface DesktopBarProps extends ChromeProps {
   /** Zoom factor of the current page on screen, also while a fit mode is active. */
   effectiveZoom: number
+  /** Zooming out ends here. */
+  smallestZoom: number
   onStepZoom: (direction: 1 | -1) => void
   /** Hides the bar until the pointer or the focus comes to the top edge. */
   focusMode: boolean
@@ -82,7 +84,7 @@ export function DesktopBar(props: DesktopBarProps) {
               icon={ZoomOut}
               label="Perkecil"
               shortcut="−"
-              disabled={effectiveZoom <= MIN_ZOOM}
+              disabled={effectiveZoom <= props.smallestZoom}
               onClick={() => props.onStepZoom(-1)}
             />
             <output aria-label="Tingkat zoom" className="w-11 text-center text-xs tabular-nums">

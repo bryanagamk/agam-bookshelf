@@ -1,4 +1,4 @@
-import { MAX_ZOOM, MIN_ZOOM, type Zoom } from './layout'
+import { MAX_ZOOM, type Zoom } from './layout'
 
 export const READER_THEMES = ['light', 'sepia', 'dark'] as const
 export type ReaderTheme = (typeof READER_THEMES)[number]
@@ -20,7 +20,7 @@ function isZoom(value: unknown): value is Zoom {
   return (
     value === 'fit-width' ||
     value === 'fit-page' ||
-    (typeof value === 'number' && value >= MIN_ZOOM && value <= MAX_ZOOM)
+    (typeof value === 'number' && value > 0 && value <= MAX_ZOOM)
   )
 }
 
