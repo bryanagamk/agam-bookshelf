@@ -36,5 +36,5 @@ func registerAPIRoutes(api chi.Router, d *app.Deps) {
 // must not fall through to the SPA, e.g. /opds (AB-036). /healthz is in server.go.
 func registerRootRoutes(r chi.Router, d *app.Deps) {
 	// e.g. opds.Register(r, d)
-	_, _ = r, d
+	registerLocalStorage(r, d)
 }

@@ -1,0 +1,14 @@
+{
+  "rules": [
+    {
+      "id": "agam-bookshelf-web",
+      "allowed": {
+        "origins": ["https://book.agamtech.id"],
+        "methods": ["GET", "HEAD", "PUT"],
+        "headers": ["Content-Type", "Range"]
+      },
+      "exposeHeaders": ["Accept-Ranges", "Content-Length", "Content-Range"],
+      "maxAgeSeconds": 3600
+    }
+  ]
+}
