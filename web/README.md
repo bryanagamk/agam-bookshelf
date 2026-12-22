@@ -85,6 +85,9 @@ Preferensi tersimpan di `localStorage['agam.theme']`; `public/theme-init.js` mem
 render pertama. Tema reader terpisah (Otomatis/Terang/Sepia/Gelap): jangan memakai key itu atau
 mengubah `data-theme` di `<html>`. Huruf Plus Jakarta Sans disajikan sendiri, subset Latin (27 KB).
 
+Lisensi shadcn/ui dan huruf itu ada di `public/THIRD_PARTY_NOTICES.txt`, yang ikut ke build karena
+OFL mewajibkannya. Tambahkan di sana bila menyalin kode atau huruf lain.
+
 ## Reader
 
 `PdfReader` mengurus kontrolnya sendiri: mengambang dan bisa disembunyikan di ponsel, satu bilah
