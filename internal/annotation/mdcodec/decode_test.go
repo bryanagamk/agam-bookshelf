@@ -121,6 +121,10 @@ func TestNotItems(t *testing.T) {
 
 func TestItemErrors(t *testing.T) {
 	hl := func(payload string) string { return "> q\n<!-- agam:highlight " + payload + " -->" }
+	quote := func(q string) string {
+		return "> " + q + "\n<!-- agam:highlight {\"page\":1,\"color\":\"red\",\"rects\":[[0,0,1,1]]} -->"
+	}
+	hlNote := func(n string) string { return quote("q") + "\n**Note:** " + n }
 	rects := func(r string) string { return hl(`{"page":1,"color":"red","rects":` + r + `}`) }
 	note := func(body string) string { return "<!-- agam:note {\"page\":1} -->\n" + body }
 	label := func(l string) string { return "- Halaman 1 — " + l + ` <!-- agam:bookmark {"page":1} -->` }
@@ -173,19 +177,30 @@ func TestItemErrors(t *testing.T) {
 		">\n> \n" + strings.TrimPrefix(rects(`[[0,0,1,1]]`), "> q\n"): ReasonMissingQuote,
 		note(" \n\t\n"): ReasonEmptyBody,
 		// 8
-		note("a </b>"):                         ReasonUnsafeContent,
-		note("a <!-- x -->"):                   ReasonUnsafeContent,
-		note("a <?php"):                        ReasonUnsafeContent,
-		note("<https://example.com>"):          ReasonUnsafeContent,
-		note("[a](foo)"):                       ReasonUnsafeContent,
-		note("[a]()"):                          ReasonUnsafeContent,
-		note("[a](//host)"):                    ReasonUnsafeContent,
-		note("[a](https://x) [b](\n/y)"):       ReasonUnsafeContent,
-		note("[a](&lt;javascript:x&gt;)"):      ReasonUnsafeContent,
-		note("[a](&lt; javascript:x&gt;)"):     ReasonUnsafeContent,
-		note("[a](vbscript:x) " + long):        ReasonUnsafeContent, // before 9
-		label("[a](x)"):                        ReasonUnsafeContent,
-		"> f[i](x)" + rects(`[[0,0,1,1]]`)[3:]: ReasonUnsafeContent,
+		note("a </b>"):                      ReasonUnsafeContent,
+		note("a <!-- x -->"):                ReasonUnsafeContent,
+		note("a <?php"):                     ReasonUnsafeContent,
+		note("<https://example.com>"):       ReasonUnsafeContent,
+		note("[a](foo)"):                    ReasonUnsafeContent,
+		note("[a]()"):                       ReasonUnsafeContent,
+		note("[a](//host)"):                 ReasonUnsafeContent,
+		note("[a](https://x) [b](\n/y)"):    ReasonUnsafeContent,
+		note("[a](&lt;javascript:x&gt;)"):   ReasonUnsafeContent,
+		note("[a](&lt; javascript:x&gt;)"):  ReasonUnsafeContent,
+		note("[a](vbscript:x) " + long):     ReasonUnsafeContent, // before 9
+		note("[a](&amp;#106;avascript:x)"):  ReasonUnsafeContent,
+		hlNote("[a](foo)"):                  ReasonUnsafeContent,
+		hlNote("[a](JavaScript:x)"):         ReasonUnsafeContent,
+		hlNote("[a](&lt;javascript:x&gt;)"): ReasonUnsafeContent,
+		hlNote("x\n![a](&lt;data:x&gt;)"):   ReasonUnsafeContent,
+		hlNote("<b>x"):                      ReasonUnsafeContent,
+		quote("f[i](x) <b>x"):               ReasonUnsafeContent,
+		quote("a </b>"):                     ReasonUnsafeContent,
+		quote("a <!-- x -->"):               ReasonUnsafeContent,
+		quote("[a](<javascript:x>)"):        ReasonUnsafeContent, // as HTML
+		label("f[i](x) <b>x"):               ReasonUnsafeContent,
+		label("a </b>"):                     ReasonUnsafeContent,
+		label("a <!-- x -->"):               ReasonUnsafeContent,
 		// 9
 		note(long):                                   ReasonContentTooLong,
 		label(strings.Repeat("x", 201)):              ReasonContentTooLong,
@@ -204,6 +219,10 @@ func TestItemErrors(t *testing.T) {
 		rects(`[[0.5,0,0.5000005,0]]`),
 		rects("[" + strings.Repeat("[0,0,0,0],", 199) + "[0,0,0,0]]"),
 		note("a < b, x<1 & y"),
+		// quotes and labels are plain text, not Markdown
+		quote("f[i](x)"), quote("[a](javascript:x)"), quote("[a](&lt;javascript:x&gt;)"),
+		label("f[i](x)"), label("[a](javascript:x)"), label("[a](&lt;javascript:x&gt;)"),
+		quote("f[i](x)") + "\n**Note:** [a](https://x)",
 	} {
 		if _, err := decodeOne(t, body); err != nil {
 			t.Errorf("%.80q: %v", body, err)
@@ -371,7 +390,7 @@ func FuzzLineMatchers(f *testing.F) {
 	for _, s := range append([]string{
 		`<!-- agam:note {"page":1} -->`, `x<!--agam:a--> y -->`, "<!-- <!-- agam: <!-- agam:B <!--\t agam:c_d1 -->", "<!-- agam:a",
 		"###### x", "####### x", "#", "#\t", "#x", "#\u00a0", "- Halaman 5 — x", "* Halaman 5-", "+ - – x", "-  Halaman x", "-", "- ", "- Halaman 5x \u00a0- y",
-		"   >", "    >", "\t>", "  x>",
+		"   >", "    >", "\t>", "  x>", "#\v", "-\vx", "- \vx", "<!--\vagam:a -->",
 	}, hard...) {
 		f.Add(s)
 	}

@@ -324,8 +324,13 @@ func (c comment) decode(lines []string, i int) (Annotation, *ItemError) {
 	// 8. unsafe_content. HTML is looked for in the raw text, where legitimate "<"
 	// is escaped. Links are checked after unescaping, because that is the text
 	// the API checked when the note was created: `[x](<https://a>)` is exported as
-	// `[x](&lt;https://a&gt;)`.
-	if rawHTML.MatchString(raw) || rawHTML.MatchString(rawNote) || HasUnsafeLink(text) || HasUnsafeLink(note) {
+	// `[x](&lt;https://a&gt;)`. Quotes and labels are plain text, not Markdown, so
+	// `f[i](x)` is no link there.
+	body := note
+	if kind == KindPageNote {
+		body = text
+	}
+	if rawHTML.MatchString(raw) || rawHTML.MatchString(rawNote) || HasUnsafeLink(body) {
 		return fail(ReasonUnsafeContent, "Isi mengandung HTML atau tautan yang tidak diizinkan.")
 	}
 	// 9. content_too_long

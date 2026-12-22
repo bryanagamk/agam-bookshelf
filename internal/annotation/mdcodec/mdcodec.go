@@ -7,9 +7,9 @@
 // the whole vocabulary lives in one place.
 //
 // Decode(Encode(x)) returns x with its text normalised by NormalizeText (quotes
-// and notes) and NormalizeLabel (bookmark labels), with two limits: a
-// text for which HasUnsafeLink is true is exported but rejected on import, and
-// so is an export larger than MaxBytes.
+// and notes) and NormalizeLabel (bookmark labels), with two limits: an
+// annotation whose note has an unsafe link (see HasUnsafeLink) is exported but
+// rejected on import, and so is an export larger than MaxBytes.
 package mdcodec
 
 import (

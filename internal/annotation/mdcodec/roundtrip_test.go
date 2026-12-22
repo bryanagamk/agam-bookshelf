@@ -30,7 +30,7 @@ var hard = []string{
 	"## Halaman 3", "Halaman 3", "Halaman ", "—", "–", "- ", "* ", "1. ", "## Bookmarks",
 	"\n", "\n\n", "\r\n", "\r", "\r\r\n", " ", "\t", "    ", "\u00a0", "\u2028", "\u0085", "\ufeff", "\x00", "\v",
 	"é", "e\u0301", "日本語", "👩‍👩‍👧", "\u202e", "<script>alert(1)</script>", "List<String>",
-	"[a](https://x.id/a?b=1&c=2)", "[a](<https://x.id/a b>)", "[a](\n#b)", "![a](HTTP://x)", "[", "]", "(", ")", "`", "a", "kata biasa",
+	"[a](https://x.id/a?b=1&c=2)", "[a](<https://x.id/a b>)", "[a](\n#b)", "![a](HTTP://x)", "f[i](x)", "[a](javascript:x)", "[a](<data:x>)", "[", "]", "(", ")", "`", "a", "kata biasa",
 }
 
 func randomText(r *rand.Rand) string {
@@ -55,12 +55,19 @@ func randomRects(r *rand.Rand) []Rect {
 
 // TestRoundTripRandom checks Decode(Encode(x)) == x for whole files, including
 // the item order and exact rects. Texts are normalised first, and texts that are
-// not importable (empty, unsafe link) are replaced.
+// not importable (empty, a note with an unsafe link) are replaced.
 func TestRoundTripRandom(t *testing.T) {
 	r := rand.New(rand.NewPCG(1, 2))
 	text := func(normalize func(string) string, optional bool) string {
 		for {
-			if s := normalize(randomText(r)); !HasUnsafeLink(s) && (s != "" || optional) {
+			if s := normalize(randomText(r)); s != "" || optional {
+				return s
+			}
+		}
+	}
+	note := func(optional bool) string {
+		for {
+			if s := text(NormalizeText, optional); !HasUnsafeLink(s) {
 				return s
 			}
 		}
@@ -76,11 +83,11 @@ func TestRoundTripRandom(t *testing.T) {
 			for j := range r.IntN(3) {
 				rects := randomRects(r)
 				rects[0] = Rect{r.Float64() / 2, float64(j)/4 + r.Float64()/8, 0.1, 0.1}
-				h := Highlight{page, Colors[r.IntN(4)], rects, text(NormalizeText, false), text(NormalizeText, true)}
+				h := Highlight{page, Colors[r.IntN(4)], rects, text(NormalizeText, false), note(true)}
 				highlights, want = append(highlights, h), append(want, h)
 			}
 			for range r.IntN(3) {
-				n := PageNote{page, text(NormalizeText, false)}
+				n := PageNote{page, note(false)}
 				notes, want = append(notes, n), append(want, n)
 			}
 		}
@@ -223,11 +230,11 @@ func FuzzRoundTrip(f *testing.F) {
 		for _, e := range file.Errors {
 			failed[e.Page] = e.Reason
 		}
-		reason := func(s string, limit int, empty Reason) Reason {
+		reason := func(s string, limit int, empty Reason, isNote bool) Reason {
 			switch {
 			case s == "":
 				return empty
-			case HasUnsafeLink(s):
+			case isNote && HasUnsafeLink(s):
 				return ReasonUnsafeContent
 			case utf8.RuneCountInString(s) > limit:
 				return ReasonContentTooLong
@@ -235,8 +242,8 @@ func FuzzRoundTrip(f *testing.F) {
 			return ""
 		}
 		for i, r := range []Reason{
-			reason(text, maxTextChars, ReasonMissingQuote), reason(text, maxTextChars, ""),
-			reason(text, maxTextChars, ReasonEmptyBody), reason(label, maxLabelChars, ""),
+			reason(text, maxTextChars, ReasonMissingQuote, false), reason(text, maxTextChars, "", true),
+			reason(text, maxTextChars, ReasonEmptyBody, true), reason(label, maxLabelChars, "", false),
 		} {
 			if failed[i+1] != r {
 				t.Errorf("item %d of %q: reason %q, want %q", i+1, s, failed[i+1], r)
