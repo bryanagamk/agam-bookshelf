@@ -325,6 +325,16 @@ describe('PdfReader on wide screens', () => {
   })
 })
 
+const fingers = (type: string, distance: number) => {
+  const touches = [195 - distance / 2, 195 + distance / 2].map((clientX) => ({
+    clientX,
+    clientY: 400,
+  }))
+  const event = new Event(type, { bubbles: true, cancelable: true })
+  Object.assign(event, { touches: type === 'touchend' ? [] : touches, changedTouches: touches })
+  fireEvent(documentRegion(), event)
+}
+
 describe('pages so large that fitting them needs less than 25%', () => {
   const width = () =>
     parseInt(document.querySelector<HTMLElement>('[data-page-number="1"]')!.style.width)
@@ -333,15 +343,6 @@ describe('pages so large that fitting them needs less than 25%', () => {
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(clientHeight)
     const size = { width: 2480, height: 3508 }
     vi.mocked(openPdf).mockImplementation(async () => fakeTask(3, [], size) as never)
-  }
-  const fingers = (type: string, distance: number) => {
-    const touches = [195 - distance / 2, 195 + distance / 2].map((clientX) => ({
-      clientX,
-      clientY: 400,
-    }))
-    const event = new Event(type, { bubbles: true, cancelable: true })
-    Object.assign(event, { touches: type === 'touchend' ? [] : touches, changedTouches: touches })
-    fireEvent(documentRegion(), event)
   }
 
   it('follows the fingers from the first movement, in both directions', async () => {
@@ -390,6 +391,37 @@ describe('pages so large that fitting them needs less than 25%', () => {
 
 describe('PdfReader on phones', () => {
   beforeEach(() => setCompact(true))
+
+  it('pinches out to the fitted page and no further, ready for a double tap', async () => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(390)
+    await open()
+    const width = () =>
+      parseInt(document.querySelector<HTMLElement>('[data-page-number="1"]')!.style.width)
+    fingers('touchstart', 100)
+    fingers('touchmove', 250)
+    expect(width()).toBeCloseTo(975, -1)
+    fingers('touchend', 250)
+    for (let count = 0; count < 2; count++) {
+      fingers('touchstart', 250)
+      fingers('touchmove', 40)
+      expect(width()).toBe(390)
+      fingers('touchend', 40)
+      expect(width()).toBe(390)
+    }
+
+    const doubleTap = () => {
+      for (const type of ['touchstart', 'touchend', 'touchstart', 'touchend']) {
+        const touches = [{ clientX: 195, clientY: 400 }]
+        const event = new Event(type, { bubbles: true, cancelable: true })
+        Object.assign(event, { touches: type === 'touchend' ? [] : touches })
+        fireEvent(documentRegion(), Object.assign(event, { changedTouches: touches }))
+      }
+    }
+    doubleTap()
+    expect(width()).toBe(780)
+    doubleTap()
+    expect(width()).toBe(390)
+  })
 
   it('has no buttons for what is a gesture there', async () => {
     await open()

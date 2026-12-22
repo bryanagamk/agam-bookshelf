@@ -396,8 +396,10 @@ export function DocumentView({
   })
   const onPinch = useEffectEvent((x: number, y: number, ratio: number) => {
     if (!pinch.current) return
-    const { point, zoom: from } = pinch.current
-    zoomAround(point, x, y, clamp(from * ratio, minZoom, MAX_ZOOM))
+    const { point, zoom: from, fitWidth, fitPage } = pinch.current
+    // Fingers stop at the fitted page; only the buttons and the wheel go down to `minZoom`.
+    const smallest = Math.min(fitWidth, fitPage)
+    zoomAround(point, x, y, clamp(from * ratio, smallest, MAX_ZOOM))
   })
   const onPinchEnd = useEffectEvent(() => {
     const fitWidth = pinch.current?.fitWidth
