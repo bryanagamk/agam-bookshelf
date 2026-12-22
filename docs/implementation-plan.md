@@ -250,7 +250,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-010 · Fondasi frontend
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-001, AB-002 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-001, AB-002 · **Status** `In Review` |
 | **Deskripsi** | React Router, layout responsif (sidebar desktop / bottom-nav mobile), API client bertipe + TanStack Query, MSW di mode dev (`VITE_USE_MOCK=1`), komponen dasar (Button, Input, Modal, Toast, Skeleton, ConfirmDialog), dark mode global, code-splitting per route. |
 | **DoD** | • Bundle awal (tanpa reader) **< 200 KB gzip**.<br>• Semua halaman bisa dikembangkan dengan mock tanpa backend.<br>• Interceptor 401 → redirect ke login. |
 
@@ -502,7 +502,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | To Do |
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Progress |
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | To Do |
-| AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | In Progress |
+| AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | In Review |
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | In Progress |
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | To Do |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
