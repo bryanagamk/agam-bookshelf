@@ -243,7 +243,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-009 · Codec Markdown anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Review` |
+| **Track** | OPS · **Estimasi** M · **Depends on** AB-001 · **Status** `In Progress` |
 | **Deskripsi** | Package murni `internal/annotation/mdcodec` sesuai PRD §4.1. `Encode(book, bookmarks, highlights, notes) → []byte` dan `Decode([]byte) → (header, items, errors)`. Validasi versi format, `book_sha256`, rentang `page`, `rects` 0–1, enum `color`. Parser toleran terhadap teks yang diedit manusia di luar komentar `agam:*`. |
 | **DoD** | • Round-trip test: `Decode(Encode(x)) == x`.<br>• File di `testdata/annotations/` ter-parse dengan benar.<br>• Input berbahaya (HTML/script, JSON rusak, file > 1 MB) ditolak dengan pesan error per baris.<br>• Fuzz test tanpa panic. |
 
@@ -501,7 +501,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Progress |
 | AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | To Do |
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
-| AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Review |
+| AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Progress |
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | In Progress |
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | To Do |
@@ -581,3 +581,6 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-018 (dari AB-005) | Bersihkan nama file sebelum mengisi `ContentDisposition` (storage menolak karakter kontrol). Range `Offset+Length` yang overflow gagal di R2: validasi angka dari klien. |
 | AB-037 (dari AB-005) | CSP perlu mengizinkan host R2 di `connect-src` dan `img-src`. |
 | AB-039 (dari AB-005) | Uji di R2 asli: `x-amz-copy-source-if-match`, `response-content-disposition`, dan Content-Type yang ditandatangani. Terapkan `deploy/r2-cors.json` (format wrangler) dan tambahkan origin staging. Periksa `R2_BUCKET` benar saat deploy. |
+| AB-021 (dari AB-009) | Pakai `mdcodec.HasUnsafeLink` untuk body note, dan tolak body atau quote yang kosong setelah `mdcodec.NormalizeText`, supaya semua yang bisa dibuat juga bisa di-import. |
+| AB-023 (dari AB-009) | Batasi jumlah `Decode` bersamaan (semaphore 1–2) dan ukuran laporan import (file 1 MB bisa memuat ±65 ribu item error). Bandingkan duplikat pada teks yang sudah dinormalisasi. Export > 1 MB tidak bisa di-import ulang: perlu keputusan (peringatan atau pecah file). |
+| AB-033, AB-034, AB-035 (dari AB-009) | Renderer Markdown note wajib punya allow-list protokol sendiri, dengan test untuk `<javascript:alert(1)>` dan link referensi `[a]: javascript:alert(1)`; keduanya lolos aturan import. Quote dan label dirender sebagai teks polos, bukan Markdown. |
