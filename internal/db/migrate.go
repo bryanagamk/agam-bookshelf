@@ -27,7 +27,8 @@ import (
 // migration leaves no trace and is retried at the next start. Rules for a file:
 //
 //   - Never change it once merged; add a new one. Changes are detected.
-//   - No COMMIT/ROLLBACK, and no PRAGMA (without effect in a transaction).
+//   - No COMMIT, END or ROLLBACK statement (the migration fails), and no PRAGMA
+//     (most have no effect in a transaction).
 //   - Foreign keys are not enforced while it runs, so that a table can be
 //     rebuilt (create, copy, drop, rename) without cascading. They are checked
 //     before the commit.
@@ -42,10 +43,7 @@ type migration struct {
 	name, sql, checksum string
 }
 
-var (
-	migrationName = regexp.MustCompile(`^([0-9]{4})_[a-z0-9_]+\.sql$`)
-	endsTx        = regexp.MustCompile(`(?im)^\s*(COMMIT|ROLLBACK)\b`)
-)
+var migrationName = regexp.MustCompile(`^([0-9]{4})_[a-z0-9_]+\.sql$`)
 
 // loadMigrations returns the migrations in dir, sorted by version.
 func loadMigrations(dir fs.FS) ([]migration, error) {
@@ -69,9 +67,6 @@ func loadMigrations(dir fs.FS) ([]migration, error) {
 		data, err := fs.ReadFile(dir, e.Name())
 		if err != nil {
 			return nil, err
-		}
-		if endsTx.Match(data) {
-			return nil, fmt.Errorf("migration %s: must not contain COMMIT or ROLLBACK", e.Name())
 		}
 		sum := sha256.Sum256(data)
 		list = append(list, migration{version, e.Name(), string(data), hex.EncodeToString(sum[:])})
@@ -118,7 +113,7 @@ func migrate(ctx context.Context, pool *sql.DB, dir fs.FS, log *slog.Logger) err
 	known := map[int]bool{}
 	for _, m := range list {
 		known[m.version] = true
-		if err := inTx(ctx, pool, nil, func(tx *sql.Tx) error { return apply(ctx, tx, m, log) }); err != nil {
+		if err := writeTx(ctx, pool, func(tx *sql.Tx) error { return apply(ctx, tx, m, log) }); err != nil {
 			return fmt.Errorf("%s: %w", m.name, err)
 		}
 	}

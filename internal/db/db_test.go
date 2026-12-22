@@ -114,6 +114,87 @@ func TestWriteRollsBack(t *testing.T) {
 	})
 }
 
+// SQLite rolls back everything when a writing statement is interrupted. If fn
+// ignores that, its later statements must not be saved on their own.
+func TestWriteNeverSavesAPart(t *testing.T) {
+	interrupt := func(t *testing.T, tx *sql.Tx) {
+		short, cancel := context.WithTimeout(ctx, 30*time.Millisecond)
+		defer cancel()
+		if _, err := tx.ExecContext(short, "INSERT INTO tags (name) "+endless); err == nil {
+			t.Error("endless statement ended")
+		}
+	}
+	for name, fn := range map[string]func(t *testing.T, tx *sql.Tx) error{
+		"later error ignored": func(t *testing.T, tx *sql.Tx) error {
+			interrupt(t, tx)
+			if err := addTag(ctx, tx, "after"); err == nil {
+				t.Error("a statement after the rollback succeeded")
+			}
+			return nil
+		},
+		"later error returned": func(t *testing.T, tx *sql.Tx) error { interrupt(t, tx); return addTag(ctx, tx, "after") },
+		"nothing later":        func(t *testing.T, tx *sql.Tx) error { interrupt(t, tx); return nil },
+		"inside a savepoint": func(t *testing.T, tx *sql.Tx) error {
+			_ = db.Savepoint(ctx, tx, func() error { interrupt(t, tx); return errors.New("skip") })
+			_ = db.Savepoint(ctx, tx, func() error { return addTag(ctx, tx, "after") })
+			return nil
+		},
+		"explicit commit": func(_ *testing.T, tx *sql.Tx) error {
+			_, _ = tx.ExecContext(ctx, "COMMIT")
+			_ = addTag(ctx, tx, "after")
+			return nil
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			eachKind(t, func(t *testing.T, d *db.DB) {
+				err := d.Write(ctx, func(tx *sql.Tx) error {
+					if err := addTag(ctx, tx, "before"); err != nil {
+						return err
+					}
+					return fn(t, tx)
+				})
+				if err == nil || !strings.Contains(err.Error(), "nothing was saved") {
+					t.Errorf("err = %v", err)
+				}
+				if n := count(t, d, "tags"); n != 0 {
+					t.Errorf("%d rows were saved", n)
+				}
+				write(t, d, func(tx *sql.Tx) error { return addTag(ctx, tx, "next") })
+				if n := count(t, d, "tags"); n != 1 {
+					t.Errorf("tags = %d after the next Write, want 1", n)
+				}
+			})
+		})
+	}
+}
+
+func TestSavepoint(t *testing.T) {
+	eachKind(t, func(t *testing.T, d *db.DB) {
+		write(t, d, func(tx *sql.Tx) error {
+			for i, name := range []string{"a", "b", "a", "c"} {
+				err := db.Savepoint(ctx, tx, func() error {
+					if err := addTag(ctx, tx, fmt.Sprint("item ", i)); err != nil {
+						return err
+					}
+					return addTag(ctx, tx, name)
+				})
+				if db.IsUniqueViolation(err) != (i == 2) || (err != nil) != (i == 2) {
+					t.Errorf("item %d: %v", i, err)
+				}
+			}
+			// A cancelled context must not keep the savepoint open.
+			c, cancel := context.WithCancel(ctx)
+			if err := db.Savepoint(c, tx, func() error { cancel(); return addTag(c, tx, "x") }); !errors.Is(err, context.Canceled) {
+				t.Errorf("cancelled: %v", err)
+			}
+			return nil
+		})
+		if n := count(t, d, "tags"); n != 6 {
+			t.Errorf("tags = %d, want the 6 of the three good items", n)
+		}
+	})
+}
+
 // endless is a SELECT that never finishes.
 const endless = "WITH RECURSIVE c(x) AS (SELECT 1 UNION ALL SELECT x + 1 FROM c) SELECT 'n' || x FROM c WHERE x < 0"
 

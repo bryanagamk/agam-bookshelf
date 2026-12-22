@@ -115,7 +115,12 @@ func TestMigrateRejects(t *testing.T) {
 		"number reused":                {files("0001_other.sql", "CREATE TABLE o(x)"), "add a new migration"},
 		"duplicate number":             {files("0002_a.sql", "", "0002_b.sql", ""), "same number"},
 		"bad name":                     {files("2_a.sql", ""), "must look like"},
-		"commit":                       {files("0002_a.sql", "CREATE TABLE b(x);\n commit;"), "COMMIT"},
+		"commit":                       {files("0002_a.sql", "CREATE TABLE b(x);\n commit;"), "ended early"},
+		"commit first":                 {files("0002_a.sql", "COMMIT; CREATE TABLE b(x);"), "ended early"},
+		"commit within a line":         {files("0002_a.sql", "CREATE TABLE b(x); COMMIT; CREATE TABLE c(x);"), "ended early"},
+		"end":                          {files("0002_a.sql", "CREATE TABLE b(x);\nEND;\nCREATE TABLE c(x);"), "ended early"},
+		"rollback":                     {files("0002_a.sql", "CREATE TABLE b(x); ROLLBACK; CREATE TABLE c(x);"), "ended early"},
+		"rollback last":                {files("0002_a.sql", "CREATE TABLE b(x); /* */ ROLLBACK"), "ended early"},
 		"dangling reference": {files("0002_a.sql",
 			"CREATE TABLE p(id INTEGER PRIMARY KEY); CREATE TABLE c(p REFERENCES p); INSERT INTO c VALUES (7);"), "rows in c that refer to missing rows in p"},
 	} {
@@ -131,6 +136,25 @@ func TestMigrateRejects(t *testing.T) {
 				t.Errorf("tables = %s, want a", got)
 			}
 		})
+	}
+}
+
+// Words that look like the end of a transaction but are not.
+func TestMigrateAcceptsTriggersAndComments(t *testing.T) {
+	pool, ctx := migrationPool(t), context.Background()
+	dir := files("0001_a.sql", `/*
+commit later
+*/
+CREATE TABLE a(x); -- ROLLBACK
+CREATE TRIGGER tr AFTER INSERT ON a WHEN new.x = 1 BEGIN
+  INSERT INTO a VALUES (2);
+END;
+INSERT INTO a VALUES (1);`)
+	if err := migrate(ctx, pool, dir, discard); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, pool, "SELECT x AS name FROM a"); got != "1 2" {
+		t.Errorf("rows: %s", got)
 	}
 }
 

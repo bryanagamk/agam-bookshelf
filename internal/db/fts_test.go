@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
@@ -202,6 +203,73 @@ func TestDeleteHighlightAndNote(t *testing.T) {
 	wantIDs(t, d, "highlights_fts", "sharedu1", 2)
 	wantIDs(t, d, "notes_fts", "sharedu1", 11, 12)
 	dbtest.CheckFTS(t, d)
+}
+
+// Wrong use must fail, and must leave table and index as they were even if the
+// caller ignores the error.
+func TestFTSMisuse(t *testing.T) {
+	noteSQL := func(tx *sql.Tx, query string) error { _, err := tx.ExecContext(ctx, query); return err }
+	const setBody = "UPDATE notes SET body = 'baru' WHERE id = 11"
+	for name, tt := range map[string]struct {
+		fn   func(tx *sql.Tx) error
+		want string
+	}{
+		"insert twice": {func(tx *sql.Tx) error { return db.NotesFTS.Insert(ctx, tx, 11) }, "already indexed"},
+		"nested update": {func(tx *sql.Tx) error {
+			return db.NotesFTS.Update(ctx, tx, 11, func() error {
+				return db.NotesFTS.Update(ctx, tx, 11, func() error { return noteSQL(tx, setBody) })
+			})
+		}, "not indexed"},
+		"insert in change": {func(tx *sql.Tx) error {
+			return db.NotesFTS.Update(ctx, tx, 11, func() error {
+				return errors.Join(noteSQL(tx, setBody), db.NotesFTS.Insert(ctx, tx, 11))
+			})
+		}, "already indexed"},
+		"delete in change": {func(tx *sql.Tx) error {
+			return db.NotesFTS.Update(ctx, tx, 11, func() error { return db.DeleteNote(ctx, tx, 11) })
+		}, "deleted or renumbered"},
+		"delete of the parent in change": {func(tx *sql.Tx) error {
+			return db.NotesFTS.Update(ctx, tx, 1, func() error { return db.DeleteHighlight(ctx, tx, 1) })
+		}, "deleted or renumbered"},
+		"new id in change": {func(tx *sql.Tx) error {
+			return db.NotesFTS.Update(ctx, tx, 11, func() error { return noteSQL(tx, "UPDATE notes SET id = 500 WHERE id = 11") })
+		}, "deleted or renumbered"},
+		"failed change": {func(tx *sql.Tx) error {
+			return db.NotesFTS.Update(ctx, tx, 11, func() error {
+				return errors.Join(noteSQL(tx, setBody), noteSQL(tx, "UPDATE notes SET highlight_id = 999 WHERE id = 11"))
+			})
+		}, "FOREIGN KEY"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := dbtest.New(t)
+			seed(t, d)
+			write(t, d, func(tx *sql.Tx) error {
+				if err := tt.fn(tx); err == nil || !strings.Contains(err.Error(), tt.want) || errors.Is(err, sql.ErrNoRows) {
+					t.Errorf("err = %v, want %q", err, tt.want)
+				}
+				return nil // ignored
+			})
+			dbtest.CheckFTS(t, d)
+			wantIDs(t, d, "notes_fts", "sharedu1", 1, 2, 11, 12)
+			wantIDs(t, d, "notes_fts", "baru")
+		})
+	}
+}
+
+func TestFTSRowThatWasNeverIndexed(t *testing.T) {
+	d := dbtest.New(t)
+	seed(t, d)
+	exec(t, d, "INSERT INTO notes (id, user_id, book_id, page, body) VALUES (77, 1, 1, 1, 'lupa')")
+	err := d.Write(ctx, func(tx *sql.Tx) error {
+		return db.NotesFTS.Update(ctx, tx, 77, func() error { t.Error("change called"); return nil })
+	})
+	if err == nil || !strings.Contains(err.Error(), "row 77 is not indexed") {
+		t.Errorf("err = %v", err)
+	}
+	// Deleting still works, and repairs the index.
+	write(t, d, func(tx *sql.Tx) error { return db.DeleteBook(ctx, tx, 1) })
+	dbtest.CheckFTS(t, d)
+	wantCounts(t, d, map[string]int{"notes": 4})
 }
 
 // Shows that the check used above does notice a delete that skips the helpers.

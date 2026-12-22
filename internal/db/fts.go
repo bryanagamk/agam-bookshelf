@@ -3,6 +3,8 @@ package db
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"strings"
 )
 
@@ -34,34 +36,61 @@ func (f FTS) sql(query string) string {
 	return strings.NewReplacer("{table}", f.table, "{columns}", f.columns).Replace(query)
 }
 
-// Insert indexes a row that was just inserted.
+// Insert indexes a row that was just inserted. It fails if the row is already
+// indexed.
 func (f FTS) Insert(ctx context.Context, tx *sql.Tx, id int64) error {
-	if err := f.exists(ctx, tx, id); err != nil {
+	if err := f.check(ctx, tx, id, false); err != nil {
 		return err
 	}
 	return f.add(ctx, tx, id)
 }
 
-// Update runs change, which may update the row id, and brings the index up to
+// Update runs change, which updates the row id, and brings the index up to
 // date. It returns sql.ErrNoRows without calling change if there is no such
-// row. It is only needed if change touches an indexed column (for books: title,
-// description, authors_text, tags_text, series).
+// row. If it fails, the row and the index are as before.
+//
+// It is needed whenever an indexed column changes (for books: title,
+// description, authors_text, tags_text, series). change must not delete or
+// renumber this row, nor use the helpers of this file on it; Update then fails.
+// It cannot notice that change updated the indexed text of another row.
 func (f FTS) Update(ctx context.Context, tx *sql.Tx, id int64, change func() error) error {
-	if err := f.exists(ctx, tx, id); err != nil {
-		return err
-	}
-	if err := f.remove(ctx, tx, "id = ?1", id); err != nil {
-		return err
-	}
-	if err := change(); err != nil {
-		return err
-	}
-	return f.add(ctx, tx, id)
+	return Savepoint(ctx, tx, func() error {
+		if err := f.check(ctx, tx, id, true); err != nil {
+			return err
+		}
+		if err := f.remove(ctx, tx, "id = ?1", id); err != nil {
+			return err
+		}
+		if err := change(); err != nil {
+			return err
+		}
+		err := f.check(ctx, tx, id, false)
+		if errors.Is(err, sql.ErrNoRows) {
+			// Not ErrNoRows: that would look like "not found".
+			return fmt.Errorf("%s_fts: row %d was deleted or renumbered during Update", f.table, id)
+		}
+		if err != nil {
+			return err
+		}
+		return f.add(ctx, tx, id)
+	})
 }
 
-func (f FTS) exists(ctx context.Context, tx *sql.Tx, id int64) error {
-	var one int
-	return tx.QueryRowContext(ctx, f.sql("SELECT 1 FROM {table} WHERE id = ?"), id).Scan(&one)
+// check returns sql.ErrNoRows if the row does not exist, and an error if it is
+// indexed but should not be or the other way round. FTS5 itself accepts both
+// and silently corrupts the index.
+func (f FTS) check(ctx context.Context, tx *sql.Tx, id int64, wantIndexed bool) error {
+	var indexed bool
+	err := tx.QueryRowContext(ctx, f.sql("SELECT EXISTS (SELECT 1 FROM {table}_fts_docsize WHERE id = ?1) FROM {table} WHERE id = ?1"), id).Scan(&indexed)
+	switch {
+	case err != nil:
+		return err
+	case indexed && !wantIndexed:
+		return fmt.Errorf("%s_fts: row %d is already indexed", f.table, id)
+	case !indexed && wantIndexed:
+		return fmt.Errorf("%s_fts: row %d is not indexed; call Insert after INSERT, and do not nest Update", f.table, id)
+	}
+	return nil
 }
 
 func (f FTS) add(ctx context.Context, tx *sql.Tx, id int64) error {
@@ -70,9 +99,11 @@ func (f FTS) add(ctx context.Context, tx *sql.Tx, id int64) error {
 }
 
 // remove takes the rows matching where (a constant condition on ?1) out of the
-// index. They must still have their indexed text.
+// index. They must still have their indexed text. Rows that are not indexed are
+// skipped, because removing those would corrupt the index.
 func (f FTS) remove(ctx context.Context, tx *sql.Tx, where string, id int64) error {
-	_, err := tx.ExecContext(ctx, f.sql("INSERT INTO {table}_fts({table}_fts, rowid, {columns}) SELECT 'delete', id, {columns} FROM {table} WHERE ")+where, id)
+	_, err := tx.ExecContext(ctx, f.sql(`INSERT INTO {table}_fts({table}_fts, rowid, {columns}) SELECT 'delete', id, {columns} FROM {table}
+		WHERE EXISTS (SELECT 1 FROM {table}_fts_docsize AS d WHERE d.id = {table}.id) AND (`)+where+")", id)
 	return err
 }
 
@@ -113,18 +144,20 @@ type removal struct {
 }
 
 func deleteRow(ctx context.Context, tx *sql.Tx, table string, id int64, removals ...removal) error {
-	for _, r := range removals {
-		if err := r.index.remove(ctx, tx, r.where, id); err != nil {
+	return Savepoint(ctx, tx, func() error {
+		for _, r := range removals {
+			if err := r.index.remove(ctx, tx, r.where, id); err != nil {
+				return err
+			}
+		}
+		res, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE id = ?", id) //nolint:gosec // G202: table is a constant of this file
+		if err != nil {
 			return err
 		}
-	}
-	res, err := tx.ExecContext(ctx, "DELETE FROM "+table+" WHERE id = ?", id) //nolint:gosec // G202: table is a constant of this file
-	if err != nil {
+		n, err := res.RowsAffected()
+		if err == nil && n == 0 {
+			err = sql.ErrNoRows
+		}
 		return err
-	}
-	n, err := res.RowsAffected()
-	if err == nil && n == 0 {
-		err = sql.ErrNoRows
-	}
-	return err
+	})
 }

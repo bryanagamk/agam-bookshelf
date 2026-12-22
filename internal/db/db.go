@@ -13,7 +13,7 @@
 //
 // Inside Write use only tx. A nested Write waits for itself, and Read does not
 // see the uncommitted changes. Keep network calls (R2, HTTP) out of Write: all
-// other writers wait for it.
+// other writers wait for it. Savepoint undoes a part of a Write.
 //
 // # Full-text search
 //
@@ -63,6 +63,14 @@ const (
 	// SIGTERM and SIGKILL.
 	closeTimeout = time.Second
 )
+
+// readIdleTime is how long an unused read connection stays open. Each one holds
+// a page cache of up to 2 MB plus its schema and full-text buffers, which is
+// most of the memory of an idle server (PRD §5). Reopening adds about a
+// millisecond to one request, so a minute keeps the connections during normal use
+// and releases them soon after. The write connection stays open. A variable for
+// tests.
+var readIdleTime = time.Minute
 
 // Queryer runs read queries. *sql.Tx implements it too, so a query function
 // can be used both inside and outside a transaction.
@@ -178,12 +186,26 @@ func open(ctx context.Context, uri string, params url.Values) (*DB, error) {
 	}
 	read.SetMaxOpenConns(readConns)
 	read.SetMaxIdleConns(readConns)
+	read.SetConnMaxIdleTime(readIdleTime)
 
 	d := &DB{write: write, read: read, closeTimeout: closeTimeout}
-	if err := errors.Join(write.PingContext(ctx), d.Ping(ctx)); err != nil {
+	if err := errors.Join(d.checkWritable(ctx), d.Ping(ctx)); err != nil {
 		return nil, errors.Join(fmt.Errorf("open database: %w", err), d.Close())
 	}
 	return d, nil
+}
+
+// checkWritable makes a real write. SQLite opens a file on a read-only volume
+// without complaint, and even BEGIN IMMEDIATE succeeds there.
+func (d *DB) checkWritable(ctx context.Context) error {
+	return d.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, name, checksum) VALUES (-1, 'write check', '');
+			DELETE FROM schema_migrations WHERE version = -1`)
+		if err != nil {
+			return fmt.Errorf("database is not writable: %w", err)
+		}
+		return nil
+	})
 }
 
 // Read returns the read-only pool.
@@ -191,38 +213,23 @@ func (d *DB) Read() Queryer { return d.read }
 
 // Write runs fn in a write transaction. It commits when fn returns nil and
 // rolls back when fn fails or panics or ctx is cancelled. The error of fn is
-// returned unchanged. fn must not call Write.
+// returned as it is, or wrapped. fn must not call Write.
+//
+// Return every unexpected error from fn. If fn ignores one after which SQLite
+// has rolled back (a cancelled statement, a full disk), later statements fail
+// and Write returns an error: it never saves a part. To skip a failed item on
+// purpose use Savepoint.
 func (d *DB) Write(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	if d.closed.Load() {
 		return errClosed
 	}
-	return inTx(ctx, d.write, nil, fn)
+	return writeTx(ctx, d.write, fn)
 }
 
 // View runs fn in a read-only transaction: all its queries see the same
 // snapshot of the database.
 func (d *DB) View(ctx context.Context, fn func(tx *sql.Tx) error) error {
-	return inTx(ctx, d.read, &sql.TxOptions{ReadOnly: true}, fn)
-}
-
-func inTx(ctx context.Context, pool *sql.DB, opts *sql.TxOptions, fn func(tx *sql.Tx) error) error {
-	tx, err := pool.BeginTx(ctx, opts)
-	if err != nil {
-		return fmt.Errorf("begin transaction: %w", err)
-	}
-	defer func() { _ = tx.Rollback() }() // no effect after Commit; also runs on panic
-	if err := fn(tx); err != nil {
-		return err
-	}
-	if err := tx.Commit(); err != nil {
-		// After a cancellation database/sql may already have rolled back, and
-		// then reports only that the transaction is done.
-		if ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
-			err = errors.Join(ctx.Err(), err)
-		}
-		return fmt.Errorf("commit transaction: %w", err)
-	}
-	return nil
+	return readTx(ctx, d.read, fn)
 }
 
 // Ping checks that the database file can be read. (A bare SELECT 1 would not
