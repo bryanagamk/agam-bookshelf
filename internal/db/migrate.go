@@ -13,6 +13,10 @@ import (
 	"net/url"
 	"regexp"
 	"strconv"
+	"time"
+
+	"modernc.org/sqlite"
+	sqlite3 "modernc.org/sqlite/lib"
 )
 
 // Migrations are the files migrations/NNNN_name.sql. Numbers are reserved per
@@ -91,10 +95,35 @@ func migrateURI(ctx context.Context, uri string, params url.Values, log *slog.Lo
 	}
 	pool.SetMaxOpenConns(1)
 	defer func() { err = errors.Join(err, pool.Close()) }()
-	if err := migrate(ctx, pool, dir, log); err != nil {
+	err = connect(ctx, pool, busyTimeout)
+	if err == nil {
+		err = migrate(ctx, pool, dir, log)
+	}
+	if err != nil {
 		return fmt.Errorf("migrate database: %w", err)
 	}
 	return nil
+}
+
+// connect opens the connection of pool, which switches a new file to WAL mode.
+// That switch upgrades a read lock to a write lock, so SQLite fails at once,
+// ignoring busy_timeout, while another process writes to the file. Waiting
+// is therefore done here. Once a file is in WAL mode, connecting needs no lock
+// upgrade.
+func connect(ctx context.Context, pool *sql.DB, wait time.Duration) error {
+	deadline := time.Now().Add(wait)
+	for {
+		err := pool.PingContext(ctx)
+		var e *sqlite.Error
+		if !errors.As(err, &e) || e.Code()&0xff != sqlite3.SQLITE_BUSY || time.Now().After(deadline) {
+			return err
+		}
+		select {
+		case <-ctx.Done():
+			return errors.Join(ctx.Err(), err)
+		case <-time.After(5 * time.Millisecond):
+		}
+	}
 }
 
 func migrate(ctx context.Context, pool *sql.DB, dir fs.FS, log *slog.Logger) error {
