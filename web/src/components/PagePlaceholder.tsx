@@ -1,4 +1,11 @@
-import { Construction } from 'lucide-react'
+import { Hourglass } from 'lucide-react'
+import {
+  Empty,
+  EmptyDescription,
+  EmptyHeader,
+  EmptyMedia,
+  EmptyTitle,
+} from '@/components/ui/empty'
 import { PageHeader } from './PageHeader'
 
 /** Isi sementara halaman Wave 2. Hapus komponen ini setelah halaman terakhir dibangun. */
@@ -14,12 +21,17 @@ export function PagePlaceholder({
   return (
     <>
       <PageHeader title={title} description={description} />
-      <div className="flex flex-col items-center gap-3 rounded-xl border border-dashed border-control px-4 py-16 text-center text-muted">
-        <Construction aria-hidden className="size-8" />
-        <p>
-          Halaman ini sedang dibangun (<span className="whitespace-nowrap">{ticket}</span>).
-        </p>
-      </div>
+      <Empty className="min-h-[45dvh]">
+        <EmptyHeader>
+          <EmptyMedia variant="icon">
+            <Hourglass aria-hidden />
+          </EmptyMedia>
+          <EmptyTitle>Segera hadir</EmptyTitle>
+          <EmptyDescription>
+            Halaman ini sedang dibangun (<span className="whitespace-nowrap">{ticket}</span>).
+          </EmptyDescription>
+        </EmptyHeader>
+      </Empty>
     </>
   )
 }

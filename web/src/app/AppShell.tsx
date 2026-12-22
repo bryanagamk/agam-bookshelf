@@ -1,101 +1,154 @@
-import { Link, NavLink, Outlet } from 'react-router'
+import { ChevronsUpDown } from 'lucide-react'
+import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { Button } from '@/components/ui/button'
+import {
+  Sidebar,
+  SidebarContent,
+  SidebarFooter,
+  SidebarGroup,
+  SidebarGroupContent,
+  SidebarGroupLabel,
+  SidebarHeader,
+  SidebarInset,
+  SidebarMenu,
+  SidebarMenuButton,
+  SidebarMenuItem,
+  SidebarProvider,
+  SidebarTrigger,
+} from '@/components/ui/sidebar'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { cn } from '@/lib/utils'
 import { adminHub, adminNav, mainNav, profileNav, type NavItem } from './nav'
-import { ThemeSwitch } from './ThemeSwitch'
+import { useSidebarState } from './sidebar-state'
+import { UserAvatar, UserMenu, UserSummary } from './UserMenu'
 
-/** Kerangka semua halaman kecuali login dan reader: sidebar mulai 768px, bottom-nav di bawahnya. */
+/**
+ * Kerangka semua halaman kecuali login dan reader. Mulai 768px: sidebar inset (konten di panel
+ * membulat di atas latar sidebar). Di bawahnya: header ringkas dan bottom-nav.
+ */
 export function AppShell() {
   const { data: user } = useCurrentUser()
   const isAdmin = user?.role === 'admin'
+  const [open, setOpen] = useSidebarState()
   return (
-    <div className="min-h-dvh md:flex">
-      <aside className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col gap-6 overflow-y-auto border-r border-line bg-surface p-4 md:flex lg:w-64">
-        <Brand />
-        <nav aria-label="Navigasi utama" className="flex-1 space-y-6">
-          <SidebarList items={mainNav} />
-          {isAdmin && (
-            <div>
-              <p id="nav-admin" className="mb-1 px-3 text-xs font-semibold text-muted">
-                Admin
-              </p>
-              <SidebarList items={adminNav} labelledBy="nav-admin" />
-            </div>
-          )}
-        </nav>
-        <div className="space-y-3">
-          <SidebarLink item={{ ...profileNav, label: user?.display_name ?? profileNav.label }} />
-          <ThemeSwitch />
-        </div>
-      </aside>
+    <SidebarProvider open={open} onOpenChange={setOpen} className="max-md:flex-col">
+      <Sidebar variant="inset" collapsible="icon">
+        <SidebarHeader>
+          <Brand className="px-2 group-data-[collapsible=icon]:hidden" />
+          <SidebarTrigger />
+        </SidebarHeader>
+        <SidebarContent asChild>
+          <nav aria-label="Navigasi utama">
+            <SidebarList items={mainNav} />
+            {isAdmin && <SidebarList items={adminNav} label="Kelola" />}
+          </nav>
+        </SidebarContent>
+        <SidebarFooter>
+          <SidebarMenu>
+            <SidebarMenuItem>
+              <UserMenu side="top" align="start">
+                <SidebarMenuButton size="lg" aria-label={`Akun ${user?.display_name ?? ''}`.trim()}>
+                  <UserAvatar />
+                  <UserSummary />
+                  <ChevronsUpDown aria-hidden className="ml-auto" />
+                </SidebarMenuButton>
+              </UserMenu>
+            </SidebarMenuItem>
+          </SidebarMenu>
+        </SidebarFooter>
+      </Sidebar>
 
-      <header className="sticky top-0 z-20 flex items-center justify-between gap-2 border-b border-line bg-surface px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] md:hidden">
-        <Brand />
-        <ThemeSwitch />
+      <header className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-background/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden">
+        <Brand className="h-14" />
+        <UserMenu align="end">
+          <Button
+            variant="ghost"
+            size="icon"
+            className="-mr-1.5 rounded-full"
+            aria-label="Akun dan tema"
+          >
+            <UserAvatar />
+          </Button>
+        </UserMenu>
       </header>
 
-      <main
-        id="main"
-        tabIndex={-1}
-        className="min-w-0 flex-1 px-4 py-6 pb-[calc(5.5rem+env(safe-area-inset-bottom))] outline-none md:px-6 md:pb-6 lg:px-10 lg:py-8"
-      >
-        <div className="mx-auto max-w-6xl">
+      <SidebarInset id="main" tabIndex={-1} className="min-w-0 outline-none">
+        <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:py-8 lg:px-10 lg:py-10">
           <Outlet />
         </div>
-      </main>
+      </SidebarInset>
 
-      <nav
-        aria-label="Navigasi utama"
-        className="fixed inset-x-0 bottom-0 z-20 border-t border-line bg-surface pb-[env(safe-area-inset-bottom)] md:hidden"
-      >
-        <ul className="flex">
-          {[...mainNav, ...(isAdmin ? [adminHub] : []), profileNav].map((item) => (
-            <li key={item.to} className="min-w-0 flex-1">
-              <NavLink
-                to={item.to}
-                end={item.end}
-                className="flex min-h-16 flex-col items-center justify-center gap-1 text-xs font-medium text-muted -outline-offset-2 aria-[current=page]:text-accent"
-              >
-                <item.icon aria-hidden className="size-6" />
-                {item.label}
-              </NavLink>
-            </li>
-          ))}
-        </ul>
-      </nav>
-    </div>
+      <BottomNav items={[...mainNav, ...(isAdmin ? [adminHub] : []), profileNav]} />
+    </SidebarProvider>
   )
 }
 
-function Brand() {
+function Brand({ className }: { className?: string }) {
   return (
-    <Link to="/" className="flex min-h-11 items-center gap-2 font-semibold tracking-tight">
-      <img src="/favicon.svg" alt="" className="size-7" />
-      Agam Bookshelf
+    <Link
+      to="/"
+      className={cn(
+        'flex min-h-11 min-w-0 items-center gap-2.5 rounded-lg font-bold tracking-tight text-foreground',
+        className,
+      )}
+    >
+      <img src="/favicon.svg" alt="" className="size-7 shrink-0" />
+      <span className="truncate">Agam Bookshelf</span>
     </Link>
   )
 }
 
-function SidebarList({ items, labelledBy }: { items: NavItem[]; labelledBy?: string }) {
+function useIsActive() {
+  const { pathname } = useLocation()
+  return ({ to, end }: NavItem) =>
+    pathname === to || (!end && pathname.startsWith(`${to}/`))
+}
+
+function SidebarList({ items, label }: { items: NavItem[]; label?: string }) {
+  const isActive = useIsActive()
   return (
-    <ul aria-labelledby={labelledBy} className="space-y-1">
-      {items.map((item) => (
-        <li key={item.to}>
-          <SidebarLink item={item} />
-        </li>
-      ))}
-    </ul>
+    <SidebarGroup>
+      {label && <SidebarGroupLabel>{label}</SidebarGroupLabel>}
+      <SidebarGroupContent>
+        <SidebarMenu aria-label={label}>
+          {items.map((item) => (
+            <SidebarMenuItem key={item.to}>
+              <SidebarMenuButton asChild isActive={isActive(item)} tooltip={item.label}>
+                <NavLink to={item.to} end={item.end}>
+                  <item.icon aria-hidden />
+                  <span>{item.label}</span>
+                </NavLink>
+              </SidebarMenuButton>
+            </SidebarMenuItem>
+          ))}
+        </SidebarMenu>
+      </SidebarGroupContent>
+    </SidebarGroup>
   )
 }
 
-function SidebarLink({ item: { to, label, icon: Icon, end } }: { item: NavItem }) {
+function BottomNav({ items }: { items: NavItem[] }) {
   return (
-    <NavLink
-      to={to}
-      end={end}
-      className="flex min-h-11 items-center gap-3 rounded-lg px-3 text-sm font-medium text-muted hover:bg-hover hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:text-accent"
+    <nav
+      aria-label="Navigasi utama"
+      className="fixed inset-x-0 bottom-0 z-20 border-t bg-background/95 pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] pl-[env(safe-area-inset-left)] backdrop-blur-md md:hidden"
     >
-      <Icon aria-hidden className="size-5 shrink-0" />
-      <span className="truncate">{label}</span>
-    </NavLink>
+      <ul className="mx-auto flex max-w-lg px-1">
+        {items.map((item) => (
+          <li key={item.to} className="min-w-0 flex-1">
+            <NavLink
+              to={item.to}
+              end={item.end}
+              className="group flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg text-[0.6875rem] font-medium text-muted-foreground -outline-offset-2 aria-[current=page]:font-bold aria-[current=page]:text-primary"
+            >
+              <span className="grid h-7 w-14 place-items-center rounded-full transition-colors group-aria-[current=page]:bg-primary-soft">
+                <item.icon aria-hidden className="size-5" />
+              </span>
+              {item.label}
+            </NavLink>
+          </li>
+        ))}
+      </ul>
+    </nav>
   )
 }

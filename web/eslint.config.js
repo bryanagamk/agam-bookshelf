@@ -20,4 +20,20 @@ export default defineConfig([
       globals: globals.browser,
     },
   },
+  {
+    // Kode shadcn/ui: varian dan hook-nya memang diekspor dari file komponennya.
+    files: ['src/components/ui/**/*.tsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
+  },
+  {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/components/toast.tsx', 'src/components/ui/sonner.tsx'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        { name: 'sonner', message: "Pakai `toast` dari '@/components/toast'." },
+        { name: 'cn', message: "Pakai `cn` dari '@/lib/utils'." },
+      ],
+    },
+  },
 ])

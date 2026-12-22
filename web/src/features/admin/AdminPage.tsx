@@ -1,3 +1,4 @@
+import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { adminNav } from '@/app/nav'
 import { PageHeader } from '@/components/PageHeader'
@@ -7,15 +8,21 @@ export function Component() {
   return (
     <>
       <PageHeader title="Kelola" description="Menu khusus admin." />
-      <ul className="grid gap-3 sm:grid-cols-2">
-        {adminNav.map(({ to, label, icon: Icon }) => (
+      <ul className="max-w-2xl divide-y overflow-hidden rounded-2xl border bg-card">
+        {adminNav.map(({ to, label, description, icon: Icon }) => (
           <li key={to}>
             <Link
               to={to}
-              className="flex min-h-16 items-center gap-3 rounded-xl border border-line bg-surface px-4 font-medium hover:bg-hover"
+              className="flex items-center gap-4 p-4 -outline-offset-2 transition-colors hover:bg-accent"
             >
-              <Icon aria-hidden className="size-5 text-accent" />
-              {label}
+              <span className="grid size-11 shrink-0 place-items-center rounded-xl bg-primary-soft text-primary-soft-foreground">
+                <Icon aria-hidden className="size-5" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold">{label}</span>
+                <span className="block text-sm text-muted-foreground">{description}</span>
+              </span>
+              <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
             </Link>
           </li>
         ))}

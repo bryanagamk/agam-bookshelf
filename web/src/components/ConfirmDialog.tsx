@@ -1,7 +1,15 @@
 import { useState, type ReactNode } from 'react'
 import { errorMessage } from '@/api/errors'
-import { Button } from './Button'
-import { Modal } from './Modal'
+import {
+  AlertDialog,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog'
+import { Button } from '@/components/ui/button'
 
 interface ConfirmDialogProps {
   open: boolean
@@ -19,12 +27,8 @@ interface ConfirmDialogProps {
   children?: ReactNode
 }
 
-export function ConfirmDialog({ open, ...props }: ConfirmDialogProps) {
-  // Dipasang ulang setiap dibuka, sehingga error percobaan sebelumnya tidak terbawa.
-  return open ? <OpenConfirmDialog {...props} /> : null
-}
-
-function OpenConfirmDialog({
+export function ConfirmDialog({
+  open,
   onClose,
   onConfirm,
   title,
@@ -34,16 +38,21 @@ function OpenConfirmDialog({
   destructive = false,
   confirmDisabled = false,
   children,
-}: Omit<ConfirmDialogProps, 'open'>) {
+}: ConfirmDialogProps) {
   const [pending, setPending] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  function close() {
+    setError(null)
+    onClose()
+  }
 
   async function confirm() {
     setPending(true)
     setError(null)
     try {
       await onConfirm()
-      onClose()
+      close()
     } catch (cause) {
       setError(errorMessage(cause))
     } finally {
@@ -52,40 +61,49 @@ function OpenConfirmDialog({
   }
 
   return (
-    <Modal
-      open
-      role="alertdialog"
-      size="sm"
-      title={title}
-      description={description}
-      onClose={onClose}
-      dismissible={!pending}
-      footer={
-        <>
-          {/* Fokus awal di Batal: Enter tanpa sengaja tidak menjalankan aksi. */}
+    <AlertDialog
+      open={open}
+      onOpenChange={(next) => {
+        if (!next && !pending) close()
+      }}
+    >
+      <AlertDialogContent
+        // Radix memfokuskan Batal, jadi Enter tanpa sengaja tidak menjalankan aksi. Bila ada
+        // isian (mis. ketik judul buku), mulai dari sana.
+        onOpenAutoFocus={(event) => {
+          const field = (event.currentTarget as HTMLElement).querySelector<HTMLElement>(
+            'input, textarea',
+          )
+          if (!field) return
+          event.preventDefault()
+          field.focus()
+        }}
+        {...(description ? {} : { 'aria-describedby': undefined })}
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle>{title}</AlertDialogTitle>
+          {description && (
+            <AlertDialogDescription asChild>
+              <div>{description}</div>
+            </AlertDialogDescription>
+          )}
+        </AlertDialogHeader>
+        {children}
+        <p role="alert" className="text-sm text-destructive empty:hidden">
+          {error}
+        </p>
+        <AlertDialogFooter>
+          <AlertDialogCancel disabled={pending}>{cancelLabel}</AlertDialogCancel>
           <Button
-            variant="secondary"
-            data-autofocus={children ? undefined : ''}
-            disabled={pending}
-            onClick={onClose}
-          >
-            {cancelLabel}
-          </Button>
-          <Button
-            variant={destructive ? 'danger' : 'primary'}
+            variant={destructive ? 'destructive' : 'default'}
             loading={pending}
             disabled={confirmDisabled}
             onClick={() => void confirm()}
           >
             {confirmLabel}
           </Button>
-        </>
-      }
-    >
-      {children}
-      <p role="alert" className="text-sm text-danger empty:hidden">
-        {error}
-      </p>
-    </Modal>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   )
 }

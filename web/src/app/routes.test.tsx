@@ -65,7 +65,7 @@ describe('routes', () => {
 
   it('shows admin links only to admins', async () => {
     renderApp('/')
-    await screen.findByRole('link', { name: 'Budi' })
+    await screen.findByRole('button', { name: 'Akun Budi' })
     expect(screen.queryByRole('link', { name: 'Pengguna' })).toBeNull()
 
     const getMe = mockOperations.find((op) => op.operationId === 'getMe')!
@@ -73,7 +73,26 @@ describe('routes', () => {
     server.use(http.get('*/api/auth/me', () => HttpResponse.json(admin)))
     renderApp('/')
     const link = await screen.findByRole('link', { name: 'Pengguna' })
-    expect(within(link.closest('aside')!).getByRole('link', { name: 'Unggah buku' })).toBeTruthy()
+    expect(within(link.closest('nav')!).getByRole('link', { name: 'Unggah buku' })).toBeTruthy()
+  })
+})
+
+describe('account menu', () => {
+  it('reaches the profile and switches the theme with the keyboard', async () => {
+    const user = userEvent.setup()
+    const { router } = renderApp('/')
+    const trigger = await screen.findByRole('button', { name: 'Akun Budi' })
+    trigger.focus()
+    await user.keyboard('{Enter}')
+    const dark = await screen.findByRole('menuitemradio', { name: 'Gelap' })
+    await user.click(dark)
+    expect(document.documentElement.dataset.theme).toBe('dark')
+    expect(dark.getAttribute('aria-checked')).toBe('true')
+    await user.click(screen.getByRole('menuitemradio', { name: 'Terang' }))
+    expect(document.documentElement.dataset.theme).toBe('light')
+
+    await user.click(screen.getByRole('menuitem', { name: 'Profil' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/profile'))
   })
 })
 

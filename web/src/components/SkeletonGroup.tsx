@@ -1,17 +1,14 @@
-/** Kotak placeholder; atur ukuran lewat className. Bungkus grupnya dengan `SkeletonGroup`. */
-export function Skeleton({ className = '' }: { className?: string }) {
-  return <div aria-hidden className={`rounded-md bg-line motion-safe:animate-pulse ${className}`} />
-}
+import type { ReactNode } from 'react'
 
 /** Mengumumkan status memuat satu kali, berapa pun jumlah `Skeleton` di dalamnya. */
 export function SkeletonGroup({
   label = 'Memuat…',
-  className = '',
+  className,
   children,
 }: {
   label?: string
   className?: string
-  children: React.ReactNode
+  children: ReactNode
 }) {
   return (
     <div role="status" className={className}>
