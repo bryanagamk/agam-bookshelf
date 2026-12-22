@@ -229,7 +229,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-007 · Client Fetch Info
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-001 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-001 · **Status** `In Review` |
 | **Deskripsi** | Package `internal/enrich`: cari via ISBN atau judul+penulis ke Open Library (utama) dan Google Books (fallback). Hasil dinormalisasi menjadi daftar kandidat metadata. |
 | **DoD** | • Timeout 5 detik, User-Agent generik.<br>• Unit test memakai HTTP mock.<br>• Mengembalikan kandidat tanpa menulis ke DB. |
 
@@ -499,7 +499,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-004 | Config, health & auth stub | BE-1 | 1 | S | 001 | Done |
 | AB-005 | Storage client (R2 + local) | BE-2 | 1 | M | 001 | Done |
 | AB-006 | Ekstraktor metadata PDF | BE-2 | 1 | M | 001 | In Review |
-| AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | In Progress |
+| AB-007 | Client Fetch Info | BE-2 | 1 | S | 001 | In Review |
 | AB-008 | Dockerfile + entrypoint | OPS | 1 | M | 001 | In Review |
 | AB-009 | Codec Markdown anotasi | OPS | 1 | M | 001 | In Review |
 | AB-010 | Fondasi frontend | FE-1 | 1 | M | 001, 002 | Done |
