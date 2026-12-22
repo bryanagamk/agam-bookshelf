@@ -26,6 +26,15 @@ const (
 	// MaxBytes is the largest file Decode accepts.
 	MaxBytes = 1 << 20
 
+	// maxFrontMatterBytes limits the front-matter from the opening "---" up to and
+	// including the closing one. A YAML tree takes over 100 times the size of its
+	// source, so 1 MB of front-matter would need about 200 MB of memory.
+	maxFrontMatterBytes = 64 << 10
+	// maxMetaChars is where Encode cuts off the title and the display name, which
+	// are informational. The API allows 500 and 50. Escaping takes at most 6 bytes
+	// per character, so the front-matter always stays far below its limit.
+	maxMetaChars = 1000
+
 	maxTextChars    = 10_000 // quote and note body
 	maxLabelChars   = 200
 	maxRects        = 200
@@ -187,15 +196,19 @@ var (
 // U+FFFD. The database may hold text that is not normalised, so the merge step
 // must compare normalised values.
 func NormalizeText(s string) string {
-	s = strings.ToValidUTF8(s, "\uFFFD")
-	if strings.Contains(s, "\r\n") {
-		lines := strings.Split(s, "\n")
-		for i := range lines[:len(lines)-1] {
-			lines[i] = strings.TrimRight(lines[i], "\r")
-		}
-		s = strings.Join(lines, "\n")
+	return strings.TrimSpace(crlfToLF(strings.ToValidUTF8(s, "\uFFFD")))
+}
+
+// crlfToLF removes every "\r" that directly precedes a "\n" (or another such "\r").
+func crlfToLF(s string) string {
+	if !strings.Contains(s, "\r\n") {
+		return s
 	}
-	return strings.TrimSpace(s)
+	lines := strings.Split(s, "\n")
+	for i := range lines[:len(lines)-1] {
+		lines[i] = strings.TrimRight(lines[i], "\r")
+	}
+	return strings.Join(lines, "\n")
 }
 
 var newlinesToSpaces = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")

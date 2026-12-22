@@ -156,6 +156,27 @@ func TestEncodeErrors(t *testing.T) {
 	}
 }
 
+// Encode must never write front-matter that Decode rejects for its size.
+func TestLargestFrontMatter(t *testing.T) {
+	for _, char := range []string{"\x00", "\x7f", "\u0085", "\u2028", "\uffff", `"`, `\`, "\n", "\U0001F469", "\xff", "é"} {
+		// The longest values the API accepts survive unchanged.
+		m := meta
+		m.BookTitle, m.ExportedBy = strings.Repeat(char, 500), strings.Repeat(char, 50)
+		h := mustDecode(t, mustEncode(t, m, nil, nil, nil)).Header
+		if valid := strings.ToValidUTF8(char, "\uFFFD"); char != "\xff" &&
+			(h.BookTitle != strings.Repeat(valid, 500) || h.ExportedBy != strings.Repeat(valid, 50)) {
+			t.Errorf("%q: title or name changed", char)
+		}
+		// Anything longer is cut off, never rejected.
+		m.BookTitle, m.ExportedBy = strings.Repeat(char, MaxBytes), strings.Repeat(char, MaxBytes)
+		data := mustEncode(t, m, nil, nil, nil)
+		mustDecode(t, data)
+		if size := strings.Index(string(data), "\n---\n") + 4; size > maxFrontMatterBytes/4 {
+			t.Errorf("%q: front-matter of %d bytes", char, size)
+		}
+	}
+}
+
 func TestEncodeKeepsInput(t *testing.T) {
 	h := []Highlight{{Page: 2, Rects: []Rect{{math.Copysign(0, -1)}}}, {Page: 1}}
 	mustEncode(t, meta, nil, h, nil)
@@ -188,7 +209,7 @@ func FuzzRoundTrip(f *testing.F) {
 			t.Skip()
 		}
 		file := mustDecode(t, data)
-		if valid := strings.ToValidUTF8(s, "\uFFFD"); file.Header.BookTitle != valid || file.Header.ExportedBy != valid {
+		if valid := strings.ToValidUTF8(clip(s), "\uFFFD"); file.Header.BookTitle != valid || file.Header.ExportedBy != valid {
 			t.Errorf("header: got %+q, want %+q", file.Header, valid)
 		}
 		if n := len(file.Items) + len(file.Errors); n != 4 {

@@ -2,7 +2,9 @@ package mdcodec
 
 import (
 	"errors"
+	"maps"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -221,19 +223,68 @@ func TestPreview(t *testing.T) {
 	}
 }
 
-// Files just under the size limit that are built to be slow must not be. The
-// limit is far above the normal time (see BenchmarkDecodeHostile) because CI
-// runs this with the race detector on shared machines.
-func TestHostileInputIsFast(t *testing.T) {
+// Files up to the size limit that are built to be expensive must not be. The
+// time limit is far above the normal time (see BenchmarkDecodeHostile) because
+// CI runs this with the race detector on shared machines. The allocation limit
+// is an upper bound for the memory that one Decode can hold.
+func TestHostileInputIsCheap(t *testing.T) {
+	const maxAlloc = 40 << 20
 	for name, data := range hostileFiles() {
+		var before, after runtime.MemStats
+		runtime.ReadMemStats(&before)
 		start := time.Now()
 		_, err := Decode(data)
-		if d := time.Since(start); d > 20*time.Second {
+		d := time.Since(start)
+		runtime.ReadMemStats(&after)
+		if d > 20*time.Second {
 			t.Errorf("%s: took %v", name, d)
+		}
+		if n := after.TotalAlloc - before.TotalAlloc; n > maxAlloc {
+			t.Errorf("%s: allocated %d MB", name, n>>20)
 		}
 		if errors.Is(err, ErrTooLarge) {
 			t.Errorf("%s: too large to be a useful test", name)
 		}
+		if name == "YAML alias bomb" && err != nil { // it must be parsed to prove anything
+			t.Errorf("%s: %v", name, err)
+		}
+		if tooBig := strings.HasSuffix(name, ", 1 MB"); tooBig != isFrontMatterTooLarge(err) {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+}
+
+func isFrontMatterTooLarge(err error) bool {
+	var fe *FileError
+	return errors.Is(err, ErrInvalidFormat) && errors.As(err, &fe) && strings.Contains(fe.Message, "64 KB")
+}
+
+func TestFrontMatterLimit(t *testing.T) {
+	const rest = "\n<!-- agam:note {\"page\":1} -->\nIsi."
+	// file returns a file whose front-matter, both "---" included, has size bytes.
+	file := func(size int, newline string) string {
+		head := strings.ReplaceAll(strings.TrimSuffix(front, "---\n")+"z: ", "\n", newline)
+		tail := newline + "---"
+		return head + strings.Repeat("a", size-len(head)-len(tail)) + tail
+	}
+	for _, nl := range []string{"\n", "\r\n"} {
+		for _, bom := range []string{"", "\uFEFF"} { // the BOM does not count
+			for _, end := range []string{rest, strings.ReplaceAll(rest, "\n", "\r\n")} {
+				f, err := Decode([]byte(bom + file(maxFrontMatterBytes, nl) + end))
+				if err != nil || len(f.Items) != 1 || f.Items[0].Line != 6 {
+					t.Errorf("newline %q, BOM %q: at the limit: %+v, %v", nl, bom, f, err)
+				}
+				if _, err := Decode([]byte(bom + file(maxFrontMatterBytes+1, nl) + end)); !isFrontMatterTooLarge(err) {
+					t.Errorf("newline %q, BOM %q: one byte over: %v", nl, bom, err)
+				}
+			}
+		}
+	}
+	if _, err := Decode([]byte(file(maxFrontMatterBytes, "\n"))); err != nil {
+		t.Errorf("at the limit, end of file: %v", err)
+	}
+	if _, err := Decode([]byte("---\n" + strings.Repeat("a: 1\n", 50_000))); !isFrontMatterTooLarge(err) {
+		t.Errorf("never closed: %v", err)
 	}
 }
 
@@ -252,17 +303,25 @@ func hostileFiles() map[string][]byte {
 	const room = MaxBytes - 1024
 	fill := func(s string) string { return strings.Repeat(s, room/len(s)) }
 	body := func(s string) []byte { return []byte(front + s) }
-	yaml := func(s string) []byte { return []byte(strings.Replace(front, "\n---", "\n"+s+"\n---", 1)) }
+	files := map[string][]byte{}
+	// A YAML case is used twice: filling the file, and filling the largest
+	// front-matter that is still parsed.
+	yaml := func(name string, s func(fill func(string) string) string) {
+		for size, room := range map[string]int{"1 MB": room, "64 KB": maxFrontMatterBytes - len(front) - 32} {
+			src := s(func(s string) string { return strings.Repeat(s, room/len(s)) })
+			files["YAML "+name+", "+size] = []byte(strings.Replace(front, "\n---", "\n"+src+"\n---", 1))
+		}
+	}
 
 	bomb := "a0: &a0 [x,x,x,x,x,x,x,x,x]\n"
-	for i := range 30 {
+	for i := range 25 { // anchors A to Z
 		p, n := string(rune('A'+i)), string(rune('A'+i+1))
 		if i == 0 {
 			p = "a0"
 		}
 		bomb += "k" + n + ": &" + n + " [" + strings.Repeat("*"+p+",", 9) + "]\n"
 	}
-	return map[string][]byte{
+	maps.Copy(files, map[string][]byte{
 		"unclosed comments, one line":   body(fill(`<!-- agam:note {"page":1} `)),
 		"unclosed comments, many lines": body(fill("<!-- agam:note {\n")),
 		"unclosed comment, spaces":      body("<!-- agam:note " + fill(" ")),
@@ -278,19 +337,20 @@ func hostileFiles() map[string][]byte {
 		"nested JSON, malformed":        body(`<!-- agam:note {"a":` + fill("[") + " --> x"),
 		"many rects":                    body("> a\n" + `<!-- agam:highlight {"page":1,"color":"red","rects":[` + fill("[0,0,0,0],") + "[0,0,0,0]]} -->"),
 		"backslashes":                   body("<!-- agam:note {\"page\":1} -->\n" + fill(`\`) + "#"),
-		"YAML alias bomb":               yaml(bomb),
-		"YAML nested flow":              yaml("a: " + fill("[")),
-		"YAML nested flow maps":         yaml("a: " + fill("{a: ")),
-		"YAML nested blocks":            yaml(fill("- ")),
-		"YAML many keys":                yaml(fill("? a\n")),
-		"YAML many distinct keys":       yaml(manyKeys(room)),
-		"YAML aliases":                  yaml("a: &a x\nb: [" + fill("*a,") + "]"),
-		"YAML unclosed string":          yaml(`a: "` + fill(`\n`)),
-		"YAML unclosed quotes":          yaml(fill("a: '\n")),
-		"YAML comments":                 yaml(fill("#\n")),
-		"YAML flow keys":                yaml("a: {" + fill("a,")),
-		"YAML long plain scalar":        yaml("a: " + fill("x ")),
-	}
+	})
+	files["YAML alias bomb"] = []byte(strings.Replace(front, "\n---", "\n"+bomb+"---", 1))
+	yaml("nested flow", func(fill func(string) string) string { return "a: " + fill("[") })
+	yaml("nested flow maps", func(fill func(string) string) string { return "a: " + fill("{a: ") })
+	yaml("nested blocks", func(fill func(string) string) string { return fill("- ") })
+	yaml("many keys", func(fill func(string) string) string { return fill("? a\n") })
+	yaml("many distinct keys", func(fill func(string) string) string { return manyKeys(len(fill("x"))) })
+	yaml("aliases", func(fill func(string) string) string { return "a: &a x\nb: [" + fill("*a,") + "]" })
+	yaml("unclosed string", func(fill func(string) string) string { return `a: "` + fill(`\n`) })
+	yaml("unclosed quotes", func(fill func(string) string) string { return fill("a: '\n") })
+	yaml("comments", func(fill func(string) string) string { return fill("#\n") })
+	yaml("flow keys", func(fill func(string) string) string { return "a: {" + fill("a,") })
+	yaml("long plain scalar", func(fill func(string) string) string { return "a: " + fill("x ") })
+	return files
 }
 
 func manyKeys(size int) string {

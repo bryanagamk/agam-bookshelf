@@ -48,24 +48,22 @@ func Decode(data []byte) (*File, error) {
 	if !utf8.Valid(data) {
 		return nil, invalidFormat(0, "not valid UTF-8")
 	}
-	lines := strings.Split(strings.TrimPrefix(string(data), "\uFEFF"), "\n")
-	for i := range lines {
-		lines[i] = strings.TrimRight(lines[i], "\r")
+	text := strings.TrimPrefix(string(data), "\uFEFF")
+	front, err := frontMatter(text)
+	if err != nil {
+		return nil, err
 	}
-	if lines[0] != "---" {
-		return nil, invalidFormat(1, "the first line is not ---")
-	}
-	end := 1 + slices.Index(lines[1:], "---")
-	if end == 0 {
-		return nil, invalidFormat(1, "front-matter is not closed")
-	}
-	header, err := parseHeader(strings.Join(lines[1:end], "\n"))
+	header, err := parseHeader(front)
 	if err != nil {
 		return nil, err
 	}
 
+	lines := strings.Split(text, "\n")
+	for i := range lines {
+		lines[i] = strings.TrimRight(lines[i], "\r")
+	}
 	f := &File{Header: header}
-	for i := end + 1; i < len(lines); i++ {
+	for i := strings.Count(front, "\n") + 2; i < len(lines); i++ { // after both "---"
 		if !strings.Contains(lines[i], "agam:") {
 			continue
 		}
@@ -88,6 +86,29 @@ func invalidFormat(line int, detail string) *FileError {
 	e := *ErrInvalidFormat
 	e.Line, e.Detail = line, detail
 	return &e
+}
+
+// frontMatter returns the lines between the opening and the closing "---", each
+// ending in "\n". It gives up at maxFrontMatterBytes.
+func frontMatter(text string) (string, error) {
+	first, rest, _ := strings.Cut(text, "\n")
+	if strings.TrimRight(first, "\r") != "---" {
+		return "", invalidFormat(1, "the first line is not ---")
+	}
+	start := len(text) - len(rest)
+	for pos := start; pos+len("---") <= maxFrontMatterBytes; {
+		line, _, more := strings.Cut(text[pos:], "\n")
+		if strings.TrimRight(line, "\r") == "---" {
+			return crlfToLF(text[start:pos]), nil
+		}
+		if !more {
+			return "", invalidFormat(1, "front-matter is not closed")
+		}
+		pos += len(line) + 1
+	}
+	e := invalidFormat(1, "front-matter is larger than 64 KB or not closed")
+	e.Message = "Bagian awal file (front-matter di antara dua baris ---) melebihi batas 64 KB atau tidak ditutup."
+	return "", e
 }
 
 // parseHeader reads the front-matter as a YAML node tree. Aliases are never

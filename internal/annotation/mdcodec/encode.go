@@ -40,11 +40,13 @@ var (
 // page notes and bookmarks are sorted by page and otherwise keep the order given
 // (pass page notes in created_at order). It fails only for an invalid
 // BookSHA256 or a rect that is not a finite number: other values are the
-// caller's to validate, and Decode reports them.
+// caller's to validate, and Decode reports them. A title or display name longer
+// than 1000 characters is cut off.
 func Encode(m Meta, bookmarks []Bookmark, highlights []Highlight, notes []PageNote) ([]byte, error) {
 	if !validSHA256(m.BookSHA256) {
 		return nil, fmt.Errorf("mdcodec: invalid book SHA-256 %q", m.BookSHA256)
 	}
+	m.BookTitle, m.ExportedBy = clip(m.BookTitle), clip(m.ExportedBy)
 	bookmarks, highlights, notes = slices.Clone(bookmarks), slices.Clone(highlights), slices.Clone(notes)
 	slices.SortStableFunc(bookmarks, func(a, b Bookmark) int { return cmp.Compare(a.Page, b.Page) })
 	slices.SortStableFunc(notes, func(a, b PageNote) int { return cmp.Compare(a.Page, b.Page) })
@@ -132,6 +134,18 @@ func writeComment(out *bytes.Buffer, kind string, payload any) error {
 	}
 	fmt.Fprintf(out, "<!-- agam:%s %s -->", kind, data)
 	return nil
+}
+
+// clip returns the first maxMetaChars characters of s.
+func clip(s string) string {
+	n := 0
+	for i := range s {
+		if n == maxMetaChars {
+			return s[:i]
+		}
+		n++
+	}
+	return s
 }
 
 func escapeBody(s string) string {
