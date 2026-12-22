@@ -119,6 +119,7 @@ describe('PdfReader', () => {
     const onPageChange = vi.fn()
     const onLoad = vi.fn()
     await open({ initialPage: 999, onPageChange, onLoad })
+    await waitFor(() => expect(onLoad).toHaveBeenCalled())
     expect(onLoad).toHaveBeenCalledExactlyOnceWith({
       page: 320,
       pageCount: 320,
@@ -182,6 +183,8 @@ describe('PdfReader', () => {
     const onError = vi.fn()
     render(<PdfReader src="/a.pdf" onError={onError} toolbarStart={<a href="/">Kembali</a>} />)
     expect((await screen.findByRole('alert')).textContent).toContain('Gagal memuat PDF')
+    // Reported in an effect, which runs after the message has appeared.
+    await waitFor(() => expect(onError).toHaveBeenCalled())
     expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ code: 'network' }))
     expect(screen.getByRole('link', { name: 'Kembali' })).toBeTruthy()
 

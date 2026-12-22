@@ -2,7 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { createMemoryRouter } from 'react-router'
+import { createMemoryRouter, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
@@ -13,9 +13,19 @@ import { createQueryClient } from './query-client'
 import { routes } from './routes'
 import { connectSession } from './session'
 
-beforeAll(() => {
+/** Mengunduh dan mengompilasi modul halaman bukan bagian yang diuji, jadi jangan masuk waktu tunggu. */
+async function loadPages(list: RouteObject[]) {
+  for (const route of list) {
+    if (route.path?.startsWith('_')) continue // pratinjau dev
+    if (typeof route.lazy === 'function') await route.lazy()
+    if (route.children) await loadPages(route.children)
+  }
+}
+
+beforeAll(async () => {
   vi.stubGlobal('scrollTo', () => {})
   server.listen({ onUnhandledRequest: 'error' })
+  await loadPages(routes)
 })
 afterEach(() => {
   server.resetHandlers()
@@ -63,11 +73,13 @@ describe('routes', () => {
     await waitFor(() => expect(document.activeElement?.id).toBe('main'))
   })
 
-  it('shows admin links only to admins', async () => {
+  it('hides admin links from readers', async () => {
     renderApp('/')
     await screen.findByRole('button', { name: 'Akun Budi' })
     expect(screen.queryByRole('link', { name: 'Pengguna' })).toBeNull()
+  })
 
+  it('shows admin links to admins', async () => {
     const getMe = mockOperations.find((op) => op.operationId === 'getMe')!
     const admin = getMe.responses[0]!.examples.admin as Record<string, unknown>
     server.use(http.get('*/api/auth/me', () => HttpResponse.json(admin)))
