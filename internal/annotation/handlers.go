@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/annotation/mdcodec"
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
@@ -380,12 +381,18 @@ func pathID(r *http.Request, name string) (int64, error) {
 }
 
 // write runs fn in a write transaction, unless the request is already known to
-// be invalid.
+// be invalid. fn must check access itself: what was read before the transaction
+// may have changed.
 func (h handlers) write(r *http.Request, invalid error, fn func(context.Context, *sql.Tx) error) error {
 	if invalid != nil {
 		return invalid
 	}
-	return h.DB.Write(r.Context(), func(tx *sql.Tx) error { return fn(r.Context(), tx) })
+	return h.DB.Write(r.Context(), func(tx *sql.Tx) error {
+		if err := auth.CheckUser(r.Context(), tx); err != nil {
+			return err
+		}
+		return fn(r.Context(), tx)
+	})
 }
 
 // respond answers with v, or with the error if there is one.
@@ -400,10 +407,16 @@ func (h handlers) respond(w http.ResponseWriter, r *http.Request, status int, v 
 		httpx.WriteJSON(w, status, v)
 	case errors.Is(err, sql.ErrNoRows): // first: it may be joined with an invalidError
 		httpx.WriteError(w, http.StatusNotFound, "not_found", "Data tidak ditemukan.")
+	case errors.Is(err, auth.ErrNoUser):
+		auth.WriteUnauthorized(w)
 	case errors.Is(err, errForbidden):
 		httpx.WriteError(w, http.StatusForbidden, "forbidden", "Anda tidak memiliki akses untuk tindakan ini.")
 	case errors.As(err, &invalid) && invalid.reason != "":
-		httpx.WriteErrorDetails(w, http.StatusUnprocessableEntity, "validation_failed", "Beberapa field tidak valid.",
+		message := "Beberapa field tidak valid."
+		if invalid.reason == string(mdcodec.ReasonUnsafeContent) {
+			message = "Isi note mengandung konten yang tidak diizinkan."
+		}
+		httpx.WriteErrorDetails(w, http.StatusUnprocessableEntity, "validation_failed", message,
 			map[string]any{"fields": invalid.fields, "reason_code": invalid.reason})
 	case errors.As(err, &invalid):
 		httpx.WriteValidationError(w, invalid.fields)

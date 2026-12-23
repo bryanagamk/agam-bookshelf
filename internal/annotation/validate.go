@@ -122,21 +122,25 @@ func parseRects(raw json.RawMessage) (rects []mdcodec.Rect, problem string) {
 		return nil, "harus berupa daftar [x, y, w, h]"
 	}
 	if len(in) == 0 || len(in) > maxRects {
-		return nil, fmt.Sprintf("harus berisi 1 sampai %d kotak", maxRects)
+		return nil, fmt.Sprintf("harus berisi 1 sampai %d rect", maxRects)
 	}
-	for _, numbers := range in {
+	for i, numbers := range in {
+		fail := func(problem string) ([]mdcodec.Rect, string) { return nil, fmt.Sprintf("rect #%d: %s", i+1, problem) }
 		if len(numbers) != 4 {
-			return nil, "setiap kotak harus berisi 4 angka"
+			return fail("harus berisi 4 angka")
 		}
 		var r mdcodec.Rect
-		for i, n := range numbers {
+		for j, n := range numbers {
 			if n == nil || *n < 0 || *n > 1 {
-				return nil, "setiap angka harus antara 0 dan 1"
+				return fail("setiap angka harus antara 0 dan 1")
 			}
-			r[i] = *n + 0 // -0 becomes 0
+			r[j] = *n + 0 // -0 becomes 0
 		}
-		if r[0]+r[2] > 1+rectTolerance || r[1]+r[3] > 1+rectTolerance {
-			return nil, "kotak keluar dari halaman"
+		if r[0]+r[2] > 1+rectTolerance {
+			return fail("x + w harus ≤ 1")
+		}
+		if r[1]+r[3] > 1+rectTolerance {
+			return fail("y + h harus ≤ 1")
 		}
 		rects = append(rects, r)
 	}

@@ -37,10 +37,14 @@ func requireOwner(userID, ownerID int64, public bool) error {
 // *invalidError if it has fewer pages.
 func requirePage(ctx context.Context, q db.Queryer, bookID, page int64) error {
 	n, err := pageCount(ctx, q, bookID)
-	if err == nil && page > n {
-		return &invalidError{fields: map[string]string{"page": fmt.Sprintf("harus antara 1 dan %d", n)}}
+	if err != nil || page <= n {
+		return err
 	}
-	return err
+	problem := fmt.Sprintf("harus antara 1 dan %d", n)
+	if n < 1 {
+		problem = "buku ini tidak memiliki halaman"
+	}
+	return &invalidError{fields: map[string]string{"page": problem}}
 }
 
 func getBookmark(ctx context.Context, q db.Queryer, userID, id int64) (Bookmark, error) {
