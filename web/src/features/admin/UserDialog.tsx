@@ -331,6 +331,7 @@ function ResetOwnPasswordForm({ user, onClose }: { user: User; onClose: () => vo
   const location = useLocation()
   const form = useResetForm(user, async () => {
     const state: LoginState = { passwordChanged: true }
+    toast.dismiss()
     await navigate(loginPath(location), { replace: true, state })
     client.clear()
   })

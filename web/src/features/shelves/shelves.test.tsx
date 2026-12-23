@@ -13,6 +13,7 @@ import type { Book } from '@/features/book/book'
 import { Component as BookDetailPage } from '@/features/book/BookDetailPage'
 import { bookQuery } from '@/features/book/queries'
 import { Component as CatalogPage } from '@/features/catalog/CatalogPage'
+import { openedFrom } from '@/lib/came-from-app'
 import { server } from '@/mocks/node'
 import { shelvesQuery, type Shelf } from './queries'
 import { Component as ShelfPage } from './ShelfPage'
@@ -450,6 +451,27 @@ describe('a shelf that is no longer shared', () => {
     await act(() => router.navigate('/shelves/5'))
     await heading('Baru dibagikan')
   })
+})
+
+it('does not name the way back before it is known', async () => {
+  let release = () => {}
+  const waiting = new Promise<void>((resolve) => (release = resolve))
+  server.use(
+    http.get('*/api/shelves', async () => {
+      await waiting
+      return HttpResponse.json({ items: shelves.map(shown) })
+    }),
+  )
+  // Seperti memuat ulang halaman: state riwayatnya masih ada, cache-nya tidak.
+  const state = openedFrom('/shelves/1')
+  openWithClient({ pathname: '/books/2', search: '', hash: '', key: 'x', state })
+  await heading('Laut Biru')
+  const back = screen.getByText('Katalog')
+  expect(back.closest('.invisible')).not.toBeNull()
+  release()
+  await waitFor(() => expect(back.textContent).toBe('Favorit'))
+  expect(back.closest('.invisible')).toBeNull()
+  expect(back.closest('a')?.getAttribute('href')).toBe('/shelves/1')
 })
 
 it('names the shelf in the way back from a book', async () => {

@@ -325,9 +325,13 @@ it('leads to the login page after resetting the own password', async () => {
   const { client, router } = open()
   await act('Agam', 'Atur ulang kata sandi')
   server.use(http.get('*/api/auth/me', () => failure(401, 'unauthorized')))
+  toast.success('Disimpan ke “Rahasia Agam”')
+  await screen.findByText(/Rahasia Agam/)
   await userEvent.type(await screen.findByLabelText('Kata sandi baru'), 'pilihan-sendiri')
   await click('button', 'Ganti kata sandi')
   await screen.findByText('Kata sandi diganti. Masuk dengan kata sandi baru.')
+  // Lebih cepat dari notifikasi yang menutup sendiri.
+  await waitFor(() => expect(screen.queryByText(/Rahasia Agam/)).toBeNull(), { timeout: 2000 })
   expect(sent).toEqual([['1', { new_password: 'pilihan-sendiri' }]])
   expect(router.state.location.search).toBe('?next=%2Fadmin%2Fusers')
   expect(client.getQueryData(currentUserQuery.queryKey)).toBeUndefined()
