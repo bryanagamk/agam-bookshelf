@@ -449,7 +449,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-032 · Highlight engine (text selection → rect)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-011, AB-041 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-011, AB-041 · **Status** `In Review` |
 | **Deskripsi** | Pendekatan seleksi mobile mengikuti hasil spike AB-041. Modul di `web/src/features/annotations/engine`: ubah seleksi teks pada text layer menjadi `{page, quote, rects}` dengan rect **dinormalisasi 0–1** (gabungkan rect per baris, dukung seleksi lintas baris), render layer highlight di slot overlay per halaman dengan 4 warna, hit-testing klik pada highlight. Deteksi halaman tanpa text layer (PDF scan). Dikembangkan dengan state lokal tanpa API. |
 | **DoD** | • Posisi highlight tepat di semua zoom, tema, dan ukuran layar (test visual / snapshot).<br>• Seleksi lintas baris menghasilkan rect rapi tanpa tumpang tindih.<br>• Bekerja dengan seleksi sentuh di mobile.<br>• Halaman tanpa teks menampilkan info "tidak bisa di-highlight". |
 
@@ -557,7 +557,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | To Do |
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | To Do |
 | AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | To Do |
-| AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Progress |
+| AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Review |
 | AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | To Do |
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | To Do |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | To Do |
@@ -675,3 +675,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-037 (dari AB-019) | Jangan memakai `Referrer-Policy: no-referrer` tanpa menguji beacon progres: header `Origin` bisa menjadi `null` dan ditolak 403. |
 | AB-014, AB-015, AB-020, AB-021 (dari AB-013) | `httpx.DecodeJSON` menolak `null`, field ganda, dan nama field beda huruf di tingkat atas. Untuk field yang boleh `null`, pakai tipe dengan `UnmarshalJSON`. Di objek bersarang, keduanya masih diterima. |
 | AB-031 (dari AB-024) | `sendBeacon` tidak lewat client `api`: panggil `confirmSession` lebih dulu supaya progres tidak tersimpan ke akun lain setelah pergantian akun. |
+| AB-033 (dari AB-032) | Pakai `useTextSelection`, `HighlightLayer`, `SelectionBar`, `onPageTap`, dan `highlightAt`; contohnya di `annotations/demo/HighlightDemo.tsx`. Satu seleksi lintas halaman berarti beberapa `createHighlight` (maks. 5): tentukan perilaku bila sebagian gagal. Menandai teks yang sama dua kali membuat dua highlight. |
+| AB-038 (dari AB-032) | Skrip ukur posisi highlight dan seleksi (`t2`, `t4`, `t5`, `t7`) hanya ada di scratchpad sesi: minta agent FE-2 memasukkannya ke `e2e/` sebelum sesi berakhir. |
