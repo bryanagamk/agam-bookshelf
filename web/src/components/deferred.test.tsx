@@ -5,6 +5,7 @@ import type { ReactElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { deferMenu } from './deferred'
 import { toast } from './toast'
+import { Dialog, DialogContent, DialogTitle } from './ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -55,7 +56,7 @@ const button = () => screen.getByRole('button', { name: 'Buka', hidden: true })
 const isLoaded = () => button().dataset.slot === 'dropdown-menu-trigger'
 
 function open() {
-  const Deferred = deferMenu(load)
+  const Deferred = deferMenu(load, { className: 'w-40', align: 'end' })
   render(
     <QueryClientProvider client={client}>
       <Deferred>
@@ -178,4 +179,44 @@ it('lets the content of the page load first, unless the button is about to be us
   open()
   await user.hover(button())
   expect(load).toHaveBeenCalledTimes(1)
+})
+
+it.each([
+  ['Escape', (user: ReturnType<typeof userEvent.setup>) => user.keyboard('{Escape}')],
+  ['Tab', (user) => user.tab()],
+  ['a press outside', () => Promise.resolve(fireEvent.pointerDown(document.body))],
+  ['a second press', (user) => user.click(button())],
+] as [string, (user: ReturnType<typeof userEvent.setup>) => Promise<unknown>][])(
+  'shows that it is loading, and %s cancels',
+  async (_, cancel) => {
+    const user = open()
+    await user.click(button())
+    expect(screen.getByRole('status').textContent).toBe('Memuat menu…')
+    expect(document.activeElement).toBe(button())
+    await cancel(user)
+    expect(screen.queryByRole('status')).toBeNull()
+    expect(button().getAttribute('aria-expanded')).toBe('false')
+    await arrive()
+    expect(isLoaded()).toBe(true)
+    expect(screen.queryByRole('menu')).toBeNull()
+  },
+)
+
+// Terjadi bila kode dialognya tiba tepat saat menunya tertutup.
+it('gets the focus back from a dialog that found the focus nowhere', async () => {
+  const user = open()
+  await arrive()
+  await user.click(button())
+  act(() => (document.activeElement as HTMLElement).blur())
+  expect(document.activeElement).toBe(document.body)
+  const dialog = (isOpen: boolean) => (
+    <Dialog open={isOpen}>
+      <DialogContent aria-describedby={undefined}>
+        <DialogTitle>Rak baru</DialogTitle>
+      </DialogContent>
+    </Dialog>
+  )
+  const { rerender } = render(dialog(true))
+  rerender(dialog(false))
+  await waitFor(() => expect(document.activeElement).toBe(button()))
 })

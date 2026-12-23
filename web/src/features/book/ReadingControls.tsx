@@ -11,7 +11,10 @@ import { fromApp } from '@/lib/came-from-app'
 import { readerPath, shownPercent } from './book'
 import { bookQuery, useSaveProgress, type BookDetail, type ReadingStatus } from './queries'
 
-const StatusMenu = deferMenu(async () => (await import('./StatusMenu')).StatusMenu)
+const StatusMenu = deferMenu(async () => (await import('./StatusMenu')).StatusMenu, {
+  className: 'w-48',
+  align: 'start',
+})
 
 const STATUS: Record<ReadingStatus, string> = {
   unread: 'Belum dibaca',

@@ -21,7 +21,10 @@ import { bookQuery, type BookDetail } from './queries'
 import { DownloadButton, ReadButton, RestartButton, StatusControl } from './ReadingControls'
 
 /** Pembaca biasa tidak pernah membutuhkannya. */
-const AdminMenu = deferMenu(async () => (await import('./AdminMenu')).AdminMenu)
+const AdminMenu = deferMenu(async () => (await import('./AdminMenu')).AdminMenu, {
+  className: 'w-44',
+  align: 'end',
+})
 
 const LAYOUT =
   'grid gap-x-12 gap-y-7 md:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]'

@@ -19,7 +19,10 @@ import { usersQuery } from './user-queries'
 const loadDialog = () => import('./UserDialog')
 const UserDialog = lazy(loadDialog)
 
-const UserActions = deferMenu(async () => (await import('./UserActions')).UserActions)
+const UserActions = deferMenu(async () => (await import('./UserActions')).UserActions, {
+  className: 'w-52',
+  align: 'end',
+})
 
 const date = new Intl.DateTimeFormat('id', { day: 'numeric', month: 'short', year: 'numeric' })
 const HIGHLIGHT_MS = 2500

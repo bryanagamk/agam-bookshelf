@@ -25,7 +25,10 @@ import { adminHub, adminNav, mainNav, profileNav, type NavItem } from './nav'
 import { useSidebarState } from './sidebar-state'
 import { UserAvatar, UserSummary } from './UserSummary'
 
-const UserMenu = deferMenu(async () => (await import('./UserMenu')).UserMenu)
+const UserMenu = deferMenu(async () => (await import('./UserMenu')).UserMenu, {
+  className: 'w-60',
+  align: 'end',
+})
 
 /**
  * Kerangka semua halaman kecuali login dan reader. Mulai 768px: sidebar inset (konten di panel

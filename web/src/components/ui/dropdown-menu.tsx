@@ -1,4 +1,5 @@
 import * as React from "react"
+import { trackMenu } from "@/lib/return-focus"
 import { cn } from "@/lib/utils"
 import { usePortalContainer } from "@/components/ui/portal-container"
 import { CheckIcon, ChevronRightIcon, CircleIcon } from "lucide-react"
@@ -38,6 +39,7 @@ function DropdownMenuContent({
   return (
     <DropdownMenuPrimitive.Portal container={container}>
       <DropdownMenuPrimitive.Content
+        ref={trackMenu}
         data-slot="dropdown-menu-content"
         sideOffset={sideOffset}
         className={cn(

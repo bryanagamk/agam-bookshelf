@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, render, screen } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -78,5 +78,16 @@ describe('a press while the menu is still loading', () => {
     expect(screen.queryByRole('menu')).toBeNull()
     await arrive()
     await screen.findByRole('menu')
+  })
+
+  it.each(['Escape', 'Batal'])('gets the focus back from its first dialog after %s', async (how) => {
+    await arrive()
+    await userEvent.click(button())
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Rak baru…' }))
+    await screen.findByRole('dialog')
+    await (how === 'Batal'
+      ? userEvent.click(screen.getByRole('button', { name: 'Batal' }))
+      : userEvent.keyboard('{Escape}'))
+    await waitFor(() => expect(document.activeElement).toBe(button()))
   })
 })

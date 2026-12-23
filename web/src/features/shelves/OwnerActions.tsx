@@ -5,7 +5,10 @@ import { Switch } from '@/components/ui/switch'
 import { showError, useUpdateShelf } from './mutations'
 import type { Shelf } from './queries'
 
-const OwnerMenu = deferMenu(async () => (await import('./OwnerMenu')).OwnerMenu)
+const OwnerMenu = deferMenu(async () => (await import('./OwnerMenu')).OwnerMenu, {
+  className: 'w-44',
+  align: 'end',
+})
 
 export default function OwnerActions({ shelf }: { shelf: Shelf }) {
   const update = useUpdateShelf(shelf)

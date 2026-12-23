@@ -11,7 +11,10 @@ export interface ShelfMenuProps {
   children: ReactElement
 }
 
-const Menu = deferMenu(async () => (await import('./ShelfMenuContent')).default)
+const Menu = deferMenu(async () => (await import('./ShelfMenuContent')).default, {
+  className: 'w-64',
+  align: 'end',
+})
 
 /** Centang rak sendiri untuk menyimpan buku ke sana. */
 export function ShelfMenu(props: ShelfMenuProps) {

@@ -8,6 +8,7 @@ import {
   type KeyboardEvent,
   type ReactElement,
 } from 'react'
+import { MenuPlaceholder, type MenuLook } from '@/components/menu-placeholder'
 import { StandIn, StandInTrigger, type ElementProps } from '@/components/stand-in'
 import { toast } from '@/components/toast'
 
@@ -31,14 +32,16 @@ async function untilQuiet(client: QueryClient) {
  * Menu yang kodenya baru dimuat setelah halaman tampil. Tombolnya ada sejak awal dan tidak pernah
  * diganti; menekannya lebih awal membuka menunya begitu selesai dimuat.
  */
-export const deferMenu = <P extends TriggerProps>(load: () => Promise<ComponentType<P>>) =>
-  defer(load, true)
+export const deferMenu = <P extends TriggerProps>(
+  load: () => Promise<ComponentType<P>>,
+  look: MenuLook,
+) => defer(load, look)
 
 /** Sama, untuk tooltip: pembukanya sudah berfungsi sendiri. */
 export const deferTooltip = <P extends TriggerProps>(load: () => Promise<ComponentType<P>>) =>
-  defer(load, false)
+  defer(load)
 
-function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, isMenu: boolean) {
+function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, look?: MenuLook) {
   let ready: ComponentType<P> | undefined
   const loadOnce = async () => (ready ??= await load())
   /** Dipakai bersama oleh semua tombol sejenis, mis. satu per baris. */
@@ -54,6 +57,7 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, is
     const release = useRef<ReturnType<typeof setTimeout>>(undefined)
     const element = useRef<HTMLElement>(null)
     const adoptRef = useRef<(props: ElementProps) => void>(null)
+    const cancel = useCallback(() => setPressed(false), [])
     const adopt = useCallback((given: ElementProps) => adoptRef.current?.(given), [])
 
     useEffect(() => {
@@ -94,30 +98,34 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, is
       'aria-haspopup': 'menu',
       'aria-expanded': pressed,
       onClick: () => {
-        press()
+        if (pressed) cancel()
+        else press()
         setHeld(false)
       },
     }
     const early: ElementProps = {
-      ...(isMenu && menuProps),
+      ...(look && menuProps),
       // Sebentar lagi mungkin ditekan.
       onPointerEnter: () => void loadOnce().catch(() => {}),
       onPointerDown: () => setHeld(true),
       onKeyDown: (event: KeyboardEvent) => {
         if (event.key === 'Enter' || event.key === ' ') setHeld(true)
-        if (isMenu && event.key === 'ArrowDown') {
+        if (look && event.key === 'ArrowDown') {
           event.preventDefault()
           press()
         }
       },
       // Pengguna sudah beralih ke hal lain: jangan tiba-tiba membuka menu.
-      onBlur: () => setPressed(false),
+      onBlur: cancel,
     }
     return (
       <>
         <StandInTrigger ref={element} adoptRef={adoptRef} early={early}>
           {props.children}
         </StandInTrigger>
+        {look && pressed && !Loaded && (
+          <MenuPlaceholder trigger={element} look={look} onCancel={cancel} />
+        )}
         {Loaded && !held && (
           <Loaded {...props} defaultOpen={pressed}>
             <StandIn element={element} onProps={adopt} />
