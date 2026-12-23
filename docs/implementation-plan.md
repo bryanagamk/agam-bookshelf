@@ -407,7 +407,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-026 · UI detail buku
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Cover, metadata, deskripsi, jumlah halaman, tombol Baca/Lanjutkan, Download, ubah status baca manual, tambah ke shelf, jumlah anotasi saya + tombol Export/Import anotasi. |
 | **DoD** | • Aksi admin (edit/hapus) hanya terlihat oleh admin.<br>• Tombol Lanjutkan membuka halaman terakhir. |
 
@@ -551,7 +551,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | In Review |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | Done |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | Done |
-| AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Review |
+| AB-026 | UI detail buku | FE-1 | 2 | S | 010 | Done |
 | AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | In Review |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Progress |
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | In Review |
@@ -642,7 +642,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-015 (dari AB-007) | Rapikan di `internal/enrich` saat mengerjakan tiket ini: lewati kata tanpa huruf/angka saat membentuk `intitle:`/`inauthor:`, laporkan error bila `docs` bukan array, dan tambah test untuk penyaringan majalah serta penerbit cadangan. |
 | OPS / AB-037 (dari AB-006) | CI hanya menjalankan test memori PDF dengan `-race` (batas 120 MB). Tambah langkah `go test -run TestMemoryBigFiles ./internal/pdfmeta` tanpa `-race` supaya batas 80 MB ikut terjaga, dan kecilkan subtest "tagged" (puncak 67–78 MB) agar tidak rapuh. |
 | AB-023 (dari AB-009) | Perjelas `testdata/annotations/README.md` (`contract-change`): langkah 8 tidak mengecek link referensi dan autolink yang ter-escape, itu tugas renderer; dan jaminan round-trip di §2 punya pengecualian (note dengan link tidak aman, export > 1 MB, normalisasi CRLF dan baris baru di label). |
-| Semua halaman FE Wave 2 (dari AB-042) | Sisa ruang bundle awal hanya ±18 KB gzip per halaman (kerangka ±181 dari 200 KB). Lazy-load dialog/sheet yang berat; opsi lain: lazy-load AppShell supaya login tidak ikut memuatnya. |
+| Semua halaman FE Wave 2 (dari AB-042) | Sisa ruang bundle awal tinggal ±1–5 KB gzip di halaman terbesar (diukur 2026-12-23: 195–199 dari 200 KB). Lazy-load dialog/sheet yang berat; opsi lain: lazy-load AppShell supaya login tidak ikut memuatnya. |
 | AB-032 (dari AB-042) | Lapisan teks pdf.js memakai huruf pengganti, jadi batas highlight di tengah baris bisa meleset beberapa piksel pada PDF nyata. Seleksi dengan seret mouse kadang kosong pada sebagian baris (6 dari 21 di zoom 100%, juga di versi sebelum AB-042); cari sebabnya sebelum membangun engine. Highlight berupa tombol menghalangi seleksi teks di bawahnya. |
 | AB-037 (dari AB-042) | `style-src 'self'` memblokir `<style>` yang disisipkan saat runtime (dugaan: sonner dan penguncian scroll Radix): perlu nonce/hash atau `'unsafe-inline'` untuk style. |
 | AB-024, AB-031 (dari AB-042) | AB-024: tambah "Keluar" di `UserMenu`. AB-031: isi `title` dan halaman awal di `ReaderPage`. |
@@ -687,7 +687,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-015 (dari AB-020) | Indeks `shelf_books(book_id)` sudah dibuat di migrasi `0200`: jangan dibuat lagi. |
 | AB-016 (dari AB-015) | Job pembersihan memanggil `book.Purge(ctx, deps)`, juga saat server start: sekarang objek yang gagal dihapus hanya dicoba lagi pada hapus buku atau ganti cover berikutnya. Pakai ulang `book.DeleteLater` dan `book.CheckCover`. Tambahkan `TestHostileJSON` (`./internal/enrich`) ke langkah CI tanpa `-race`, mengikuti bentuk langkah itu dari AB-012. |
 | Kontrak (dari AB-015, review AB-020) | Selesai (PR #29, disetujui pemilik 2026-12-23): arti `query` pada respons `enrichBook`, 415 cover untuk JPEG rusak atau lebih dari 1,5 juta piksel, dan 422 bila `series_index` diisi tanpa seri. Juga 413 dan 415 pada endpoint shelves dan annotations. |
-| AB-014, AB-015 (dari AB-020) | Aturan teks satu baris (NFC, tanpa karakter kontrol, tidak boleh hanya karakter tak terlihat) kini ada di `shelf` dan `book` dengan sedikit beda: `cleanLine` di AB-015 masih menerima nama yang hanya berisi zero-width. Satukan di package kecil bersama setelah AB-014, 015, dan 020 masuk `master`. Tangani juga `\u3164`, `\u2800`, nama berakhiran zero-width, dan `\u202e`, yang masih diterima `shelf`. |
+| AB-014, AB-015 (dari AB-020) | Aturan teks satu baris (NFC, tanpa karakter kontrol, tidak boleh hanya karakter tak terlihat) kini ada di `shelf` dan `book` dengan sedikit beda: `cleanLine` di AB-015 masih menerima nama yang hanya berisi zero-width. Satukan di package kecil bersama setelah AB-014, 015, dan 020 masuk `master`. Tangani juga `\u3164`, `\u2800`, nama berakhiran zero-width, dan `\u202e`, yang masih diterima `shelf`. **Selesai di PR #35.** |
 | AB-039 (dari review AB-012) | Atur draining time Railway minimal 30 detik: stop terukur 21,4 detik saat bucket tidak terjangkau. Jangan pasang lifecycle rule R2 pada bucket backup; file yang hilang membuat backup tidak bisa dipulihkan. |
 | Kontrak (dari review AB-015) | Selesai (PR #29, disetujui pemilik 2026-12-23): `replaceBookCover` belum mencantumkan 400, `updateBook` belum mencantumkan 413/415, 422 `enrichBook` juga bisa `validation_failed`, dan `docs/api-conventions.md` §3 menyebut 415 hanya untuk Content-Type. AB-028 perlu tahu nomor seri wajib disertai seri. |
 | **Syarat sebelum deploy AB-039** (dari review AB-013) | Batas tebakan password lama di `changeMyPassword` (429) sudah ada (PR #29, D35). Putuskan juga batas jumlah login yang mengantre: dari banyak IP, login lain bisa menunggu ±16 detik. Cek di staging bahwa entri paling kanan `X-Forwarded-For` benar IP klien. |
@@ -700,7 +700,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Kontrak (dari AB-016) | Selesai (PR #29, disetujui pemilik 2026-12-23): arti `CoverStatus.invalid`, 409 `upload_incomplete` bila PDF diunggah ulang saat diproses, dan `pdf_too_complex` setelah 3 kali gagal karena batas waktu atau memori. |
 | AB-022 (dari AB-021) | Moderasi admin belum ada: titik ubahnya `requireOwner` dan `ownHighlight`/`ownNote`. Query di `model.go` sudah membawa `UserID` dan visibilitas efektif. |
 | AB-023 (dari AB-021) | `insertHighlight` dan `insertNote` bisa dipakai di `db.Savepoint` per item; pemanggil memeriksa buku, halaman, dan note ganda. Ukur kebutuhan indeks `user_id` untuk pencarian lintas buku. |
-| OPS (dari AB-021) | Tambahkan `TestLoadIsFast` ke langkah CI tanpa `-race`: batas 100 ms untuk 1.000 anotasi sekarang tidak diperiksa di CI. |
+| OPS (dari AB-021) | Tambahkan `TestLoadIsFast` ke langkah CI tanpa `-race`: batas 100 ms untuk 1.000 anotasi sekarang tidak diperiksa di CI. **Selesai di PR #35.** |
 | AB-039 (dari review AB-016) | Pastikan Railway tidak menjalankan dua instance bersamaan saat redeploy, dan staging memakai `R2_BUCKET` sendiri. Uji `x-amz-copy-source-if-match` dan lama `Copy` file 500 MB di R2 asli. |
 | AB-036 (dari AB-018) | Pakai `cover_url` lengkap dengan `v`; tanpa itu sampul tidak di-cache. |
 | AB-039 (dari AB-016) | Bila server mati di antara penyimpanan dan commit, objek di `books/` atau `covers/` tertinggal. Cari manual dengan membandingkannya dengan DB; jangan dibuat otomatis, karena setelah restore bisa menghapus berkas yang masih dibutuhkan. |
@@ -716,7 +716,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-038 (dari AB-031, AB-018) | Pasang Playwright sebagai dependensi dan jalankan `e2e/reader/` di CI dengan route berkas asli. Untuk uji unduhan, set `LC_ALL=C.UTF-8`: tanpa itu Chromium di Linux menamai berkas non-ASCII `download`. |
 | UI admin (dari AB-014) | Setelah admin me-reset kata sandinya sendiri, permintaan berikutnya 401: arahkan ke login. |
 | AB-037 (dari review AB-014) | Permintaan admin yang sudah antre tetap berjalan setelah sesinya dicabut: periksa juga sesi di dalam transaksi tulis. Uji hapus user bersamaan dengan `completeUpload`. |
-| Aturan teks satu baris (dari review AB-014) | Saat disatukan, tolak juga `\u2028` dan `\u2029`. |
+| Aturan teks satu baris (dari review AB-014) | Saat disatukan, tolak juga `\u2028` dan `\u2029`. **Selesai di PR #35.** |
 | AB-028, AB-030, AB-035 (dari review AB-026) | Halaman detail buku belum punya: Edit (AB-028, masuk ke menu admin yang kini hanya berisi hapus), simpan ke rak (AB-030, `my_shelf_ids` sudah tersedia dari server), dan export/import anotasi (AB-035). |
 | AB-027, AB-028 (dari uji Open Library) | Banyak buku Indonesia tidak punya deskripsi atau bahasa: form edit harus menerima nilai kosong. Hasil Fetch Info bisa memuat buku lain berjudul sama, jadi tampilkan nama penulis dan tahun dengan jelas sebelum admin memilih. |
 | AB-039 (dari uji Open Library) | Ulangi uji Fetch Info di staging, termasuk Sapiens dan Atomic Habits dengan judul lengkap. Di sesi pengembangan koneksi ke Open Library kadang putus setelah ±4,7 detik, juga dengan curl, jadi bukan dari kode server; sumbernya (proxy sesi atau jalur sesudahnya) belum diketahui. |
@@ -733,3 +733,6 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-034 (dari AB-033) | `HighlightLayer` dan `AnnotationCard` bisa dipakai ulang untuk anotasi publik. |
 | AB-038 (dari AB-033) | `e2e/reader/annotations.mjs` butuh buku minimal 10 halaman berteks dan dua akun tanpa anotasi di buku itu; lihat `e2e/reader/README.md`. |
 | Pemilik (dari AB-033) | Bila dua perangkat mengubah catatan yang sama, yang terakhir disimpan menang; API tidak punya pengecekan versi. |
+| AB-023 (dari review) | Waktu pencarian anotasi ikut jumlah kecocokan di seluruh pustaka. Pertimbangkan batas anotasi baru per import (keputusan pemilik). |
+| AB-035 (dari review AB-023) | Tampilkan "dan N lainnya" bila `summary.total` lebih besar dari jumlah `items`. |
+| Gate 2 (keputusan pemilik 2026-12-23) | Berhenti setelah Wave 2. Pemilik mencoba deploy ke Railway dengan R2 dan Google Books sebelum Wave 3 dimulai. |
