@@ -36,6 +36,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
   const onPage = highlights
     .filter((highlight) => highlight.page === context.pageNumber)
     .sort((a, b) => comparePosition(a.rects[0], b.rects[0])) // the order of the Tab key
+  const underline = onPage.some(({ owner }) => owner) ? UNDERLINES[textTurn(context)] : ''
   return onPage.map(({ id, color, quote, rects, note, owner }) => {
       const active = id === activeId
       const bounds = boundsOf(rects)
@@ -70,7 +71,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
               <span
                 key={index}
                 data-underline
-                className="absolute border-b-2"
+                className={cn('absolute', underline)}
                 style={{ ...box, borderColor: lineColor(color, dark) }}
               />
             ))}
@@ -98,6 +99,16 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
         </button>
       )
     })
+}
+
+/** Below the letters, which stand on another side of the box on a turned page. */
+const UNDERLINES = ['border-b-2', 'border-l-2', 'border-t-2', 'border-r-2']
+
+/** Clockwise quarter turns of the page's text, judged by its first piece. */
+function textTurn({ viewport, textLayer }: PageOverlayContext): number {
+  const piece = textLayer?.querySelector<HTMLElement>('span[style*="--rotate"]')
+  const angle = viewport.rotation + (parseFloat(piece?.style.getPropertyValue('--rotate') ?? '') || 0)
+  return ((Math.round(angle / 90) % 4) + 4) % 4
 }
 
 const comparePosition = (a: Rect, b: Rect) => a[1] - b[1] || a[0] - b[0]
