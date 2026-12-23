@@ -12,6 +12,24 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
 )
 
+// The rule for everything that deletes objects: whatever backup of the database is
+// restored, the server never deletes a PDF or cover that may belong to a book
+// which that backup does not know. The database may also be empty, because the
+// name of the replica is wrong, or another server may use the same bucket.
+// Leaking space is acceptable, losing files is not. Therefore:
+//
+//   - Nothing under books/ or covers/ is deleted because it is missing in the
+//     database or because an upload session ends.
+//   - Every attempt to store a PDF or cover uses a new key. Only the attempt itself
+//     deletes that key if it fails, see discard. A key is otherwise deleted only
+//     when a book that refers to it is deleted or gets another cover. No key is
+//     ever used again after that, so a restored storage_deletions is harmless.
+//   - If the server dies between storing the object and saving the book, the
+//     object stays forever. A record of it could not be told apart, after a
+//     restore, from that of an attempt that succeeded later.
+//
+// Objects under uploads/ are never the only copy of a book.
+
 const cleanupInterval = time.Hour
 
 // StartCleanup removes the remains of abandoned uploads and of failed deletions
@@ -48,7 +66,7 @@ func StartCleanup(ctx context.Context, d *app.Deps) (stop func()) {
 // the storage, but not the short database queries: the database could then not
 // always remove its WAL file when it closes.
 func cleanUp(ctx context.Context, d *app.Deps, now time.Time) error {
-	return errors.Join(expireUploads(ctx, d, now), deleteStrays(ctx, d, now, strayUpload), deleteStrays(ctx, d, now, strayCover), purge(ctx, context.WithoutCancel(ctx), d))
+	return errors.Join(expireUploads(ctx, d, now), deleteStrayUploads(ctx, d, now), purge(ctx, context.WithoutCancel(ctx), d))
 }
 
 // expireUploads ends the sessions that were not completed in time.
@@ -92,30 +110,12 @@ func expiredUploads(ctx context.Context, tx *sql.Tx, now time.Time) (ids []strin
 	return ids, rows.Err()
 }
 
-// strayObjects finds objects that nothing refers to.
-type strayObjects struct {
-	prefix string
-	inUse  string // query with the key (?1) and the UUID in it (?2)
-}
-
-var (
-	// A presigned URL can still be used after its session has ended.
-	strayUpload = strayObjects{storage.UploadsPrefix, "SELECT EXISTS (SELECT 1 FROM uploads WHERE id = ?2)"}
-	// replaceCover stores the object first. If the server dies before the book
-	// refers to it, not even storage_deletions knows about it.
-	strayCover = strayObjects{storage.CoversPrefix, "SELECT EXISTS (SELECT 1 FROM books WHERE cover_key = ?1) OR EXISTS (SELECT 1 FROM uploads WHERE id = ?2)"}
-)
-
-// deleteStrays deletes such objects once they are old. Younger ones may belong to
-// a request in progress.
-//
-// Do not do this with the PDFs of books: after restoring an old backup of the
-// database it would delete those of all newer books. completeUpload does not
-// lose track of them. A cover can be made again from the PDF.
-func deleteStrays(ctx context.Context, d *app.Deps, now time.Time, kind strayObjects) error {
+// deleteStrayUploads deletes old objects under uploads/ without a session: a
+// presigned URL can still be used after its session has ended.
+func deleteStrayUploads(ctx context.Context, d *app.Deps, now time.Time) error {
 	var errs []error
 	deleted := 0
-	for object, err := range d.Storage.List(ctx, kind.prefix) {
+	for object, err := range d.Storage.List(ctx, storage.UploadsPrefix) {
 		if err != nil {
 			errs = append(errs, err)
 			break
@@ -123,13 +123,13 @@ func deleteStrays(ctx context.Context, d *app.Deps, now time.Time, kind strayObj
 		if now.Sub(object.LastModified) < uploadLifetime {
 			continue
 		}
-		id := strings.TrimSuffix(strings.TrimPrefix(object.Key, kind.prefix), path.Ext(object.Key))
-		var used bool
-		if err := d.DB.Read().QueryRowContext(context.WithoutCancel(ctx), kind.inUse, object.Key, id).Scan(&used); err != nil {
+		id := strings.TrimSuffix(strings.TrimPrefix(object.Key, storage.UploadsPrefix), path.Ext(object.Key))
+		var active bool
+		if err := d.DB.Read().QueryRowContext(context.WithoutCancel(ctx), "SELECT EXISTS (SELECT 1 FROM uploads WHERE id = ?)", id).Scan(&active); err != nil {
 			errs = append(errs, err)
 			break
 		}
-		if used {
+		if active {
 			continue
 		}
 		if err := d.Storage.Delete(ctx, object.Key); err != nil {
@@ -139,7 +139,7 @@ func deleteStrays(ctx context.Context, d *app.Deps, now time.Time, kind strayObj
 		deleted++
 	}
 	if deleted > 0 {
-		d.Logger.InfoContext(ctx, "stray objects deleted", "prefix", kind.prefix, "count", deleted)
+		d.Logger.InfoContext(ctx, "stray uploads deleted", "count", deleted)
 	}
 	return errors.Join(errs...)
 }

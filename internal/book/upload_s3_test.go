@@ -93,7 +93,7 @@ func TestUploadToS3(t *testing.T) {
 	if created.Status != "created" || created.CoverStatus != "ok" {
 		t.Errorf("got %+v", created)
 	}
-	files := []string{storage.BookKey(first.UploadID), storage.CoverKey(first.UploadID)}
+	files := e.bookFiles(created.Book.ID)
 	e.wantObjects("created", files...)
 	o, err := e.store.Open(t.Context(), files[0], storage.Range{})
 	if err != nil {
