@@ -68,10 +68,11 @@ function Content({
   onApply: (change: Partial<BookValues>) => void
 }) {
   // Dari isian saat dialog dibuka, juga yang belum disimpan. ISBN menang atas judul dan penulis.
-  const [search, setSearch] = useState<{ isbn?: string; title?: string; author?: string }>(() => ({
+  // Penulis kosong tetap dikirim: tanpa itu server memakai penulis buku yang tersimpan.
+  const [search, setSearch] = useState<{ isbn?: string; title?: string; author: string }>(() => ({
     isbn: values.isbn.trim() || undefined,
     title: values.title.trim() || undefined,
-    author: values.authors[0],
+    author: values.authors[0] ?? '',
   }))
   const [chosen, setChosen] = useState<Candidate | null>(null)
   const query = useQuery(enrichQuery(bookId, search))
@@ -95,7 +96,7 @@ function Content({
     const title = String(data.get('title')).trim()
     const author = String(data.get('author')).trim()
     // Tanpa ISBN, supaya yang dicari benar-benar judul dan penulis ini.
-    if (title) setSearch({ title, author: author || undefined })
+    if (title) setSearch({ title, author })
   }
   return (
     <>

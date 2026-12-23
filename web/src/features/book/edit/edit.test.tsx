@@ -86,7 +86,13 @@ beforeEach(() => {
       const query = Object.fromEntries(new URL(request.url).searchParams)
       searches.push(JSON.stringify(query))
       return HttpResponse.json({
-        query: { isbn: null, title: null, author: null, ...query },
+        // Seperti server: tanpa `author`, penulis buku yang tersimpan yang dipakai.
+        query: {
+          isbn: null,
+          title: null,
+          ...query,
+          author: (query.author ?? book.authors[0]) || null,
+        },
         candidates: query.title === 'Kosong' ? [] : [CANDIDATE],
       })
     }),
@@ -354,8 +360,8 @@ describe('fetch info', () => {
     await userEvent.type(title, 'Kosong')
     await userEvent.clear(dialog.getByLabelText('Penulis'))
     await userEvent.click(dialog.getByRole('button', { name: 'Cari' }))
-    await dialog.findByText(/Tidak ada hasil untuk judul “Kosong”/)
-    expect(searches.at(-1)).toBe('{"title":"Kosong"}')
+    await dialog.findByText(/Tidak ada hasil untuk judul “Kosong”\./)
+    expect(searches.at(-1)).toBe('{"title":"Kosong","author":""}')
   })
 
   it('offers a retry when the sources fail', async () => {
