@@ -1,4 +1,4 @@
-import { Monitor, Moon, Sun, UserRound } from 'lucide-react'
+import { LogOut, Monitor, Moon, Sun, UserRound } from 'lucide-react'
 import type { ComponentProps, ReactElement } from 'react'
 import { Link } from 'react-router'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { useLogout } from '@/features/auth/use-logout'
 import { setThemePreference, useThemePreference, type ThemePreference } from './theme'
 
 const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
@@ -23,7 +24,7 @@ const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
 
 const ROLES = { admin: 'Admin', reader: 'Pembaca' }
 
-/** Menu akun: profil dan tema. AB-024 menambahkan Keluar di akhir. */
+/** Menu akun: profil, tema, dan keluar. */
 export function UserMenu({
   children,
   ...content
@@ -33,6 +34,7 @@ export function UserMenu({
 >) {
   const { data: user } = useCurrentUser()
   const theme = useThemePreference()
+  const logout = useLogout()
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
@@ -73,6 +75,11 @@ export function UserMenu({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={logout.isPending} onSelect={() => logout.mutate()}>
+          <LogOut aria-hidden />
+          Keluar
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

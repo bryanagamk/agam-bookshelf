@@ -4,6 +4,15 @@ import type { paths } from './schema'
 
 let onUnauthorized: (() => void) | null = null
 
+/** Bertambah setiap login, supaya 401 dari request yang lebih lama bisa dikenali. */
+let session = 0
+const startedIn = new WeakMap<Request, number>()
+
+/** Panggil setelah login berhasil: 401 dari request yang dimulai sebelumnya tidak berlaku lagi. */
+export function markLoggedIn(): void {
+  session += 1
+}
+
 /** Didaftarkan sekali oleh app (lihat `app/session.ts`). Mengembalikan fungsi untuk melepasnya. */
 export function setUnauthorizedHandler(handler: () => void): () => void {
   onUnauthorized = handler
@@ -13,14 +22,18 @@ export function setUnauthorizedHandler(handler: () => void): () => void {
 }
 
 const errorMiddleware: Middleware = {
-  async onResponse({ response }) {
+  onRequest({ request }) {
+    startedIn.set(request, session)
+  },
+  async onResponse({ request, response }) {
     if (response.status !== 401) return
     // Hanya session yang hilang/kedaluwarsa. Login salah juga 401, tetapi `invalid_credentials`.
     const body: unknown = await response
       .clone()
       .json()
       .catch(() => null)
-    if (isErrorEnvelope(body) && body.error.code === 'unauthorized') onUnauthorized?.()
+    if (!isErrorEnvelope(body) || body.error.code !== 'unauthorized') return
+    if (startedIn.get(request) === session) onUnauthorized?.()
   },
   onError({ error }) {
     // Pembatalan (unmount, query diganti) bukan kegagalan jaringan.

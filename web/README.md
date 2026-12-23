@@ -10,8 +10,10 @@ Vite + React + TypeScript + Tailwind, React Router, TanStack Query.
 
 ## Mock
 
-User bawaan adalah Budi (reader). Buka `/?mock_user=admin` untuk menjadi admin di tab itu, dan
-`/?mock_user=budi` untuk kembali. Skenario lain (error, contoh bernama) dipilih per request dengan
+User bawaan adalah Budi (reader). `/?mock_user=admin`, `siti` (kata sandinya masih buatan admin),
+`budi`, atau `keluar` menggantinya di tab itu. Di halaman login, email contoh (mis.
+`admin@example.com`) memilih usernya; kata sandi `salah` selalu ditolak, dan setelah lima kali login
+terkunci sampai halaman dimuat ulang. Skenario lain (error, contoh bernama) dipilih per request dengan
 header `x-mock-status` / `x-mock-example`, lihat [`api/README.md`](../api/README.md).
 Contoh semua komponen dasar ada di `/_komponen` (hanya dev).
 
@@ -40,7 +42,11 @@ useQuery({
 
 `unwrap` melempar `ApiError`; bercabanglah pada `error.code` dan tampilkan `errorMessage(error)`.
 401 dengan `code: unauthorized` otomatis mengarah ke `/login?next=…`. 401 lain (mis.
-`invalid_credentials`) tidak. Setelah login, tujuan yang aman dibaca dengan `returnPath()`.
+`invalid_credentials`) tidak, begitu juga 401 dari request yang dimulai sebelum login terakhir.
+
+Semua route di dalam `RequireUser` (lihat `src/app/routes.tsx`) baru tampil setelah user diketahui,
+jadi `useCurrentUser().data` sudah terisi di sana. Halaman admin dibungkus `RequireAdmin`; keduanya
+ada di `src/features/auth/guards.tsx`.
 
 ## Komponen dan tema
 
@@ -55,7 +61,7 @@ import { Button } from '@/components/ui/button'
 ```
 
 Di atasnya ada pembungkus untuk pola yang berulang, di `src/components`: `TextField` (label,
-petunjuk, error, dan atribut aria), `ConfirmDialog`, `BottomSheet` (sheet ponsel yang bisa ditarik),
+petunjuk, error, dan atribut aria), `PasswordField`, `ConfirmDialog`, `BottomSheet` (sheet ponsel yang bisa ditarik),
 `SkeletonGroup`, `StatusMessage`, `PageHeader`, dan `toast`. Contohnya ada di `/_komponen`.
 
 **Menambah komponen.** `npx shadcn add <nama>` bekerja bila `ui.shadcn.com` bisa diakses. Bila

@@ -2,6 +2,7 @@ import type { RouteObject } from 'react-router'
 import { adminRoutes } from '@/features/admin/routes'
 import { annotationsPageRoutes } from '@/features/annotations-page/routes'
 import { loginRoutes, profileRoutes } from '@/features/auth/routes'
+import { RequireAdmin, RequireUser } from '@/features/auth/guards'
 import { bookRoutes } from '@/features/book/routes'
 import { catalogRoutes } from '@/features/catalog/routes'
 import { shelvesRoutes } from '@/features/shelves/routes'
@@ -30,17 +31,22 @@ export const routes: RouteObject[] = [
     HydrateFallback: InitialLoading,
     children: [
       ...loginRoutes,
-      ...readerRoutes,
+      { element: <RequireUser fullScreen />, children: readerRoutes },
       ...devFullScreenRoutes,
       {
         Component: AppShell,
         children: [
-          ...catalogRoutes,
-          ...bookRoutes,
-          ...shelvesRoutes,
-          ...annotationsPageRoutes,
-          ...adminRoutes,
-          ...profileRoutes,
+          {
+            element: <RequireUser />,
+            children: [
+              ...catalogRoutes,
+              ...bookRoutes,
+              ...shelvesRoutes,
+              ...annotationsPageRoutes,
+              { Component: RequireAdmin, children: adminRoutes },
+              ...profileRoutes,
+            ],
+          },
           ...devRoutes,
           { path: '*', Component: NotFoundPage },
         ],

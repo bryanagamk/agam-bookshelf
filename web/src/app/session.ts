@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { createBrowserRouter } from 'react-router'
-import { setUnauthorizedHandler } from '@/api/client'
+import { markLoggedIn, setUnauthorizedHandler } from '@/api/client'
+import { currentUserQuery, type User } from '@/features/auth/current-user'
 
 type AppRouter = ReturnType<typeof createBrowserRouter>
 
@@ -25,12 +26,29 @@ export function returnPath(search: string): string {
   return url.pathname + url.search + url.hash
 }
 
+/** State riwayat di `/login`: user tadi masuk lalu sesinya habis, bukan baru datang. */
+export interface LoginState {
+  expired?: boolean
+}
+
+/** Panggil setelah login berhasil, sebelum pindah halaman. Tidak ada sisa data user sebelumnya. */
+export function startSession(queryClient: QueryClient, user: User): void {
+  markLoggedIn()
+  queryClient.clear()
+  queryClient.setQueryData(currentUserQuery.queryKey, user)
+}
+
 /** Session habis → halaman login, lalu buang cache agar data user lama tidak terlihat user berikutnya. */
 export function connectSession(router: AppRouter, queryClient: QueryClient): () => void {
   return setUnauthorizedHandler(() => {
     // Beberapa request bisa gagal bersamaan; cukup satu redirect.
     const current = router.state.navigation.location ?? router.state.location
     if (current.pathname === LOGIN_PATH) return
-    void router.navigate(loginPath(current), { replace: true }).then(() => queryClient.clear())
+    const state: LoginState = {
+      expired: queryClient.getQueryData(currentUserQuery.queryKey) !== undefined,
+    }
+    void router
+      .navigate(loginPath(current), { replace: true, state })
+      .then(() => queryClient.clear())
   })
 }

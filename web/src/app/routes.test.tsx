@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, type RouteObject } from 'react-router'
@@ -45,21 +45,35 @@ function renderApp(path: string) {
   return { router, queryClient, disconnect }
 }
 
+const getMe = mockOperations.find((op) => op.operationId === 'getMe')!
+const admin = getMe.responses[0]!.examples.admin as Record<string, unknown>
+
 describe('routes', () => {
   it.each([
     ['/', 'Katalog'],
     ['/books/1', 'Detail buku'],
-    ['/books/1/edit', 'Edit buku'],
     ['/shelves', 'Rak'],
     ['/shelves/1', 'Isi rak'],
     ['/annotations', 'Anotasi'],
-    ['/admin', 'Kelola'],
-    ['/admin/upload', 'Unggah buku'],
-    ['/admin/users', 'Pengguna'],
     ['/profile', 'Profil'],
     ['/login', 'Masuk'],
     ['/tidak/ada', 'Halaman tidak ditemukan'],
   ])('%s shows "%s"', async (path, heading) => {
+    renderApp(path)
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
+    await waitFor(() => expect(document.title).toBe(`${heading} · Agam Bookshelf`))
+  })
+
+  it.each([
+    ['/books/1/edit', 'Edit buku'],
+    ['/admin', 'Kelola'],
+    ['/admin/upload', 'Unggah buku'],
+    ['/admin/users', 'Pengguna'],
+  ])('%s shows "%s" to admins only', async (path, heading) => {
+    renderApp(path)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Khusus admin' })).toBeTruthy()
+    cleanup()
+    server.use(http.get('*/api/auth/me', () => HttpResponse.json(admin)))
     renderApp(path)
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
     await waitFor(() => expect(document.title).toBe(`${heading} · Agam Bookshelf`))
@@ -80,8 +94,6 @@ describe('routes', () => {
   })
 
   it('shows admin links to admins', async () => {
-    const getMe = mockOperations.find((op) => op.operationId === 'getMe')!
-    const admin = getMe.responses[0]!.examples.admin as Record<string, unknown>
     server.use(http.get('*/api/auth/me', () => HttpResponse.json(admin)))
     renderApp('/')
     const link = await screen.findByRole('link', { name: 'Pengguna' })
@@ -105,6 +117,19 @@ describe('account menu', () => {
 
     await user.click(screen.getByRole('menuitem', { name: 'Profil' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/profile'))
+  })
+})
+
+describe('logout', () => {
+  it('goes to login and clears the cache', async () => {
+    const user = userEvent.setup()
+    const { router, queryClient } = renderApp('/shelves')
+    await user.click(await screen.findByRole('button', { name: 'Akun Budi' }))
+    queryClient.setQueryData(['rahasia'], 'data user lama')
+    await user.click(await screen.findByRole('menuitem', { name: 'Keluar' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Masuk' })).toBeTruthy()
+    expect(router.state.location.search).toBe('')
+    await waitFor(() => expect(queryClient.getQueryData(['rahasia'])).toBeUndefined())
   })
 })
 
