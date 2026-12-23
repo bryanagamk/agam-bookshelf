@@ -283,7 +283,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 
 - **Urutan:** AB-043 selesai lebih dulu, lalu kelima track berjalan paralel.
 - **Tampilan diperiksa pemilik per kelompok** lewat link pratinjau di iPhone. Tiket UI baru di-merge setelah kelompoknya disetujui:
-  - **Kelompok 1, katalog dan akun:** AB-024, AB-025, AB-026, AB-029, AB-030.
+  - **Kelompok 1, katalog dan akun:** AB-024, AB-025, AB-026, AB-029, AB-030. Disetujui pemilik 2026-12-23.
   - **Kelompok 2, kelola buku (admin):** AB-027, AB-028.
   - **Kelompok 3, reader dan anotasi:** AB-031, AB-032, AB-033, AB-034, AB-035.
 - **Review:** hasil agent reviewer dicatat di deskripsi PR, menggantikan status `agent-review`.
@@ -393,7 +393,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-024 · UI login & proteksi route
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Halaman login, auth context (`/api/auth/me`), guard route (kembali ke halaman asal setelah login), guard admin, logout, halaman **profil** (ubah display name & ganti password). |
 | **DoD** | • Pesan error untuk kredensial salah dan rate limit.<br>• Menu admin tersembunyi untuk reader. |
 
@@ -549,7 +549,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | Done |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | In Review |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | In Review |
-| AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Review |
+| AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | Done |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | In Review |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Review |
 | AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | In Review |
@@ -721,12 +721,12 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-027, AB-028 (dari uji Open Library) | Banyak buku Indonesia tidak punya deskripsi atau bahasa: form edit harus menerima nilai kosong. Hasil Fetch Info bisa memuat buku lain berjudul sama, jadi tampilkan nama penulis dan tahun dengan jelas sebelum admin memilih. |
 | AB-039 (dari uji Open Library) | Ulangi uji Fetch Info di staging, termasuk Sapiens dan Atomic Habits dengan judul lengkap. Di sesi pengembangan koneksi ke Open Library kadang putus setelah ±4,7 detik, juga dengan curl, jadi bukan dari kode server; sumbernya (proxy sesi atau jalur sesudahnya) belum diketahui. |
 | CI (untuk OPS) | GitHub Actions berhenti sejak 2026-12-23 03:29 UTC karena tagihan atau batas pengeluaran akun. Setelah aktif lagi: jalankan ulang CI PR #27, dan hemat menit dengan tidak menjalankan CI di `master` untuk commit yang hanya mengubah `docs/`. |
-| Kontrak (dari AB-023) | Menunggu persetujuan pemilik: `ImportReport.items` dibatasi 1.000 item gagal dan 20.000 item lain; `searchAnnotations` menyebut "relevansi" sebagai ganti "`bm25` rank", dan `q` yang hanya berisi tanda baca memberi hasil kosong. |
+| Kontrak (dari AB-023) | Disetujui pemilik 2026-12-23, ditulis di PR #34: `ImportReport.items` dibatasi 1.000 item gagal dan 20.000 item lain; `searchAnnotations` menyebut "relevansi" sebagai ganti "`bm25` rank", dan `q` yang hanya berisi tanda baca memberi hasil kosong. |
 | AB-035 (dari AB-023) | Tampilkan jumlah dari `summary`, bukan panjang `items`. Beri peringatan bila berkas export lebih dari 5 MB, karena tidak bisa di-import kembali. |
 | AB-037 (dari AB-023) | Cek `Origin` harus mencakup import: `text/plain` bisa dikirim lintas situs tanpa preflight, dan sekarang hanya `SameSite=Lax` yang melindunginya. |
 | AB-039 (dari AB-023) | Import terburuk (5 MB berisi catatan sangat pendek) menahan tulisan lain ±4 detik di mesin pengembangan: ukur lagi di Railway. |
 | Penyatuan kode (dari AB-023) | `rateLimiter` di `internal/annotation` adalah salinan dari `internal/book`, dan `matchQuery` salinan dari `internal/catalog`. |
-| Kontrak (dari PR #35) | Menunggu persetujuan pemilik: `users.yaml` menyebut email disimpan dalam huruf kecil; tambahkan bahwa bentuk Unicode-nya juga disamakan (NFC). |
+| Kontrak (dari PR #35) | Disetujui pemilik 2026-12-23, ditulis di PR #34: `users.yaml` menyebut email disimpan dalam huruf kecil; tambahkan bahwa bentuk Unicode-nya juga disamakan (NFC). |
 | AB-023 (dari PR #35) | Saat digabung dengan PR #35, bentrokan di `internal/user/handlers.go` diselesaikan dengan versi PR #35. |
 | AB-028 (dari AB-027) | Buku yang diunggah tanpa sampul perlu fitur ganti sampul; `renderCover` di `web/src/features/admin/upload/cover.ts` bisa dipakai ulang. Kerangka aplikasi sudah 185,2 KB dari batas 200 KB: muat dialog berat belakangan. |
 | AB-039 (dari AB-027) | Beri batas waktu proxy yang longgar untuk `completeUpload`; bila terputus, buku yang baru tersimpan bisa tampil sebagai "Sudah ada". Uji CORS PUT ke R2 asli. |
