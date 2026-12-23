@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
@@ -27,8 +28,10 @@ func Register(r chi.Router, d *app.Deps) {
 	r.Group(func(r chi.Router) {
 		r.Use(auth.RequireRole(auth.RoleReader))
 		r.Get("/auth/me", h.me)
+		r.Patch("/auth/me", h.updateMe)
 		r.Patch("/auth/me/password", h.changePassword)
 	})
+	registerAdmin(r, d)
 }
 
 func (h handlers) login(w http.ResponseWriter, r *http.Request) {
@@ -92,6 +95,39 @@ func (h handlers) me(w http.ResponseWriter, r *http.Request) {
 	writeUser(w, profile)
 }
 
+func (h handlers) updateMe(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		DisplayName *string `json:"display_name"`
+	}
+	if !httpx.DecodeJSON(w, r, maxBody, &body) {
+		return
+	}
+	invalid := map[string]string{}
+	if body.DisplayName == nil {
+		invalid["display_name"] = "wajib diisi"
+	}
+	checkDisplayName(invalid, body.DisplayName)
+	if len(invalid) > 0 {
+		httpx.WriteValidationError(w, invalid)
+		return
+	}
+	u, _ := auth.CurrentUser(r.Context())
+	var profile User
+	err := h.DB.Write(r.Context(), func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(r.Context(), "UPDATE users SET display_name = ? WHERE id = ?", *body.DisplayName, u.ID); err != nil {
+			return err
+		}
+		var err error
+		profile, err = get(r.Context(), tx, u.ID) // no row if the user was deleted
+		return err
+	})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	writeUser(w, profile)
+}
+
 func (h handlers) changePassword(w http.ResponseWriter, r *http.Request) {
 	var body struct {
 		Current string `json:"current_password"`
@@ -122,6 +158,18 @@ func (h handlers) changePassword(w http.ResponseWriter, r *http.Request) {
 func checkLength(invalid map[string]string, field, password string, minimum int) {
 	if n := utf8.RuneCountInString(password); n < minimum || n > maxPassword {
 		invalid[field] = fmt.Sprintf("harus %d sampai %d karakter", minimum, maxPassword)
+	}
+}
+
+// checkDisplayName trims name and adds an error to invalid if it is then too
+// short or too long. nil means that the field was left out.
+func checkDisplayName(invalid map[string]string, name *string) {
+	if name == nil {
+		return
+	}
+	*name = strings.TrimSpace(*name)
+	if n := utf8.RuneCountInString(*name); n < 1 || n > maxDisplayName {
+		invalid["display_name"] = fmt.Sprintf("harus 1 sampai %d karakter", maxDisplayName)
 	}
 }
 
