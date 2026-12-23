@@ -382,7 +382,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-023 · API pencarian, export & import anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-009, AB-021 · **Status** `In Review` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-009, AB-021 · **Status** `Done` |
 | **Deskripsi** | `GET /api/annotations?q=&book=&color=&type=&cursor=` (lintas buku milik user, FTS pada quote dan body). `GET /api/books/{id}/annotations/export` → file `.md` (AB-009). `POST /api/annotations/import?dry_run=true` → pratinjau (cocokkan `book_sha256`, hitung added/skipped/failed); `POST /api/annotations/import` → simpan dengan mode merge, menjadi milik pengimpor dan privat. **Import parsial:** item valid disimpan, item error dilewati dan dilaporkan per item (nomor baris + alasan). |
 | **DoD** | • Export lalu import ke user lain menghasilkan anotasi identik di posisi yang sama.<br>• Import ulang file yang sama → semua item `skipped` (idempoten).<br>• SHA-256 tidak cocok → 422 dengan pesan jelas.<br>• File dengan campuran item valid & error: item valid tersimpan, item error muncul di laporan `failed`.<br>• Seluruh item valid disimpan dalam 1 transaksi (tidak ada import setengah jadi jika server crash).<br>• Rate limit 30 request/menit per user; file > 5 MB → 413. |
 
@@ -407,7 +407,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-026 · UI detail buku
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Cover, metadata, deskripsi, jumlah halaman, tombol Baca/Lanjutkan, Download, ubah status baca manual, tambah ke shelf, jumlah anotasi saya + tombol Export/Import anotasi. |
 | **DoD** | • Aksi admin (edit/hapus) hanya terlihat oleh admin.<br>• Tombol Lanjutkan membuka halaman terakhir. |
 
@@ -428,7 +428,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-029 · UI manajemen user (admin)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Tabel user, tambah user, ubah role/display name, reset password, hapus user (dialog menjelaskan bahwa seluruh data user, termasuk anotasi publik, ikut terhapus). |
 | **DoD** | • Aksi destruktif memakai dialog konfirmasi.<br>• Error "admin terakhir" ditampilkan dengan jelas. |
 
@@ -463,14 +463,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-034 · UI layer anotasi publik
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-033 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-033 · **Status** `In Review` |
 | **Deskripsi** | Toggle "Tampilkan anotasi publik" di reader (awalnya mati, D32), render highlight publik dengan gaya berbeda (mis. garis bawah) beserta nama pemilik, tab *Publik* di panel, tombol hapus untuk admin. |
 | **DoD** | • Anotasi publik read-only bagi non-pemilik.<br>• Toggle tersimpan per user (`localStorage`).<br>• Admin bisa menghapus dengan konfirmasi. |
 
 #### AB-035 · Halaman "Semua Anotasi" + export/import UI
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `To Do` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Progress` |
 | **Deskripsi** | Halaman `/annotations`: daftar highlight & notes lintas buku, pencarian teks, filter buku/warna/tipe, klik untuk membuka reader di halaman tersebut. Dialog **Export** (unduh `.md`) dan **Import** (upload `.md` → pratinjau dry-run → konfirmasi → ringkasan added/skipped/failed). |
 | **DoD** | • Pencarian debounce dan hasil berpaginasi.<br>• Pratinjau import menampilkan error per item dengan jelas.<br>• Komponen dialog export/import dipakai ulang di halaman detail buku (AB-026). |
 
@@ -548,19 +548,19 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | Done |
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | Done |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | Done |
-| AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | In Review |
+| AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | Done |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | Done |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | Done |
-| AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Review |
+| AB-026 | UI detail buku | FE-1 | 2 | S | 010 | Done |
 | AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | In Review |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Progress |
-| AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | In Review |
+| AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | Done |
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | In Review |
 | AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Review |
 | AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Review |
 | AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | In Review |
-| AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | In Progress |
-| AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | To Do |
+| AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | In Review |
+| AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | In Progress |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | To Do |
 | AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | To Do |
 | AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | To Do |
@@ -735,3 +735,6 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Pemilik (dari AB-033) | Bila dua perangkat mengubah catatan yang sama, yang terakhir disimpan menang; API tidak punya pengecekan versi. |
 | AB-023 (dari review) | Waktu pencarian anotasi ikut jumlah kecocokan di seluruh pustaka. Pertimbangkan batas anotasi baru per import (keputusan pemilik). |
 | AB-035 (dari review AB-023) | Tampilkan "dan N lainnya" bila `summary.total` lebih besar dari jumlah `items`. |
+| Gate 2 (keputusan pemilik 2026-12-23) | Berhenti setelah Wave 2. Pemilik mencoba deploy ke Railway dengan R2 dan Google Books sebelum Wave 3 dimulai. |
+| AB-035, AB-038 (dari AB-034) | `AnnotationRows.tsx` bisa dipakai ulang di AB-035. `e2e/reader/public-layer.mjs` butuh satu akun admin dan satu akun biasa; lihat `e2e/reader/README.md`. |
+| AB-039 (dari panduan deploy) | IP klien di Railway belum terbukti: wajib lulus "Uji kunci login" di panduan. Branch `google-books-country` (`country=ID`) menunggu bukti dari uji key pemilik sebelum di-merge. Auto deploy dari `master`, bukan `main`. |

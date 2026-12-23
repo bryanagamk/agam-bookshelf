@@ -24,7 +24,7 @@ Email:
   type: string
   format: email
   maxLength: 254
-  description: Stored and compared lower-cased.
+  description: Stored and compared lower-cased and in Unicode normalisation form NFC.
 
 User:
   type: object
