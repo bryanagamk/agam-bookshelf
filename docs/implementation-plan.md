@@ -326,7 +326,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-015 · API CRUD buku & metadata
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004, AB-005, AB-007 · **Status** `To Do` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004, AB-005, AB-007 · **Status** `In Progress` |
 | **Deskripsi** | `GET /api/books/{id}` (detail + progres user), `PATCH /api/books/{id}` (metadata, penulis, tag, seri), `PUT /api/books/{id}/cover`, `GET /api/books/{id}/delete-impact` (jumlah anotasi, user terdampak, shelf), `DELETE /api/books/{id}` (cascade record + objek R2), `GET /api/books/{id}/enrich`. Sinkronisasi `authors_text`, `tags_text`, dan `books_fts` dalam satu transaksi. Endpoint tulis hanya untuk admin. |
 | **DoD** | • Upsert penulis/tag dan relasi lama dibersihkan.<br>• FTS selalu konsisten (test).<br>• Delete menghapus PDF + cover di storage serta seluruh anotasi semua user.<br>• `delete-impact` mengembalikan angka yang akurat (test dengan data seed).<br>• Reader mendapat 403 di endpoint tulis. |
 
@@ -340,7 +340,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-017 · API katalog & pencarian FTS5
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `In Review` |
 | **Deskripsi** | `GET /api/books?q=&sort=newest\|title\|last_read&author=&tag=&series=&cursor=&limit=`, prefix match + `bm25`, sanitasi query FTS, join `reading_progress` untuk `last_read` dan badge progres. Endpoint `GET /api/authors`, `GET /api/tags`, `GET /api/series`, `GET /api/books/continue-reading`. |
 | **DoD** | • p95 < 50 ms di 10.000 buku seed.<br>• Karakter khusus FTS (`"`, `*`, `-`, `:`) tidak menyebabkan 500.<br>• Pagination stabil (tanpa duplikat atau item terlewat). |
 
@@ -540,9 +540,9 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Progress |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | In Review |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
-| AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | To Do |
+| AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | In Progress |
 | AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | To Do |
-| AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | In Progress |
+| AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | In Review |
 | AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | To Do |
 | AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Review |
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | To Do |
