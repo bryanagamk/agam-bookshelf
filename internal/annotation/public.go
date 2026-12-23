@@ -72,9 +72,17 @@ func loadPublic(ctx context.Context, q db.Queryer, userID, bookID int64) (public
 
 // orModerate turns the errForbidden of ownHighlight and ownNote into nil for
 // admins, who may delete what others made public. Private annotations stay
-// sql.ErrNoRows for them too. Use it only for deletes.
-func orModerate(u auth.User, err error) error {
-	if errors.Is(err, errForbidden) && u.IsAdmin() {
+// sql.ErrNoRows for them too. Use it only for deletes. It reads the role again:
+// it may have changed since the request was authenticated.
+func orModerate(ctx context.Context, tx *sql.Tx, userID int64, err error) error {
+	if !errors.Is(err, errForbidden) {
+		return err
+	}
+	var role auth.Role
+	if roleErr := tx.QueryRowContext(ctx, "SELECT role FROM users WHERE id = ?", userID).Scan(&role); roleErr != nil {
+		return roleErr
+	}
+	if role == auth.RoleAdmin {
 		return nil
 	}
 	return err
