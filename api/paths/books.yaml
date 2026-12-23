@@ -67,6 +67,8 @@ books-continue-reading:
             examples:
               reading:
                 $ref: ../components/examples/books.yaml#/BookListContinueReading
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
       '401':
         $ref: ../components/responses.yaml#/Unauthorized
       '422':
@@ -125,6 +127,10 @@ book:
         $ref: ../components/responses.yaml#/Forbidden
       '404':
         $ref: ../components/responses.yaml#/NotFound
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed
   delete:
@@ -181,7 +187,9 @@ book-file:
     description: |
       Checks the session, then redirects to a presigned R2 GET URL (TTL 15 minutes) whose
       response carries `Content-Disposition: <disposition>; filename="<safe-title>.pdf"`
-      (illegal filename characters removed). HTTP Range requests (pdf.js) go straight to R2.
+      (illegal filename characters removed). `filename` is always ASCII; if the real name is not,
+      `filename*=UTF-8''<percent-encoded name>` (RFC 8187) follows with the real one, which browsers
+      prefer. HTTP Range requests (pdf.js) go straight to R2.
       Response is `Cache-Control: no-store`.
     parameters:
       - name: disposition
@@ -221,15 +229,16 @@ book-cover:
     tags: [Books]
     summary: Cover image (302 to presigned GET)
     description: |
-      Redirects to a presigned R2 GET for the cover JPEG. The redirect itself is cacheable by the
-      browser (`Cache-Control: private, max-age=600`, shorter than the 15-minute URL TTL); use the
-      versioned `cover_url` from `Book` so a replaced cover busts the cache. `404` when the book has
-      no cover (UI shows a placeholder).
+      Redirects to a presigned R2 GET for the cover JPEG. Use the versioned `cover_url` from `Book`:
+      only if `v` is the version of the **current** cover may the browser cache the redirect
+      (`Cache-Control: private, max-age=600`, shorter than the 15-minute URL TTL). With an outdated or
+      missing `v` the answer is still the current cover, but with `Cache-Control: no-store`. `404` when
+      the book has no cover (UI shows a placeholder).
     parameters:
       - name: v
         in: query
         required: false
-        description: Cache-busting version token copied from `cover_url`; ignored by the server.
+        description: Version token copied from `cover_url`. It only decides whether the redirect may be cached; any value is accepted.
         schema:
           type: string
           maxLength: 32
@@ -243,6 +252,7 @@ book-cover:
               format: uri
             example: https://abc123.r2.cloudflarestorage.com/agam-bookshelf/covers/3f2b9c1e-6a7d-4f0e-8b5a-1c2d3e4f5a6b.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=7f9a2b
           Cache-Control:
+            description: '`private, max-age=600` if `v` is the version of the current cover, else `no-store`.'
             schema:
               type: string
             example: private, max-age=600
@@ -257,6 +267,10 @@ book-cover:
     description: |
       Raw JPEG body (the client converts/resizes to JPEG, max width 600 px). Max 2 MB.
       The old cover object is deleted. Returns the book with a new versioned `cover_url`.
+
+      * `400` — the body did not arrive completely (cut off or too slow).
+      * `415` — `Content-Type` is not `image/jpeg`, **or** the content is not an intact JPEG or has
+        more than 1.5 million pixels (width × height).
     x-required-role: admin
     requestBody:
       required: true
@@ -276,6 +290,8 @@ book-cover:
             examples:
               bumiManusia:
                 $ref: ../components/examples/books.yaml#/BookDetailBumiManusiaUpdated
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
       '401':
         $ref: ../components/responses.yaml#/Unauthorized
       '403':
@@ -342,7 +358,9 @@ book-enrich:
       '404':
         $ref: ../components/responses.yaml#/NotFound
       '422':
-        description: Neither a valid ISBN nor a usable title to search for (`missing_query`).
+        description: |
+          Neither a valid ISBN nor a usable title to search for (`missing_query`), or a query parameter
+          is longer than its `maxLength` (`validation_failed`).
         content:
           application/json:
             schema:
@@ -350,6 +368,8 @@ book-enrich:
             examples:
               missingQuery:
                 $ref: ../components/examples/books.yaml#/ErrorEnrichMissingQuery
+              validationFailed:
+                $ref: ../components/examples/books.yaml#/ErrorEnrichValidationFailed
       '502':
         description: All active metadata providers failed or timed out.
         content:

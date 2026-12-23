@@ -110,17 +110,20 @@ upload-complete:
     description: |
       The server streams the uploaded PDF object from R2 and:
 
-      1. if the PDF object does not exist yet → `409 upload_incomplete` (session **kept**, retryable);
+      1. if the PDF object does not exist yet → `409 upload_incomplete` (session **kept**, retryable).
+         The same answer means that the PDF was uploaded again while it was being processed: just call
+         `completeUpload` again;
       2. checks the actual size (≤ `MAX_UPLOAD_MB`, else `413`) and the magic bytes `%PDF-`
          (else `422 invalid_pdf`);
       3. rejects PDFs that need a **user password** → `422 password_protected` (owner-password-only
          PDFs are accepted), and PDFs with more objects or pages than the server can process →
-         `422 pdf_too_complex` (permanent: the same file never succeeds);
+         `422 pdf_too_complex` (permanent: the same file never succeeds). A PDF that runs into the time
+         or memory limit gets a `5xx` at first, and `422 pdf_too_complex` after 3 such attempts;
       4. computes SHA-256; if a book with that hash exists → `200 status: skipped_duplicate` +
          `existing_book_id`, and the uploaded objects are deleted. A concurrent upload of the same file
          that loses the race on the `UNIQUE(file_sha256)` constraint is also reported as
          `skipped_duplicate` (never a 5xx);
-      5. validates the cover object, if any (≤ 2 MB and starts with `FF D8 FF`). A missing or invalid
+      5. validates the cover object, if any (≤ 2 MB, intact JPEG, ≤ 1.5 million pixels). A missing or invalid
          cover **never fails the upload**: the book is created with `cover_url: null` and
          `cover_status: missing | invalid`;
       6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count, moves objects
@@ -222,7 +225,7 @@ upload-complete:
       '404':
         $ref: ../components/responses.yaml#/NotFound
       '409':
-        description: The PDF object was not found in storage yet (`upload_incomplete`). Session and objects are kept; PUT the PDF, then retry `completeUpload`.
+        description: The PDF object was not found in storage yet, or it was uploaded again while being processed (`upload_incomplete`). Session and objects are kept; PUT the PDF if it is missing, then retry `completeUpload`.
         content:
           application/json:
             schema:
@@ -244,7 +247,7 @@ upload-complete:
                 details:
                   max_bytes: 524288000
       '422':
-        description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages (`pdf_too_complex`). Session consumed, objects deleted.
+        description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`). Session consumed, objects deleted.
         content:
           application/json:
             schema:

@@ -7,8 +7,9 @@ login:
     summary: Log in with email + password
     description: |
       On success sets the `ab_session` cookie (opaque token, 7-day sliding expiry) and returns the
-      user. Failed attempts are counted **per client IP**: after 5 failures the IP is locked for
-      15 minutes and every attempt (even with correct credentials) gets `429` + `Retry-After`.
+      user. Failed attempts are counted **per client IP** (IPv6: per /64 network, because one client
+      usually has a whole /64): after 5 failures the IP or network is locked for 15 minutes and every
+      attempt (even with correct credentials) gets `429` + `Retry-After`.
       The FE 401 interceptor must not redirect on this endpoint (`invalid_credentials`).
       Like every mutating request, `login` is subject to the `Origin` check (`403 origin_mismatch`).
     security: []
@@ -66,10 +67,14 @@ login:
               error:
                 code: origin_mismatch
                 message: Origin permintaan tidak diizinkan.
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed
       '429':
-        description: IP locked after 5 failed attempts (15 minutes).
+        description: IP (IPv6 /64 network) locked after 5 failed attempts (15 minutes).
         headers:
           Retry-After:
             description: Seconds until the lock expires.
@@ -198,6 +203,10 @@ me-password:
         $ref: ../components/responses.yaml#/Unauthorized
       '403':
         $ref: ../components/responses.yaml#/Forbidden
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         description: Validation failed or wrong current password.
         content:

@@ -111,7 +111,7 @@ UnsupportedMediaType:
 
 RateLimited:
   description: |
-    Too many requests. Login: 5 failed attempts per IP → locked 15 minutes.
+    Too many requests. Login: 5 failed attempts per IP (IPv6: per /64) → locked 15 minutes.
     Password change: 5 wrong current passwords per user → locked 15 minutes.
     Uploads & import: 30 requests/minute per user. `Retry-After` gives the wait in seconds.
   headers:
