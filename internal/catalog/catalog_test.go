@@ -1,0 +1,259 @@
+package catalog
+
+import (
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/app"
+	"github.com/bryanagamk/agam-bookshelf/internal/auth"
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
+	"github.com/bryanagamk/agam-bookshelf/internal/db/dbtest"
+)
+
+// page is the response of every list.
+type page struct {
+	Items      []Book  `json:"items"`
+	NextCursor *string `json:"next_cursor"`
+}
+
+func (p page) next() string {
+	if p.NextCursor == nil {
+		return ""
+	}
+	return *p.NextCursor
+}
+
+func newHandler(d *db.DB) http.Handler {
+	r := chi.NewRouter()
+	Register(r, &app.Deps{DB: d, Logger: slog.New(slog.DiscardHandler)})
+	return r
+}
+
+// request is a GET by the user, or by nobody if userID is 0.
+func request(userID int64, target string) *http.Request {
+	r := httptest.NewRequest(http.MethodGet, target, nil)
+	if userID != 0 {
+		r = r.WithContext(auth.WithUser(r.Context(), auth.User{ID: userID, Role: auth.RoleReader}))
+	}
+	return r
+}
+
+func get(t testing.TB, h http.Handler, userID int64, target string) *httptest.ResponseRecorder {
+	t.Helper()
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, request(userID, target))
+	return rec
+}
+
+func decode[T any](t testing.TB, rec *httptest.ResponseRecorder) (v T) {
+	t.Helper()
+	if rec.Code != http.StatusOK {
+		t.Fatalf("status %d: %s", rec.Code, rec.Body)
+	}
+	if err := json.Unmarshal(rec.Body.Bytes(), &v); err != nil {
+		t.Fatalf("%v in %s", err, rec.Body)
+	}
+	return v
+}
+
+func ids(books []Book) []int64 {
+	list := make([]int64, len(books))
+	for i, b := range books {
+		list[i] = b.ID
+	}
+	return list
+}
+
+// search returns the ids of the first 100 books for these query parameters.
+func search(t testing.TB, h http.Handler, params ...string) []int64 {
+	t.Helper()
+	return ids(decode[page](t, get(t, h, 1, "/books?limit=100&"+query(params...))).Items)
+}
+
+// query encodes names and values that alternate.
+func query(params ...string) string {
+	v := url.Values{}
+	for i := 0; i < len(params); i += 2 {
+		v.Set(params[i], params[i+1])
+	}
+	return v.Encode()
+}
+
+func wantIDs(t testing.TB, what string, got []int64, want ...int64) {
+	t.Helper()
+	if !slices.Equal(got, want) {
+		t.Errorf("%s: got books %v, want %v", what, got, want)
+	}
+}
+
+func TestBookCard(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	addUser(t, d, 1)
+	addUser(t, d, 2)
+	list := addBooks(t, d,
+		testBook{Title: "Bumi Manusia", Series: "Tetralogi Buru", SeriesIndex: 1.5, CoverKey: "covers/a.jpg",
+			Authors: []string{"Zed", "Andi"}, Tags: []string{"sejarah", "Novel"}},
+		testBook{Title: "Polos"})
+	setProgress(t, d, 1, list[0], "reading", testTime.Add(time.Hour))
+	setProgress(t, d, 2, list[1], "finished", testTime)
+
+	want := `{"items":[
+		{"id":2,"title":"Polos","authors":[],"tags":[],"series":null,"series_index":null,"language":"id","published_year":null,"page_count":100,
+		 "cover_url":null,"progress":null,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},
+		{"id":1,"title":"Bumi Manusia","authors":["Zed","Andi"],"tags":["Novel","sejarah"],"series":"Tetralogi Buru","series_index":1.5,"language":"id",
+		 "published_year":null,"page_count":100,"cover_url":"` + *CoverURL(1, "covers/a.jpg") + `",
+		 "progress":{"book_id":1,"page":7,"percentage":7.5,"status":"reading","client_updated_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T01:00:00Z"},
+		 "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}],"next_cursor":null}`
+	got := decode[any](t, get(t, h, 1, "/books"))
+	var wantValue any
+	if err := json.Unmarshal([]byte(want), &wantValue); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got, wantValue) {
+		t.Errorf("got  %v\nwant %v", got, wantValue)
+	}
+	dbtest.CheckFTS(t, d)
+}
+
+func TestCoverURLChangesWithTheCover(t *testing.T) {
+	a, b := *CoverURL(1, "covers/a.jpg"), *CoverURL(1, "covers/b.jpg")
+	if a == b || !strings.HasPrefix(a, "/api/books/1/cover?v=") || strings.Contains(a, "a.jpg") {
+		t.Errorf("cover URLs %q and %q", a, b)
+	}
+}
+
+func TestEmptyLibrary(t *testing.T) {
+	h := newHandler(dbtest.New(t))
+	for _, target := range []string{"/books", "/books?sort=title", "/books?sort=last_read", "/books?q=x", "/authors", "/tags", "/series"} {
+		if got := strings.TrimSpace(get(t, h, 1, target).Body.String()); got != `{"items":[],"next_cursor":null}` {
+			t.Errorf("%s: %s", target, got)
+		}
+	}
+	if got := strings.TrimSpace(get(t, h, 1, "/books/continue-reading").Body.String()); got != `{"items":[]}` {
+		t.Errorf("continue-reading: %s", got)
+	}
+}
+
+func TestErrors(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	cases := []struct {
+		userID int64
+		target string
+		status int
+		code   string
+		field  string
+	}{
+		{0, "/books", 401, "unauthorized", ""},
+		{0, "/books/continue-reading", 401, "unauthorized", ""},
+		{0, "/authors", 401, "unauthorized", ""},
+		{0, "/tags", 401, "unauthorized", ""},
+		{0, "/series", 401, "unauthorized", ""},
+		{1, "/books?limit=0", 422, "validation_failed", "limit"},
+		{1, "/books?limit=101", 422, "validation_failed", "limit"},
+		{1, "/books?limit=99999999999999999999", 422, "validation_failed", "limit"},
+		{1, "/books?limit=x", 400, "bad_request", ""},
+		{1, "/books?q=%zz", 400, "bad_request", ""},
+		{1, "/books?sort=random", 422, "validation_failed", "sort"},
+		{1, "/books?" + query("q", strings.Repeat("é", 201)), 422, "validation_failed", "q"},
+		{1, "/books?" + query("author", strings.Repeat("a", 201)), 422, "validation_failed", "author"},
+		{1, "/books?" + query("tag", strings.Repeat("a", 51)), 422, "validation_failed", "tag"},
+		{1, "/books?" + query("series", strings.Repeat("a", 201)), 422, "validation_failed", "series"},
+		{1, "/books?cursor=!!", 400, "bad_request", ""},
+		{1, "/books?cursor=AAAA", 400, "bad_request", ""},
+		{1, "/books?cursor=" + strings.Repeat("A", 513), 400, "bad_request", ""},
+		{1, "/books/continue-reading?limit=25", 422, "validation_failed", "limit"},
+		{1, "/authors?" + query("q", strings.Repeat("a", 101)), 422, "validation_failed", "q"},
+		{1, "/tags?limit=0", 422, "validation_failed", "limit"},
+		{1, "/series?cursor=AAAA", 400, "bad_request", ""},
+	}
+	check := func(userID int64, target string, status int, code, field string) {
+		t.Helper()
+		rec := get(t, h, userID, target)
+		var body struct {
+			Error struct {
+				Code, Message string
+				Details       struct{ Fields map[string]string }
+			}
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Code != status || body.Error.Code != code || body.Error.Message == "" || (field != "" && body.Error.Details.Fields[field] == "") {
+			t.Errorf("%.60s: %d %s, want %d %s %s", target, rec.Code, rec.Body, status, code, field)
+		}
+	}
+	for _, c := range cases {
+		check(c.userID, c.target, c.status, c.code, c.field)
+	}
+	if err := d.Close(); err != nil {
+		t.Fatal(err)
+	}
+	check(1, "/books", 500, "internal_error", "")
+}
+
+func TestFilters(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	list := addBooks(t, d,
+		testBook{Title: "Satu", Series: "S", Authors: []string{"Ani", "Budi"}, Tags: []string{"novel"}},
+		testBook{Title: "Dua", Series: "s", Authors: []string{"Budi"}, Tags: []string{"novel", "lama"}},
+		testBook{Title: "Tiga", Series: "S", Authors: []string{"Bud"}, Tags: []string{"lama"}})
+	a, b, c := list[0], list[1], list[2]
+	wantIDs(t, "author", search(t, h, "author", "Budi"), b, a)
+	wantIDs(t, "tag", search(t, h, "tag", "lama"), c, b)
+	wantIDs(t, "series", search(t, h, "series", "S"), c, a)
+	wantIDs(t, "all", search(t, h, "author", "Budi", "tag", "novel", "series", "S"), a)
+	wantIDs(t, "with search", search(t, h, "author", "Budi", "q", "dua"), b)
+	wantIDs(t, "with search by title", search(t, h, "tag", "novel", "q", "nov", "sort", "title"), b, a)
+	wantIDs(t, "unknown", search(t, h, "author", "Nobody"))
+	wantIDs(t, "quote", search(t, h, "author", "' OR 1=1 --"))
+	wantIDs(t, "empty filters", search(t, h, "author", "", "tag", "", "series", "", "cursor", "", "sort", ""), c, b, a)
+
+	addUser(t, d, 1)
+	exec(t, d, "INSERT INTO shelves (id, user_id, name) VALUES (1, 1, 'a'), (2, 1, 'b')")
+	exec(t, d, "INSERT INTO shelf_books (shelf_id, book_id) VALUES (1, ?), (1, ?), (2, ?)", a, c, b)
+	rec := httptest.NewRecorder()
+	deps := &app.Deps{DB: d, Logger: slog.New(slog.DiscardHandler)}
+	ServeBooks(rec, request(1, "/x?limit=1"), deps, 1)
+	first := decode[page](t, rec)
+	wantIDs(t, "shelf", ids(first.Items), c)
+	rec = httptest.NewRecorder()
+	ServeBooks(rec, request(1, "/x?limit=1&cursor="+first.next()), deps, 1)
+	wantIDs(t, "shelf page 2", ids(decode[page](t, rec).Items), a)
+	if rec := get(t, h, 1, "/books?limit=1&cursor="+first.next()); rec.Code != http.StatusBadRequest {
+		t.Errorf("cursor of a shelf used for the catalog: status %d", rec.Code)
+	}
+	dbtest.CheckFTS(t, d)
+}
+
+func TestContinueReading(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	addUser(t, d, 1)
+	addUser(t, d, 2)
+	list := addBooks(t, d, make([]testBook, 6)...)
+	setProgress(t, d, 1, list[0], "reading", testTime.Add(2*time.Hour))
+	setProgress(t, d, 1, list[1], "finished", testTime.Add(3*time.Hour))
+	setProgress(t, d, 1, list[2], "reading", testTime.Add(time.Hour))
+	setProgress(t, d, 1, list[3], "reading", testTime.Add(2*time.Hour))
+	setProgress(t, d, 1, list[4], "unread", testTime.Add(3*time.Hour))
+	setProgress(t, d, 2, list[5], "reading", testTime.Add(4*time.Hour))
+	target := "/books/continue-reading"
+	wantIDs(t, "user 1", ids(decode[page](t, get(t, h, 1, target)).Items), list[3], list[0], list[2])
+	wantIDs(t, "user 1, limit", ids(decode[page](t, get(t, h, 1, target+"?limit=1")).Items), list[3])
+	wantIDs(t, "user 2", ids(decode[page](t, get(t, h, 2, target)).Items), list[5])
+	wantIDs(t, "user 3", ids(decode[page](t, get(t, h, 3, target)).Items))
+	dbtest.CheckFTS(t, d)
+}
