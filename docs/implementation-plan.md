@@ -442,7 +442,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-031 · Sinkronisasi progres baca (FE)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-011 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-011 · **Status** `In Progress` |
 | **Deskripsi** | Halaman `/read/:bookId`. Hook `useProgressSync`: debounce 5 detik dan kirim saat ganti halaman, flush via `sendBeacon` pada `pagehide`/`visibilitychange`, resume ke halaman terakhir, antrian offline sederhana. |
 | **DoD** | • Device B melanjutkan dari posisi device A.<br>• Maksimal 1 request per 5 detik.<br>• Progres tidak hilang saat tab ditutup. |
 
@@ -556,7 +556,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | To Do |
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | To Do |
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | To Do |
-| AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | To Do |
+| AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Progress |
 | AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Review |
 | AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | To Do |
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | To Do |
