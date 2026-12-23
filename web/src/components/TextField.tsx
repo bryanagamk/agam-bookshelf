@@ -9,6 +9,8 @@ type TextFieldProps = ComponentProps<'input'> & {
   hideLabel?: boolean
   hint?: ReactNode
   error?: string
+  /** Tombol di ujung kanan isian, mis. tampilkan kata sandi. Lebarnya 44px. */
+  trailing?: ReactNode
 }
 
 /** Label + Input + petunjuk + error, dengan id dan atribut aria yang sudah tersambung. */
@@ -17,6 +19,7 @@ export function TextField({
   hideLabel = false,
   hint,
   error,
+  trailing,
   id,
   className,
   ...rest
@@ -28,6 +31,15 @@ export function TextField({
   const describedBy =
     [rest['aria-describedby'], hint && hintId, error && errorId].filter(Boolean).join(' ') ||
     undefined
+  const input = (
+    <Input
+      {...rest}
+      id={inputId}
+      aria-invalid={error ? true : rest['aria-invalid']}
+      aria-describedby={describedBy}
+      className={trailing ? 'pr-12' : undefined}
+    />
+  )
   return (
     <Field className={className} data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor={inputId} className={hideLabel ? 'sr-only' : undefined}>
@@ -38,12 +50,14 @@ export function TextField({
           </span>
         )}
       </FieldLabel>
-      <Input
-        {...rest}
-        id={inputId}
-        aria-invalid={error ? true : rest['aria-invalid']}
-        aria-describedby={describedBy}
-      />
+      {trailing ? (
+        <div className="relative">
+          {input}
+          <div className="absolute inset-y-0 right-0 flex items-center">{trailing}</div>
+        </div>
+      ) : (
+        input
+      )}
       {hint && <FieldDescription id={hintId}>{hint}</FieldDescription>}
       {error && <FieldError id={errorId}>{error}</FieldError>}
     </Field>
