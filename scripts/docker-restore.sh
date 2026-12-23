@@ -184,20 +184,56 @@ pass "empty database of a wrong bucket: does not overwrite the backup, which is 
 stop_cleanly "$c"
 
 # --- 8. moving to a new, empty bucket needs no extra step ---
-app moved -e LITESTREAM_BUCKET=new-db
+# write_and_forget: some writes, a clean stop, and then what Litestream does by
+# itself 5 minutes later: delete the uploaded changes from the volume.
+write_and_forget() {
+	for _ in 1 2 3 4; do
+		data write 5
+		sleep 1.5
+	done
+	stop_cleanly "$c"
+	docker run --rm --mount "$mount" --entrypoint /bin/sh "$image" -c \
+		'cd /data/.library.db-litestream/ltx/0 && [ "$(ls | wc -l)" -gt 2 ] && rm $(ls | head -n -2)' \
+		|| fail "there were no uploaded changes to delete"
+}
+# backed_up_to BUCKET WHAT: what the server on $mount writes now gets to BUCKET.
+backed_up_to() {
+	has_log "$c" "WARNING: the existing database is now backed up to http://s3:9000 $1" || fail "$2: no warning"
+	sleep 5 # the first full copy alone does not show that later changes follow
+	data write 20
+	want=$(data check)
+	sleep 5
+	docker kill "$c" >/dev/null
+	kept=$mount
+	new_volume "$1-check"
+	app "$1-check" -e LITESTREAM_BUCKET="$1"
+	wait_healthy "$c"
+	same_data "$2"
+	docker rm -f "$c" >/dev/null
+	mount=$kept
+}
+docker start "$c" >/dev/null
 wait_healthy "$c"
-wait_uploaded new-db
-stop_cleanly "$c"
-docker rm "$id-wrong" "$id-corrected" >/dev/null # they use the volume, too
-destroy "$c"
-new_volume moved
-app moved2 -e LITESTREAM_BUCKET=new-db
+write_and_forget
+app moved -e LITESTREAM_BUCKET=new-db -e LITESTREAM_ENDPOINT=http://s3:9000/ # the same with and without /
 wait_healthy "$c"
-same_data "after moving to a new bucket"
+backed_up_to new-db "after moving to a new bucket"
 pass "new empty bucket: the database is backed up there"
-stop_cleanly "$c"
 
-# --- 9. the replica has files but no snapshot, e.g. after an R2 lifecycle rule ---
+# --- 9. back to the old bucket: only when told that the volume is right ---
+docker start "$id-moved" >/dev/null
+c=$id-moved
+wait_healthy "$c"
+write_and_forget
+app back
+exits_with_error "$c" "belongs to another bucket"
+docker run --rm --mount "$mount" --entrypoint /bin/rm "$image" /data/.backup-target # docs/runbook.md
+docker start "$c" >/dev/null
+wait_healthy "$c"
+backed_up_to smoke-db "after returning to the old bucket"
+pass "back to the old bucket: refused at first, then the volume is backed up there"
+
+# --- 10. the replica has files but no snapshot, e.g. after an R2 lifecycle rule ---
 docker exec "$s3" rm -r /srv/s3/smoke-db/db/0009
 new_volume nosnapshot
 app nosnapshot

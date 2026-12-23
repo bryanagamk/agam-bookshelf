@@ -127,6 +127,7 @@ Pesan saat start yang perlu dikenali:
 | `ERROR: the database on the volume belongs to another bucket` | Database di volume dibuat untuk bucket lain, sedangkan bucket yang sekarang sudah berisi backup: [Bucket salah](#bucket-salah) |
 | `ERROR: bucket ... has backup files, but no snapshot` | Sebagian backup hilang: [Snapshot hilang](#snapshot-hilang) |
 | `ERROR: cannot list the backup` | Bucket tidak terbaca, seperti `restore failed` |
+| `WARNING: the existing database is now backed up to ...` | Database di volume mulai di-backup ke bucket lain dari sebelumnya. Benar hanya bila memang pindah bucket, setelah [§4.2](#42-mengganti-database-production), atau sekali setelah memperbarui dari versi tanpa `.backup-target` |
 | `ERROR: restore failed; not starting with an empty database` | Bucket tidak terbaca; server sengaja tidak start. Baris di atasnya berisi sebabnya |
 | `ERROR: database backup is not configured` | Variabel yang disebut belum diisi |
 
@@ -161,9 +162,15 @@ Bila hasilnya kosong atau terlalu lama, database kosong itu **sudah terlanjur** 
 terbaru tidak bisa dipakai lagi: ikuti [§4.2](#42-mengganti-database-production), **wajib** dengan `-timestamp` sebelum
 start pertama yang salah. Lakukan sebelum masa simpan backup lewat.
 
-Sebaliknya, bila database **di volume** yang benar (misalnya volume lama sempat dijalankan dengan bucket kosong yang
-salah, lalu dikembalikan), nyatakan itu dengan menghapus catatannya, lalu start. Isi volume menjadi keadaan terbaru di
-bucket:
+Sebaliknya, server juga menolak start bila database **di volume** yang benar: volume lama sempat dijalankan dengan
+bucket kosong yang salah lalu dikembalikan, atau `LITESTREAM_ENDPOINT` berganti alamat untuk bucket yang sama. Periksa
+dulu bahwa isinya memang yang terbaru:
+
+```sh
+sql "SELECT count(*), max(created_at) FROM books"
+```
+
+Bila benar, hapus catatannya lalu start. Isi volume menjadi keadaan terbaru di bucket:
 
 ```sh
 docker rm -f "$CONTAINER"
@@ -171,7 +178,8 @@ tool rm /data/.backup-target && run_server
 ```
 
 Pindah ke bucket baru yang masih kosong tidak butuh langkah tambahan: ganti variabelnya dan restart. Bucket lama baru
-boleh dihapus setelah backup di bucket baru terbukti mutakhir (perintah di atas).
+boleh dihapus setelah backup di bucket baru terbukti mutakhir (perintah di atas). Setiap kali bucket berganti, catatan
+kerja Litestream dipindah ke `/data/old-<waktu>-litestream`; database tidak ikut dipindah.
 
 ### Snapshot hilang
 
@@ -203,6 +211,14 @@ sql "SELECT count(*) FROM books"
 Restore yang terputus (SIGTERM atau SIGKILL) aman: Litestream menulis ke `library.db.tmp` dan baru mengganti namanya
 setelah lengkap dan lolos pemeriksaan, jadi start berikutnya mengulang dari awal. Database 247 MB siap dalam 6,5 detik
 dengan MinIO lokal; dari R2 lebih lama.
+
+**Volume lama yang dipasang kembali** (misalnya setelah server sempat berjalan di volume lain) berisi keadaan lama,
+yang akan diunggah sebagai keadaan terbaru. Sebelum menjalankan server dengan volume itu, jalankan `set_aside`; start
+berikutnya mengambil keadaan terbaru dari backup:
+
+```sh
+set_aside && run_server
+```
 
 Volume yang masih ada **jangan dihapus** untuk memicu restore: yang belum terunggah hanya ada di sana. Untuk berlatih,
 pakai [§4.3](#43-latihan-volume-hilang).

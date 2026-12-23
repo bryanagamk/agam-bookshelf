@@ -73,9 +73,10 @@ replica_has_files() {
 	[ "$files" -gt 0 ]
 }
 
-# The bucket that the database on the volume belongs to.
+# The bucket that the database on the volume belongs to. Empty if unknown.
 target_file=$db_dir/.backup-target
-target="$LITESTREAM_ENDPOINT $LITESTREAM_BUCKET"
+target="${LITESTREAM_ENDPOINT%/} $LITESTREAM_BUCKET"
+recorded=$(cat "$target_file" 2>/dev/null) || recorded=
 
 # -s: an empty file is not a database either, e.g. left by a full volume.
 if [ ! -s "$DB_PATH" ]; then
@@ -96,14 +97,26 @@ if [ ! -s "$DB_PATH" ]; then
 		# Right for a new installation only. The same happens with the wrong bucket.
 		log "WARNING: bucket $LITESTREAM_BUCKET has no backup, starting with a NEW EMPTY database"
 	fi
-elif [ -s "$target_file" ] && [ "$(cat "$target_file")" != "$target" ] && replica_has_files; then
+elif [ -n "$recorded" ] && [ "$recorded" != "$target" ] && replica_has_files; then
 	# Typically: started with the wrong bucket, which made an empty database, and
 	# then corrected the variable. Litestream would upload that empty database as
 	# the newest state of the real backup.
-	die "the database on the volume belongs to another bucket ($(cat "$target_file")) and $target already has a backup;" \
+	die "the database on the volume belongs to another bucket ($recorded) and $target already has a backup;" \
 		"not overwriting it (see docs/runbook.md)"
+elif [ "$recorded" != "$target" ]; then
+	log "WARNING: the existing database is now backed up to $target (before: ${recorded:-unknown})"
 fi
-[ "$(cat "$target_file" 2>/dev/null)" = "$target" ] || echo "$target" >"$target_file" || die "cannot write $target_file"
+
+if [ "$recorded" != "$target" ]; then
+	# Litestream's own files say what the previous bucket has. With them it would
+	# look for changes that it uploaded there and deleted here, and never make
+	# progress. Without them it starts with a full copy. The database has it all.
+	state=$db_dir/.$(basename "$DB_PATH")-litestream
+	if [ -e "$state" ]; then
+		mv "$state" "$db_dir/old-$(date -u +%Y%m%dT%H%M%SZ)-litestream" || die "cannot move $state"
+	fi
+	echo "$target" >"$target_file" || die "cannot write $target_file"
+fi
 
 log "database backup is on (bucket: $LITESTREAM_BUCKET)"
 exec litestream replicate -config "$LITESTREAM_CONFIG_FILE" -exec "$SERVER"
