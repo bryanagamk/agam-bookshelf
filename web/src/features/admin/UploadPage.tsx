@@ -24,8 +24,7 @@ const LONG_LIST = 10
 /** Di antrean panjang yang gagal tampil lebih dulu, karena hanya itu yang perlu ditindaklanjuti. */
 function inListOrder(items: readonly UploadItem[]): readonly UploadItem[] {
   if (items.length <= LONG_LIST) return items
-  const failed = items.filter(({ state }) => state.step === 'failed')
-  return [...failed, ...items.filter(({ state }) => state.step !== 'failed')]
+  return [...items.filter((item) => item.hasFailed), ...items.filter((item) => !item.hasFailed)]
 }
 
 export function Component() {

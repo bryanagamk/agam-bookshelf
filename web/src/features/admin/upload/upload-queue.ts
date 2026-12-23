@@ -34,6 +34,8 @@ export interface UploadItem {
   size: number
   /** `blob:` dari halaman pertama. `undefined`: belum dibuat; `null`: tidak bisa dibuat. */
   coverUrl?: string | null
+  /** Pernah gagal. Tetap `true` selama dicoba lagi, supaya barisnya tidak berpindah tempat. */
+  hasFailed?: boolean
   state: UploadState
 }
 
@@ -132,8 +134,11 @@ export class UploadQueue {
       if (same) {
         // Belum tampil berarti kembarannya ada di pilihan yang sama ini.
         const listed = this.snapshot.items.find(({ id }) => id === same.id)
-        if (listed && canRetry(listed)) this.retry(same.id)
-        else skipped += 1
+        if (listed && (canRetry(listed) || listed.state.step === 'failed')) {
+          // Berkas yang lama mungkin sudah tidak bisa dibaca; yang baru dipilih bisa.
+          same.file = file
+          this.restart(same)
+        } else skipped += 1
         continue
       }
       this.lastId += 1
@@ -156,8 +161,10 @@ export class UploadQueue {
   }
 
   retry(id: number): void {
-    if (!canRetry(this.item(id))) return
-    const job = this.jobs.get(id)!
+    if (canRetry(this.item(id))) this.restart(this.jobs.get(id)!)
+  }
+
+  private restart(job: Job): void {
     job.abort = new AbortController()
     this.set(job, { step: 'waiting' })
     void this.run(job)
@@ -216,7 +223,7 @@ export class UploadQueue {
       if (signal.aborted && !(reason instanceof UploadError))
         return this.set(job, { step: 'cancelled' })
       const { message, retryable } = explain(reason)
-      this.set(job, { step: 'failed', message, retryable })
+      this.patch(job, { hasFailed: true, state: { step: 'failed', message, retryable } })
     }
   }
 

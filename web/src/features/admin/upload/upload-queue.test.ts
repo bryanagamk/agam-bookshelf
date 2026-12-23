@@ -393,6 +393,22 @@ it('skips files that are already listed, and retries them if they failed', async
   expect(queue.getSnapshot().items).toEqual([])
 })
 
+it('reads a failed file from the new selection, even if a retry makes no sense', async () => {
+  const gone = pdf('a.pdf')
+  gone.slice = () => ({ arrayBuffer: () => Promise.reject(new Error('gone')) }) as unknown as Blob
+  deps.put.mockRejectedValueOnce(disconnectedError()).mockRejectedValueOnce(disconnectedError())
+  deps.put.mockRejectedValueOnce(disconnectedError())
+  queue.add([gone])
+  await seconds(1)
+  expect(only('failed')).toMatchObject({ retryable: false, message: /pilih lagi/ })
+  const fresh = pdf('a.pdf')
+  expect(queue.add([fresh])).toBe(0)
+  await seconds(1)
+  only('done')
+  expect(queue.getSnapshot().items).toHaveLength(1)
+  expect(deps.put.mock.calls.at(-1)![1]).toBe(fresh)
+})
+
 it('lists identical files of one selection once', async () => {
   expect(queue.add([pdf('a.pdf'), pdf('b.pdf'), pdf('a.pdf'), pdf('a.pdf')])).toBe(2)
   await seconds(1)

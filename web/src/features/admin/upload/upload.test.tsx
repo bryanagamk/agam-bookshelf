@@ -153,6 +153,16 @@ it('puts failed files on top of a long list', async () => {
   await screen.findByRole('button', { name: 'Bersihkan daftar' })
   expect(within(await list()).getAllByRole('listitem')[0]!.textContent).toContain('buku 7')
   expect(screen.getByRole('heading', { name: '11 buku ditambahkan' })).toBeTruthy()
+
+  // Dicoba lagi: barisnya tetap di tempat, selama prosesnya maupun sesudahnya.
+  const first = () => within(screen.getByRole('list', { name: 'Daftar unggahan' })).getAllByRole('listitem')[0]!
+  const finish = held('buku 7.pdf')
+  await userEvent.click(screen.getByRole('button', { name: /Coba lagi/ }))
+  await screen.findByText('Memproses buku…')
+  expect(first().textContent).toContain('buku 7')
+  finish()
+  await screen.findByRole('heading', { name: '12 buku ditambahkan' })
+  expect(first().textContent).toContain('buku 7.pdf')
 })
 
 it('announces a pause, and progress only now and then', async () => {
@@ -176,6 +186,31 @@ it('announces a pause, and progress only now and then', async () => {
   } finally {
     vi.useRealTimers()
   }
+})
+
+it('explains on another page why the uploads stopped, without naming a page they cannot open', async () => {
+  let refuseNow = () => {}
+  const waiting = new Promise<void>((resolve) => (refuseNow = resolve))
+  answers['satu.pdf'] = () => waiting.then(() => failure(403, 'forbidden'))
+  const { router } = open()
+  await choose(pdf('satu.pdf'), pdf('dua.pdf'))
+  await screen.findByText('Memproses buku…')
+  await act(() => router.navigate('/'))
+  refuseNow()
+  expect(
+    (await screen.findAllByText('Tidak diunggah: akun Anda bukan admin lagi.')).length,
+  ).toBeGreaterThan(0)
+  expect(screen.queryByText(/Lihat di halaman/)).toBeNull()
+})
+
+it('says the same when the changed role is noticed first', async () => {
+  held('satu.pdf')
+  const { router, client } = open()
+  await choose(pdf('satu.pdf'))
+  await screen.findByText('Memproses buku…')
+  await act(() => router.navigate('/'))
+  act(() => void client.setQueryData(currentUserQuery.queryKey, { id: 1, role: 'reader' } as User))
+  expect((await screen.findAllByText(/bukan admin lagi/)).length).toBeGreaterThan(0)
 })
 
 it('drops the queue when the server says that the user is no admin any more', async () => {
