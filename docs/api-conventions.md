@@ -158,8 +158,8 @@ lock bucket (i.e. spoofing cannot bypass the 5-failure lock).
 | `display_name` 1–50 chars after trim; default = email local part truncated to 50 chars; editable by the user (`updateMe`) and admins (`updateUser`) | `DisplayName` |
 | Upload duplicates (same SHA-256) → `200 status: skipped_duplicate` + `existing_book_id`, nothing created | `UploadResult` |
 | User-password PDFs → `422 password_protected`; too many objects or pages → `422 pdf_too_complex` | `completeUpload` |
-| Fetch Info: Open Library, then Google Books only if the server has `GOOGLE_BOOKS_API_KEY`; 5 s in total. A missing key is not an error and not visible in the response | `enrichBook` |
-| `password_change_suggested` on `User`: on after an admin creates the user or resets the password, off after the user changes it; `false` for the bootstrap admin. Advice only, never enforced | `User` |
+| Fetch Info: Open Library, then Google Books only if the server has `GOOGLE_BOOKS_API_KEY`; 5 s in total. `title` or `author` without `isbn` ignores the book's ISBN; an invalid `isbn` counts as none. A missing key is not an error and not visible in the response | `enrichBook` |
+| `password_change_suggested` on `User`: on after an admin creates the user or resets **another** user's password, off after users set their own password (`changeMyPassword`, or an admin resetting their own); `false` for the bootstrap admin. Advice only, never enforced | `User` |
 | Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
 
 ## 8. Files, covers & caching

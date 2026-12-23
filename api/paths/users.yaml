@@ -186,7 +186,9 @@ user-reset-password:
     summary: Set a new password for a user (admin)
     description: |
       There is no email delivery: the admin sets the new password and tells the user out of band.
-      **Revokes all sessions** of that user and sets `password_change_suggested`.
+      **Revokes all sessions** of that user. Sets `password_change_suggested` when an admin resets
+      the password of **another** user; admins who reset their own password chose it themselves, so
+      it is cleared then.
     x-required-role: admin
     requestBody:
       required: true

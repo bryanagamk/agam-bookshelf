@@ -298,10 +298,13 @@ book-enrich:
       Queries Open Library, then Google Books if Open Library fails or finds nothing. Google Books
       is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
       skipped silently. The limit is **5 s in total** for both, with a generic User-Agent. By default
-      uses the book's ISBN, else title + first author; the query params override. Never writes to
-      the DB. An empty `candidates` list is a normal 200; `502` only when every active provider
-      failed. If that leaves neither a valid ISBN nor a usable title → `422 missing_query`, and no
-      provider is asked.
+      uses the book's ISBN, else title + first author. Each query param replaces the book's own
+      value. A valid ISBN wins over title and author, so if `title` or `author` is sent without
+      `isbn`, the **book's ISBN is ignored**. An `isbn` that is sent but not valid is ignored too
+      (as is the book's): the search then uses title and author, and `query.isbn` is `null`.
+      If that leaves neither a valid ISBN nor a usable title → `422 missing_query`, and no
+      provider is asked. An empty `candidates` list is a normal 200; `502` only when every active
+      provider failed. Never writes to the DB.
     x-required-role: admin
     parameters:
       - name: isbn

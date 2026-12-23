@@ -187,7 +187,9 @@ export interface paths {
         /**
          * Set a new password for a user (admin)
          * @description There is no email delivery: the admin sets the new password and tells the user out of band.
-         *     **Revokes all sessions** of that user and sets `password_change_suggested`.
+         *     **Revokes all sessions** of that user. Sets `password_change_suggested` when an admin resets
+         *     the password of **another** user; admins who reset their own password chose it themselves, so
+         *     it is cleared then.
          */
         post: operations["resetUserPassword"];
         delete?: never;
@@ -374,10 +376,13 @@ export interface paths {
          * @description Queries Open Library, then Google Books if Open Library fails or finds nothing. Google Books
          *     is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
          *     skipped silently. The limit is **5 s in total** for both, with a generic User-Agent. By default
-         *     uses the book's ISBN, else title + first author; the query params override. Never writes to
-         *     the DB. An empty `candidates` list is a normal 200; `502` only when every active provider
-         *     failed. If that leaves neither a valid ISBN nor a usable title → `422 missing_query`, and no
-         *     provider is asked.
+         *     uses the book's ISBN, else title + first author. Each query param replaces the book's own
+         *     value. A valid ISBN wins over title and author, so if `title` or `author` is sent without
+         *     `isbn`, the **book's ISBN is ignored**. An `isbn` that is sent but not valid is ignored too
+         *     (as is the book's): the search then uses title and author, and `query.isbn` is `null`.
+         *     If that leaves neither a valid ISBN nor a usable title → `422 missing_query`, and no
+         *     provider is asked. An empty `candidates` list is a normal 200; `502` only when every active
+         *     provider failed. Never writes to the DB.
          */
         get: operations["enrichBook"];
         put?: never;
@@ -1032,9 +1037,10 @@ export interface components {
             role: components["schemas"]["UserRole"];
             /**
              * @description `true` while the user still has a password that an admin chose (PRD D27). Set by
-             *     `createUser` and `resetUserPassword`, cleared by `changeMyPassword`; `false` for the
-             *     bootstrap admin. It is **only advice**: the UI may suggest a change, which the user can
-             *     dismiss, and the server never blocks anything because of it.
+             *     `createUser` and by `resetUserPassword` for another user; cleared by `changeMyPassword`
+             *     and by an admin's `resetUserPassword` for themselves; `false` for the bootstrap admin.
+             *     It is **only advice**: the UI may suggest a change, which the user can dismiss, and the
+             *     server never blocks anything because of it.
              */
             password_change_suggested: boolean;
             created_at: components["schemas"]["Timestamp"];
