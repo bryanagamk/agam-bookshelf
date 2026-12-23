@@ -4,6 +4,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
+	"github.com/bryanagamk/agam-bookshelf/internal/progress"
 	"github.com/bryanagamk/agam-bookshelf/internal/user"
 )
 
@@ -30,6 +31,7 @@ import (
 func registerAPIRoutes(api chi.Router, d *app.Deps) {
 	// e.g. annotation.Register(api, d)
 	// e.g. book.Register(api, d)
+	progress.Register(api, d)
 	user.Register(api, d)
 }
 
