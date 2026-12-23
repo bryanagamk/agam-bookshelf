@@ -66,7 +66,10 @@ export function Component() {
         <AnnotationOptions params={params} onChange={change} />
       </div>
       <ActiveFilters params={params} onChange={change} />
-      <Results params={params} onChange={change} />
+      {/* Di luar Results: tertunda di dalamnya, pemuat halaman berikutnya tidak pernah terpasang. */}
+      <Suspense fallback={<PageSkeleton />}>
+        <Results params={params} onChange={change} />
+      </Suspense>
     </>
   )
 }
@@ -155,7 +158,7 @@ function Results({ params, onChange }: { params: AnnotationParams; onChange: Cha
     return <PageSkeleton />
   }
   return (
-    <Suspense fallback={<PageSkeleton />}>
+    <>
       <p role="status" className="sr-only">
         {!isPlaceholderData && `${count} anotasi${hasNextPage ? ', masih ada lagi' : ''}`}
       </p>
@@ -163,7 +166,7 @@ function Results({ params, onChange }: { params: AnnotationParams; onChange: Cha
         <div
           aria-busy={isPlaceholderData}
           className={cn(
-            '-mx-2.5 mt-6 grid gap-8 transition-opacity md:mt-8',
+            '-mx-2.5 mt-6 grid max-w-3xl gap-8 transition-opacity md:mt-8',
             isPlaceholderData && 'opacity-60',
           )}
         >
@@ -195,7 +198,7 @@ function Results({ params, onChange }: { params: AnnotationParams; onChange: Cha
           </div>
         )
       )}
-    </Suspense>
+    </>
   )
 }
 

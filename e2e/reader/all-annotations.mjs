@@ -48,8 +48,10 @@ await run(async (browser) => {
     ...{ page: 10, color: 'red', rects: [[0.15, 0.2, 0.5, 0.02]] },
     ...{ quote: 'pelaut membaca bintang', is_public: true },
   })
-  const evil = '**rasi** [klik](javascript:alert(1)) <javascript:alert(2)> [a]\n\n[a]: javascript:alert(3)'
-  await send(a, 'POST', '/api/notes', { book_id, highlight_id: last.data.id, body: evil })
+  // The server refuses dangerous links itself; the page is checked in its unit tests.
+  const body = '**rasi** [klik](https://contoh.id)'
+  const noted = await send(a, 'POST', '/api/notes', { book_id, highlight_id: last.data.id, body })
+  check('the account is prepared', noted.status === 201, noted)
   await add('notes', { page: 4, body: 'soal halaman empat' })
   await add('bookmarks', { page: 2, label: 'mulai' })
 
@@ -63,7 +65,7 @@ await run(async (browser) => {
   await a.waitForFunction((n) => document.querySelectorAll('[data-opens]').length > n, before)
   check('more is loaded while scrolling', (await links.count()) === 72, String(await links.count()))
   const hrefs = await a.locator('main a').evaluateAll((all) => all.map((link) => link.href))
-  check('no link of a note runs anything', hrefs.every((href) => href.startsWith('http')))
+  check('the link in a note works', hrefs.includes('https://contoh.id/'))
 
   await a.getByRole('searchbox').fill('bintang')
   await a.getByText('pelaut membaca bintang').waitFor()
@@ -77,8 +79,10 @@ await run(async (browser) => {
   await card.waitFor()
   check('its card opens on its page', /rasi/.test(await card.textContent()))
   check('the address has no more than the book', new URL(a.url()).search === '')
-  await sleep(600)
-  await a.getByRole('button', { name: /^Kembali/ }).first().tap()
+  await a.keyboard.press('Escape')
+  await card.waitFor({ state: 'detached' })
+  await a.touchscreen.tap(180, 480) // shows the controls
+  await a.locator('.agam-toolbar, header').getByRole('button', { name: /^Kembali/ }).first().tap()
   await a.waitForURL(/\/annotations\?q=bintang/)
   await links.first().waitFor()
   check('and back to the same search', (await links.count()) === 1)
