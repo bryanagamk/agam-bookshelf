@@ -123,7 +123,7 @@ afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
 
 describe('a link to an annotation', () => {
-  const load = () => act(() => fake.props!.onLoad?.({ page: 1, pageCount: 9 } as never))
+  const load = () => act(() => (fake.props as PdfReaderProps).onLoad?.({ page: 1, pageCount: 9 } as never))
   const card = () => screen.queryByRole('group', { name: /^(Highlight|Catatan halaman)/ })
 
   it('opens its card on its page, also when the annotations come later', async () => {

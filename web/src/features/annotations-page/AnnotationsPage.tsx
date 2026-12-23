@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { CloudAlert, Highlighter, SearchX, X } from 'lucide-react'
-import { useMemo, useRef } from 'react'
+import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { PageHeader } from '@/components/PageHeader'
@@ -14,7 +14,6 @@ import { Notice } from '@/features/catalog/Notice'
 import { focusMain } from '@/lib/focus-main'
 import { useLoadMore } from '@/lib/use-load-more'
 import { cn } from '@/lib/utils'
-import { AnnotationGroup } from './AnnotationGroup'
 import { AnnotationOptions } from './AnnotationOptions'
 import { groupByBook } from './groups'
 import {
@@ -30,11 +29,19 @@ import {
 import { annotationsQuery } from './queries'
 import { TransferButtons } from './TransferButtons'
 
+/** Baru dibutuhkan setelah hasilnya datang, jadi dimuat bersamaan dengan pencariannya. */
+const loadGroup = () => import('./AnnotationGroup')
+const AnnotationGroup = lazy(loadGroup)
+
 type Change = (change: Partial<AnnotationParams>, options?: { replace: boolean }) => void
 
 export function Component() {
   const [search, setSearch] = useSearchParams()
   const params = useMemo(() => readParams(search), [search])
+  useEffect(() => {
+    // Gagal di sini tidak apa-apa: dicoba lagi saat hasilnya ditampilkan.
+    loadGroup().catch(() => {})
+  }, [])
   const change: Change = (next, options) =>
     setSearch((old) => writeParams({ ...readParams(old), ...next }), {
       ...options,
@@ -145,14 +152,10 @@ function Results({ params, onChange }: { params: AnnotationParams; onChange: Cha
     )
   }
   if (!data) {
-    return (
-      <SkeletonGroup label="Memuat anotasi…" className="mt-6 md:mt-8">
-        <RowsSkeleton count={5} />
-      </SkeletonGroup>
-    )
+    return <PageSkeleton />
   }
   return (
-    <>
+    <Suspense fallback={<PageSkeleton />}>
       <p role="status" className="sr-only">
         {!isPlaceholderData && `${count} anotasi${hasNextPage ? ', masih ada lagi' : ''}`}
       </p>
@@ -192,7 +195,15 @@ function Results({ params, onChange }: { params: AnnotationParams; onChange: Cha
           </div>
         )
       )}
-    </>
+    </Suspense>
+  )
+}
+
+function PageSkeleton() {
+  return (
+    <SkeletonGroup label="Memuat anotasi…" className="mt-6 md:mt-8">
+      <RowsSkeleton count={5} />
+    </SkeletonGroup>
   )
 }
 

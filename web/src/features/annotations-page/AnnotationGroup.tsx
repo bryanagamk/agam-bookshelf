@@ -13,7 +13,7 @@ import { itemKey, type BookGroup } from './groups'
 import type { AnnotationSearchItem } from './queries'
 
 /** Anotasi satu buku. */
-export const AnnotationGroup = memo(function AnnotationGroup({
+export default memo(function AnnotationGroup({
   group: { book, items },
 }: {
   group: BookGroup
