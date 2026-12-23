@@ -18,7 +18,7 @@ import { cameFromApp } from '@/lib/came-from-app'
 import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
 
 /** Tindakan admin atas satu buku. "Edit" menyusul bersama halamannya (AB-028). */
-export function AdminMenu({ book }: { book: BookDetail }) {
+export default function AdminMenu({ book }: { book: BookDetail }) {
   const [deleting, setDeleting] = useState(false)
   return (
     <>
@@ -48,7 +48,7 @@ export function AdminMenu({ book }: { book: BookDetail }) {
 const simplify = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
 
 /** Menampilkan dampaknya dulu; bila ada anotasi yang ikut hilang, judul buku harus diketik. */
-export function DeleteBookDialog({
+function DeleteBookDialog({
   book,
   open,
   onClose,

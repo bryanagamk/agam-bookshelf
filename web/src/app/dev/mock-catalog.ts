@@ -1,5 +1,4 @@
 import { delay, http, HttpResponse } from 'msw'
-import { MOCK_SAMPLE_PDF_URL } from '@/mocks/handlers'
 import type { Book } from '@/features/book/book'
 import type { BookDetail } from '@/features/book/queries'
 
@@ -217,20 +216,6 @@ export function catalogHandlers() {
       if (!/^\d+$/.test(String(params.bookId))) return
       const item = find(params.bookId)
       return item ? HttpResponse.json(detail(item)) : missing()
-    }),
-    http.get('*/api/books/:bookId/file', async ({ params, request }) => {
-      // Reader memakai handler bawaan.
-      if (new URL(request.url).searchParams.get('disposition') !== 'attachment') return
-      const item = find(params.bookId)
-      if (!item) return missing()
-      const pdf = await fetch(MOCK_SAMPLE_PDF_URL)
-      const name = encodeURIComponent(`${item.title}.pdf`)
-      return new HttpResponse(await pdf.arrayBuffer(), {
-        headers: {
-          'Content-Type': 'application/pdf',
-          'Content-Disposition': `attachment; filename*=UTF-8''${name}`,
-        },
-      })
     }),
     http.put('*/api/books/:bookId/progress', async ({ params, request }) => {
       const item = find(params.bookId)

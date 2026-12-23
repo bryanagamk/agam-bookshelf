@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { BookX, CloudAlert } from 'lucide-react'
-import { Fragment, useState, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
@@ -12,9 +12,11 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
-import { AdminMenu } from './AdminMenu'
 import { bookQuery, type BookDetail } from './queries'
 import { DownloadButton, ReadButton, StatusControl } from './ReadingControls'
+
+/** Pembaca biasa tidak pernah membutuhkannya. */
+const AdminMenu = lazy(() => import('./AdminMenu'))
 
 const LAYOUT =
   'grid gap-x-12 gap-y-7 md:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]'
@@ -73,7 +75,11 @@ function Detail({ book }: { book: BookDetail }) {
             <div className="flex gap-2">
               <ReadButton book={book} />
               <DownloadButton book={book} />
-              {isAdmin && <AdminMenu book={book} />}
+              {isAdmin && (
+                <Suspense fallback={<Skeleton className="size-12 rounded-full dense:size-11" />}>
+                  <AdminMenu book={book} />
+                </Suspense>
+              )}
             </div>
           </div>
           <Description text={book.description.trim()} />
