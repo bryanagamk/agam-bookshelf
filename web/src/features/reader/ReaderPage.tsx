@@ -71,11 +71,16 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
   })
   const title = book?.title ?? 'Baca buku'
   usePageTitle(title)
+  /** Where another device was, learned before the document was open. */
+  const target = useRef<number | null>(null)
   const sync = useProgressSync({
     userId,
     bookId,
     initial: progress,
-    onMovedElsewhere: (page) => reader.current?.goToPage(page, { offerReturn: true }),
+    onMovedElsewhere: (page) => {
+      if (reader.current) reader.current.goToPage(page, { offerReturn: true })
+      else target.current = page
+    },
   })
   return (
     <>
@@ -85,7 +90,11 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
         src={`/api/books/${bookId}/file`}
         title={book?.title}
         initialPage={progress.page}
-        onLoad={sync.onLoad}
+        onLoad={(info) => {
+          sync.onLoad(info)
+          if (target.current !== null) reader.current?.goToPage(target.current)
+          target.current = null
+        }}
         onPageChange={sync.onPageChange}
         onError={(error) => {
           // The file is not loaded through the API client, which would lead to the login page.

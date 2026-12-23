@@ -9,22 +9,29 @@ import { currentUserQuery, startSession, type User } from '@/features/auth/curre
 import { writeSessionMarker } from '@/features/auth/session-marker'
 import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
+import type { PdfReaderHandle } from './DocumentView'
 import type { PdfReaderProps } from './PdfReader'
 import { progressQueue } from './progress/queue'
 import { Component as ReaderPage } from './ReaderPage'
 
-const reader = vi.hoisted(() => ({ props: null as unknown, goToPage: vi.fn() }))
+/** `open`: the document is there; without it there is nothing to go to a page in. */
+const reader = vi.hoisted(() => ({ props: null as unknown, goToPage: vi.fn(), open: true }))
 vi.mock('./PdfReader', async () => {
   const { useImperativeHandle } = await import('react')
   return {
     PdfReader: (props: PdfReaderProps) => {
       reader.props = props
-      useImperativeHandle(props.ref, () => ({ goToPage: reader.goToPage, hideControls: () => {} }))
+      useImperativeHandle(props.ref, () =>
+        reader.open
+          ? { goToPage: reader.goToPage, hideControls: () => {} }
+          : (null as unknown as PdfReaderHandle),
+      )
       return <p>Halaman awal {props.initialPage}</p>
     },
   }
 })
 const props = () => reader.props as PdfReaderProps
+const showTab = () => act(() => void document.dispatchEvent(new Event('visibilitychange')))
 
 const example = (id: string) =>
   Object.values(
@@ -61,6 +68,7 @@ beforeEach(() => {
   requests = []
   beacon.mockClear()
   reader.goToPage.mockClear()
+  reader.open = true
   Object.defineProperty(navigator, 'sendBeacon', { configurable: true, value: beacon })
   stored = { ...example('getProgress'), page: 87, client_updated_at: '2026-01-05T10:00:00Z' }
   server.use(
@@ -144,8 +152,54 @@ it('moves to the page of another device when the tab is shown again', async () =
   renderPage()
   await screen.findByText('Halaman awal 87')
   stored = { ...stored, page: 120, client_updated_at: '2026-01-05T11:00:00Z' }
-  act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  showTab()
   await waitFor(() => expect(reader.goToPage).toHaveBeenCalledWith(120, { offerReturn: true }))
+})
+
+it('keeps the page of another device until the document is open, and does not overwrite it', async () => {
+  // Still downloading, waiting for its password, or failed until "Coba lagi": no handle yet.
+  reader.open = false
+  const { client } = renderPage()
+  await screen.findByText('Halaman awal 87')
+  stored = { ...stored, page: 120, client_updated_at: '2026-01-05T11:00:00Z' }
+  showTab()
+  await waitFor(() => expect(requests).toEqual(['GET', 'GET']))
+  await act(async () => {})
+  expect(reader.goToPage).not.toHaveBeenCalled()
+
+  reader.open = true
+  act(() => client.setQueryData(['books', 42], (old: object) => ({ ...old, title: 'Siap' })))
+  await waitFor(() => expect(document.title).toMatch('Siap'))
+  act(() => props().onLoad?.({ page: 87, pageCount: 320 }))
+  expect(reader.goToPage).toHaveBeenCalledExactlyOnceWith(120)
+  await act(async () => void window.dispatchEvent(new Event('pagehide')))
+  expect(beacon).not.toHaveBeenCalled()
+  expect(requests).toEqual(['GET', 'GET'])
+})
+
+it('asks once, not for every time the tab is shown', async () => {
+  renderPage()
+  await screen.findByText('Halaman awal 87')
+  for (let i = 0; i < 20; i++) showTab()
+  await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+  expect(requests).toEqual(['GET', 'GET'])
+})
+
+it('ignores the position of somebody else who signed in meanwhile', async () => {
+  const { client } = renderPage()
+  await screen.findByText('Halaman awal 87')
+  progressQueue(user.id).put(42, {
+    page: 88,
+    percentage: 27.5,
+    client_updated_at: '2026-01-05T10:30:00Z',
+  })
+  server.use(http.get('*/api/auth/me', () => HttpResponse.json({ ...user, id: 999 })))
+  stored = { ...stored, page: 120, client_updated_at: '2026-01-05T11:00:00Z' }
+  act(() => writeSessionMarker(999))
+  showTab()
+  await waitFor(() => expect(client.getQueryData(currentUserQuery.queryKey)?.id).toBe(999))
+  expect(reader.goToPage).not.toHaveBeenCalled()
+  expect(progressQueue(user.id).get(42)?.page).toBe(88)
 })
 
 it('checks the session when the file answers 401', async () => {
