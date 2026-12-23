@@ -1,6 +1,7 @@
 package annotation
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -43,19 +44,43 @@ type api struct {
 	db  *db.DB
 	h   http.Handler
 	now time.Time
+	log bytes.Buffer
+
+	// If set, meanwhile runs once: after the first query of a request that reads
+	// a book, before the next one.
+	meanwhile func()
+}
+
+// interleaved calls after when the first query has run.
+type interleaved struct {
+	db.Queryer
+	after func()
+}
+
+func (q interleaved) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
+	rows, err := q.Queryer.QueryContext(ctx, query, args...)
+	q.after()
+	return rows, err
+}
+
+func (q interleaved) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
+	row := q.Queryer.QueryRowContext(ctx, query, args...)
+	q.after()
+	return row
 }
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
 	a := &api{T: t, db: dbtest.NewFile(t), now: time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)}
 	a.write(func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO users (email, password_hash, role) VALUES ('budi', '', 'reader'), ('siti', '', 'reader'), ('admin', '', 'admin');
+		if _, err := tx.ExecContext(ctx, `INSERT INTO users (email, display_name, password_hash, role)
+			VALUES ('budi@x.id', 'Budi', '', 'reader'), ('siti@x.id', 'Siti Rahma', '', 'reader'), ('admin@x.id', 'Admin', '', 'admin');
 			INSERT INTO books (title, storage_key, file_size_bytes, file_sha256, page_count) VALUES ('A', 'k', 1, 's1', 432), ('B', 'k', 1, 's2', 432)`); err != nil {
 			return err
 		}
 		return errors.Join(db.BooksFTS.Insert(ctx, tx, 1), db.BooksFTS.Insert(ctx, tx, 2))
 	})
-	d := &app.Deps{DB: a.db, Logger: slog.New(slog.DiscardHandler)}
+	d := &app.Deps{DB: a.db, Logger: slog.New(slog.NewJSONHandler(&a.log, nil))}
 	r := chi.NewRouter()
 	r.Use(func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -70,7 +95,19 @@ func newAPI(t *testing.T) *api {
 			next.ServeHTTP(w, r)
 		})
 	})
-	register(r, handlers{d, func() time.Time { return a.now }})
+	h := newHandlers(d, func() time.Time { return a.now })
+	view := h.view
+	h.view = func(ctx context.Context, fn func(db.Queryer) error) error {
+		return view(ctx, func(q db.Queryer) error {
+			return fn(interleaved{q, func() {
+				if f := a.meanwhile; f != nil {
+					a.meanwhile = nil
+					f()
+				}
+			}})
+		})
+	}
+	register(r, h)
 	a.h = r
 	t.Cleanup(func() { dbtest.CheckFTS(t, a.db) })
 	return a
@@ -441,7 +478,7 @@ func TestNotFoundAndLogin(t *testing.T) {
 	a := newAPI(t)
 	hl := a.create(budi, "/highlights", newHighlight+`}`)
 	for _, tt := range []struct{ request, body string }{
-		{"GET /books/9/annotations", ""}, {"GET /books/x/annotations", ""}, {"GET /highlights/0", ""}, {"GET /notes/99999999999999999999", ""},
+		{"GET /books/9/annotations", ""}, {"GET /books/x/annotations", ""}, {"GET /books/9/annotations/public", ""}, {"GET /books/x/annotations/public", ""}, {"GET /highlights/0", ""}, {"GET /notes/99999999999999999999", ""},
 		{"DELETE /highlights/x", ""}, {"DELETE /notes/x", ""}, {"DELETE /bookmarks/-1", ""},
 		{"PATCH /highlights/x", `{}`}, {"PATCH /notes/x", `{}`}, {"PATCH /bookmarks/x", `{}`}, {"GET /bookmarks/x", ""},
 		{"POST /bookmarks", `{"book_id":9,"page":1}`},
