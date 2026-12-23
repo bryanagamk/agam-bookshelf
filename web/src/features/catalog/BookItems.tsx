@@ -1,5 +1,14 @@
 import { Check, Ellipsis } from 'lucide-react'
-import { lazy, Suspense, useCallback, useRef, useState, type ComponentType } from 'react'
+import {
+  lazy,
+  Suspense,
+  use,
+  useCallback,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+} from 'react'
 import { Link } from 'react-router'
 import { BookCover } from '@/components/BookCover'
 import { Button } from '@/components/ui/button'
@@ -147,32 +156,65 @@ function Row({ book, eager, shelf, linkState }: ItemProps) {
 function CardMenu({ book, shelf }: { book: Book; shelf?: Shelf }) {
   // Tombolnya diganti saat menunya selesai dimuat: tekanan dan fokus sebelum itu tidak boleh hilang.
   const [pressed, setPressed] = useState(false)
+  // Diganti di tengah tekanan, browser tidak mengirim `click`. Penggantian menunggu dilepas.
+  const [held, setHeld] = useState(false)
+  const hold = () => setHeld(true)
+  const letGo = () => setHeld(false)
   const focused = useRef(false)
   const keepFocus = useCallback((button: HTMLButtonElement | null) => {
     if (focused.current) button?.focus()
   }, [])
-  const button = (
+  const focus = () => (focused.current = true)
+  const blur = () => (focused.current = false)
+  return (
+    <Suspense
+      fallback={
+        <MoreButton
+          title={book.title}
+          ref={keepFocus}
+          onFocus={focus}
+          onBlur={() => {
+            blur()
+            letGo()
+          }}
+          onPointerDown={hold}
+          onPointerCancel={letGo}
+          onKeyDown={hold}
+          onClick={() => {
+            setPressed(true)
+            letGo()
+          }}
+        />
+      }
+    >
+      {held ? (
+        <Pending />
+      ) : (
+        <ShelfMenu book={book} shelf={shelf} defaultOpen={pressed}>
+          <MoreButton title={book.title} ref={keepFocus} onFocus={focus} onBlur={blur} />
+        </ShelfMenu>
+      )}
+    </Suspense>
+  )
+}
+
+function MoreButton({ title, ...props }: { title: string } & ComponentProps<typeof Button>) {
+  return (
     <Button
       variant="ghost"
       size="icon"
       className="rounded-full text-muted-foreground transition-opacity dense:not-group-hover/item:not-focus-visible:not-data-[state=open]:opacity-0"
-      aria-label={`Simpan “${book.title}” ke rak`}
-      ref={keepFocus}
-      onClick={() => setPressed(true)}
-      onFocus={() => (focused.current = true)}
-      onBlur={() => (focused.current = false)}
+      aria-label={`Simpan “${title}” ke rak`}
+      {...props}
     >
       <Ellipsis aria-hidden />
     </Button>
   )
-  return (
-    <Suspense fallback={button}>
-      <ShelfMenu book={book} shelf={shelf} defaultOpen={pressed}>
-        {button}
-      </ShelfMenu>
-    </Suspense>
-  )
 }
+
+const never = new Promise<never>(() => {})
+/** Mempertahankan `fallback` milik Suspense. */
+const Pending = () => use(never)
 
 function Finished({ className }: { className?: string }) {
   return (
