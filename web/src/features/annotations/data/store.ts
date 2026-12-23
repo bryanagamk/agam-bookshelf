@@ -424,18 +424,29 @@ export class AnnotationStore {
    * the text must stay where the user is typing it. 409 `duplicate`: another device gave this
    * highlight a note, now loaded. 404: the highlight is gone.
    */
-  async saveNote(target: NoteTarget, body: string, isPublic: boolean): Promise<void> {
+  saveNote(target: NoteTarget, body: string, isPublic: boolean): Promise<void> {
+    return this.#saveDraft(target, () => ({ body, is_public: isPublic }))
+  }
+
+  /** `read` gives what to save once it is the turn of this tab; nothing if that is not needed. */
+  async #saveDraft(
+    target: NoteTarget,
+    read: () => Pick<NoteDraft, 'body' | 'is_public'> | undefined,
+  ): Promise<void> {
     const name = draftName(target)
     const queue = target.kind === 'highlight' ? target.key : name
     await this.#enqueue(queue, () =>
-      exclusive(this.#lockName(`note.${name}`), () =>
-        target.kind === 'highlight'
-          ? this.#saveHighlightNote(target.key, body)
-          : this.#savePageNote(target, body, isPublic),
-      ),
+      exclusive(this.#lockName(`note.${name}`), async () => {
+        const wanted = read()
+        if (!wanted) return
+        const { body, is_public } = wanted
+        if (target.kind === 'highlight') await this.#saveHighlightNote(target.key, body)
+        else await this.#savePageNote(target, body, is_public)
+        // Before the next tab has its turn: without the draft it has nothing to do.
+        const now = this.drafts.get(name)
+        if (now?.body === body && now.is_public === is_public) this.drafts.remove(name)
+      }),
     )
-    const now = this.drafts.get(name)
-    if (now?.body === body && now.is_public === isPublic) this.drafts.remove(name)
   }
 
   #keep(draft: NoteDraft): void {
@@ -1105,10 +1116,13 @@ export class AnnotationStore {
     this.#restoring.add(name)
     try {
       await settled
-      const draft = this.drafts.get(name)
-      if (!draft?.auto) return // the user has opened it, or another tab has saved it
-      const { target, body, is_public } = draft
-      await this.saveNote(target, body, is_public)
+      // Gone or no longer `auto`: another tab has saved it, or the user has opened it.
+      const waiting = () => {
+        const draft = this.drafts.get(name)
+        return draft?.auto ? draft : undefined
+      }
+      const target = waiting()?.target
+      if (target) await this.#saveDraft(target, waiting)
     } catch (error) {
       const draft = this.drafts.get(name)
       // Trying again would not help; it stays among the drafts.

@@ -662,6 +662,22 @@ describe('undoing a deletion', () => {
     expect(drafts(store)).toEqual([])
   })
 
+  it('does not make a second page note from two tabs', async () => {
+    const first = await open()
+    await first.store.saveNote({ kind: 'page', page: 4 }, 'isi', false)
+    const second = await open()
+    first.store.removePageNote(first.view().pageNotes[0].id)
+    await settle()
+    backend.failWhen(() => true)
+    lastNotice().action!.run()
+    await settle()
+    backend.failWhen(null)
+    // Both tabs hear that the connection is back.
+    await Promise.all([first.store.retryUnsaved(true), second.store.retryUnsaved(true)])
+    expect(backend.data.page_notes).toMatchObject([{ body: 'isi' }])
+    expect(drafts(first.store)).toEqual([])
+  })
+
   it('does not make a second page note', async () => {
     const { store, view } = await open()
     await store.saveNote({ kind: 'page', page: 4 }, 'isi', false)

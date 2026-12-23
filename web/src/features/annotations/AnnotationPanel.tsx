@@ -1,4 +1,4 @@
-import { Bookmark, CloudOff, Globe, NotebookPen, Pencil, Trash2 } from 'lucide-react'
+import { Bookmark, CloudOff, CircleHelp, Globe, NotebookPen, Pencil, Trash2 } from 'lucide-react'
 import { memo, useMemo, type ReactNode } from 'react'
 import { errorMessage } from '@/api/errors'
 import { Button } from '@/components/ui/button'
@@ -177,7 +177,7 @@ const HighlightRow = memo(function HighlightRow(props: {
             <span className="mt-1 block text-xs text-destructive">Belum tersimpan</span>
           )}
         </span>
-        <PageNumber page={highlight.page} isPublic={highlight.is_public} />
+        <PageNumber page={highlight.page} isPublic={highlight.is_public} unsure={highlight.unsure} />
       </button>
     </li>
   )
@@ -196,7 +196,7 @@ const NoteRow = memo(function NoteRow(props: {
           <span className="sr-only">Catatan halaman: </span>
           {plainText(note.body)}
         </span>
-        <PageNumber page={note.page} isPublic={note.is_public} />
+        <PageNumber page={note.page} isPublic={note.is_public} unsure={note.unsure} />
       </button>
     </li>
   )
@@ -244,17 +244,25 @@ const BookmarkRow = memo(function BookmarkRow(props: {
   )
 })
 
-function PageNumber({ page, isPublic = false }: { page: number; isPublic?: boolean }) {
+interface PageNumberProps {
+  page: number
+  isPublic?: boolean
+  /** Whether others can see it is not known at the moment. */
+  unsure?: boolean
+}
+
+function PageNumber({ page, isPublic = false, unsure = false }: PageNumberProps) {
+  const Icon = unsure ? CircleHelp : Globe
   return (
     <span className="flex shrink-0 flex-col items-end gap-1 text-muted-foreground tabular-nums">
       <span>
         <span className="sr-only">Halaman </span>
         {page}
       </span>
-      {isPublic && (
+      {(isPublic || unsure) && (
         <>
-          <Globe aria-hidden="true" className="size-3.5 text-primary" />
-          <span className="sr-only">Publik</span>
+          <Icon aria-hidden="true" className="size-3.5 text-primary" />
+          <span className="sr-only">{unsure ? 'Belum pasti' : 'Publik'}</span>
         </>
       )}
     </span>

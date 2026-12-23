@@ -3,6 +3,7 @@ import type { PageOverlayContext } from '@/features/reader'
 import { cn } from '@/lib/utils'
 import type { HighlightColor } from './engine/color'
 import type { Rect } from './engine/rects'
+import { marginMark, type MarginMark } from './text-geometry'
 
 /** The part of the API's `Highlight` that drawing and finding one needs. */
 export interface PageHighlight {
@@ -60,15 +61,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
               />
             ))}
           </span>
-          {note && (
-            <span
-              className="absolute flex size-4.5 -translate-y-1/2 items-center justify-center rounded-full bg-popover text-primary shadow-sm dense:size-5"
-              data-note-mark
-              style={inMargin(rects[0], bounds)}
-            >
-              <NotebookPen aria-hidden="true" className="size-3" />
-            </span>
-          )}
+          {note && <NoteMark mark={marginMark(context, rects[0])} context={context} bounds={bounds} />}
           {/* Around the text, never over it. */}
           {boxes.map((box, index) => (
             <span
@@ -86,6 +79,33 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
     })
 }
 
+interface NoteMarkProps {
+  mark: MarginMark
+  context: PageOverlayContext
+  bounds: Rect
+}
+
+/** In the margin next to the first line; only a stroke where the margin is too narrow for more. */
+function NoteMark({ mark, context, bounds: [left, top] }: NoteMarkProps) {
+  return (
+    <span
+      data-note-mark={mark.narrow ? 'narrow' : ''}
+      className={cn(
+        'absolute flex items-center justify-center rounded-full',
+        mark.narrow ? 'bg-primary' : 'bg-popover text-primary shadow-sm',
+      )}
+      style={{
+        left: mark.left - left * context.width,
+        top: mark.top - top * context.height,
+        width: mark.width,
+        height: mark.height,
+      }}
+    >
+      {!mark.narrow && <NotebookPen aria-hidden="true" className="size-3" />}
+    </span>
+  )
+}
+
 const comparePosition = (a: Rect, b: Rect) => a[1] - b[1] || a[0] - b[0]
 
 function boundsOf(rects: readonly Rect[]): Rect {
@@ -94,14 +114,6 @@ function boundsOf(rects: readonly Rect[]): Rect {
   const right = Math.max(...rects.map(([x, , w]) => x + w))
   const bottom = Math.max(...rects.map(([, y, , h]) => y + h))
   return [left, top, right - left, bottom - top]
-}
-
-/** In the margin next to the first line: anywhere else it would cover letters. */
-function inMargin([, y, , h]: Rect, [left, top, width, height]: Rect) {
-  return {
-    left: `calc(${percent(-left / width)} + 0.125rem)`,
-    top: percent((y + h / 2 - top) / height),
-  }
 }
 
 const percent = (value: number) => `${+(value * 100).toFixed(4)}%`
