@@ -232,3 +232,19 @@ func TestModerationOfWithdrawn(t *testing.T) {
 		t.Errorf("status %d", rec.Code)
 	}
 }
+
+// An admin who loses the role after the request was authenticated is a reader.
+func TestModerationByFormerAdmin(t *testing.T) {
+	a := newAPI(t)
+	a.create(siti, "/highlights", newHighlight+`,"is_public":true}`)
+	a.create(siti, "/notes", `{"book_id":1,"page":1,"body":"umum","is_public":true}`)
+	a.exec("UPDATE users SET role = 'reader' WHERE id = 3")
+	for _, path := range []string{"/highlights/1", "/notes/1"} {
+		if rec := a.do(admin, "DELETE", path, ""); rec.Code != 403 {
+			t.Errorf("%s: %d %s, want 403", path, rec.Code, rec.Body)
+		}
+	}
+	if n := a.total(); n != 2 || len(a.decodeLog()) != 0 {
+		t.Errorf("%d annotations left, want 2 and no audit line", n)
+	}
+}
