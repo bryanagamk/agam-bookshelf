@@ -294,7 +294,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-043 · Penyesuaian kontrak & fondasi Wave 2
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-007, AB-009 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-007, AB-009 · **Status** `In Progress` |
 | **Deskripsi** | Menerapkan keputusan D27, D28, D31, dan D34 sebelum track lain mulai (`contract-change`, disetujui pemilik lewat wawancara). **Kontrak:** penanda saran ganti password pada data user sendiri, Fetch Info hanya Open Library dengan batas 5 detik total, kode error untuk Fetch Info tanpa judul/ISBN dan untuk PDF terlalu rumit, batas import 5 MB. **Kode:** migrasi kolom penanda password di `users`, hapus Google Books dari `internal/enrich`, naikkan `mdcodec.MaxBytes`. **CI:** `ci-docker` menjadi check wajib; langkah test memori PDF tanpa `-race`. |
 | **DoD** | • `make api-check` lulus; tipe dan mock frontend dibuat ulang.<br>• Tidak ada rujukan Google Books di kode, kontrak, dan mock.<br>• Migrasi berjalan pada database yang sudah berisi data (test).<br>• `Decode` file 5 MB terburuk: puncak memori diukur dan dijaga test.<br>• Branch protection mewajibkan `ci-go`, `ci-web`, `ci-docker`. |
 
@@ -536,7 +536,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-011 | PDF reader core | FE-2 | 1 | L | 001 | Done |
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | Done |
 | AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | Done |
-| AB-043 | Penyesuaian kontrak & fondasi Wave 2 | BE-1 | 2 | S | 003, 007, 009 | To Do |
+| AB-043 | Penyesuaian kontrak & fondasi Wave 2 | BE-1 | 2 | S | 003, 007, 009 | In Progress |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
