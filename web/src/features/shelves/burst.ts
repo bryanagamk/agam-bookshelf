@@ -6,8 +6,19 @@ interface Burst<Value> {
   /** Perubahan yang belum dijawab. */
   pending: number
 }
+type Bursts = Map<string, Burst<unknown>>
 
-const running = new WeakMap<QueryClient, Map<string, Burst<unknown>>>()
+const QUERY_KEY = ['bursts']
+
+/** Di cache query, yang dikosongkan setiap kali sesi berganti: yang tertunda tidak pernah selesai. */
+function burstsOf(client: QueryClient): Bursts {
+  const stored = client.getQueryData<Bursts>(QUERY_KEY)
+  if (stored) return stored
+  client.setQueryDefaults(QUERY_KEY, { gcTime: Infinity })
+  const bursts: Bursts = new Map()
+  client.setQueryData(QUERY_KEY, bursts)
+  return bursts
+}
 
 /**
  * Perubahan beruntun atas satu hal, mis. toggle yang ditekan dua kali. Tampilannya mengikuti klik
@@ -17,8 +28,7 @@ const running = new WeakMap<QueryClient, Map<string, Burst<unknown>>>()
  * Panggil sebelum `await` pertama di `onMutate`: `current` dibaca hanya bila belum ada yang berjalan.
  */
 export function joinBurst<Value>(client: QueryClient, key: string, current: () => Value) {
-  const bursts = running.get(client) ?? new Map<string, Burst<unknown>>()
-  running.set(client, bursts)
+  const bursts = burstsOf(client)
   const burst = (bursts.get(key) as Burst<Value> | undefined) ?? {
     confirmed: current(),
     pending: 0,
@@ -27,12 +37,12 @@ export function joinBurst<Value>(client: QueryClient, key: string, current: () =
   burst.pending += 1
   return {
     burst,
-    /** `true` bila ini yang terakhir dijawab. */
+    /** `true` bila ini yang terakhir dijawab, dan sesinya masih yang sama. */
     leave() {
       burst.pending -= 1
       if (burst.pending > 0) return false
       bursts.delete(key)
-      return true
+      return client.getQueryData(QUERY_KEY) === bursts
     },
   }
 }

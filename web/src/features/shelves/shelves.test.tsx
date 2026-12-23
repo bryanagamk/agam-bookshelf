@@ -1,16 +1,19 @@
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
-import { createMemoryRouter } from 'react-router'
+import { createMemoryRouter, type Location } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
+import { toast } from '@/components/toast'
 import { Toaster } from '@/components/Toaster'
-import { currentUserQuery, type User } from '@/features/auth/current-user'
+import { currentUserQuery, startSession, type User } from '@/features/auth/current-user'
 import type { Book } from '@/features/book/book'
 import { Component as BookDetailPage } from '@/features/book/BookDetailPage'
+import { bookQuery } from '@/features/book/queries'
 import { Component as CatalogPage } from '@/features/catalog/CatalogPage'
+import { openedFrom } from '@/lib/came-from-app'
 import { server } from '@/mocks/node'
 import { shelvesQuery, type Shelf } from './queries'
 import { Component as ShelfPage } from './ShelfPage'
@@ -152,10 +155,14 @@ afterEach(() => {
 afterAll(() => server.close())
 
 const open = (path: string) => openWithClient(path).router
-function openWithClient(path: string) {
+const user = ({ id, display_name }: typeof ME) => ({ id, display_name, role: 'reader' }) as User
+function newClient() {
   const client = createQueryClient()
   client.setDefaultOptions({ queries: { retry: false } })
-  client.setQueryData(currentUserQuery.queryKey, { ...ME, role: 'reader' } as User)
+  client.setQueryData(currentUserQuery.queryKey, user(ME))
+  return client
+}
+function openWithClient(path: string | Location, client = newClient()) {
   const router = createMemoryRouter(
     [
       { path: '/', element: <CatalogPage /> },
@@ -446,6 +453,27 @@ describe('a shelf that is no longer shared', () => {
   })
 })
 
+it('does not name the way back before it is known', async () => {
+  let release = () => {}
+  const waiting = new Promise<void>((resolve) => (release = resolve))
+  server.use(
+    http.get('*/api/shelves', async () => {
+      await waiting
+      return HttpResponse.json({ items: shelves.map(shown) })
+    }),
+  )
+  // Seperti memuat ulang halaman: state riwayatnya masih ada, cache-nya tidak.
+  const state = openedFrom('/shelves/1')
+  openWithClient({ pathname: '/books/2', search: '', hash: '', key: 'x', state })
+  await heading('Laut Biru')
+  const back = screen.getByText('Katalog')
+  expect(back.closest('.invisible')).not.toBeNull()
+  release()
+  await waitFor(() => expect(back.textContent).toBe('Favorit'))
+  expect(back.closest('.invisible')).toBeNull()
+  expect(back.closest('a')?.getAttribute('href')).toBe('/shelves/1')
+})
+
 it('names the shelf in the way back from a book', async () => {
   const router = open('/shelves/3')
   await userEvent.click(await screen.findByRole('link', { name: /Laut Biru/ }))
@@ -458,6 +486,138 @@ it('names the shelf in the way back from a book', async () => {
   await click('link', 'Pilihan Siti')
   await heading('Pilihan Siti')
   expect(router.state.location.pathname).toBe('/shelves/3')
+})
+
+describe('removing books while every request fails', () => {
+  const ALL = ['Peta Rempah', 'Laut Biru', 'Kota Lama']
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 200))
+  function failAll() {
+    refuse = fail(500, 'internal')
+    server.use(
+      http.get('*/api/shelves', fail(500, 'internal')),
+      http.get('*/api/shelves/:id/books', fail(500, 'internal')),
+      http.get('*/api/books/:id', fail(500, 'internal')),
+    )
+  }
+  async function remove(title: string) {
+    await saveMenu(title)
+    await click('menuitem', 'Keluarkan dari rak ini')
+    await waitFor(() => expect(titles()).not.toContain(title))
+  }
+
+  it.each([
+    ['Peta Rempah', 'Laut Biru'],
+    ['Laut Biru', 'Peta Rempah'],
+    ['Laut Biru', 'Kota Lama'],
+    ['Kota Lama', 'Laut Biru'],
+  ])('puts %s and %s back in place', async (first, second) => {
+    open('/shelves/1')
+    await screen.findByText('Laut Biru')
+    failAll()
+    const release = hold()
+    await remove(first)
+    await remove(second)
+    release()
+    await act(settled)
+    expect(titles()).toEqual(ALL)
+    screen.getByText(/^3 buku ·/)
+  })
+
+  it('puts back only the one that failed', async () => {
+    open('/shelves/1')
+    await screen.findByText('Laut Biru')
+    const release = hold()
+    await remove('Peta Rempah')
+    // Yang pertama sudah dikirim; hanya yang kedua ditolak.
+    await waitFor(() => expect(changes).toEqual(['-1/1']))
+    failAll()
+    await remove('Laut Biru')
+    release()
+    await act(settled)
+    expect(titles()).toEqual(['Laut Biru', 'Kota Lama'])
+  })
+
+  it('does so even if the book was last seen outside the shelf', async () => {
+    const { client } = openWithClient('/books/2')
+    await heading('Laut Biru')
+    client.setQueryData(bookQuery(2).queryKey, (book) => book && { ...book, my_shelf_ids: [] })
+    cleanup()
+    openWithClient('/shelves/1', client)
+    await screen.findByText('Laut Biru')
+    failAll()
+    const release = hold()
+    await remove('Laut Biru')
+    release()
+    await act(settled)
+    expect(titles()).toEqual(ALL)
+    screen.getByText(/^3 buku ·/)
+  })
+})
+
+describe('when another account signs in in this tab', () => {
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 200))
+
+  it('does not name a private shelf in the way back', async () => {
+    const { client, router } = openWithClient('/shelves/1')
+    await click('link', /Laut Biru/)
+    // Tombol kembali, dan "Di rak" pada rincian bukunya.
+    await waitFor(() => expect(screen.getAllByRole('link', { name: 'Favorit' })).toHaveLength(2))
+    expect(JSON.stringify(router.state.location.state)).not.toContain('Favorit')
+    shelves = shelves.filter(({ owner }) => owner === SITI)
+    cleanup()
+    startSession(client, user(SITI))
+    // Tombol kembali milik browser membawa state riwayatnya.
+    openWithClient(router.state.location, client)
+    await heading('Laut Biru')
+    await waitFor(() => expect(client.getQueryData(shelvesQuery.queryKey)).toHaveLength(1))
+    expect(screen.getByRole('main').textContent).not.toContain('Favorit')
+    await click('link', 'Katalog')
+    await heading('Katalog')
+  })
+
+  it('does not name the book the shelf was opened from', async () => {
+    const router = open('/books/2')
+    await click('link', 'Favorit')
+    await screen.findByRole('link', { name: 'Laut Biru' })
+    expect(JSON.stringify(router.state.location.state)).not.toContain('Laut Biru')
+  })
+
+  it('does not hear about the changes of the previous one', async () => {
+    const error = vi.spyOn(toast, 'error')
+    const { client } = openWithClient('/shelves/1')
+    await screen.findByText('Laut Biru')
+    refuse = fail(500, 'internal')
+    const release = hold()
+    await saveMenu('Laut Biru')
+    await click('menuitem', 'Keluarkan dari rak ini')
+    await waitFor(() => expect(changes).toEqual(['-1/2']))
+    cleanup()
+    startSession(client, user(SITI))
+    release()
+    await settled()
+    expect(error).not.toHaveBeenCalled()
+  })
+
+  it('starts without the unanswered clicks of the previous session', async () => {
+    const { client } = openWithClient('/shelves/1')
+    const toggle = () => screen.findByRole('switch', { name: 'Publik' })
+    const release = hold()
+    await userEvent.dblClick(await toggle())
+    await waitFor(() => expect(changes).toHaveLength(1))
+    cleanup()
+    startSession(client, user(ME))
+    release()
+    await act(settled)
+    expect(find(1)!.is_public).toBe(true)
+
+    openWithClient('/shelves/1', client)
+    await waitFor(async () => expect((await toggle()).getAttribute('aria-checked')).toBe('true'))
+    refuse = fail(500, 'internal')
+    server.use(http.get('*/api/shelves', fail(500, 'internal')))
+    await userEvent.click(await toggle())
+    await act(settled)
+    expect((await toggle()).getAttribute('aria-checked')).toBe('true')
+  })
 })
 
 describe('the list of shelves', () => {

@@ -112,10 +112,7 @@ func setLabel(ctx context.Context, tx *sql.Tx, userID, id int64, label string) (
 // insertHighlight stores a valid highlight. It ignores the ID, the note and the
 // times of h. The book must exist.
 func insertHighlight(ctx context.Context, tx *sql.Tx, h Highlight, now time.Time) (id int64, err error) {
-	id, err = insert(ctx, tx, `INSERT INTO highlights (user_id, book_id, page, color, quote, rects, is_public, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		h.UserID, h.BookID, h.Page, h.Color, h.Quote, string(h.Rects), h.IsPublic, now, now)
-	if err != nil {
+	if id, err = addHighlight(ctx, tx, h, now); err != nil {
 		return 0, err
 	}
 	return id, db.HighlightsFTS.Insert(ctx, tx, id)
@@ -124,13 +121,25 @@ func insertHighlight(ctx context.Context, tx *sql.Tx, h Highlight, now time.Time
 // insertNote stores a valid note. It ignores the ID and the times of n. The book
 // must exist, and the highlight must have no note.
 func insertNote(ctx context.Context, tx *sql.Tx, n Note, now time.Time) (id int64, err error) {
-	id, err = insert(ctx, tx, `INSERT INTO notes (user_id, book_id, highlight_id, page, body, is_public, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-		n.UserID, n.BookID, n.HighlightID, n.Page, n.Body, n.IsPublic, now, now)
-	if err != nil {
+	if id, err = addNote(ctx, tx, n, now); err != nil {
 		return 0, err
 	}
 	return id, db.NotesFTS.Insert(ctx, tx, id)
+}
+
+// addHighlight is insertHighlight without the full-text index, which the caller
+// must update in the same transaction.
+func addHighlight(ctx context.Context, tx *sql.Tx, h Highlight, now time.Time) (id int64, err error) {
+	return insert(ctx, tx, `INSERT INTO highlights (user_id, book_id, page, color, quote, rects, is_public, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		h.UserID, h.BookID, h.Page, h.Color, h.Quote, string(h.Rects), h.IsPublic, now, now)
+}
+
+// addNote is insertNote without the full-text index, like addHighlight.
+func addNote(ctx context.Context, tx *sql.Tx, n Note, now time.Time) (id int64, err error) {
+	return insert(ctx, tx, `INSERT INTO notes (user_id, book_id, highlight_id, page, body, is_public, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		n.UserID, n.BookID, n.HighlightID, n.Page, n.Body, n.IsPublic, now, now)
 }
 
 func insert(ctx context.Context, tx *sql.Tx, stmt string, args ...any) (id int64, err error) {
