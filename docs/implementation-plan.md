@@ -742,3 +742,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-033, AB-037 (dari review AB-033) | Sisa risiko yang sangat jarang: permintaan "jadikan publik" yang baru sampai di server lebih dari ±4 detik setelah pengecekan ulang membuat UI menulis "Privat" sampai data dimuat lagi. |
 | AB-037 (dari AB-028) | CSP perlu `img-src blob:` untuk pratinjau sampul yang baru dipilih. |
 | AB-038 (dari AB-028) | Buku yang dibuka dari daftar unggahan menampilkan "‹ Katalog", padahal kembali ke halaman unggah. Toast "Progres belum tersimpan" (`features/book/queries.ts`) dan "Belum keluar" (`use-logout.ts`) belum mengabaikan `session_changed`. |
+| AB-038 (dari review AB-034) | Highlight di halaman tanpa teks (hanya mungkin lewat import) tidak digambar; yang tampil hanya pesan "Tanpa teks, tidak bisa di-highlight". Pertimbangkan tetap menggambar kotaknya. |
