@@ -3,7 +3,7 @@ import type { PageOverlayContext } from '@/features/reader'
 import { cn } from '@/lib/utils'
 import type { HighlightColor } from './engine/color'
 import type { Rect } from './engine/rects'
-import { marginMark, type MarginMark } from './text-geometry'
+import { marginMark, turnAt, type MarginMark } from './text-geometry'
 
 /** The part of the API's `Highlight` that drawing and finding one needs. */
 export interface PageHighlight {
@@ -13,6 +13,8 @@ export interface PageHighlight {
   quote: string
   rects: Rect[]
   note?: object | null
+  /** Set for what somebody else made public. */
+  owner?: { display_name: string }
 }
 
 interface HighlightLayerProps {
@@ -32,10 +34,12 @@ interface HighlightLayerProps {
 export function HighlightLayer({ context, highlights, activeId, onOpen }: HighlightLayerProps) {
   if (context.textLayerStatus === 'empty') return <NoTextNotice />
   const dark = context.theme === 'dark'
-  return highlights
+  const onPage = highlights
     .filter((highlight) => highlight.page === context.pageNumber)
     .sort((a, b) => comparePosition(a.rects[0], b.rects[0])) // the order of the Tab key
-    .map(({ id, color, quote, rects, note }) => {
+  // On which side the line belongs is only known with the text.
+  const isTurning = context.textLayerStatus === 'loading' && context.viewport.rotation % 360 !== 0
+  return onPage.map(({ id, color, quote, rects, note, owner }) => {
       const active = id === activeId
       const bounds = boundsOf(rects)
       const boxes = rects.map((rect) => boxStyle(rect, bounds))
@@ -44,7 +48,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
           key={id}
           type="button"
           data-annotation={id}
-          aria-label={`Highlight${note ? ' dengan catatan' : ''}: ${shorten(quote)}`}
+          aria-label={`Highlight${owner ? ` dari ${owner.display_name}` : ''}${note ? ' dengan catatan' : ''}: ${shorten(quote)}`}
           aria-pressed={active}
           // As large as the highlight: the browser scrolls to this box when it gets the focus.
           className="group/mark pointer-events-none absolute outline-none"
@@ -52,6 +56,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
           onClick={() => onOpen(id)}
         >
           {/* Opacity on the group: rects that touch must not get darker where they meet. */}
+          {(!owner || active) && (
           <span data-overlay-blend className={fillOpacity(dark, active)}>
             {boxes.map((box, index) => (
               <span
@@ -61,8 +66,21 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
               />
             ))}
           </span>
+          )}
+          {/* A line under the text: a filled box is what the user marked. Names would cover letters. */}
+          {owner && !isTurning &&
+            boxes.map((box, index) => (
+              <span
+                key={index}
+                data-underline
+                className={cn('absolute', UNDERLINES[turnAt(context, rects[index])])}
+                style={{ ...box, borderColor: lineColor(color, dark) }}
+              />
+            ))}
           {/* Where there is room is only known with the text. */}
-          {note && context.textLayerStatus !== 'loading' && <NoteMark mark={marginMark(context, rects[0])} context={context} bounds={bounds} />}
+          {note && !owner && context.textLayerStatus !== 'loading' && (
+            <NoteMark mark={marginMark(context, rects[0])} context={context} bounds={bounds} />
+          )}
           {/* Around the text, never over it. */}
           {boxes.map((box, index) => (
             <span
@@ -79,6 +97,9 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
       )
     })
 }
+
+/** Below the letters, which stand on another side of the box where the text is turned. */
+const UNDERLINES = ['border-b-2', 'border-l-2', 'border-t-2', 'border-r-2']
 
 interface NoteMarkProps {
   mark: MarginMark
@@ -116,6 +137,10 @@ function boundsOf(rects: readonly Rect[]): Rect {
   const bottom = Math.max(...rects.map(([, y, , h]) => y + h))
   return [left, top, right - left, bottom - top]
 }
+
+/** The slots are light, to be read through; a thin line needs more contrast on light paper. */
+const lineColor = (color: HighlightColor, dark: boolean) =>
+  dark ? `var(--highlight-${color})` : `color-mix(in oklab, var(--highlight-${color}) 72%, black)`
 
 const percent = (value: number) => `${+(value * 100).toFixed(4)}%`
 

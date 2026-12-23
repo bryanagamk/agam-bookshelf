@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { createRef } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
@@ -10,7 +11,7 @@ import type { PageOverlayContext, PdfReaderHandle, PdfReaderProps } from '@/feat
 import { server } from '@/mocks/node'
 import { AnnotatedReader } from './AnnotatedReader'
 import { fakeAnnotationApi } from './data/fakeApi'
-import type { Highlight } from './data/types'
+import type { Highlight, PublicAnnotations } from './data/types'
 import type { HighlightDraft, SelectionResult } from './engine'
 
 const fake = vi.hoisted(() => ({
@@ -87,9 +88,9 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const click = (name: string | RegExp) => userEvent.click(button(name))
 const field = () => screen.getByLabelText<HTMLTextAreaElement>('Isi catatan')
 
-function show() {
+function show(role: User['role'] = 'reader') {
   const client = createQueryClient()
-  startSession(client, { id: 1, display_name: 'Uji' } as User)
+  startSession(client, { id: 1, display_name: 'Uji', role } as User)
   const props = { userId: 1, bookId: BOOK, src: '/x', initialPage: 1 }
   return render(
     <QueryClientProvider client={client}>
@@ -99,8 +100,8 @@ function show() {
     </QueryClientProvider>,
   )
 }
-async function open() {
-  const view = show()
+async function open(role?: User['role']) {
+  const view = show(role)
   await waitFor(() => expect(button('Bookmark halaman ini')).toHaveProperty('disabled', false))
   return view
 }
@@ -351,4 +352,152 @@ describe('bookmarks and the panel', () => {
     expect(fake.goToPage).toHaveBeenCalledWith(998, expect.objectContaining({ offerReturn: true }))
     expect(screen.getByRole('group', { name: 'Highlight' })).toBeTruthy()
   }, 20_000)
+})
+
+describe('what others made public', () => {
+  const by = (id: number, display_name: string) => ({ owner: { id, display_name }, is_public: true })
+  const others = (): PublicAnnotations => ({
+    book_id: BOOK,
+    highlights: [
+      { ...highlight(11), ...by(2, 'Budi'), quote: 'kalimat', note: null },
+      { ...highlight(12), ...by(3, 'Citra'), quote: 'kalimat', note: null },
+    ],
+    page_notes: [
+      {
+        ...by(2, 'Budi'),
+        ...{ id: 21, book_id: BOOK, highlight_id: null, page: 1, body: 'soal **peta**' },
+        ...{ created_at: '2026-01-01T00:00:00Z', updated_at: '2026-01-01T00:00:00Z' },
+      },
+    ],
+  })
+  const toggle = async () => {
+    await click('Anotasi')
+    await userEvent.click(screen.getByRole('tab', { name: 'Publik' }))
+    await userEvent.click(screen.getByRole('switch', { name: 'Tampilkan anotasi publik' }))
+  }
+  const marks = () => screen.queryAllByRole('button', { name: /^Highlight dari/ })
+  const loads = () => backend.requests.filter((request) => request.endsWith('/public')).length
+  beforeEach(() => void (backend.others = others()))
+
+  it('is not even loaded until asked for, and the choice is remembered', async () => {
+    const view = await open()
+    expect(loads()).toBe(0)
+    await toggle()
+    await waitFor(() => expect(marks()).toHaveLength(2))
+    view.unmount()
+    await open()
+    await waitFor(() => expect(marks()).toHaveLength(2))
+  })
+
+  it('leaves the choice of other users alone', async () => {
+    localStorage.setItem('agam.reader.public-annotations.2', 'on')
+    await open()
+    expect(loads()).toBe(0)
+  })
+
+  it('disappears at once, and what was withdrawn does not come back', async () => {
+    await open()
+    await toggle()
+    await waitFor(() => expect(marks()).toHaveLength(2))
+    const layer = screen.getByRole('switch', { name: 'Tampilkan anotasi publik' })
+    await userEvent.click(layer)
+    expect(marks()).toEqual([])
+    backend.others.highlights.pop()
+    await userEvent.click(layer)
+    expect(marks().length).toBeLessThan(2) // not even for a moment
+    await waitFor(() => expect(marks()).toHaveLength(1))
+  })
+
+  it('can only be read, one after the other where several people marked the same', async () => {
+    backend.data.highlights.push({ ...highlight(1), quote: 'kalimat' })
+    await open()
+    await toggle()
+    await userEvent.click(await screen.findByRole('button', { name: 'Highlight dari Budi: kalimat' }))
+    const card = screen.getByRole('group', { name: 'Highlight dari Budi' })
+    expect(card.textContent).toContain('1 dari 3')
+    expect(within(card).queryByRole('button', { name: /Hapus|Catatan|Privat|Publik|Kuning/ })).toBeNull()
+    expect(within(card).getByRole('button', { name: 'Salin' })).toBeTruthy()
+    await click('Anotasi berikutnya di sini')
+    expect(screen.getByRole('group', { name: 'Highlight dari Citra' }).textContent).toContain('2 dari 3')
+    await click('Anotasi berikutnya di sini')
+    expect(screen.getByRole('group', { name: 'Highlight' }).textContent).toContain('Highlight Anda')
+    expect(button('Kuning')).toBeTruthy()
+  })
+
+  it('opens the notes about a page, with their owner', async () => {
+    backend.addNote(null, 'catatan saya')
+    await open()
+    await toggle()
+    await userEvent.click(await screen.findByRole('button', { name: '2 catatan halaman' }))
+    expect(screen.getByRole('group', { name: 'Catatan halaman 1' }).textContent).toContain('saya')
+    await click('Anotasi berikutnya di sini')
+    const card = screen.getByRole('group', { name: 'Catatan halaman 1 dari Budi' })
+    expect(card.querySelector('strong')?.textContent).toBe('peta')
+  })
+
+  it('is deleted by an admin only after a question, which stays open when that fails', async () => {
+    await open('admin')
+    await toggle()
+    await userEvent.click(await screen.findByRole('button', { name: 'Highlight dari Budi: kalimat' }))
+    await click('Hapus')
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog.textContent).toMatch(/juga dari akun Budi. Tidak bisa diurungkan/)
+    expect(backend.others.highlights).toHaveLength(2)
+    backend.failWhen((request) => request.method === 'DELETE')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hapus' }))
+    await within(dialog).findByText(/Tidak dapat terhubung/)
+    backend.failWhen(null)
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hapus' }))
+    await waitFor(() => expect(backend.others.highlights.map(({ id }) => id)).toEqual([12]))
+    await waitFor(() => expect(marks()).toHaveLength(1))
+    expect(await screen.findByText('Highlight publik dihapus.')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Urungkan' })).toBeNull()
+  })
+
+  it('is gone as well when its owner withdrew it before the admin deleted it', async () => {
+    await open('admin')
+    await toggle()
+    await userEvent.click(await screen.findByRole('button', { name: 'Highlight dari Budi: kalimat' }))
+    await click('Hapus')
+    backend.others.highlights.shift()
+    await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Hapus' }))
+    await waitFor(() => expect(marks()).toHaveLength(1))
+    expect(await screen.findByText('Sudah tidak publik lagi.')).toBeTruthy()
+  })
+
+  it('can no longer be deleted by somebody who stopped being an admin', async () => {
+    await open('admin')
+    await toggle()
+    await userEvent.click(await screen.findByRole('button', { name: 'Highlight dari Budi: kalimat' }))
+    await click('Hapus')
+    backend.failWhen((request) => request.method === 'DELETE', 403)
+    server.use(
+      http.get('*/api/auth/me', () =>
+        HttpResponse.json({ id: 1, display_name: 'Uji', role: 'reader' }),
+      ),
+    )
+    const dialog = screen.getByRole('alertdialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hapus' }))
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).not.toBe(''))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Batal' }))
+    const card = screen.getByRole('group', { name: 'Highlight dari Budi' })
+    await waitFor(() => expect(within(card).queryByRole('button', { name: 'Hapus' })).toBeNull())
+  })
+
+  it('has nothing on the page that would cover letters', async () => {
+    await open()
+    await toggle()
+    await waitFor(() => expect(marks()).toHaveLength(2))
+    for (const mark of marks()) expect(mark.textContent).toBe('')
+  })
+
+  it('says so when it cannot be loaded', async () => {
+    backend.failWhen((request) => request.url.endsWith('/public'), 400)
+    await open()
+    await toggle()
+    await screen.findByText(/Anotasi publik gagal dimuat/)
+    backend.failWhen(null)
+    await click('Coba lagi')
+    await waitFor(() => expect(marks()).toHaveLength(2))
+  })
 })

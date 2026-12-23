@@ -9,7 +9,9 @@ import {
   type RefObject,
 } from 'react'
 import { errorMessage } from '@/api/errors'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
+import { useCurrentUser } from '@/features/auth/current-user'
 import {
   PdfReader,
   ReaderAction,
@@ -23,11 +25,20 @@ import {
 import { HighlightCard, PageNoteCard } from './AnnotationCard'
 import { AnnotationPanel } from './AnnotationPanel'
 import { BookmarkSheet } from './BookmarkSheet'
-import type { HighlightItem, Notice, NoteDraft, PageNoteItem } from './data/types'
+import type {
+  HighlightItem,
+  Notice,
+  NoteDraft,
+  PageNoteItem,
+  PublicHighlightItem,
+  PublicNoteItem,
+} from './data/types'
 import { useAnnotations } from './data/useAnnotations'
+import { usePublicLayer } from './data/usePublicLayer'
 import {
   highlightAt,
   loadLastColor,
+  overlaps,
   saveLastColor,
   useTextSelection,
   type HighlightColor,
@@ -35,6 +46,7 @@ import {
 import { HighlightLayer } from './HighlightLayer'
 import { NoteSheet, type NoteSubject } from './NoteSheet'
 import { NoticeBar } from './NoticeBar'
+import { PublicCard } from './PublicCard'
 import { ReaderBar } from './ReaderBar'
 import { SelectionBar } from './SelectionBar'
 
@@ -48,7 +60,15 @@ interface AnnotatedReaderProps extends Pick<
   ref: RefObject<PdfReaderHandle | null>
 }
 
-/** The reader with the user's own bookmarks, highlights and notes. */
+/** What is open, among all annotations at that place: a passage can be marked by many people. */
+interface Opened {
+  keys: readonly string[]
+  index: number
+}
+
+const NOTHING: readonly never[] = []
+
+/** The reader with the user's own annotations and, on request, what others made public. */
 export function AnnotatedReader(props: AnnotatedReaderProps) {
   const { userId, bookId, ref: reader, onLoad, onPageChange, ...rest } = props
   const root = useRef<HTMLDivElement>(null)
@@ -57,8 +77,13 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
   const { selection, take, clear } = useTextSelection(root)
   const [page, setPage] = useState(props.initialPage)
   const [color, setColor] = useState(loadLastColor)
-  /** Key of the highlight or page note whose card is open. */
-  const [activeKey, setActiveKey] = useState<string | null>(null)
+  const publicLayer = usePublicLayer(userId, bookId)
+  const isAdmin = useCurrentUser().data?.role === 'admin'
+  /** Whose card is open. */
+  const [opened, setOpened] = useState<Opened | null>(null)
+  /** What the admin is asked about; stays while the dialog fades out. */
+  const [removing, setRemoving] = useState<PublicHighlightItem | PublicNoteItem | null>(null)
+  const [isAsking, setAsking] = useState(false)
   const [panelOpen, setPanelOpen] = useState(false)
   const [writing, setWriting] = useState<NoteSubject | null>(null)
   const [labelling, setLabelling] = useState<number | null>(null)
@@ -70,8 +95,36 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
 
   const highlights = annotations?.highlights
   const pageNotes = annotations?.pageNotes
-  const active = selection ? undefined : highlights?.find(({ key }) => key === activeKey)
-  const activeNote = selection ? undefined : pageNotes?.find(({ key }) => key === activeKey)
+  const publicHighlights = publicLayer.items?.highlights
+  const publicNotes = publicLayer.items?.pageNotes
+  /** Of highlights at the same distance the last one is hit: the user's own. */
+  const allHighlights = useMemo(
+    () => [...(publicHighlights ?? NOTHING), ...(highlights ?? NOTHING)],
+    [publicHighlights, highlights],
+  )
+  const allNotes = useMemo(
+    () => [...(pageNotes ?? NOTHING), ...(publicNotes ?? NOTHING)],
+    [publicNotes, pageNotes],
+  )
+
+  // Some may have been deleted or withdrawn since.
+  const keysHere = opened?.keys.filter(
+    (key, index) =>
+      index === opened.index || [...allHighlights, ...allNotes].some((other) => other.key === key),
+  )
+  const activeKey = opened?.keys[opened.index] ?? null
+  const isActive = ({ key }: { key: string }) => !selection && key === activeKey
+  const active = highlights?.find(isActive)
+  const activeNote = pageNotes?.find(isActive)
+  const activePublic = publicHighlights?.find(isActive) ?? publicNotes?.find(isActive)
+  const position =
+    activeKey && keysHere && keysHere.length > 1
+      ? {
+          index: keysHere.indexOf(activeKey),
+          count: keysHere.length,
+          onChange: (index: number) => setOpened({ keys: keysHere, index }),
+        }
+      : undefined
 
   const showNotice = useCallback(
     (next: Notice) => {
@@ -88,20 +141,25 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
     (key: string) => {
       reader.current?.hideControls()
       setNotice(null)
-      setActiveKey(key)
+      const highlight = allHighlights.find((other) => other.key === key)
+      const note = allNotes.find((other) => other.key === key)
+      const here = highlight
+        ? allHighlights.filter((other) => overlaps(other, highlight))
+        : allNotes.filter((other) => other.page === note?.page)
+      setOpened({ keys: [key, ...here.flatMap((o) => (o.key === key ? [] : [o.key]))], index: 0 })
     },
-    [reader],
+    [reader, allHighlights, allNotes],
   )
   const openPanel = useCallback(() => {
     jumped.current = false
-    setActiveKey(null)
+    setOpened(null)
     setPanelOpen(true)
   }, [])
 
-  const isBarOpen = Boolean(selection ?? active ?? activeNote)
+  const isBarOpen = Boolean(selection ?? active ?? activeNote ?? activePublic)
   const closeBar = useEffectEvent(() => {
     if (selection) clear()
-    else setActiveKey(null)
+    else setOpened(null)
   })
   useEffect(() => {
     if (!isBarOpen) return
@@ -117,8 +175,8 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
   // ---- On the page ----------------------------------------------------------------------------
 
   const layer = useMemo(
-    () => highlights?.map((highlight) => ({ ...highlight, id: highlight.key })) ?? [],
-    [highlights],
+    () => allHighlights.map((highlight) => ({ ...highlight, id: highlight.key })),
+    [allHighlights],
   )
   const renderPageOverlay = useCallback(
     (context: PageOverlayContext) => (
@@ -130,19 +188,18 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
           onOpen={(id) => open(String(id))}
         />
         <PageNoteMark
-          notes={pageNotes?.filter((note) => note.page === context.pageNumber) ?? []}
+          notes={allNotes.filter((note) => note.page === context.pageNumber)}
           onOpen={open}
-          onOpenPanel={openPanel}
         />
       </>
     ),
-    [layer, pageNotes, activeKey, open, openPanel],
+    [layer, allNotes, activeKey, open],
   )
   const onPageTap = (point: PagePoint) => {
-    const hit = highlights && highlightAt(highlights, point)
+    const hit = highlightAt(allHighlights, point)
     if (hit) open(hit.key)
-    else setActiveKey(null)
-    return Boolean(hit ?? active ?? activeNote)
+    else setOpened(null)
+    return Boolean(hit ?? active ?? activeNote ?? activePublic)
   }
 
   // ---- Selected text --------------------------------------------------------------------------
@@ -154,7 +211,7 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
     const usedKeyboard = document.activeElement?.closest('[data-reader-bar]')
     const [key] = store.addHighlights(selected, color)
     clear()
-    setActiveKey(null)
+    setOpened(null)
     setNotice(null)
     setSpoken('Teks ditandai.')
     // On to what was just made, instead of losing the place.
@@ -180,7 +237,7 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
   const write = (subject: NoteSubject) => {
     reader.current?.hideControls()
     setNotice(null)
-    setActiveKey(null)
+    setOpened(null)
     if (compact) setPanelOpen(false)
     setWriting(subject)
   }
@@ -275,6 +332,7 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
             annotations={annotations}
             drafts={Object.values(drafts)}
             error={isFetching ? null : error}
+            publicLayer={publicLayer}
             onReload={() => void store.refresh()}
             page={page}
             onOpenHighlight={openHighlight}
@@ -325,6 +383,7 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
           <HighlightCard
             key={active.key}
             highlight={active}
+            position={position}
             onColor={(next: HighlightColor) => {
               saveLastColor(next)
               setColor(next)
@@ -345,6 +404,7 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
           <PageNoteCard
             key={activeNote.key}
             note={activeNote}
+            position={position}
             onNote={() => {
               const { id, page } = activeNote
               write({ target: { kind: 'note', id }, page })
@@ -355,6 +415,50 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
             onFocusLost={focusDocument}
           />
         )}
+        {activePublic && (
+          <PublicCard
+            key={activePublic.key}
+            item={activePublic}
+            position={position}
+            onCopy={() => copy('quote' in activePublic ? activePublic.quote : activePublic.body)}
+            onDelete={
+              isAdmin
+                ? () => {
+                    setRemoving(activePublic)
+                    setAsking(true)
+                  }
+                : undefined
+            }
+            onFocusLost={focusDocument}
+          />
+        )}
+        <ConfirmDialog
+          destructive
+          open={isAsking}
+          onClose={() => setAsking(false)}
+          onConfirm={async () => {
+            if (!removing) return
+            const removed = await publicLayer.remove(removing)
+            setOpened(null)
+            const text = removed ? `${describe(removing)} dihapus.` : 'Sudah tidak publik lagi.'
+            showNotice({ tone: 'info', text })
+          }}
+          title={removing ? `Hapus ${describe(removing).toLowerCase()}?` : ''}
+          description={
+            removing && (
+              <>
+                {!('quote' in removing)
+                  ? 'Catatan ini'
+                  : removing.note
+                    ? 'Highlight dan catatannya'
+                    : 'Highlight ini'}{' '}
+                hilang untuk semua orang, juga dari akun {removing.owner.display_name}. Tidak bisa
+                diurungkan.
+              </>
+            )
+          }
+          confirmLabel="Hapus"
+        />
         <NoticeBar notice={notice} hidden={isBarOpen} onClose={closeNotice} />
 
         <NoteSheet
@@ -384,21 +488,23 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
   )
 }
 
+const describe = (item: PublicHighlightItem | PublicNoteItem) =>
+  'quote' in item ? 'Highlight publik' : 'Catatan publik'
+
 interface PageNoteMarkProps {
   notes: readonly PageNoteItem[]
   onOpen: (key: string) => void
-  onOpenPanel: () => void
 }
 
-/** In the corner of a page that has notes of its own; otherwise nobody would find them again. */
-function PageNoteMark({ notes, onOpen, onOpenPanel }: PageNoteMarkProps) {
+/** In the corner of a page that has notes about it; otherwise nobody would find them again. */
+function PageNoteMark({ notes, onOpen }: PageNoteMarkProps) {
   if (notes.length === 0) return null
   return (
     <button
       type="button"
       aria-label={notes.length === 1 ? 'Catatan halaman' : `${notes.length} catatan halaman`}
       className="pointer-events-auto absolute top-0 right-0 grid size-11 place-items-center"
-      onClick={() => (notes.length === 1 ? onOpen(notes[0].key) : onOpenPanel())}
+      onClick={() => onOpen(notes[0].key)}
     >
       <span className="flex h-7 min-w-7 items-center justify-center gap-0.5 rounded-full bg-popover px-1.5 text-xs font-semibold text-primary shadow-sm">
         <NotebookPen aria-hidden="true" className="size-4" />

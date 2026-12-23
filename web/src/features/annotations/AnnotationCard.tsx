@@ -1,14 +1,35 @@
-import { CircleHelp, CloudOff, Copy, Globe, LoaderCircle, Lock, NotebookPen, RotateCw, Trash2 } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleHelp,
+  CloudOff,
+  Copy,
+  Globe,
+  LoaderCircle,
+  Lock,
+  NotebookPen,
+  RotateCw,
+  Trash2,
+} from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/utils'
 import type { HighlightItem, PageNoteItem } from './data/types'
 import { HIGHLIGHT_COLORS, type HighlightColor } from './engine'
+import { keepVisible } from './keep-visible'
 import { Markdown } from './markdown/Markdown'
 import { BarButton, ReaderBar } from './ReaderBar'
 
+/** Among the annotations at the same place, of which only one can be shown. */
+export interface CardPosition {
+  index: number
+  count: number
+  onChange: (index: number) => void
+}
+
 interface CardActions {
+  position?: CardPosition
   onNote: () => void
   onCopy: () => void
   onPublic: (isPublic: boolean) => void
@@ -28,6 +49,7 @@ export function HighlightCard({ highlight, onColor, onRetry, ...actions }: Highl
   useEffect(() => keepVisible(key), [key])
   return (
     <ReaderBar takeFocus label="Highlight" className="flex-col" onFocusLost={actions.onFocusLost}>
+      {actions.position && <CardHeader position={actions.position}>Highlight Anda</CardHeader>}
       {note && <NoteText body={note.body} />}
       {unsaved && (
         <p className="flex items-center gap-2 pt-1 pl-3 text-sm text-destructive">
@@ -93,9 +115,7 @@ export function PageNoteCard({ note, ...actions }: CardActions & { note: PageNot
       className="flex-col"
       onFocusLost={actions.onFocusLost}
     >
-      <p aria-hidden="true" className="px-4 pt-2 text-xs text-muted-foreground">
-        Catatan halaman {note.page}
-      </p>
+      <CardHeader position={actions.position}>Catatan Anda di halaman {note.page}</CardHeader>
       <NoteText body={note.body} />
       <Actions
         {...actions}
@@ -108,7 +128,39 @@ export function PageNoteCard({ note, ...actions }: CardActions & { note: PageNot
   )
 }
 
-function NoteText({ body }: { body: string }) {
+/** Whose annotation this is, and the way to the others at the same place. */
+export function CardHeader({ position, children }: { position?: CardPosition; children: ReactNode }) {
+  return (
+    <div className="flex min-h-9 w-full max-w-md items-center gap-2 pr-1 pl-4 text-xs text-muted-foreground">
+      <p className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{children}</p>
+      {position && (
+        <div className="flex shrink-0 items-center tabular-nums">
+          <Step position={position} by={-1} />
+          {position.index + 1} dari {position.count}
+          <Step position={position} by={1} />
+        </div>
+      )}
+    </div>
+  )
+}
+
+function Step({ position, by }: { position: CardPosition; by: 1 | -1 }) {
+  const { index, count, onChange } = position
+  const Icon = by === 1 ? ChevronRight : ChevronLeft
+  return (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="rounded-full"
+      aria-label={by === 1 ? 'Anotasi berikutnya di sini' : 'Anotasi sebelumnya di sini'}
+      onClick={() => onChange((index + by + count) % count)}
+    >
+      <Icon aria-hidden="true" />
+    </Button>
+  )
+}
+
+export function NoteText({ body }: { body: string }) {
   return (
     <div
       // Can be scrolled, so the keyboard must be able to reach it.
@@ -122,7 +174,7 @@ function NoteText({ body }: { body: string }) {
   )
 }
 
-interface ActionsProps extends Omit<CardActions, 'onFocusLost'> {
+interface ActionsProps extends Omit<CardActions, 'onFocusLost' | 'position'> {
   isPublic: boolean
   unsure: boolean
   noteLabel: string
@@ -173,24 +225,4 @@ function Actions(props: ActionsProps) {
       />
     </div>
   )
-}
-
-const GAP = 16
-/** The controls of phones lie over the pages. */
-const TOOLBAR = 56
-
-/** The card must not cover the highlight it is about. */
-function keepVisible(key: string): void {
-  const mark = document.querySelector<HTMLElement>(`[data-annotation="${key}"] [data-outline]`)
-  const scroller = mark?.closest('.agam-scroller')
-  const card = document.querySelector('[data-reader-bar]')
-  if (!mark || !scroller || !card) return
-  // `scrollIntoView` would also move everything around the pages.
-  const { top, bottom } = mark.getBoundingClientRect()
-  const below = bottom - (card.getBoundingClientRect().top - GAP)
-  const above = top - (scroller.getBoundingClientRect().top + TOOLBAR + GAP)
-  const distance = above < 0 ? above : Math.min(Math.max(0, below), above)
-  if (distance === 0) return
-  const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  scroller.scrollBy({ top: distance, behavior: reduced ? 'auto' : 'smooth' })
 }
