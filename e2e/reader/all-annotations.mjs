@@ -1,0 +1,144 @@
+// The page with all annotations, export and import (AB-035) against the Go server and a browser.
+//   USER_A=mail:password USER_B=mail:password node all-annotations.mjs http://localhost:8080 <bookId>
+// The book needs text on 10 pages; both users have no annotations yet. The address must be
+// APP_BASE_URL of the server.
+import { readFile, writeFile } from 'node:fs/promises'
+import { check, pageReady, run, sleep } from './lib.mjs'
+
+const [base, book = '1'] = process.argv.slice(2)
+const [userA, userB] = [process.env.USER_A, process.env.USER_B].map((user = '') => {
+  const colon = user.indexOf(':')
+  return { email: user.slice(0, colon), password: user.slice(colon + 1) }
+})
+const fits = () => document.documentElement.scrollWidth <= window.innerWidth
+
+await run(async (browser) => {
+  const device = async (user, options) => {
+    const context = await browser.newContext(options)
+    const page = await context.newPage()
+    page.on('pageerror', (error) => check('no page error', false, error.message))
+    await page.goto(`${base}/login`)
+    await page.getByLabel('Email').fill(user.email)
+    await page.getByLabel('Kata sandi', { exact: true }).fill(user.password)
+    await page.keyboard.press('Enter')
+    await page.waitForURL((url) => !url.pathname.startsWith('/login'))
+    return page
+  }
+  const send = (page, method, path, body) =>
+    page.evaluate(
+      async ([method, path, body]) => {
+        const headers = { 'Content-Type': 'application/json' }
+        const response = await fetch(path, { method, headers, body: body && JSON.stringify(body) })
+        return { status: response.status, data: await response.json().catch(() => null) }
+      },
+      [method, path, body],
+    )
+  const phone = { viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true }
+  const book_id = Number(book)
+
+  // ---- An account with something in it --------------------------------------------------------
+  const a = await device(userA, phone)
+  const add = (path, body) => send(a, 'POST', `/api/${path}`, { book_id, ...body })
+  for (let i = 0; i < 70; i++) {
+    const place = { page: 1 + (i % 9), rects: [[0.15, 0.1 + i / 100, 0.5, 0.02]] }
+    const color = ['yellow', 'green', 'blue', 'red'][i % 4]
+    await add('highlights', { ...place, color, quote: `kutipan nomor ${i} tentang angin` })
+  }
+  const last = await add('highlights', {
+    ...{ page: 10, color: 'red', rects: [[0.15, 0.2, 0.5, 0.02]] },
+    ...{ quote: 'pelaut membaca bintang', is_public: true },
+  })
+  const evil = '**rasi** [klik](javascript:alert(1)) <javascript:alert(2)> [a]\n\n[a]: javascript:alert(3)'
+  await send(a, 'POST', '/api/notes', { book_id, highlight_id: last.data.id, body: evil })
+  await add('notes', { page: 4, body: 'soal halaman empat' })
+  await add('bookmarks', { page: 2, label: 'mulai' })
+
+  // ---- The page --------------------------------------------------------------------------------
+  await a.goto(`${base}/annotations`)
+  const links = a.locator('[data-opens]')
+  await links.first().waitFor()
+  check('nothing is wider than 360 px', await a.evaluate(fits))
+  const before = await links.count()
+  await links.last().scrollIntoViewIfNeeded()
+  await a.waitForFunction((n) => document.querySelectorAll('[data-opens]').length > n, before)
+  check('more is loaded while scrolling', (await links.count()) === 72, String(await links.count()))
+  const hrefs = await a.locator('main a').evaluateAll((all) => all.map((link) => link.href))
+  check('no link of a note runs anything', hrefs.every((href) => href.startsWith('http')))
+
+  await a.getByRole('searchbox').fill('bintang')
+  await a.getByText('pelaut membaca bintang').waitFor()
+  await a.waitForURL(/q=bintang/)
+  await a.waitForFunction(() => document.querySelectorAll('[data-opens]').length === 1)
+  check('the search finds the one', true)
+  await a.getByRole('link', { name: 'pelaut membaca bintang' }).tap()
+  await a.waitForURL(/\/read\//)
+  await pageReady(a, 10)
+  const card = a.getByRole('group', { name: 'Highlight', exact: true })
+  await card.waitFor()
+  check('its card opens on its page', /rasi/.test(await card.textContent()))
+  check('the address has no more than the book', new URL(a.url()).search === '')
+  await sleep(600)
+  await a.getByRole('button', { name: /^Kembali/ }).first().tap()
+  await a.waitForURL(/\/annotations\?q=bintang/)
+  await links.first().waitFor()
+  check('and back to the same search', (await links.count()) === 1)
+
+  await a.goto(`${base}/annotations?q=${encodeURIComponent('?!')}`)
+  await a.getByText(/Tanda baca tidak bisa dicari/).waitFor()
+  check('punctuation finds nothing', (await links.count()) === 0)
+  await a.goto(`${base}/annotations?type=note`)
+  await links.first().waitFor()
+  check('notes: of a page and of a highlight', (await links.count()) === 2)
+  await a.getByRole('button', { name: 'Filter, 1 aktif' }).tap()
+  await a.getByRole('dialog').getByRole('button', { name: /./ }).first().waitFor()
+  await sleep(500)
+  check('the filters fit on 360 px', await a.evaluate(fits))
+  await a.keyboard.press('Escape')
+
+  // ---- Export ------------------------------------------------------------------------------------
+  await a.goto(`${base}/annotations?book=${book}`)
+  await a.getByRole('button', { name: 'Export' }).tap()
+  const saving = a.waitForEvent('download')
+  await a.getByRole('button', { name: 'Unduh .md' }).tap()
+  const download = await saving
+  check('the file has a name of its own', /\.md$/.test(download.suggestedFilename()), download.suggestedFilename())
+  const text = await readFile(await download.path(), 'utf8')
+  check('it has everything', /pelaut membaca/.test(text) && /soal halaman/.test(text) && /mulai/.test(text))
+
+  // ---- Import into another account -------------------------------------------------------------
+  const broken = `${await download.path()}-broken.md`
+  await writeFile(broken, text.replace(/"page":10/, '"page":9999'))
+  const b = await device(userB, { viewport: { width: 1280, height: 800 } })
+  await b.goto(`${base}/books/${book}`)
+  await b.getByRole('button', { name: 'Import' }).click()
+  const input = b.getByLabel('Berkas anotasi')
+  await input.setInputFiles(broken)
+  const dialog = b.getByRole('dialog')
+  await dialog.getByText('Tidak bisa diimpor', { exact: true }).waitFor()
+  check('the preview says what is wrong and where', /baris \d+/.test(await dialog.textContent()), (await dialog.textContent()).slice(0, 300))
+  const stored = async () => (await send(b, 'GET', `/api/books/${book}/annotations`)).data
+  check('the preview has stored nothing', (await stored()).highlights.length === 0)
+  await input.setInputFiles(await download.path())
+  await dialog.getByRole('button', { name: 'Import 73 anotasi' }).click()
+  await dialog.getByText('Import selesai').waitFor()
+  const now = await stored()
+  check(
+    'everything is there, and private',
+    now.highlights.length === 71 &&
+      now.page_notes.length === 1 &&
+      now.bookmarks.length === 1 &&
+      now.highlights.every(({ is_public }) => !is_public),
+  )
+  await dialog.getByRole('button', { name: 'Selesai' }).click()
+  await b.getByRole('link', { name: '71 highlight, 2 catatan, 1 bookmark' }).waitFor()
+  check('the page of the book counts them', true)
+  await b.getByRole('button', { name: 'Import' }).click()
+  await b.getByLabel('Berkas anotasi').setInputFiles(await download.path())
+  await dialog.getByText('sudah ada, dilewati').waitFor()
+  check('a second time adds nothing', (await dialog.getByRole('button', { name: /^Import/ }).count()) === 0)
+  await b.getByLabel('Berkas anotasi').setInputFiles({
+    ...{ name: 'lain.md', mimeType: 'text/markdown', buffer: Buffer.from('# bukan export') },
+  })
+  await dialog.getByRole('alert').waitFor()
+  check('another file is refused with a reason', true, await dialog.getByRole('alert').textContent())
+})

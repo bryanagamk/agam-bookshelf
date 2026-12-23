@@ -1,12 +1,13 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookX, ChevronLeft, CloudAlert, LoaderCircle } from 'lucide-react'
-import { useRef } from 'react'
+import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { AnnotatedReader } from '@/features/annotations/AnnotatedReader'
+import { readReaderLink } from '@/features/annotations/reader-link'
 import { currentUserQuery, useCurrentUser } from '@/features/auth/current-user'
 import { cameFromApp } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
@@ -64,7 +65,8 @@ function Book({ userId, bookId }: { userId: number; bookId: number }) {
 function Reader({ userId, bookId, progress }: { userId: number; bookId: number; progress: Progress }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const { state } = useLocation()
+  const { state, search } = useLocation()
+  const [link] = useState(() => readReaderLink(search))
   const reader = useRef<PdfReaderHandle>(null)
   // Only for the title: reading does not wait for it.
   const { data: book } = useQuery({
@@ -82,7 +84,8 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
     initial: progress,
     onMovedElsewhere: (page) => {
       if (reader.current) reader.current.goToPage(page, { offerReturn: true })
-      else target.current = page
+      // The page that was asked for wins.
+      else if (!link) target.current = page
     },
   })
   return (
@@ -95,10 +98,13 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
         src={`/api/books/${bookId}/file`}
         title={book?.title}
         initialPage={progress.page}
+        link={link}
         onLoad={(info) => {
           sync.onLoad(info)
           if (target.current !== null) reader.current?.goToPage(target.current)
           target.current = null
+          // Reloading must open the page where the user is by then.
+          if (link) void navigate({ search: '' }, { replace: true, state })
         }}
         onPageChange={sync.onPageChange}
         onError={(error) => {

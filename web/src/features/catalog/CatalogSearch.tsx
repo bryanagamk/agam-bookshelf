@@ -9,10 +9,14 @@ export function CatalogSearch({
   value,
   onChange,
   className,
+  label = 'Cari buku',
+  placeholder = 'Cari judul, penulis, tag…',
 }: {
   value: string
   onChange: (value: string) => void
   className?: string
+  label?: string
+  placeholder?: string
 }) {
   const [draft, setDraft] = useState(value)
   const [sent, setSent] = useState(value)
@@ -51,8 +55,8 @@ export function CatalogSearch({
       }}
     >
       <SearchField
-        label="Cari buku"
-        placeholder="Cari judul, penulis, tag…"
+        label={label}
+        placeholder={placeholder}
         maxLength={Q_MAX}
         value={draft}
         onChange={setDraft}

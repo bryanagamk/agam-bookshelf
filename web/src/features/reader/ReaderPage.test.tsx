@@ -102,6 +102,15 @@ it('opens the book at the stored page, with its title', async () => {
   expect(props().src).toBe('/api/books/42/file')
 })
 
+it('goes to the page of a link once, then forgets the link', async () => {
+  const { router } = renderPage('/read/42?page=12&highlight=9')
+  await screen.findByText('Halaman awal 87')
+  act(() => props().onLoad!({ page: 87, pageCount: 200 } as never))
+  expect(reader.goToPage.mock.calls).toEqual([[12, { offerReturn: true }]])
+  await waitFor(() => expect(router.state.location.search).toBe(''))
+  expect(router.state.historyAction).toBe('REPLACE')
+})
+
 it('does not open at page 1 when the position cannot be loaded', async () => {
   server.use(
     http.get('*/api/books/:id/progress', () => HttpResponse.json({}, { status: 400 }), {

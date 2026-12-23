@@ -9,6 +9,7 @@ import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { BookAnnotations } from '@/features/annotations-page/BookAnnotations'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
@@ -98,6 +99,7 @@ function Detail({ book }: { book: BookDetail }) {
           <Description text={book.description.trim()} />
           <Facts book={book} />
           <Tags tags={book.tags} />
+          <BookAnnotations book={book} />
         </div>
       </div>
     </article>
@@ -180,12 +182,6 @@ const megabytes = new Intl.NumberFormat('id', { maximumFractionDigits: 1 })
 
 /** Hanya yang diketahui; tidak ada baris kosong. */
 function Facts({ book }: { book: BookDetail }) {
-  const { bookmarks, highlights, notes } = book.my_annotation_counts
-  const marks = [
-    highlights > 0 && `${highlights} highlight`,
-    notes > 0 && `${notes} catatan`,
-    bookmarks > 0 && `${bookmarks} bookmark`,
-  ].filter(Boolean)
   const number = book.series_index === null ? '' : ` #${book.series_index}`
   const facts: [string, ReactNode][] = [
     ['Halaman', book.page_count > 0 && book.page_count],
@@ -209,7 +205,6 @@ function Facts({ book }: { book: BookDetail }) {
     ['Bahasa', book.language && languageName(book.language)],
     ['ISBN', book.isbn],
     ['Ukuran PDF', `${megabytes.format(Math.max(0.1, book.file_size_bytes / 1024 / 1024))} MB`],
-    ['Yang Anda tandai', marks.join(', ')],
   ]
   return (
     <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-4 text-sm max-md:text-left">
