@@ -305,7 +305,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-012 · Litestream & uji restore
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** S · **Depends on** AB-008 · **Status** `In Progress` |
+| **Track** | OPS · **Estimasi** S · **Depends on** AB-008 · **Status** `In Review` |
 | **Deskripsi** | `litestream.yml` (replika ke R2 dengan prefix `db/`, retention, sync interval). Script uji: volume kosong → restore otomatis. |
 | **DoD** | • Data tetap utuh setelah container dan volume dibuat ulang.<br>• Prosedur restore manual tertulis di `docs/runbook.md`. |
 
@@ -326,7 +326,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-015 · API CRUD buku & metadata
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004, AB-005, AB-007 · **Status** `To Do` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004, AB-005, AB-007 · **Status** `In Progress` |
 | **Deskripsi** | `GET /api/books/{id}` (detail + progres user), `PATCH /api/books/{id}` (metadata, penulis, tag, seri), `PUT /api/books/{id}/cover`, `GET /api/books/{id}/delete-impact` (jumlah anotasi, user terdampak, shelf), `DELETE /api/books/{id}` (cascade record + objek R2), `GET /api/books/{id}/enrich`. Sinkronisasi `authors_text`, `tags_text`, dan `books_fts` dalam satu transaksi. Endpoint tulis hanya untuk admin. |
 | **DoD** | • Upsert penulis/tag dan relasi lama dibersihkan.<br>• FTS selalu konsisten (test).<br>• Delete menghapus PDF + cover di storage serta seluruh anotasi semua user.<br>• `delete-impact` mengembalikan angka yang akurat (test dengan data seed).<br>• Reader mendapat 403 di endpoint tulis. |
 
@@ -340,7 +340,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-017 · API katalog & pencarian FTS5
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `Done` |
 | **Deskripsi** | `GET /api/books?q=&sort=newest\|title\|last_read&author=&tag=&series=&cursor=&limit=`, prefix match + `bm25`, sanitasi query FTS, join `reading_progress` untuk `last_read` dan badge progres. Endpoint `GET /api/authors`, `GET /api/tags`, `GET /api/series`, `GET /api/books/continue-reading`. |
 | **DoD** | • p95 < 50 ms di 10.000 buku seed.<br>• Karakter khusus FTS (`"`, `*`, `-`, `:`) tidak menyebabkan 500.<br>• Pagination stabil (tanpa duplikat atau item terlewat). |
 
@@ -354,21 +354,21 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-019 · API progres baca
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Review` |
 | **Deskripsi** | `GET`/`PUT /api/books/{id}/progress` (`page`, `percentage`, `status`, `client_updated_at`), plus `POST` yang kompatibel dengan `sendBeacon`. Last-write-wins; status otomatis `reading` (> 0%) / `finished` (≥ 99%) kecuali di-set manual. |
 | **DoD** | • Update dengan timestamp lebih lama tidak menimpa yang lebih baru (test multi-device).<br>• Validasi `page` ≤ `page_count` dan rentang `percentage`. |
 
 #### AB-020 · API shelves
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `To Do` |
+| **Track** | OPS · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
 | **Deskripsi** | CRUD `/api/shelves`, `POST/DELETE /api/shelves/{id}/books/{bookId}`, `GET /api/shelves/{id}/books` (memakai query katalog). Shelf publik bisa dilihat user lain secara read-only. |
 | **DoD** | • Hanya pemilik yang bisa mengubah shelf (test 403).<br>• Nama shelf unik per user.<br>• Shelf publik milik user lain muncul di daftar. |
 
 #### AB-021 · API bookmark, highlight & notes
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
 | **Deskripsi** | `GET /api/books/{id}/annotations` (semua bookmark, highlight, dan note milik user di buku itu dalam 1 request). CRUD `/api/bookmarks`, `/api/highlights` (page, color, quote, rects, is_public), `/api/notes` (highlight_id opsional, page, body, is_public). Sinkronisasi `highlights_fts` dan `notes_fts`. |
 | **DoD** | • Validasi: `rects` JSON valid dan bernilai 0–1, warna sesuai enum, `page` ≤ `page_count`, maksimal 1 note per highlight, body ≤ 10.000 karakter.<br>• Satu bookmark per halaman (toggle idempoten).<br>• User hanya bisa mengubah anotasinya sendiri.<br>• Memuat 1.000 anotasi < 100 ms. |
 
@@ -442,14 +442,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-031 · Sinkronisasi progres baca (FE)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-011 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-011 · **Status** `In Progress` |
 | **Deskripsi** | Halaman `/read/:bookId`. Hook `useProgressSync`: debounce 5 detik dan kirim saat ganti halaman, flush via `sendBeacon` pada `pagehide`/`visibilitychange`, resume ke halaman terakhir, antrian offline sederhana. |
 | **DoD** | • Device B melanjutkan dari posisi device A.<br>• Maksimal 1 request per 5 detik.<br>• Progres tidak hilang saat tab ditutup. |
 
 #### AB-032 · Highlight engine (text selection → rect)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-011, AB-041 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-011, AB-041 · **Status** `In Review` |
 | **Deskripsi** | Pendekatan seleksi mobile mengikuti hasil spike AB-041. Modul di `web/src/features/annotations/engine`: ubah seleksi teks pada text layer menjadi `{page, quote, rects}` dengan rect **dinormalisasi 0–1** (gabungkan rect per baris, dukung seleksi lintas baris), render layer highlight di slot overlay per halaman dengan 4 warna, hit-testing klik pada highlight. Deteksi halaman tanpa text layer (PDF scan). Dikembangkan dengan state lokal tanpa API. |
 | **DoD** | • Posisi highlight tepat di semua zoom, tema, dan ukuran layar (test visual / snapshot).<br>• Seleksi lintas baris menghasilkan rect rapi tanpa tumpang tindih.<br>• Bekerja dengan seleksi sentuh di mobile.<br>• Halaman tanpa teks menampilkan info "tidak bisa di-highlight". |
 
@@ -537,16 +537,16 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | Done |
 | AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | Done |
 | AB-043 | Penyesuaian kontrak & fondasi Wave 2 | BE-1 | 2 | S | 003, 007, 009 | Done |
-| AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Progress |
+| AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Review |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | In Review |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
-| AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | To Do |
+| AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | In Progress |
 | AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | To Do |
-| AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | In Progress |
+| AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | Done |
 | AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | To Do |
-| AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Progress |
-| AB-020 | API shelves | OPS | 2 | S | 003, 004 | To Do |
-| AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | To Do |
+| AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Review |
+| AB-020 | API shelves | OPS | 2 | S | 003, 004 | In Progress |
+| AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | In Progress |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | To Do |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | To Do |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Review |
@@ -556,8 +556,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | To Do |
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | To Do |
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | To Do |
-| AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | To Do |
-| AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Progress |
+| AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Progress |
+| AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Review |
 | AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | To Do |
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | To Do |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | To Do |
@@ -671,3 +671,15 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-036 (dari AB-017) | `catalog.List` bisa dipakai untuk feed OPDS. |
 | AB-025 (dari AB-017) | Beri debounce pada pencarian. Bila menerima 400 karena cursor, mulai lagi dari halaman pertama. |
 | AB-039 (dari AB-017) | `mmap_size` 64 MB pada koneksi baca mempercepat pencarian paralel, tetapi menaikkan RSS sekitar 30 MB (halaman file). Periksa cara Railway menghitung memori itu, lalu ukur p95 dan putuskan. |
+| AB-031 (dari AB-019) | `client_updated_at` berpresisi detik dan harus lebih baru agar tersimpan: kirim `max(sekarang, terakhir + 1 detik)`, supaya ganti halaman lalu langsung menutup tab tidak hilang. Di dev, buka aplikasi lewat alamat yang sama dengan `APP_BASE_URL`; bila tidak, beacon ditolak 403. Uji `sendBeacon` di Safari iPhone. |
+| AB-037 (dari AB-019) | Jangan memakai `Referrer-Policy: no-referrer` tanpa menguji beacon progres: header `Origin` bisa menjadi `null` dan ditolak 403. |
+| AB-014, AB-015, AB-020, AB-021 (dari AB-013) | `httpx.DecodeJSON` menolak `null`, field ganda, dan nama field beda huruf di tingkat atas. Untuk field yang boleh `null`, pakai tipe dengan `UnmarshalJSON`. Di objek bersarang, keduanya masih diterima. |
+| AB-031 (dari AB-024) | `sendBeacon` tidak lewat client `api`: panggil `confirmSession` lebih dulu supaya progres tidak tersimpan ke akun lain setelah pergantian akun. |
+| AB-033 (dari AB-032) | Pakai `useTextSelection`, `HighlightLayer`, `SelectionBar`, `onPageTap`, dan `highlightAt`; contohnya di `annotations/demo/HighlightDemo.tsx`. Satu seleksi lintas halaman berarti beberapa `createHighlight` (maks. 5): tentukan perilaku bila sebagian gagal. Menandai teks yang sama dua kali membuat dua highlight. |
+| AB-038 (dari AB-032) | Skrip ukur posisi highlight dan seleksi (`t2`, `t4`, `t5`, `t7`) hanya ada di scratchpad sesi: minta agent FE-2 memasukkannya ke `e2e/` sebelum sesi berakhir. |
+| AB-039 (dari AB-012) | Staging wajib punya `LITESTREAM_BUCKET` sendiri. Uji restore di R2 asli dan catat lamanya. Cek jatah request R2: Litestream mengirim ±6 request per menit saat idle. Pertimbangkan `heartbeat-url` Litestream untuk alarm backup. Berkas PDF dan cover tidak punya backup: putuskan bersama pemilik. |
+| AB-025 (dari AB-012, AB-017) | Test web yang menunggu elemen (`routes.test.tsx`, `components.test.tsx`, `PdfReader.test.tsx`) gagal saat mesin sibuk (load ±26) karena batas tunggu bawaan 1 dan 5 detik; semuanya lulus saat diulang. Atur batas tunggu global yang wajar dan cari test yang memang lambat. |
+| AB-033 (dari review AB-032) | Umumkan munculnya tombol **Tandai** ke pembaca layar (live region) dan jaga fokus agar tidak jatuh ke `body` setelah ditekan. Panggil `clear()` hanya bila `take()` menghasilkan draft, supaya seleksi tidak hilang tanpa pesan. |
+| AB-025 (dari review AB-017) | Hasil relevansi bisa memuat buku yang sama di dua halaman bila buku lain ditambah di antaranya: buang id kembar di UI. |
+| AB-039 (dari review AB-017) | Pencarian 8 huruf tunggal masih p95 107–241 ms di mesin sibuk: ukur ulang bersama `mmap_size`. |
+| Kontrak (dari review AB-017) | Belum tercantum: 400 pada `continue-reading`, dan urutan judul yang mengabaikan huruf besar/kecil hanya untuk ASCII. Masukkan ke PR kontrak berikutnya setelah disetujui pemilik. |
