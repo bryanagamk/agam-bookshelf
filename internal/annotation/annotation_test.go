@@ -580,8 +580,9 @@ func TestBookAnnotationsOrder(t *testing.T) {
 	}
 }
 
-// PRD: loading 1,000 annotations takes less than 100 ms. 9 other users have as
-// many in the same book. The race detector makes SQLite many times slower, so
+// PRD: loading 1,000 annotations takes less than 100 ms, the user's own as well
+// as the public ones of others. 9 other users have as many in the same book, and
+// those of one of them are public. The race detector makes SQLite many times slower, so
 // with it there is 1 other user and a higher limit.
 func TestLoadIsFast(t *testing.T) {
 	a := newAPI(t)
@@ -599,11 +600,11 @@ func TestLoadIsFast(t *testing.T) {
 				}
 			}
 			for i := range int64(500) {
-				id, err := insertHighlight(ctx, tx, Highlight{UserID: user, BookID: 1, Page: i%432 + 1, Color: "yellow", Quote: quote, Rects: rects}, a.now)
+				id, err := insertHighlight(ctx, tx, Highlight{UserID: user, BookID: 1, Page: i%432 + 1, Color: "yellow", Quote: quote, Rects: rects, IsPublic: user == siti}, a.now)
 				if err != nil {
 					return err
 				}
-				n := Note{UserID: user, BookID: 1, Page: i%432 + 1, Body: quote}
+				n := Note{UserID: user, BookID: 1, Page: i%432 + 1, Body: quote, IsPublic: user == siti}
 				if i%2 == 0 {
 					n.HighlightID = &id
 				}
@@ -614,18 +615,20 @@ func TestLoadIsFast(t *testing.T) {
 		}
 		return nil
 	})
-	fastest := time.Hour
-	for range 5 {
-		start := time.Now()
-		rec := a.do(budi, "GET", "/books/1/annotations", "")
-		fastest = min(fastest, time.Since(start))
-		if n := strings.Count(rec.Body.String(), `"updated_at"`); rec.Code != 200 || n != 1000 {
-			t.Fatalf("status %d, %d annotations", rec.Code, n)
+	for _, path := range []string{"/books/1/annotations", publicPath} {
+		fastest := time.Hour
+		for range 5 {
+			start := time.Now()
+			rec := a.do(budi, "GET", path, "")
+			fastest = min(fastest, time.Since(start))
+			if n := strings.Count(rec.Body.String(), `"updated_at"`); rec.Code != 200 || n != 1000 {
+				t.Fatalf("%s: status %d, %d annotations", path, rec.Code, n)
+			}
 		}
-	}
-	t.Logf("1,000 annotations in %s", fastest)
-	if fastest > limit {
-		t.Errorf("took %s, want less than %s", fastest, limit)
+		t.Logf("%s: 1,000 annotations in %s", path, fastest)
+		if fastest > limit {
+			t.Errorf("%s took %s, want less than %s", path, fastest, limit)
+		}
 	}
 }
 

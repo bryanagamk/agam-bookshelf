@@ -5,11 +5,15 @@ import { http, HttpResponse } from 'msw'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '@/api/client'
 import { createQueryClient } from '@/app/query-client'
+import { connectSession } from '@/app/session'
+import { toast } from '@/components/toast'
+import { Toaster } from '@/components/Toaster'
 import { resetMockState } from '@/mocks/handlers'
 import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
-import { currentUserQuery, type User } from './current-user'
+import { currentUserQuery, endSession, startSession, type User } from './current-user'
 import { RequireAdmin, RequireUser } from './guards'
 import { Component as LoginPage } from './LoginPage'
 import { resetPasswordSuggestion } from './password-suggestion'
@@ -154,6 +158,52 @@ describe('guards', () => {
   })
 })
 
+describe('notifications of the previous account', () => {
+  const OLD = 'Disimpan ke “Rahasia Budi”'
+  const budi = { ...me('reader'), id: 41 }
+  const other = { ...budi, id: 42, display_name: 'Siti' }
+
+  afterEach(async () => {
+    toast.dismiss()
+    // sonner menyimpannya di luar React, jadi bisa muncul lagi di test berikutnya.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+  })
+
+  it.each<[string, (page: ReturnType<typeof renderPage>) => unknown]>([
+    ['someone signs in', ({ queryClient }) => startSession(queryClient, other)],
+    ['the user signs out', () => endSession()],
+    [
+      'another tab switched accounts',
+      ({ queryClient }) => {
+        server.use(http.get('*/api/auth/me', () => HttpResponse.json(other)))
+        return queryClient.fetchQuery({ ...currentUserQuery, staleTime: 0 })
+      },
+    ],
+    [
+      'the session expired',
+      async ({ router, queryClient }) => {
+        server.use(http.get('*/api/shelves', reply('getMe', 401)))
+        const disconnect = connectSession(router, queryClient)
+        await api.GET('/api/shelves')
+        disconnect()
+      },
+    ],
+  ])('close when %s', async (_when, change) => {
+    const page = renderPage('/', budi)
+    render(<Toaster />)
+    act(() => {
+      toast.success(OLD)
+      toast.error(`Gagal. ${OLD}`)
+    })
+    await screen.findByText(OLD)
+    // Di kartunya dan di region alert.
+    expect(screen.getAllByText(`Gagal. ${OLD}`)).toHaveLength(2)
+    await act(async () => void (await change(page)))
+    // Lebih cepat dari notifikasi yang menutup sendiri.
+    await waitFor(() => expect(screen.queryByText(/Rahasia Budi/)).toBeNull(), { timeout: 2000 })
+  })
+})
+
 describe('password suggestion', () => {
   it('shows only for a password an admin chose, and stays closed', async () => {
     const { router } = renderPage('/', me('initialPassword'))
@@ -195,7 +245,9 @@ describe('profile', () => {
     await user.clear(name)
     await user.type(name, ' Budi Santoso {Enter}')
     await waitFor(() =>
-      expect(queryClient.getQueryData(currentUserQuery.queryKey)?.display_name).toBe('Budi Santoso'),
+      expect(queryClient.getQueryData(currentUserQuery.queryKey)?.display_name).toBe(
+        'Budi Santoso',
+      ),
     )
     expect(sent.mock.calls).toEqual([[{ display_name: 'Budi Santoso' }]])
   })
@@ -220,9 +272,9 @@ describe('profile', () => {
 
     await user.type(next, '-tapi-cukup{Enter}')
     await waitFor(() =>
-      expect(
-        queryClient.getQueryData(currentUserQuery.queryKey)?.password_change_suggested,
-      ).toBe(false),
+      expect(queryClient.getQueryData(currentUserQuery.queryKey)?.password_change_suggested).toBe(
+        false,
+      ),
     )
     expect(sent).toHaveBeenCalledWith({
       current_password: 'dari-admin',

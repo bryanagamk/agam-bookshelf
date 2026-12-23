@@ -105,11 +105,7 @@ func (c *checker) rects(raw json.RawMessage) json.RawMessage {
 		c.reason = string(mdcodec.ReasonInvalidRects)
 		return nil
 	}
-	compact, err := json.Marshal(rects)
-	if err != nil {
-		panic(err) // the numbers are finite
-	}
-	return compact
+	return marshalRects(rects)
 }
 
 // parseRects has the rules of mdcodec.Decode, which a test compares.

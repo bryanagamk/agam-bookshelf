@@ -126,10 +126,12 @@ function Detail({ book }: { book: BookDetail }) {
 /** Ke rak tempat buku ini dibuka, selama raknya masih terlihat oleh akun ini. */
 function Back() {
   const from = originOf(useLocation().state)
-  const { data } = useQuery({ ...shelvesQuery, enabled: from !== undefined })
+  const { data, isPending } = useQuery({ ...shelvesQuery, enabled: from !== undefined })
+  // Sebelum daftar raknya ada, belum diketahui ke mana tombol ini menuju.
+  const isUnknown = from !== undefined && isPending
   const shelf = data?.find(({ id }) => shelfPath(id) === from)
   return (
-    <div className="mb-4 md:mb-6">
+    <div className={cn('mb-4 md:mb-6', isUnknown && 'invisible')}>
       <BackLink to={shelf ? shelfPath(shelf.id) : '/'}>{shelf?.name ?? 'Katalog'}</BackLink>
     </div>
   )
