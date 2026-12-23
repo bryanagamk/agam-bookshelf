@@ -82,7 +82,7 @@ await run(async (browser) => {
   await a.keyboard.press('Escape')
   await card.waitFor({ state: 'detached' })
   await a.touchscreen.tap(180, 480) // shows the controls
-  await a.locator('.agam-toolbar, header').getByRole('button', { name: /^Kembali/ }).first().tap()
+  await a.getByRole('link', { name: 'Kembali ke detail buku' }).tap()
   await a.waitForURL(/\/annotations\?q=bintang/)
   await links.first().waitFor()
   check('and back to the same search', (await links.count()) === 1)
