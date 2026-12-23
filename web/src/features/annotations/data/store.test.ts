@@ -472,7 +472,8 @@ describe('drafts', () => {
     type(one, first, 'dari tab satu')
     type(two, second, 'dari tab dua')
     await one.saveNote(first, 'dari tab satu', false)
-    expect(two.draftOf(second)?.body).toBe('dari tab dua')
+    // As after a reload.
+    expect(drafts((await open()).store).map(({ body }) => body)).toEqual(['dari tab dua'])
     await two.saveNote(second, 'dari tab dua', false)
     expect(backend.data.page_notes.map(({ body }) => body)).toEqual(['dari tab satu', 'dari tab dua'])
   })
@@ -564,7 +565,7 @@ describe('unsent highlights', () => {
 
   it('are sent once when the reader opens again while they are on their way', async () => {
     const first = await open()
-    const answer = backend.holdAnswers()
+    const answer = backend.holdAnswers(true)
     first.store.addHighlights([draft(1)], 'yellow')
     await settle()
     const store = annotationStore(first.client, USER.id, BOOK)
