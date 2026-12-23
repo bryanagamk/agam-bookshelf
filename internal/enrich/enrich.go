@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/config"
 )
@@ -177,12 +178,17 @@ func (s search) effective() EffectiveQuery {
 
 // searchWords removes the query syntax of both providers from s, so that a
 // title such as `Go: "The Good" (1-2) OR else` is searched for as plain words.
+// Words without letters and digits, such as a dash, are dropped: nothing matches
+// them.
 func searchWords(s string) string {
 	words := strings.FieldsFunc(s, func(r rune) bool {
 		return r <= ' ' || strings.ContainsRune(`+-&|!(){}[]^"~*?:\/<>=,;`, r)
 	})
 	kept := words[:0]
 	for _, w := range words {
+		if !strings.ContainsFunc(w, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsNumber(r) }) {
+			continue
+		}
 		if w == "AND" || w == "OR" || w == "NOT" || w == "TO" {
 			w = strings.ToLower(w)
 		}
