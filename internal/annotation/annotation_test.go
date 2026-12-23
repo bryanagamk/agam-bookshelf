@@ -58,7 +58,7 @@ type interleaved struct {
 }
 
 func (q interleaved) QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error) {
-	rows, err := q.Queryer.QueryContext(ctx, query, args...) //nolint:sqlclosecheck // the caller closes them
+	rows, err := q.Queryer.QueryContext(ctx, query, args...)
 	q.after()
 	return rows, err
 }
