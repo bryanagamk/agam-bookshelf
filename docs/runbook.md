@@ -1,6 +1,7 @@
 # Runbook: backup, restore, dan gangguan database
 
-Untuk siapa pun yang mengoperasikan Agam Bookshelf. Bagian deploy dan rollback ditambahkan di AB-039.
+Untuk siapa pun yang mengoperasikan Agam Bookshelf. Deploy pertama, variabel environment, dan kembali ke
+versi sebelumnya ada di [panduan deploy ke Railway](deploy-railway.md).
 
 **Status uji.** Semua perintah di blok `sh` di bawah sudah dijalankan dengan image production di Docker, dengan MinIO
 sebagai pengganti R2. Railway dan R2 asli belum tersedia; yang baru bisa diuji di sana ditandai **[AB-039]** dan
