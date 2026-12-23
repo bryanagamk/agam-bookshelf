@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestDecodeJSON(t *testing.T) {
@@ -38,6 +39,7 @@ func TestDecodeJSON(t *testing.T) {
 		{"repeated", jsonType, `{"name":"x","name":"y"}`, 422, `"fields":{"name":"field ganda"}`},
 		{"null", jsonType, `{"name":null}`, 422, `"fields":{"name":"tidak boleh null"}`},
 		{"null pointer", jsonType, `{"optional":null}`, 422, `"fields":{"optional":"tidak boleh null"}`},
+		{"null time pointer", jsonType, `{"time":null}`, 422, `"fields":{"time":"tidak boleh null"}`},
 		{"nullable", jsonType, `{"nullable":null}`, 0, ""},
 		{"unknown nested", jsonType, `{"nested":{"y":1}}`, 422, `"fields":{"nested":`},
 		{"all problems", jsonType, `{"name":1,"n":"x"}`, 422, `"fields":{"n":"tipe data salah","name":"tipe data salah"}`},
@@ -54,6 +56,7 @@ func TestDecodeJSON(t *testing.T) {
 
 				Optional *string         `json:"optional"`
 				Nullable json.RawMessage `json:"nullable"`
+				Time     *time.Time      `json:"time"`
 				Nested   struct {
 					X int `json:"x"`
 				} `json:"nested"`
