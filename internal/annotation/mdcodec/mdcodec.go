@@ -24,11 +24,11 @@ const (
 	// FormatVersion is the only supported value of `agam_annotations`.
 	FormatVersion = 1
 	// MaxBytes is the largest file Decode accepts.
-	MaxBytes = 1 << 20
+	MaxBytes = 5 << 20
 
 	// maxFrontMatterBytes limits the front-matter from the opening "---" up to and
 	// including the closing one. A YAML tree takes over 100 times the size of its
-	// source, so 1 MB of front-matter would need about 200 MB of memory.
+	// source, so 5 MB of front-matter would need about 1 GB of memory.
 	maxFrontMatterBytes = 64 << 10
 	// maxMetaChars is where Encode cuts off the title and the display name, which
 	// are informational. The API allows 500 and 50. Escaping takes at most 6 bytes
@@ -186,7 +186,7 @@ func (e *FileError) Is(target error) bool {
 
 // File-level errors.
 var (
-	ErrTooLarge           = &FileError{Code: "payload_too_large", Message: "Ukuran file melebihi batas 1 MB."}
+	ErrTooLarge           = &FileError{Code: "payload_too_large", Message: "Ukuran file melebihi batas 5 MB."}
 	ErrInvalidFormat      = &FileError{Code: "invalid_format", Message: "File bukan export anotasi Agam Bookshelf yang valid."}
 	ErrUnsupportedVersion = &FileError{Code: "unsupported_format_version", Message: "Versi format anotasi tidak didukung."}
 )
@@ -204,11 +204,18 @@ func crlfToLF(s string) string {
 	if !strings.Contains(s, "\r\n") {
 		return s
 	}
-	lines := strings.Split(s, "\n")
-	for i := range lines[:len(lines)-1] {
-		lines[i] = strings.TrimRight(lines[i], "\r")
+	var b strings.Builder
+	b.Grow(len(s))
+	for {
+		line, rest, more := strings.Cut(s, "\n")
+		if !more {
+			b.WriteString(line)
+			return b.String()
+		}
+		b.WriteString(strings.TrimRight(line, "\r"))
+		b.WriteByte('\n')
+		s = rest
 	}
-	return strings.Join(lines, "\n")
 }
 
 var newlinesToSpaces = strings.NewReplacer("\r\n", " ", "\n", " ", "\r", " ")

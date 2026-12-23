@@ -2,10 +2,13 @@ package mdcodec
 
 import (
 	"errors"
+	"fmt"
 	"maps"
 	"reflect"
 	"regexp"
 	"runtime"
+	"runtime/debug"
+	"runtime/metrics"
 	"strings"
 	"testing"
 	"time"
@@ -60,7 +63,7 @@ func TestFileErrors(t *testing.T) {
 		}
 	}
 	if _, err := Decode([]byte(front + strings.Repeat("x", MaxBytes-len(front)))); err != nil {
-		t.Errorf("exactly 1 MB: %v", err)
+		t.Errorf("exactly at the limit: %v", err)
 	}
 }
 
@@ -244,23 +247,26 @@ func TestPreview(t *testing.T) {
 }
 
 // Files up to the size limit that are built to be expensive must not be. The
-// time limit is far above the normal time (see BenchmarkDecodeHostile) because
-// CI runs this with the race detector on shared machines. The allocation limit
-// is an upper bound for the memory that one Decode can hold.
+// worst ones measured take 52 MB, with and without the race detector: a file of
+// nothing but broken comments, whose errors are all kept. The time limit is far
+// above the normal time (see BenchmarkDecodeHostile) because CI runs this with
+// the race detector on shared machines.
 func TestHostileInputIsCheap(t *testing.T) {
-	const maxAlloc = 40 << 20
+	const maxPeak = 70 << 20
 	for name, data := range hostileFiles() {
-		var before, after runtime.MemStats
-		runtime.ReadMemStats(&before)
 		start := time.Now()
-		_, err := Decode(data)
-		d := time.Since(start)
-		runtime.ReadMemStats(&after)
-		if d > 20*time.Second {
+		var err error
+		peak := peakHeap(func() any {
+			var f *File
+			f, err = Decode(data)
+			return f
+		})
+		t.Logf("%s: peak %d MB, %v", name, peak>>20, time.Since(start).Round(time.Millisecond))
+		if d := time.Since(start); d > 20*time.Second {
 			t.Errorf("%s: took %v", name, d)
 		}
-		if n := after.TotalAlloc - before.TotalAlloc; n > maxAlloc {
-			t.Errorf("%s: allocated %d MB", name, n>>20)
+		if peak > maxPeak {
+			t.Errorf("%s: peak %d MB, limit %d MB", name, peak>>20, maxPeak>>20)
 		}
 		if errors.Is(err, ErrTooLarge) {
 			t.Errorf("%s: too large to be a useful test", name)
@@ -268,10 +274,46 @@ func TestHostileInputIsCheap(t *testing.T) {
 		if name == "YAML alias bomb" && err != nil { // it must be parsed to prove anything
 			t.Errorf("%s: %v", name, err)
 		}
-		if tooBig := strings.HasSuffix(name, ", 1 MB"); tooBig != isFrontMatterTooLarge(err) {
+		if tooBig := strings.HasSuffix(name, ", whole file"); tooBig != isFrontMatterTooLarge(err) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+}
+
+// peakHeap returns the most memory that f and its result keep alive at a time,
+// in addition to what is there before. Garbage does not count, so the result
+// does not depend on when the collector runs: it runs after every 5% of growth
+// here, and the live heap it finds is what is compared. A peak between two
+// collections can be missed, but not by more than that.
+func peakHeap(f func() any) int64 {
+	defer debug.SetGCPercent(debug.SetGCPercent(5))
+	live := func() int64 {
+		s := []metrics.Sample{{Name: "/gc/heap/live:bytes"}}
+		metrics.Read(s)
+		return int64(s[0].Value.Uint64())
+	}
+	runtime.GC()
+	before := live()
+	peak := before
+	stop, stopped := make(chan struct{}), make(chan struct{})
+	go func() {
+		defer close(stopped)
+		for {
+			peak = max(peak, live())
+			select {
+			case <-stop:
+				return
+			case <-time.After(200 * time.Microsecond):
+			}
+		}
+	}()
+	result := f()
+	runtime.GC()
+	close(stop)
+	<-stopped
+	peak = max(peak, live())
+	runtime.KeepAlive(result)
+	return peak - before
 }
 
 func isFrontMatterTooLarge(err error) bool {
@@ -327,7 +369,7 @@ func hostileFiles() map[string][]byte {
 	// A YAML case is used twice: filling the file, and filling the largest
 	// front-matter that is still parsed.
 	yaml := func(name string, s func(fill func(string) string) string) {
-		for size, room := range map[string]int{"1 MB": room, "64 KB": maxFrontMatterBytes - len(front) - 32} {
+		for size, room := range map[string]int{"whole file": room, "64 KB": maxFrontMatterBytes - len(front) - 32} {
 			src := s(func(s string) string { return strings.Repeat(s, room/len(s)) })
 			files["YAML "+name+", "+size] = []byte(strings.Replace(front, "\n---", "\n"+src+"\n---", 1))
 		}
@@ -347,18 +389,25 @@ func hostileFiles() map[string][]byte {
 		"unclosed comment, spaces":      body("<!-- agam:note " + fill(" ")),
 		"comment openings":              body(fill("<!-- ") + "agam:"),
 		"closed comments, one line":     body(fill(`<!-- agam:note {} -->`)),
-		"unknown kinds":                 body(fill("<!-- agam:a -->\n")),
+		"unknown kinds":                 body(fill("<!--agam:a-->\n")),
+		"malformed comments":            body(fill("<!--agam:a-->x\n")),
+		"notes without page":            body(fill("<!--agam:note{}-->\na\n")),
 		"highlights, blank lines":       body(fill("> a\n<!-- agam:highlight {} -->\n\n\n\n")),
 		"valid bookmarks":               body(fill("- Halaman 1 — a <!-- agam:bookmark {\"page\":1} -->\n")),
 		"valid notes":                   body(fill("<!-- agam:note {\"page\":1} -->\na\n")),
 		"valid highlights":              body(fill("> a\n<!-- agam:highlight {\"page\":1,\"color\":\"red\",\"rects\":[[0,0,1,1]]} -->\n")),
 		"one long quote":                body(fill("> a\n") + "<!-- agam:highlight {} -->"),
+		"quote of empty lines":          body(fill(">\n") + "<!-- agam:highlight {} -->"),
+		"note of empty lines":           body("<!-- agam:note {\"page\":1} -->\n" + fill("\r\n")),
+		"note of short words":           body("<!-- agam:note {\"page\":1} -->\n" + fill("a ")),
 		"newlines":                      body(fill("\n")),
 		"links":                         body("<!-- agam:note {\"page\":1} -->\n" + fill("](#") + ")"),
 		"links with spaces":             body("<!-- agam:note {\"page\":1} -->\n" + fill("](#"+strings.Repeat(" ", 1000)) + ")"),
 		"nested JSON":                   body("<!-- agam:note " + fill("[") + " -->"),
 		"nested JSON, malformed":        body(`<!-- agam:note {"a":` + fill("[") + " --> x"),
 		"many rects":                    body("> a\n" + `<!-- agam:highlight {"page":1,"color":"red","rects":[` + fill("[0,0,0,0],") + "[0,0,0,0]]} -->"),
+		"rect with many numbers":        body("> a\n" + `<!-- agam:highlight {"page":1,"color":"red","rects":[[0` + fill(",0") + "]]} -->"),
+		"many JSON fields":              body("<!-- agam:note {" + jsonFields(room) + `"page":1} -->`),
 		"backslashes":                   body("<!-- agam:note {\"page\":1} -->\n" + fill(`\`) + "#"),
 	})
 	files["YAML alias bomb"] = []byte(strings.Replace(front, "\n---", "\n"+bomb+"---", 1))
@@ -374,6 +423,14 @@ func hostileFiles() map[string][]byte {
 	yaml("flow keys", func(fill func(string) string) string { return "a: {" + fill("a,") })
 	yaml("long plain scalar", func(fill func(string) string) string { return "a: " + fill("x ") })
 	return files
+}
+
+func jsonFields(size int) string {
+	var b strings.Builder
+	for i := 0; b.Len() < size-40; i++ {
+		fmt.Fprintf(&b, `"%x":1,`, i)
+	}
+	return b.String()
 }
 
 func manyKeys(size int) string {
