@@ -21,6 +21,7 @@ import (
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
+	"github.com/bryanagamk/agam-bookshelf/internal/book"
 	"github.com/bryanagamk/agam-bookshelf/internal/config"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/server"
@@ -53,8 +54,8 @@ func main() {
 
 // run opens everything, serves until ctx is done or a signal arrives, and closes
 // everything again. The deferred calls run on every way out, in this order:
-// storage, session cleanup, database. openStorage is a parameter so that tests
-// can make it fail.
+// storage cleanup, storage, session cleanup, database. openStorage is a parameter
+// so that tests can make it fail.
 func run(ctx context.Context, log *slog.Logger, openStorage storageOpener) (err error) {
 	// After the first signal stop() restores the default behaviour, so a second
 	// one kills the process at once.
@@ -104,7 +105,8 @@ func run(ctx context.Context, log *slog.Logger, openStorage storageOpener) (err 
 	if deps.Storage, closeStorage, err = openStorage(cfg, log); err != nil {
 		return err
 	}
-	defer closeStorage() // before the database
+	defer closeStorage()                 // before the database
+	defer book.StartCleanup(ctx, deps)() // before the storage
 
 	spa, built := web.FS()
 	if !built {

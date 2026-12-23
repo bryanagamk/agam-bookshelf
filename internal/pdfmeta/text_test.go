@@ -84,8 +84,8 @@ func TestChooseTitle(t *testing.T) {
 		{"From XMP", "From Info", "f.pdf", "From XMP"},
 		{"untitled", "From Info", "f.pdf", "From Info"},
 		{"", "Microsoft Word - skripsi_final.docx", "Skripsi Budi.pdf", "Skripsi Budi"},
-		{"", "", "", fallbackTitle},
-		{"", "", ".pdf", fallbackTitle},
+		{"", "", "", FallbackTitle},
+		{"", "", ".pdf", FallbackTitle},
 	}
 	for _, tt := range tests {
 		if got := chooseTitle(tt.xmp, tt.info, tt.file); got != tt.want {

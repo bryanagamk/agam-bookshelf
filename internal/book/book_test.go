@@ -20,6 +20,7 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
+	"github.com/bryanagamk/agam-bookshelf/internal/config"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/db/dbtest"
 	"github.com/bryanagamk/agam-bookshelf/internal/enrich"
@@ -32,6 +33,7 @@ type env struct {
 	h     http.Handler
 	db    *db.DB
 	store *flakyStorage
+	deps  *app.Deps
 	log   *bytes.Buffer
 }
 
@@ -40,6 +42,7 @@ type flakyStorage struct {
 	storage.Storage
 	putErr, deleteErr error
 	afterPut          func()
+	beforeCopy        func() error
 }
 
 func (s *flakyStorage) Delete(ctx context.Context, key string) error {
@@ -51,22 +54,28 @@ func (s *flakyStorage) Delete(ctx context.Context, key string) error {
 
 func newEnv(t *testing.T, client *enrich.Client) *env {
 	t.Helper()
+	return newEnvWith(t, client, dbtest.New(t))
+}
+
+func newEnvWith(t *testing.T, client *enrich.Client, database *db.DB) *env {
+	t.Helper()
 	local, err := storage.NewLocalFS(storage.LocalFSOptions{Dir: t.TempDir(), BaseURL: "http://localhost/_storage"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = local.Close() })
-	e := &env{T: t, db: dbtest.New(t), store: &flakyStorage{Storage: local}, log: &bytes.Buffer{}}
+	e := &env{T: t, db: database, store: &flakyStorage{Storage: local}, log: &bytes.Buffer{}}
 	if client == nil {
 		client = &enrich.Client{OpenLibraryURL: "http://127.0.0.1:1"} // must not be asked
 	}
 	r := chi.NewRouter()
-	deps := &app.Deps{DB: e.db, Storage: e.store, Logger: slog.New(slog.NewTextHandler(e.log, nil))}
+	deps := &app.Deps{Config: &config.Config{MaxUploadMB: 1}, DB: e.db, Storage: e.store, Logger: slog.New(slog.NewTextHandler(e.log, nil))}
+	e.deps = deps
 	register(r, deps, client)
 	catalog.Register(r, deps)
 	e.h = r
 	for id := 1; id <= 3; id++ {
-		e.exec("INSERT INTO users (id, email, password_hash) VALUES (?, ?, '')", id, fmt.Sprintf("u%d@example.com", id))
+		e.exec("INSERT OR IGNORE INTO users (id, email, password_hash) VALUES (?, ?, '')", id, fmt.Sprintf("u%d@example.com", id))
 	}
 	t.Cleanup(func() { dbtest.CheckFTS(t, e.db) }) // runs before the database is closed
 	return e
@@ -197,7 +206,7 @@ func (e *env) count(query string, args ...any) (n int) {
 func (e *env) objects() []string {
 	e.Helper()
 	keys := []string{}
-	for _, prefix := range []string{storage.BooksPrefix, storage.CoversPrefix} {
+	for _, prefix := range []string{storage.BooksPrefix, storage.CoversPrefix, storage.UploadsPrefix} {
 		for info, err := range e.store.List(context.Background(), prefix) {
 			if err != nil {
 				e.Fatal(err)
