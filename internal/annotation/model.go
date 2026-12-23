@@ -1,8 +1,9 @@
 // Package annotation serves the bookmarks, highlights and notes of users
-// (/api/books/{bookId}/annotations, /api/bookmarks, /api/highlights, /api/notes).
+// (/api/books/{bookId}/annotations and its /public, /api/bookmarks, /api/highlights, /api/notes).
 //
 //   - model.go: the API types and the queries that load them
 //   - store.go: access rules and writes, for use inside db.Write
+//   - public.go: the public annotations of others, and their moderation
 //   - validate.go: checks that need no database. Everything that passes them
 //     can be exported and imported again (see package mdcodec)
 //   - handlers.go: HTTP
