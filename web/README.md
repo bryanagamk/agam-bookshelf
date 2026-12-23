@@ -96,6 +96,18 @@ tipis di layar lebar. Halaman menambah kontrol lewat `toolbarStart`, `toolbarEnd
 `ReaderPanel` untuk panel (samping di desktop, sheet di ponsel). Contoh lengkap dengan bookmark dan
 highlight: `src/app/dev/desain/ReaderPreview.tsx`.
 
+## Highlight
+
+Mesinnya di `src/features/annotations/engine`; coba di `/dev/highlight` (hanya dev, tanpa API).
+
+- `useTextSelection(root)` mengikuti seleksi bawaan browser dan membulatkannya ke kata. `take()`
+  memberi satu `{ page, quote, rects }` **per halaman**, siap untuk `createHighlight`.
+- Hasilnya semua atau tidak sama sekali: `status` selain `ready` berarti lebih dari 5 halaman,
+  melewati batas kontrak (10.000 karakter, 200 kotak), atau halaman di tengah belum dimuat.
+- `HighlightLayer` menggambar lewat `renderPageOverlay`. Ia tidak menangkap pointer, supaya teks di
+  bawahnya tetap bisa diseleksi. Ketukan dicari dengan `onPageTap` + `highlightAt`.
+- Baris dalam `quote` disambung dengan spasi. Kata yang terpenggal di ujung baris tidak disatukan.
+
 ## Pratinjau desain
 
 Hanya ada di dev server, dengan data contoh dan tanpa API: `/_desain/katalog` (juga

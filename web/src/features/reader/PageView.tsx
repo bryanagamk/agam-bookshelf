@@ -194,6 +194,7 @@ export const PageView = memo(function PageView(props: PageViewProps) {
       aria-label={`Halaman ${pageNumber}`}
       aria-busy={!painted && !failed}
       data-page-number={pageNumber}
+      data-text-layer-status={textLayerStatus}
       className="agam-page"
       style={{
         top: box.top,

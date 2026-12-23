@@ -167,6 +167,29 @@ describe('PdfReader', () => {
     expect(page?.contains(last!.textLayer)).toBe(true)
   })
 
+  it('keeps the pages between both ends of a selection, up to a limit', async () => {
+    await open({ initialPage: 10 })
+    const pageElement = (n: number) => document.querySelector(`[data-page-number="${n}"]`)!
+    const select = (from: number, to: number) => {
+      document.getSelection()!.setBaseAndExtent(pageElement(from), 0, pageElement(to), 1)
+      act(() => void document.dispatchEvent(new Event('selectionchange')))
+    }
+    select(9, 9)
+    const field = screen.getByRole('textbox', { name: /Lompat ke halaman/ })
+    const goTo = (page: number) => {
+      act(() => field.focus())
+      fireEvent.change(field, { target: { value: String(page) } })
+      fireEvent.submit(field)
+    }
+    goTo(13)
+    expect(mountedPages()).toEqual([9, 12, 13, 14])
+    select(9, 13)
+    expect(mountedPages()).toEqual([9, 10, 11, 12, 13, 14])
+    select(9, 14)
+    expect(mountedPages()).toEqual([9, 12, 13, 14])
+    document.getSelection()!.removeAllRanges()
+  })
+
   it('closes the old document when src changes and when unmounting', async () => {
     const { rerender, unmount } = await open()
     destroy.mockClear()
@@ -437,6 +460,19 @@ describe('PdfReader on phones', () => {
     expect(controls().dataset.visible).toBe('false')
     fireEvent.click(documentRegion())
     expect(controls().dataset.visible).toBe('true')
+  })
+
+  it('offers taps on a page to the caller first', async () => {
+    const onPageTap = vi.fn(() => true)
+    await open({ onPageTap })
+    const chrome = document.querySelector<HTMLElement>('.agam-chrome')!
+    const scroller = screen.getByRole('region', { name: 'Isi dokumen' })
+    fireEvent.click(scroller, { clientX: 500, clientY: 212, detail: 1 })
+    expect(onPageTap).toHaveBeenCalledWith(expect.objectContaining({ page: 1, x: 0.5 }))
+    expect(chrome.dataset.visible).toBe('true')
+    onPageTap.mockReturnValue(false)
+    fireEvent.click(scroller, { clientX: 500, clientY: 212, detail: 1 })
+    expect(chrome.dataset.visible).toBe('false')
   })
 
   it('goes to a typed page and back', async () => {

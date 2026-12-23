@@ -31,6 +31,7 @@ import {
   MAX_ZOOM,
   PAGE_GAP,
   pageLeft,
+  pagePointAt,
   pageScale,
   smallestZoom,
   stepZoom,
@@ -38,6 +39,7 @@ import {
   type Anchor,
   type FocalPoint,
   type Layout,
+  type PagePoint,
   type Size,
   type Zoom,
 } from './layout'
@@ -48,7 +50,7 @@ import { resolveDestination } from './pdf/destination'
 import type { PdfjsModule } from './pdf/pdfjs'
 import type { ReaderPreferences, ReaderTheme } from './preferences'
 import { OpenPanelsContext, useIsCompactReader } from './reader-place'
-import { trackTextSelection } from './textSelection'
+import { MAX_SELECTED_PAGES, trackTextSelection } from './textSelection'
 import { chapterAt, useOutlinePages } from './useOutlinePages'
 
 export interface PdfReaderHandle {
@@ -88,6 +90,7 @@ interface DocumentViewProps {
   onPreferencesChange: (change: Partial<ReaderPreferences>) => void
   onPageChange?: (page: number, pageCount: number) => void
   renderPageOverlay?: RenderPageOverlay
+  onPageTap?: (point: PagePoint) => boolean
   toolbarStart?: ReactNode
   toolbarEnd?: ReactNode
   actions?: ReactNode
@@ -115,6 +118,7 @@ export function DocumentView({
   onPreferencesChange,
   onPageChange,
   renderPageOverlay,
+  onPageTap,
   toolbarStart,
   toolbarEnd,
   actions,
@@ -421,7 +425,11 @@ export function DocumentView({
     const next = enlarged ? normal : Math.min(size * DOUBLE_TAP_ZOOM, MAX_ZOOM)
     zoomAround(at.point, x, y, next)
   })
-  const onTap = useEffectEvent(() => {
+  const onTap = useEffectEvent((x: number, y: number) => {
+    const scroller = scrollerRef.current
+    const scroll = scroller && { left: scroller.scrollLeft, top: scroller.scrollTop }
+    const point = layout && scroll && pagePointAt(layout, scroll, x, y)
+    if (point && onPageTap?.(point)) return
     if (compact) setChrome((old) => (old.visible ? HIDDEN : SHOWN))
     // Without a pointer to hover the top edge, a tap is the way out.
     else if (focusMode && isTouchDevice()) setFocusMode(false)
@@ -432,7 +440,7 @@ export function DocumentView({
     if (!scrollerRef.current) return
     return trackGestures(scrollerRef.current, {
       onSwipe: (action) => onSwipe(action),
-      onTap: () => onTap(),
+      onTap: (x, y) => onTap(x, y),
       onDoubleTap: (x, y) => onDoubleTap(x, y),
       onPinchStart: (x, y) => onPinchStart(x, y),
       onPinch: (x, y, ratio) => onPinch(x, y, ratio),
@@ -491,8 +499,15 @@ export function DocumentView({
     const top = scrollTopFor(layout, position.anchor, container.height)
     const { first, last } = visiblePages(layout, top, container.height, OVERSCAN)
     mounted = Array.from({ length: last - first + 1 }, (_, index) => first + index)
-    // Unmounting an end of the text selection would drop the selection.
-    const pinned = selectedPages.filter((n) => n < first || n > last)
+    // Unmounting an end of the text selection would drop the selection; without the pages in
+    // between, their text would be missing from it.
+    const from = Math.min(...selectedPages)
+    const span = selectedPages.length > 0 ? Math.max(...selectedPages) - from + 1 : 0
+    const selected =
+      span <= MAX_SELECTED_PAGES
+        ? Array.from({ length: span }, (_, index) => from + index)
+        : selectedPages
+    const pinned = selected.filter((n) => n < first || n > last)
     mounted = [...mounted, ...pinned].sort((a, b) => a - b)
   }
 
@@ -569,7 +584,11 @@ export function DocumentView({
             onScroll={onScroll}
           >
             {layout && (
-              <div className="agam-content" style={{ width: layout.width, height: layout.height }}>
+              <div
+                className="agam-content"
+                data-page-count={pageCount}
+                style={{ width: layout.width, height: layout.height }}
+              >
                 {mounted.map((n) => {
                   const box = layout.pages[n - 1]
                   return (

@@ -1,5 +1,7 @@
 export const TEXT_LAYER_CLASS = 'agam-text-layer'
 export const END_OF_CONTENT_CLASS = 'agam-end-of-content'
+/** A selection across more pages than this does not keep the pages in between mounted. */
+export const MAX_SELECTED_PAGES = 5
 
 /**
  * Keeps native text selection stable on absolutely positioned text spans. Without it, dragging
@@ -18,6 +20,7 @@ export function trackTextSelection(
   const { signal } = controller
   let pointerDown = false
   let previous: Range | null = null
+  holdDragAnchor(root, signal)
 
   const layers = () => root.querySelectorAll<HTMLElement>(`.${TEXT_LAYER_CLASS}`)
   const fillerOf = (layer: Element) => layer.querySelector<HTMLElement>(`.${END_OF_CONTENT_CLASS}`)
@@ -104,6 +107,63 @@ export function trackTextSelection(
   window.addEventListener('blur', release, { signal })
   document.addEventListener('selectionchange', onSelectionChange, { signal })
   return () => controller.abort()
+}
+
+/**
+ * Chromium loses the start of some mouse drags, also on plain text: it places the caret from the
+ * exact pointer position but compares it with the position in whole pixels. When the edge of a
+ * letter lies between the two, every move starts a new, empty selection where the pointer is.
+ * Happens to a few percent of drags on screens with fractional positions. Puts the start back.
+ */
+function holdDragAnchor(root: HTMLElement, signal: AbortSignal) {
+  let pressedOn: Element | null = null
+  let anchor: { node: Node; offset: number } | null = null
+
+  root.addEventListener(
+    'mousedown',
+    (event) => {
+      anchor = null
+      // Double and triple clicks select by word and line, where the start may move.
+      const plain = event.button === 0 && event.detail <= 1 && !event.shiftKey
+      const target = event.target as Element
+      pressedOn = plain && target.closest(`.${TEXT_LAYER_CLASS} span`) ? target : null
+    },
+    { signal },
+  )
+  document.addEventListener(
+    'mousemove',
+    () => {
+      if (!pressedOn || anchor) return
+      // Still the caret of the press: the browser handles this move after its listeners.
+      const selection = document.getSelection()
+      const node = selection?.anchorNode
+      if (selection?.isCollapsed && node && pressedOn.contains(node)) {
+        anchor = { node, offset: selection.anchorOffset }
+      } else {
+        pressedOn = null
+      }
+    },
+    { signal },
+  )
+  document.addEventListener(
+    'selectionchange',
+    () => {
+      const selection = document.getSelection()
+      const { anchorNode, anchorOffset, focusNode } = selection ?? {}
+      if (!pressedOn || !anchor || !selection?.isCollapsed || !focusNode) return
+      if (anchorNode === anchor.node && anchorOffset === anchor.offset) return
+      if (!anchor.node.isConnected) return
+      selection.setBaseAndExtent(anchor.node, anchor.offset, focusNode, selection.focusOffset)
+    },
+    { signal },
+  )
+  const release = () => {
+    pressedOn = null
+  }
+  // The last selectionchange of a drag comes after the button was released.
+  const releaseSoon = () => setTimeout(release)
+  document.addEventListener('mouseup', releaseSoon, { signal })
+  window.addEventListener('blur', release, { signal })
 }
 
 let nativeSupport: boolean | undefined

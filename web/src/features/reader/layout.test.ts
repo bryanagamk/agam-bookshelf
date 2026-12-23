@@ -14,6 +14,7 @@ import {
   type Size,
   focalPointAt,
   pageLeft,
+  pagePointAt,
   type Zoom,
 } from './layout'
 
@@ -153,5 +154,22 @@ describe('focalPointAt', () => {
       x: 0,
       y: 0,
     })
+  })
+})
+
+describe('pagePointAt', () => {
+  const size = { width: 600, height: 800 }
+  const layout = computeLayout(3, () => size, 'fit-width', { width: 1000, height: 700 })
+  const { top, width, height } = layout.pages[1]
+
+  it('gives fractions of the page under the point', () => {
+    const scroll = { left: 0, top }
+    const point = pagePointAt(layout, scroll, pageLeft(layout, 2) + width / 4, height / 2)
+    expect(point).toEqual({ page: 2, x: 0.25, y: 0.5, width, height })
+  })
+
+  it('finds nothing next to and between pages', () => {
+    expect(pagePointAt(layout, { left: 0, top }, 2, 50)).toBeNull()
+    expect(pagePointAt(layout, { left: 0, top: top - PAGE_GAP / 2 }, 500, 0)).toBeNull()
   })
 })

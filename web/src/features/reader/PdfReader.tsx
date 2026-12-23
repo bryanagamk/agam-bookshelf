@@ -6,7 +6,7 @@ import { PortalContainerProvider } from '@/components/ui/portal-container'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { DocumentView, type PdfReaderHandle } from './DocumentView'
-import { clampPage, type Size } from './layout'
+import { clampPage, type PagePoint, type Size } from './layout'
 import type { RenderPageOverlay } from './PageView'
 import { READER_ERROR_TEXT, toReaderError, type ReaderError } from './pdf/errors'
 import { loadPdfjs, type PdfjsModule } from './pdf/pdfjs'
@@ -43,6 +43,11 @@ export interface PdfReaderProps {
    * Keep the function stable (`useCallback`): a new one re-renders every overlay.
    */
   renderPageOverlay?: RenderPageOverlay
+  /**
+   * A single tap or click on a page that did not select text. Return true when it was meant for
+   * something drawn on the page; the reader then leaves its controls alone.
+   */
+  onPageTap?: (point: PagePoint) => boolean
   /** Extra controls at both ends of the top of the reader. Build them with `ReaderAction`. */
   toolbarStart?: ReactNode
   toolbarEnd?: ReactNode
