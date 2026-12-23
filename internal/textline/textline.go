@@ -34,7 +34,7 @@ func Clean(s *string, minimum, maximum int) (problem string) {
 		return "tidak boleh berisi baris baru atau karakter kontrol"
 	case strings.ContainsFunc(*s, changesDirection):
 		return "tidak boleh berisi karakter pengatur arah teks"
-	case !strings.ContainsFunc(*s, visible):
+	case !strings.ContainsFunc(*s, Visible):
 		return "tidak boleh hanya berisi karakter yang tidak terlihat"
 	case blank(first) || blank(last):
 		return "tidak boleh diawali atau diakhiri karakter yang tidak terlihat"
@@ -50,9 +50,9 @@ func changesDirection(r rune) bool {
 	return r >= '\u202a' && r <= '\u202e' || r >= '\u2066' && r <= '\u2069'
 }
 
-// visible reports whether r shows something on its own, unlike a zero-width space
+// Visible reports whether r shows something on its own, unlike a zero-width space
 // or a combining mark.
-func visible(r rune) bool {
+func Visible(r rune) bool {
 	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) && !blank(r)
 }
 
