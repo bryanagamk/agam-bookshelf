@@ -24,7 +24,7 @@ export function Component() {
       {!/^[1-9]\d{0,14}$/.test(bookId) ? (
         <BookNotFound />
       ) : (
-        user && <Book key={bookId} userId={user.id} bookId={Number(bookId)} />
+        user && <Book key={`${user.id}/${bookId}`} userId={user.id} bookId={Number(bookId)} />
       )}
     </main>
   )

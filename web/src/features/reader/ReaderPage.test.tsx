@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
+import { TooltipProvider } from '@/components/ui/tooltip'
 import { currentUserQuery, startSession, type User } from '@/features/auth/current-user'
 import { writeSessionMarker } from '@/features/auth/session-marker'
 import { mockOperations } from '@/mocks/handlers.generated'
@@ -27,7 +28,12 @@ vi.mock('./PdfReader', async () => {
           ? { goToPage: reader.goToPage, hideControls: () => {}, focusDocument: () => {} }
           : (null as unknown as PdfReaderHandle),
       )
-      return <p>Halaman awal {props.initialPage}</p>
+      return (
+        <>
+          <p>Halaman awal {props.initialPage}</p>
+          <TooltipProvider>{props.toolbarStart}</TooltipProvider>
+        </>
+      )
     },
   }
 })
@@ -267,4 +273,16 @@ it('sends the last page when going back to the book', async () => {
   act(() => props().onPageChange?.(90, 320))
   await act(() => router.navigate('/books/42'))
   await waitFor(() => expect(requests).toContain('PUT 42 90'))
+})
+
+it.each([
+  ['to where the user came from', { fromApp: true }, '/?q=laut'],
+  ['to the book when opened from outside', null, '/books/42'],
+])('goes back %s', async (_, state, expected) => {
+  const { router } = renderPage('/?q=laut')
+  await act(() => router.navigate('/read/42', { state }))
+  await screen.findByText('Halaman awal 87')
+  await userEvent.click(screen.getByRole('link', { name: 'Kembali ke detail buku' }))
+  await screen.findByText('Halaman lain')
+  expect(router.state.location.pathname + router.state.location.search).toBe(expected)
 })

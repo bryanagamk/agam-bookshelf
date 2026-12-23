@@ -8,12 +8,16 @@ export NODE_PATH=$(npm root -g)
 pnpm --dir web dev                                        # terminal lain
 node e2e/reader/highlight.mjs http://127.0.0.1:5173
 USER_A=surel:sandi USER_B=surel:sandi node e2e/reader/progress.mjs http://localhost:8080 1
+USER_A=surel:sandi USER_B=surel:sandi node e2e/reader/annotations.mjs http://localhost:8080 1
 ```
 
 - `highlight.mjs` (AB-032): ujung kotak dibanding posisi kata yang sebenarnya, untuk beberapa jarak
   baris, putaran, dan ukuran layar; seret mouse tidak pernah kosong; fokus keyboard terlihat.
 - `progress.mjs` (AB-031): pindah perangkat, laju permintaan, tab ditutup, luring, ganti akun.
   Perlu server Go dengan buku berkas asli; alamatnya harus sama dengan `APP_BASE_URL`.
+- `annotations.mjs` (AB-033): highlight, catatan, dan bookmark di dua perangkat, luring, sebagian
+  gagal, sesi habis, papan ketik ponsel (disimulasikan), dan 1.000 highlight. Server seperti di atas;
+  bukunya minimal 10 halaman berteks dan kedua akun belum punya anotasi di sana.
 - `sample-pdf.mjs` membuat PDF yang letak setiap katanya diketahui, tanpa dependensi.
 
 Hanya Chromium. Safari iPhone dan ponsel asli tetap perlu diuji dengan tangan.

@@ -246,6 +246,34 @@ await run(async (browser) => {
     data.highlights.some(({ note }) => note?.body === 'ditulis di kereta'),
   )
 
+  // ---- One of two pages fails -------------------------------------------------------------------
+  let posts = 0
+  await again.route('**/api/highlights', (route) =>
+    route.request().method() === 'POST' && ++posts === 2 ? route.abort() : route.fallback(),
+  )
+  await button(again, 'Halaman berikutnya').click()
+  await pageReady(again, 9)
+  await again.evaluate(() => {
+    const words = (number) => {
+      const layer = document.querySelector(`[data-page-number="${number}"] .agam-text-layer`)
+      const walker = document.createTreeWalker(layer, NodeFilter.SHOW_TEXT)
+      const nodes = []
+      for (let node = walker.nextNode(); node; node = walker.nextNode())
+        if (node.data.trim().length > 10) nodes.push(node)
+      return nodes
+    }
+    getSelection().setBaseAndExtent(words(8).at(-1), 0, words(9)[1], 8)
+  })
+  await button(again, /^Tandai/, false).click()
+  await again.getByText('belum tersimpan', { exact: false }).first().waitFor()
+  data = await stored(again)
+  check('one part of a selection over two pages is saved', data.highlights.length === 4)
+  await button(again, 'Coba lagi').first().click()
+  await sleep(700)
+  data = await stored(again)
+  check('trying again adds only the other', data.highlights.length === 5, data.highlights.length)
+  await again.unrouteAll()
+
   // ---- The keyboard of a phone --------------------------------------------------------------------
   await tapMark(phone, 0)
   await button(phone, 'Catatan').click()
@@ -261,7 +289,34 @@ await run(async (browser) => {
     return { top: field.top, save: save.bottom, visible: innerHeight - 300 }
   })
   check('field and button stay above the keyboard', above.top > 0 && above.save <= above.visible, above)
-  await phone.reload()
+  await phone.keyboard.press('Escape')
+  await sleep(500)
+  const moved = await phone.evaluate(
+    () => document.querySelector('.agam-reader').getBoundingClientRect().top,
+  )
+  check('nothing but the pages has scrolled', moved === 0, moved)
+
+  // ---- Signed out while writing -----------------------------------------------------------------
+  await tapMark(phone, 0)
+  await button(phone, 'Catatan').click()
+  await phone.getByLabel('Isi catatan').fill('sebelum sesi habis')
+  await phone.context().clearCookies()
+  await button(phone, 'Simpan').click()
+  await phone.waitForURL(/login/)
+  await phone.getByLabel('Email').fill(userA.email)
+  await phone.getByLabel('Kata sandi', { exact: true }).fill(userA.password)
+  await phone.keyboard.press('Enter')
+  await phone.waitForURL(/read/)
+  await phone.waitForSelector('[data-page-number][aria-busy="false"]')
+  await sleep(500)
+  await phone.touchscreen.tap(180, 640)
+  await sleep(500)
+  if (!(await button(phone, 'Anotasi').isVisible())) await phone.touchscreen.tap(180, 640)
+  await button(phone, 'Anotasi').click()
+  check(
+    'after logging in again the text is there',
+    await button(phone, /sebelum sesi habis/, false).isVisible(),
+  )
 
   // ---- Another account ----------------------------------------------------------------------------
   const other = await device(userB)
