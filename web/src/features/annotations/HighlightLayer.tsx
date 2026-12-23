@@ -61,7 +61,8 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
               />
             ))}
           </span>
-          {note && <NoteMark mark={marginMark(context, rects[0])} context={context} bounds={bounds} />}
+          {/* Where there is room is only known with the text. */}
+          {note && context.textLayerStatus !== 'loading' && <NoteMark mark={marginMark(context, rects[0])} context={context} bounds={bounds} />}
           {/* Around the text, never over it. */}
           {boxes.map((box, index) => (
             <span

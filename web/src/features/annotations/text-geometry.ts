@@ -6,6 +6,10 @@ interface Piece extends Edges {
   turn: number
 }
 
+/** Scanned text is often a little askew; what is turned further, like a watermark, is no line. */
+const MAX_SKEW = 15
+const isAskew = (angle: number) => Math.abs(angle - Math.round(angle / 90) * 90) > MAX_SKEW
+
 const quarterTurns = (angle: number) => ((Math.round(angle / 90) % 4) + 4) % 4
 /** The places are fractions, so they stay right when the page is zoomed. */
 const measured = new WeakMap<HTMLElement, Piece[]>()
@@ -19,34 +23,39 @@ function piecesOf({ viewport, textLayer, textLayerStatus }: PageOverlayContext):
   const spans = textLayer.querySelectorAll<HTMLElement>('span:not(.markedContent)')
   const pieces = [...spans].flatMap((span) => {
     const { left, top, right, bottom } = span.getBoundingClientRect()
-    if (left === right || top === bottom || !span.textContent?.trim()) return []
+    // pdf.js writes no `--rotate` for level text.
+    const angle = viewport.rotation + (parseFloat(span.style.getPropertyValue('--rotate')) || 0)
+    if (left === right || top === bottom || !span.textContent?.trim() || isAskew(angle)) return []
     return {
       left: (left - box.left) / box.width,
       top: (top - box.top) / box.height,
       right: (right - box.left) / box.width,
       bottom: (bottom - box.top) / box.height,
-      // pdf.js writes no `--rotate` for level text.
-      turn: quarterTurns(
-        viewport.rotation + (parseFloat(span.style.getPropertyValue('--rotate')) || 0),
-      ),
+      turn: quarterTurns(angle),
     }
   })
   measured.set(textLayer, pieces)
   return pieces
 }
 
-/** Clockwise quarter turns of the text under a rect: a label may differ from the rest of the page. */
+/**
+ * Clockwise quarter turns of the text under a rect: a label may differ from the rest of the page.
+ * The pieces vote, each by how well it fits: a large watermark lies under everything, but its box is
+ * neither as small as the rect nor its line as thin.
+ */
 export function turnAt(context: PageOverlayContext, [x, y, w, h]: Rect): number {
-  let most = 0
-  let turn = quarterTurns(context.viewport.rotation)
-  for (const piece of piecesOf(context)) {
-    const width = Math.min(x + w, piece.right) - Math.max(x, piece.left)
-    const height = Math.min(y + h, piece.bottom) - Math.max(y, piece.top)
-    if (width <= 0 || height <= 0 || width * height <= most) continue
-    most = width * height
-    turn = piece.turn
+  const votes = [0, 0, 0, 0]
+  for (const { left, top, right, bottom, turn } of piecesOf(context)) {
+    const width = Math.min(x + w, right) - Math.max(x, left)
+    const height = Math.min(y + h, bottom) - Math.max(y, top)
+    if (width <= 0 || height <= 0) continue
+    const common = width * height
+    const all = w * h + (right - left) * (bottom - top) - common
+    const [line, own] = turn % 2 ? [right - left, w] : [bottom - top, h]
+    votes[turn] += (common / all) * (Math.min(line, own) / Math.max(line, own))
   }
-  return turn
+  const most = Math.max(...votes)
+  return most > 0 ? votes.indexOf(most) : quarterTurns(context.viewport.rotation)
 }
 
 export interface MarginMark {
