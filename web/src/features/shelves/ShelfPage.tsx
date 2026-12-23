@@ -1,13 +1,14 @@
 import {
   infiniteQueryOptions,
   keepPreviousData,
+  skipToken,
   useInfiniteQuery,
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
 import { BookOpen, CloudAlert, FolderX } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
@@ -16,13 +17,15 @@ import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { bookPath } from '@/features/book/book'
+import type { BookDetail } from '@/features/book/queries'
 import { BookBrowser } from '@/features/catalog/BookBrowser'
 import { BookItemsSkeleton } from '@/features/catalog/BookItems'
 import { isFiltering, type CatalogParams } from '@/features/catalog/catalog-params'
 import { useCatalogView } from '@/features/catalog/catalog-view'
 import { Notice } from '@/features/catalog/Notice'
 import { useCatalogParams } from '@/features/catalog/use-catalog-params'
-import { openedFrom } from '@/lib/came-from-app'
+import { openedFrom, originOf } from '@/lib/came-from-app'
 import { shelfBooksKey, shelfPath, shelvesQuery, type Shelf } from './queries'
 
 /** Pemilik rak saja yang membutuhkannya. */
@@ -152,18 +155,23 @@ function ShelfContent({ shelf }: { shelf: Shelf }) {
           view={view}
           onView={setView}
           shelf={shelf.is_owner ? shelf : undefined}
-          linkState={openedFrom(shelfPath(shelf.id), shelf.name)}
+          linkState={openedFrom(shelfPath(shelf.id))}
         />
       )}
     </>
   )
 }
 
-const Back = () => (
-  <div className="mb-2 md:mb-4">
-    <BackLink to="/shelves">Rak</BackLink>
-  </div>
-)
+/** Ke buku tempat rak ini dibuka, selama bukunya masih tersimpan di cache. */
+function Back() {
+  const id = Number(originOf(useLocation().state)?.match(/^\/books\/(\d+)$/)?.[1])
+  const { data: book } = useQuery<BookDetail>({ queryKey: ['books', id], queryFn: skipToken })
+  return (
+    <div className="mb-2 md:mb-4">
+      <BackLink to={book ? bookPath(id) : '/shelves'}>{book?.title ?? 'Rak'}</BackLink>
+    </div>
+  )
+}
 
 function Loading() {
   const [view] = useCatalogView()

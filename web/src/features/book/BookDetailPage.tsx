@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { BookX, CloudAlert, FolderPlus } from 'lucide-react'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
 import { BookCover } from '@/components/BookCover'
@@ -12,7 +12,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
-import { openedFrom } from '@/lib/came-from-app'
+import { openedFrom, originOf } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
 import { bookPath } from './book'
@@ -122,11 +122,17 @@ function Detail({ book }: { book: BookDetail }) {
   )
 }
 
-const Back = () => (
-  <div className="mb-4 md:mb-6">
-    <BackLink to="/">Katalog</BackLink>
-  </div>
-)
+/** Ke rak tempat buku ini dibuka, selama raknya masih terlihat oleh akun ini. */
+function Back() {
+  const from = originOf(useLocation().state)
+  const { data } = useQuery({ ...shelvesQuery, enabled: from !== undefined })
+  const shelf = data?.find(({ id }) => shelfPath(id) === from)
+  return (
+    <div className="mb-4 md:mb-6">
+      <BackLink to={shelf ? shelfPath(shelf.id) : '/'}>{shelf?.name ?? 'Katalog'}</BackLink>
+    </div>
+  )
+}
 
 const catalogPath = (filter: 'author' | 'tag' | 'series', value: string) =>
   `/?${new URLSearchParams({ [filter]: value }).toString()}`
@@ -237,7 +243,7 @@ function Facts({ book }: { book: BookDetail }) {
             <li key={shelf.id} className="min-w-0">
               <Link
                 to={shelfPath(shelf.id)}
-                state={openedFrom(bookPath(book.id), book.title)}
+                state={openedFrom(bookPath(book.id))}
                 className={cn(LINK, 'relative after:absolute after:-inset-x-2 after:-inset-y-3.5')}
               >
                 {shelf.name}

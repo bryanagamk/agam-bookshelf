@@ -59,7 +59,7 @@ export function ShelfMenu({ book, shelf, defaultOpen = false, children }: ShelfM
             <>
               <DropdownMenuItem
                 onSelect={() => {
-                  save.mutate({ shelf, on: false })
+                  save.mutate({ shelf, on: false, isListed: true })
                   // Bukunya, beserta tombol ini, hilang dari daftar.
                   setTimeout(focusMain)
                 }}
