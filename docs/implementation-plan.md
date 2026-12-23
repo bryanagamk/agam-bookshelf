@@ -726,3 +726,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-037 (dari AB-023) | Cek `Origin` harus mencakup import: `text/plain` bisa dikirim lintas situs tanpa preflight, dan sekarang hanya `SameSite=Lax` yang melindunginya. |
 | AB-039 (dari AB-023) | Import terburuk (5 MB berisi catatan sangat pendek) menahan tulisan lain ±4 detik di mesin pengembangan: ukur lagi di Railway. |
 | Penyatuan kode (dari AB-023) | `rateLimiter` di `internal/annotation` adalah salinan dari `internal/book`, dan `matchQuery` salinan dari `internal/catalog`. |
+| Kontrak (dari PR #35) | Menunggu persetujuan pemilik: `users.yaml` menyebut email disimpan dalam huruf kecil; tambahkan bahwa bentuk Unicode-nya juga disamakan (NFC). |
+| AB-023 (dari PR #35) | Saat digabung dengan PR #35, bentrokan di `internal/user/handlers.go` diselesaikan dengan versi PR #35. |
