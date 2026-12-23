@@ -1,3 +1,4 @@
+import { NotebookPen } from 'lucide-react'
 import type { PageOverlayContext } from '@/features/reader'
 import { cn } from '@/lib/utils'
 import type { HighlightColor } from './engine/color'
@@ -10,6 +11,7 @@ export interface PageHighlight {
   color: HighlightColor
   quote: string
   rects: Rect[]
+  note?: object | null
 }
 
 interface HighlightLayerProps {
@@ -32,7 +34,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
   return highlights
     .filter((highlight) => highlight.page === context.pageNumber)
     .sort((a, b) => comparePosition(a.rects[0], b.rects[0])) // the order of the Tab key
-    .map(({ id, color, quote, rects }) => {
+    .map(({ id, color, quote, rects, note }) => {
       const active = id === activeId
       const bounds = boundsOf(rects)
       const boxes = rects.map((rect) => boxStyle(rect, bounds))
@@ -40,7 +42,8 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
         <button
           key={id}
           type="button"
-          aria-label={`Highlight: ${shorten(quote)}`}
+          data-annotation={id}
+          aria-label={`Highlight${note ? ' dengan catatan' : ''}: ${shorten(quote)}`}
           aria-pressed={active}
           // As large as the highlight: the browser scrolls to this box when it gets the focus.
           className="group/mark pointer-events-none absolute outline-none"
@@ -57,6 +60,14 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
               />
             ))}
           </span>
+          {note && (
+            <span
+              className="absolute flex size-4 -translate-x-1/4 -translate-y-3/5 items-center justify-center rounded-full bg-popover text-popover-foreground shadow-sm"
+              style={noteCorner(boxes)}
+            >
+              <NotebookPen aria-hidden="true" className="size-2.5" />
+            </span>
+          )}
           {/* Around the text, never over it. */}
           {boxes.map((box, index) => (
             <span
@@ -82,6 +93,12 @@ function boundsOf(rects: readonly Rect[]): Rect {
   const right = Math.max(...rects.map(([x, , w]) => x + w))
   const bottom = Math.max(...rects.map(([, y, , h]) => y + h))
   return [left, top, right - left, bottom - top]
+}
+
+/** At the end of the last line, where a footnote would be. */
+function noteCorner(boxes: ReturnType<typeof boxStyle>[]) {
+  const { left, width, top } = boxes[boxes.length - 1]
+  return { left: `calc(${left} + ${width})`, top }
 }
 
 const percent = (value: number) => `${+(value * 100).toFixed(4)}%`

@@ -15,7 +15,6 @@ import type {
   NoteTarget,
   Notice,
   OutboxEntry,
-  PageNoteItem,
 } from './types'
 
 /** Rects of the same words differ a little with the zoom. As a fraction of the page. */
@@ -71,9 +70,7 @@ export class AnnotationStore {
   readonly queryKey: readonly unknown[]
   readonly outbox: LocalRecord<OutboxEntry>
   readonly drafts: LocalRecord<NoteDraft>
-  /** Set by the reader that is open. */
-  onNotice: (notice: Notice) => void = () => {}
-
+  #onNotice: (notice: Notice) => void = () => {}
   readonly #client: QueryClient
   readonly #userId: number
   readonly #bookId: number
@@ -110,6 +107,14 @@ export class AnnotationStore {
       ({ target, body, page }) =>
         typeof target === 'object' && typeof body === 'string' && typeof page === 'number',
     )
+  }
+
+  /** Where messages go: to the reader that is open. */
+  listen(onNotice: (notice: Notice) => void): () => void {
+    this.#onNotice = onNotice
+    return () => {
+      this.#onNotice = () => {}
+    }
   }
 
   // ---- Reading --------------------------------------------------------------------------------
@@ -462,10 +467,10 @@ export class AnnotationStore {
     if (quiet || errors.length === 0 || errors.some(isSessionOver)) return
     const refused = errors.find(isRefused)
     if (refused) {
-      this.onNotice({ tone: 'error', text: `Highlight gagal disimpan. ${errorMessage(refused)}` })
+      this.#onNotice({ tone: 'error', text: `Highlight gagal disimpan. ${errorMessage(refused)}` })
       return
     }
-    this.onNotice({
+    this.#onNotice({
       tone: 'error',
       text:
         errors.length === 1
@@ -663,7 +668,7 @@ export class AnnotationStore {
       (error: unknown) => {
         if (hasStatus(error, 404)) {
           options.gone()
-          this.onNotice({ tone: 'info', text: options.goneText })
+          this.#onNotice({ tone: 'info', text: options.goneText })
           return
         }
         if (read() !== value) return // changed again meanwhile
@@ -697,12 +702,12 @@ export class AnnotationStore {
     const undo = async () => {
       if (await removed) options.restore()
     }
-    this.onNotice({ tone: 'info', text, action: { label: 'Urungkan', run: () => void undo() } })
+    this.#onNotice({ tone: 'info', text, action: { label: 'Urungkan', run: () => void undo() } })
   }
 
   #noticeFailure(text: string, error: unknown, again: () => void): void {
     if (isSessionOver(error)) return
-    this.onNotice({
+    this.#onNotice({
       tone: 'error',
       text: `${text} ${errorMessage(error)}`,
       action: isRefused(error) ? undefined : { label: 'Coba lagi', run: again },
@@ -789,5 +794,3 @@ const notFound = () =>
 
 /** Not `crypto.randomUUID`, which is missing without HTTPS. */
 const newKey = () => `x${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`
-
-export const pageNoteTarget = ({ id }: PageNoteItem): NoteTarget => ({ kind: 'note', id })

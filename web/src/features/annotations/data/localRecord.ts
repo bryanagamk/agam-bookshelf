@@ -41,8 +41,7 @@ export class LocalRecord<T extends object> {
 
   remove(name: string): void {
     if (!this.#entries[name]) return
-    const { [name]: _, ...rest } = this.#read()
-    this.#write(rest)
+    this.#write(Object.fromEntries(Object.entries(this.#read()).filter(([key]) => key !== name)))
   }
 
   /** Another tab may have written since. */

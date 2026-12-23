@@ -24,7 +24,7 @@ async function open(userId = USER.id) {
   const client = createQueryClient()
   startSession(client, { ...USER, id: userId })
   const store = new AnnotationStore(client, userId, BOOK)
-  store.onNotice = (notice) => notices.push(notice)
+  store.listen((notice) => notices.push(notice))
   await client.fetchQuery({ queryKey: store.queryKey, queryFn: () => store.load() })
   const view = () => store.view(client.getQueryData(store.queryKey)!, store.outbox.snapshot())
   return { client, store, view }

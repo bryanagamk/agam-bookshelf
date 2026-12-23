@@ -24,7 +24,7 @@ vi.mock('./PdfReader', async () => {
       reader.props = props
       useImperativeHandle(props.ref, () =>
         reader.open
-          ? { goToPage: reader.goToPage, hideControls: () => {} }
+          ? { goToPage: reader.goToPage, hideControls: () => {}, focusDocument: () => {} }
           : (null as unknown as PdfReaderHandle),
       )
       return <p>Halaman awal {props.initialPage}</p>

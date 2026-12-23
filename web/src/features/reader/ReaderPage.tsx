@@ -1,15 +1,16 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { BookX, ChevronLeft, CloudAlert, LoaderCircle } from 'lucide-react'
 import { useRef } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
+import { AnnotatedReader } from '@/features/annotations/AnnotatedReader'
 import { currentUserQuery, useCurrentUser } from '@/features/auth/current-user'
+import { cameFromApp } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import type { PdfReaderHandle } from './DocumentView'
-import { PdfReader } from './PdfReader'
 import type { Progress } from './progress/progressSync'
 import { useProgressSync, useStoredProgress } from './progress/useProgressSync'
 import { ReaderAction } from './ReaderAction'
@@ -62,6 +63,8 @@ function Book({ userId, bookId }: { userId: number; bookId: number }) {
 
 function Reader({ userId, bookId, progress }: { userId: number; bookId: number; progress: Progress }) {
   const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const { state } = useLocation()
   const reader = useRef<PdfReaderHandle>(null)
   // Only for the title: reading does not wait for it.
   const { data: book } = useQuery({
@@ -85,8 +88,10 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
   return (
     <>
       <h1 className="sr-only">{title}</h1>
-      <PdfReader
+      <AnnotatedReader
         ref={reader}
+        userId={userId}
+        bookId={bookId}
         src={`/api/books/${bookId}/file`}
         title={book?.title}
         initialPage={progress.page}
@@ -103,7 +108,16 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
         }}
         toolbarStart={
           <ReaderAction asChild icon={ChevronLeft} label="Kembali ke detail buku">
-            <Link to={`/books/${bookId}`} />
+            {/* Like `BackLink`: to where the user came from, with its filters and position. */}
+            <Link
+              to={`/books/${bookId}`}
+              onClick={(event) => {
+                const newTab = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
+                if (newTab || !cameFromApp(state)) return
+                event.preventDefault()
+                void navigate(-1)
+              }}
+            />
           </ReaderAction>
         }
       />
