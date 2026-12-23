@@ -1,15 +1,18 @@
 # PRD: Agam Bookshelf — Modern Single-Service PDF Library
 
-> **Versi:** 2.1 · **Diperbarui:** 2026-12-22
+> **Versi:** 2.2 · **Diperbarui:** 2026-12-23
 > **Perubahan dari v1:** hanya mendukung **PDF**; tambah fitur **bookmark, highlight & notes** (termasuk anotasi publik dan export/import Markdown); keputusan teknis terbuka dikunci (lihat §7).
 > **Perubahan v2.1:** aturan duplikat, PDF berpassword, hapus buku/user, import parsial, display name, durasi session, angka batas, domain production (D17–D25).
+> **Perubahan v2.2:** hasil wawancara sebelum Wave 2: target pengguna, tanpa Google Books, warna highlight terakhir, batas import 5 MB, pengingat ganti password (D26–D34).
 
 ---
 
 ## 1. Ringkasan Eksekutif
 * **Nama Produk (Working Title):** Agam Bookshelf
 * **Tujuan:** Membangun perpustakaan **PDF** pribadi dalam bentuk **1 aplikasi (single container)** yang sangat ringan, responsif di *desktop* dan *mobile*, mendukung sinkronisasi posisi baca, **bookmark, highlight, dan notes**, serta aman di-*deploy* di Railway dengan biaya serendah mungkin.
+* **Target pengguna:** teman atau komunitas, **10–30 orang** di tahun pertama. Akun dibuat oleh admin; tidak ada pendaftaran mandiri.
 * **Out of Scope:**
+  * Google Books sebagai sumber metadata.
   * Format selain PDF (`.epub`, `.cbz`, `.mobi`, dll.).
   * Email delivery / *Send to Kindle*.
   * Konversi format (`ebook-convert` / Calibre CLI).
@@ -47,6 +50,7 @@
   * `reader`: lihat katalog, unduh PDF, baca di *web reader*, kelola rak, progres baca, bookmark, highlight, dan notes miliknya.
 * **Bootstrap Admin:** Akun admin pertama dibuat otomatis saat startup jika tabel `users` kosong (dari `ADMIN_EMAIL` & `ADMIN_PASSWORD`).
 * **Rate limit login:** 5× gagal per IP → dikunci **15 menit** (HTTP 429).
+* **Pengingat ganti password:** user yang password-nya dibuat atau di-reset admin melihat saran untuk menggantinya. Saran bisa dilewati dan hilang setelah password diganti.
 * **Display name:** nama yang tampil di anotasi publik. Default diambil dari bagian depan email; bisa diubah oleh **user sendiri** (halaman profil) maupun **admin**.
 * **Hapus user:** semua data milik user (session, progres, shelf, bookmark, highlight, notes — **termasuk anotasi publik**) ikut terhapus permanen. Admin terakhir tidak dapat dihapus atau diturunkan rolenya.
 
@@ -60,7 +64,7 @@
 * **Deteksi Duplikat:** Jika SHA-256 sudah ada di koleksi, file **dilewati otomatis** dan UI menampilkan status "sudah ada" beserta link ke buku tersebut. File lain dalam batch yang sama tetap diproses.
 * **Edit Metadata Manual:** Judul, deskripsi, penulis, tag, seri & nomor urut seri, ISBN, penerbit, tahun, bahasa, serta ganti *cover*.
 * **Hapus Buku:** Dialog konfirmasi menampilkan **dampak penghapusan** (jumlah anotasi dan jumlah user terdampak, jumlah shelf yang memuat buku). Setelah dikonfirmasi, buku, file R2, cover, progres, dan seluruh anotasi semua user terhapus permanen.
-* **Fetch Info:** Tombol di form edit yang memanggil **Open Library** (utama) / **Google Books** (*fallback*) berdasarkan ISBN atau judul+penulis. Hasil ditampilkan sebagai kandidat; user memilih field yang diterapkan.
+* **Fetch Info:** Tombol di form edit yang memanggil **Open Library** berdasarkan ISBN atau judul+penulis. Hasil ditampilkan sebagai kandidat; user memilih field yang diterapkan.
 * **Download:** User dapat mengunduh file PDF asli.
 
 ### C. Web Reader & Sinkronisasi Progres
@@ -76,8 +80,8 @@
   * Tandai halaman dengan satu klik (ikon di toolbar reader), label opsional.
   * Satu bookmark per halaman per user; daftar bookmark tersedia di panel samping dan bisa diklik untuk lompat.
 * **Highlight:**
-  * Dibuat dengan **memblok teks** pada text layer pdf.js, lalu memilih warna.
-  * **4 pilihan warna:** kuning (default), hijau, biru, merah.
+  * Dibuat dengan **memblok teks** pada text layer pdf.js (dibulatkan ke kata utuh), lalu menekan satu tombol **Tandai** yang memakai **warna terakhir**. Warna bisa diganti sesudahnya.
+  * **4 pilihan warna:** kuning (awal), hijau, biru, merah.
   * Disimpan sebagai: nomor halaman, kutipan teks, dan daftar koordinat *rect* yang **dinormalisasi (0–1) terhadap ukuran halaman** sehingga posisinya tetap tepat di semua level *zoom* dan ukuran layar.
   * PDF tanpa text layer (hasil scan) tidak bisa di-highlight; UI menampilkan info yang jelas.
   * Highlight bisa diubah warnanya atau dihapus.
@@ -88,7 +92,7 @@
 * **Visibilitas (Privat + Publik):**
   * Default **privat** — hanya pemiliknya yang bisa melihat.
   * User dapat menandai highlight atau note halaman sebagai **publik**. Note yang melekat pada highlight **mengikuti visibilitas highlight-nya**.
-  * Anotasi publik terlihat oleh **semua user yang login** sebagai layer terpisah di reader yang bisa di-*toggle* (on/off), lengkap dengan nama pemilik. Anotasi publik orang lain bersifat *read-only*.
+  * Anotasi publik terlihat oleh **semua user yang login** sebagai layer terpisah di reader yang bisa di-*toggle* (**awalnya mati**, pilihan diingat), lengkap dengan nama pemilik. Anotasi publik orang lain bersifat *read-only*.
   * **Admin** dapat menghapus anotasi publik milik siapa pun (moderasi).
   * Bookmark selalu privat.
 * **Panel Anotasi di Reader:** Tab *Bookmark*, *Highlight & Notes*, dan *Publik*; diurutkan per halaman; klik untuk lompat ke posisi.
@@ -102,10 +106,10 @@
   * Mode **merge**: anotasi yang identik (halaman + kutipan/rect + isi sama) dilewati; sisanya ditambahkan sebagai **milik pengimpor dengan visibilitas privat**.
   * **Import parsial:** item yang valid tetap disimpan; item yang error (mis. halaman di luar jangkauan, rect tidak valid) dilewati dan dilaporkan per item. Seluruh item valid disimpan dalam satu transaksi.
   * Alur: upload file → **pratinjau (dry-run)** dengan ringkasan ditambahkan / dilewati (duplikat) / gagal → konfirmasi → simpan.
-  * Batas ukuran file import **1 MB**; isi divalidasi ketat (tidak ada HTML/script yang dieksekusi).
+  * Batas ukuran file import **5 MB**; isi divalidasi ketat (tidak ada HTML/script yang dieksekusi).
 
 ### E. Katalog, Pencarian & Organisasi
-* **Tampilan Katalog:** Grid *cover* dan *list view*, *sorting* (terbaru, judul A–Z, terakhir dibaca), filter penulis/tag/seri, badge progres di cover, serta bagian "Lanjutkan membaca".
+* **Tampilan Katalog:** Grid *cover* (tampilan awal) dan *list view*, *sorting* (terbaru, judul A–Z, terakhir dibaca), filter penulis/tag/seri, badge progres di cover, serta bagian "Lanjutkan membaca".
 * **Pencarian Cepat:** Query FTS5 (*prefix match*, ranking `bm25`) berdasarkan judul, deskripsi, penulis, seri, dan tag.
 * **Rak Buku Virtual (Shelves):** User membuat *custom shelves*; shelf dapat dijadikan publik (*read-only* bagi user lain).
 
@@ -358,7 +362,7 @@ Aturan:
 | D13 | Visibilitas anotasi | Privat default; highlight & note halaman bisa publik; publik terlihat semua user login; admin bisa menghapus anotasi publik. Bookmark selalu privat. |
 | D14 | Fitur anotasi tambahan | Pilihan warna, export Markdown, import Markdown, halaman "Semua Anotasi" dengan pencarian. |
 | D15 | Import anotasi | Dicocokkan via SHA-256 file; mode merge (duplikat dilewati); hasil import menjadi milik pengimpor & privat. |
-| D16 | Fitur dipertahankan | Download PDF, Fetch Info (Open Library/Google Books), OPDS 1.2, Tags & Series. |
+| D16 | Fitur dipertahankan | Download PDF, Fetch Info (Open Library; Google Books dihapus oleh D28), OPDS 1.2, Tags & Series. |
 | D17 | Upload duplikat | Dilewati otomatis + info & link ke buku yang sudah ada. |
 | D18 | PDF berpassword | Ditolak saat upload jika butuh *user password*; *owner password* saja diterima. |
 | D19 | Hapus buku | Dialog menampilkan dampak (jumlah anotasi/user/shelf), lalu cascade permanen. |
@@ -366,5 +370,14 @@ Aturan:
 | D21 | Import parsial | Item valid disimpan, item error dilewati & dilaporkan. |
 | D22 | Display name | Bisa diubah user sendiri dan admin; default dari bagian depan email. |
 | D23 | Session | 7 hari *sliding*. |
-| D24 | Angka batas | `finished` ≥ 99%; note ≤ 10.000 karakter; import ≤ 1 MB; login lock 5×/15 menit; upload & import 30 req/menit/user; objek yatim dibersihkan setelah 24 jam. |
+| D24 | Angka batas | `finished` ≥ 99%; note ≤ 10.000 karakter; import ≤ 5 MB (semula 1 MB, lihat D31); login lock 5×/15 menit; upload & import 30 req/menit/user; objek yatim dibersihkan setelah 24 jam. |
 | D25 | Infrastruktur | GitHub + Actions; domain `book.agamtech.id`; library PDF Go: `pdfcpu` (pure Go). |
+| D26 | Target pengguna | Teman/komunitas, 10–30 orang di tahun pertama; akun hanya dibuat admin. |
+| D27 | Password awal | Saran mengganti password setelah akun dibuat atau di-reset admin; bisa dilewati, tidak wajib. |
+| D28 | Fetch Info | Hanya Open Library, batas waktu 5 detik. Integrasi Google Books dihapus. |
+| D29 | Unduh PDF | Semua user yang login boleh mengunduh PDF asli. |
+| D30 | Seleksi & warna highlight | Seleksi bawaan browser, dibulatkan ke kata utuh; menu di bawah layar; satu tombol Tandai dengan warna terakhir, warna bisa diganti sesudahnya. |
+| D31 | Batas import | 5 MB per file (±13.000 highlight), diproses satu per satu. |
+| D32 | Anotasi publik | Layer publik awalnya mati; pilihan user diingat. |
+| D33 | Katalog | Tampilan awal grid sampul; pilihan user diingat. |
+| D34 | PDF terlalu rumit | PDF dengan objek atau halaman melebihi batas ditolak permanen saat upload, dengan kode error dan pesan sendiri. |
