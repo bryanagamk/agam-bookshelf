@@ -463,7 +463,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-034 · UI layer anotasi publik
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-033 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-033 · **Status** `Done` |
 | **Deskripsi** | Toggle "Tampilkan anotasi publik" di reader (awalnya mati, D32), render highlight publik dengan gaya berbeda (mis. garis bawah) beserta nama pemilik, tab *Publik* di panel, tombol hapus untuk admin. |
 | **DoD** | • Anotasi publik read-only bagi non-pemilik.<br>• Toggle tersimpan per user (`localStorage`).<br>• Admin bisa menghapus dengan konfirmasi. |
 
@@ -559,7 +559,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | Done |
 | AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | Done |
 | AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | Done |
-| AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | In Review |
+| AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | Done |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | In Review |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | To Do |
 | AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | To Do |
