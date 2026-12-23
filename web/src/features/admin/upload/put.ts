@@ -1,5 +1,5 @@
 import type { components } from '@/api/schema'
-import { disconnectedError } from './upload-error'
+import { disconnectedError, storageError } from './upload-error'
 
 /** Koneksi yang mati diam-diam (mis. pindah dari Wi-Fi ke seluler) tidak pernah melapor sendiri. */
 const STALL_MS = 60_000
@@ -33,8 +33,10 @@ export function put(
       last = Date.now()
       onProgress(Math.min(loaded, body.size))
     }
-    xhr.onload = () =>
-      finish(() => (xhr.status >= 200 && xhr.status < 300 ? resolve() : reject(disconnectedError())))
+    xhr.onload = () => {
+      const { status } = xhr
+      finish(() => (status >= 200 && status < 300 ? resolve() : reject(storageError(status))))
+    }
     xhr.onerror = () => finish(() => reject(disconnectedError()))
     xhr.open(target.method, target.url)
     for (const [name, value] of Object.entries(target.headers)) xhr.setRequestHeader(name, value)

@@ -3,7 +3,7 @@ import { api, unwrap } from '@/api/client'
 import { toast } from '@/components/toast'
 import { currentUserQuery } from '@/features/auth/current-user'
 import { put } from './put'
-import { disconnectedError } from './upload-error'
+import { disconnectedError, NOT_ADMIN } from './upload-error'
 import { isActive, UploadQueue, type UploadItem } from './upload-queue'
 
 /** Server memproses satu berkas pada satu waktu, paling lama 10 menit; admin lain bisa mengantre. */
@@ -22,6 +22,11 @@ export function openQueue(client: QueryClient, userId: number): UploadQueue {
   if (current?.userId === userId) return current.queue
   closeQueue()
 
+  let told = false
+  const tellNotAdmin = () => {
+    if (!told && !watched) toast.error(NOT_ADMIN)
+    told = true
+  }
   const queue = new UploadQueue({
     renderCover: async (file, signal) => {
       // Dimuat saat dipakai, supaya halamannya tetap ringan.
@@ -40,6 +45,10 @@ export function openQueue(client: QueryClient, userId: number): UploadQueue {
         }),
       ),
     isCurrentUser: () => client.getQueryData(currentUserQuery.queryKey)?.id === userId,
+    onForbidden: () => {
+      tellNotAdmin()
+      void client.invalidateQueries({ queryKey: currentUserQuery.queryKey })
+    },
     onCreated: () => void client.invalidateQueries({ queryKey: ['books'] }),
   })
   const stopGuarding = guardWhileBusy(queue)
@@ -47,8 +56,12 @@ export function openQueue(client: QueryClient, userId: number): UploadQueue {
   const stopWatching = client.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success') return
     if (event.query.queryHash !== JSON.stringify(currentUserQuery.queryKey)) return
-    if (client.getQueryData(currentUserQuery.queryKey)?.id === userId) queue.resume()
-    else closeQueue()
+    const user = client.getQueryData(currentUserQuery.queryKey)
+    if (user?.id === userId && user.role === 'admin') queue.resume()
+    else {
+      if (user?.id === userId && queue.getSnapshot().items.some(isActive)) tellNotAdmin()
+      closeQueue()
+    }
   })
   const close = () => {
     stopWatching()
@@ -113,6 +126,8 @@ function guardWhileBusy(queue: UploadQueue): () => void {
 }
 
 function announce(items: readonly UploadItem[]): void {
+  // Sudah diberitahukan tersendiri.
+  if (items.some(({ state }) => state.step === 'failed' && state.message === NOT_ADMIN)) return
   const failed = items.filter(({ state }) => state.step === 'failed').length
   const added = items.filter(({ state }) => state.step === 'done' && !state.duplicate).length
   if (failed > 0) toast.error(`${failed} PDF gagal diunggah. Lihat di halaman Unggah buku.`)

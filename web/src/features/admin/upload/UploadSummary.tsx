@@ -1,9 +1,10 @@
 import { Hourglass, LogIn, RotateCw, WifiOff } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useEffectEvent, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { formatCountdown } from '@/features/auth/use-countdown'
 import { formatLoaded, percentOf } from './format'
+import { useKeepFocus } from './use-keep-focus'
 import {
   canCancel,
   isActive,
@@ -23,14 +24,20 @@ export function UploadSummary({ snapshot, queue }: { snapshot: UploadSnapshot; q
   const sent = items.filter(({ state }) => state.step !== 'failed' && state.step !== 'cancelled')
   const total = sum(sent.map(({ size }) => size))
   const loaded = sum(sent.map(loadedBytes))
+  const progress = `${count.added + count.duplicate} dari ${items.length} selesai`
   const details = busy ? [formatLoaded(loaded, total), ...results] : results.slice(1)
 
+  function clear() {
+    queue.clearFinished()
+    document.getElementById('main')?.focus({ preventScroll: true })
+  }
+
   return (
-    <section aria-label="Ringkasan" className="mb-2 rounded-2xl bg-secondary p-4 md:p-5">
+    <section {...useKeepFocus<HTMLElement>()} aria-label="Ringkasan" className="mb-2 rounded-2xl bg-secondary p-4 md:p-5">
       <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h2 className="text-lg font-semibold">
-            {busy ? `${items.length - count.active} dari ${items.length} selesai` : results[0]}
+            {busy ? progress : results[0]}
           </h2>
           <p className="text-sm text-muted-foreground tabular-nums empty:hidden">
             {details.join(' · ')}
@@ -50,7 +57,7 @@ export function UploadSummary({ snapshot, queue }: { snapshot: UploadSnapshot; q
               </Button>
             )
           ) : (
-            <Button variant="outline" className="rounded-full" onClick={() => queue.clearFinished()}>
+            <Button variant="outline" className="rounded-full" onClick={clear}>
               Bersihkan daftar
             </Button>
           )}
@@ -72,11 +79,40 @@ export function UploadSummary({ snapshot, queue }: { snapshot: UploadSnapshot; q
           )}
         </>
       )}
-      <p role="status" className="sr-only">
-        {results.join(' · ')}
-      </p>
+      <Announcer
+        now={hold ? HOLD_TEXT[hold.reason] : busy ? null : results.join(' · ')}
+        progress={[progress, ...results].join(' · ')}
+      />
     </section>
   )
+}
+
+const ANNOUNCE_EVERY_MS = 20_000
+
+/** Untuk pembaca layar: jeda dan hasil akhir langsung, progres hanya sesekali. */
+function Announcer({ now, progress }: { now: string | null; progress: string }) {
+  const [latest, setLatest] = useState('')
+  const update = useEffectEvent(() => setLatest(progress))
+  const quiet = now === null
+  useEffect(() => {
+    if (!quiet) return
+    const timer = setInterval(() => update(), ANNOUNCE_EVERY_MS)
+    return () => {
+      clearInterval(timer)
+      setLatest('')
+    }
+  }, [quiet])
+  return (
+    <p role="status" className="sr-only">
+      {now ?? latest}
+    </p>
+  )
+}
+
+const HOLD_TEXT: Record<Hold['reason'], string> = {
+  offline: 'Tidak ada koneksi. Dilanjutkan sendiri setelah tersambung.',
+  session: 'Sesi Anda berakhir. Dilanjutkan setelah Anda masuk lagi.',
+  limit: 'Server membatasi jumlah unggahan per menit. Dilanjutkan sendiri sebentar lagi.',
 }
 
 function HoldNotice({ hold }: { hold: Hold }) {
@@ -85,9 +121,9 @@ function HoldNotice({ hold }: { hold: Hold }) {
     <p className="mt-3 flex items-start gap-2 text-sm font-medium">
       <Icon aria-hidden className="mt-0.5 size-4 shrink-0" />
       <span>
-        {hold.reason === 'offline' && 'Tidak ada koneksi. Dilanjutkan sendiri setelah tersambung.'}
-        {hold.reason === 'session' && 'Sesi Anda berakhir. Dilanjutkan setelah Anda masuk lagi.'}
-        {hold.reason === 'limit' && (
+        {hold.reason !== 'limit' ? (
+          HOLD_TEXT[hold.reason]
+        ) : (
           <>
             Server membatasi jumlah unggahan per menit. Dilanjutkan sendiri dalam{' '}
             <TimeLeft until={hold.until} />.
@@ -111,7 +147,7 @@ function TimeLeft({ until }: { until: number }) {
 const sum = (values: number[]) => values.reduce((total, value) => total + value, 0)
 
 function loadedBytes({ state, size }: UploadItem): number {
-  if (state.step === 'uploading') return state.loaded
+  if (state.step === 'uploading' || state.step === 'retrying') return state.loaded
   return state.step === 'waiting' || state.step === 'preparing' ? 0 : size
 }
 

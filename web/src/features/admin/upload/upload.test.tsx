@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider, QueryObserver } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -59,7 +59,14 @@ function open(id = 1) {
   user(id)
   const router = createMemoryRouter(
     [
-      { path: '/admin/upload', element: <UploadPage /> },
+      {
+        path: '/admin/upload',
+        element: (
+          <main id="main" tabIndex={-1}>
+            <UploadPage />
+          </main>
+        ),
+      },
       { path: '*', element: <h1>Halaman lain</h1> },
     ],
     { initialEntries: ['/admin/upload'] },
@@ -96,22 +103,136 @@ it('shows the result of every file, with links to the books', async () => {
   expect(screen.getByRole('button', { name: 'Pilih PDF' })).toBeTruthy()
 })
 
-it('retries a failed file and keeps the keyboard focus in its row', async () => {
-  answers['satu.pdf'] = () => failure(403, 'forbidden')
+/** Jawaban `completeUpload` yang baru datang setelah `finish()`. */
+function held(name: string) {
+  let finish = () => {}
+  const waiting = new Promise<void>((resolve) => (finish = resolve))
+  answers[name] = () => waiting.then(() => HttpResponse.json(examples.created))
+  return () => finish()
+}
+const refuse = () => failure(400, 'bad_request')
+
+it('keeps the keyboard focus in the row that is tried again', async () => {
+  answers['satu.pdf'] = refuse
   open()
   await choose(pdf('satu.pdf'))
   const retry = await screen.findByRole('button', { name: /Coba lagi/ })
-  let finish = () => {}
-  answers['satu.pdf'] = () =>
-    new Promise((resolve) => {
-      finish = () => resolve(HttpResponse.json(examples.created))
-    })
-  await userEvent.click(retry)
+  const row = retry.closest('li')!
+  const finish = held('satu.pdf')
+  retry.focus()
+  await userEvent.keyboard('{Enter}')
+  // Selagi diproses tidak ada tombol sama sekali di barisnya.
   await screen.findByText('Memproses buku…')
-  await waitFor(() => {
+  expect(document.activeElement).toBe(row)
+  finish()
+  await screen.findByRole('link', { name: /Ditambahkan/ })
+  expect(document.activeElement).toBe(row)
+})
+
+it('keeps the keyboard focus after trying all again and after clearing the list', async () => {
+  answers['satu.pdf'] = answers['dua.pdf'] = refuse
+  open()
+  await choose(pdf('satu.pdf'), pdf('dua.pdf'))
+  const all = await screen.findByRole('button', { name: 'Coba lagi 2 yang gagal' })
+  const finish = [held('satu.pdf'), held('dua.pdf')]
+  all.focus()
+  await userEvent.keyboard('{Enter}')
+  await screen.findByText('Memproses buku…')
+  expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Ringkasan' }))
+  finish.forEach((done) => done())
+  ;(await screen.findByRole('button', { name: 'Bersihkan daftar' })).focus()
+  await userEvent.keyboard('{Enter}')
+  expect(document.activeElement).toBe(screen.getByRole('main'))
+})
+
+it('puts failed files on top of a long list', async () => {
+  const files = Array.from({ length: 12 }, (_, index) => pdf(`buku ${index}.pdf`))
+  answers['buku 7.pdf'] = refuse
+  open()
+  await choose(...files)
+  await screen.findByRole('button', { name: 'Bersihkan daftar' })
+  expect(within(await list()).getAllByRole('listitem')[0]!.textContent).toContain('buku 7')
+  expect(screen.getByRole('heading', { name: '11 buku ditambahkan' })).toBeTruthy()
+
+  // Dicoba lagi: barisnya tetap di tempat, selama prosesnya maupun sesudahnya.
+  const first = () => within(screen.getByRole('list', { name: 'Daftar unggahan' })).getAllByRole('listitem')[0]!
+  const finish = held('buku 7.pdf')
+  await userEvent.click(screen.getByRole('button', { name: /Coba lagi/ }))
+  await screen.findByText('Memproses buku…')
+  expect(first().textContent).toContain('buku 7')
+  finish()
+  await screen.findByRole('heading', { name: '12 buku ditambahkan' })
+  expect(first().textContent).toContain('buku 7.pdf')
+})
+
+it('announces a pause, and progress only now and then', async () => {
+  vi.useFakeTimers({ shouldAdvanceTime: true, toFake: ['setInterval', 'clearInterval'] })
+  try {
+    const finish = held('dua.pdf')
+    open()
+    const status = () => screen.getByRole('status').textContent
+    await choose(pdf('satu.pdf'), pdf('dua.pdf'))
+    await screen.findByRole('link', { name: /Ditambahkan/ })
+    expect(status()).toBe('')
+    act(() => void vi.advanceTimersByTime(20_000))
+    expect(status()).toBe('1 dari 2 selesai · 1 buku ditambahkan')
+    vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false)
+    act(() => void window.dispatchEvent(new Event('offline')))
+    expect(status()).toMatch(/^Tidak ada koneksi/)
+    vi.restoreAllMocks()
+    act(() => void window.dispatchEvent(new Event('online')))
     finish()
-    expect(screen.getByRole('link', { name: /Ditambahkan/ })).toBeTruthy()
-  })
+    await waitFor(() => expect(status()).toBe('2 buku ditambahkan'))
+  } finally {
+    vi.useRealTimers()
+  }
+})
+
+it('explains on another page why the uploads stopped, without naming a page they cannot open', async () => {
+  let refuseNow = () => {}
+  const waiting = new Promise<void>((resolve) => (refuseNow = resolve))
+  answers['satu.pdf'] = () => waiting.then(() => failure(403, 'forbidden'))
+  const { router } = open()
+  await choose(pdf('satu.pdf'), pdf('dua.pdf'))
+  await screen.findByText('Memproses buku…')
+  await act(() => router.navigate('/'))
+  refuseNow()
+  expect(
+    (await screen.findAllByText('Tidak diunggah: akun Anda bukan admin lagi.')).length,
+  ).toBeGreaterThan(0)
+  expect(screen.queryByText(/Lihat di halaman/)).toBeNull()
+})
+
+it('says the same when the changed role is noticed first', async () => {
+  held('satu.pdf')
+  const { router, client } = open()
+  await choose(pdf('satu.pdf'))
+  await screen.findByText('Memproses buku…')
+  await act(() => router.navigate('/'))
+  act(() => void client.setQueryData(currentUserQuery.queryKey, { id: 1, role: 'reader' } as User))
+  expect((await screen.findAllByText(/bukan admin lagi/)).length).toBeGreaterThan(0)
+})
+
+it('drops the queue when the server says that the user is no admin any more', async () => {
+  answers['satu.pdf'] = () => failure(403, 'forbidden')
+  const asked = vi.fn()
+  server.use(
+    http.get('*/api/auth/me', () => {
+      asked()
+      return HttpResponse.json({ id: 1, role: 'reader', display_name: 'Budi' })
+    }),
+  )
+  const { client, unmount } = open()
+  // Di aplikasi, `RequireUser` yang memakai query ini.
+  const stop = new QueryObserver(client, { ...currentUserQuery, enabled: true }).subscribe(() => {})
+  await choose(pdf('satu.pdf'))
+  await screen.findByText(/bukan admin lagi/)
+  await waitFor(() => expect(client.getQueryData(currentUserQuery.queryKey)?.role).toBe('reader'))
+  expect(asked).toHaveBeenCalled()
+  stop()
+  unmount()
+  open()
+  expect(screen.getByRole('button', { name: 'Pilih PDF' })).toBeTruthy()
 })
 
 it('goes on while another page is open, warns before closing the tab, and reports the result', async () => {
