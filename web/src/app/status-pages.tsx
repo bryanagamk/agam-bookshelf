@@ -14,7 +14,7 @@ export function NotFoundPage() {
       title="Halaman tidak ditemukan"
       description="Alamat ini salah atau halamannya sudah dipindahkan."
     >
-      <Button asChild>
+      <Button asChild className="rounded-full">
         <Link to="/">Kembali ke katalog</Link>
       </Button>
     </StatusMessage>
@@ -33,9 +33,9 @@ export function RouteErrorPage() {
         description={errorMessage(error)}
       >
         <div className="flex flex-wrap justify-center gap-2">
-          <Button onClick={() => window.location.reload()}>Muat ulang</Button>
+          <Button className="rounded-full" onClick={() => window.location.reload()}>Muat ulang</Button>
           {/* Muat penuh, bukan <Link>: chunk yang dirujuk tab ini mungkin sudah tidak ada. */}
-          <Button variant="outline" asChild>
+          <Button variant="outline" asChild className="rounded-full">
             <a href="/">Ke katalog</a>
           </Button>
         </div>
