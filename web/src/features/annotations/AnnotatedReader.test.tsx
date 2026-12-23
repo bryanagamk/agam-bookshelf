@@ -32,7 +32,9 @@ vi.mock('@/features/reader/PdfReader', async () => {
         hideControls: () => {},
         focusDocument: fake.focusDocument,
       }))
-      const page = { pageNumber: 1, textLayerStatus: 'ready' } as PageOverlayContext
+      const page = {
+        ...{ pageNumber: 1, textLayerStatus: 'ready', viewport: { rotation: 0 } },
+      } as PageOverlayContext
       return (
         <>
           {props.toolbarEnd}
