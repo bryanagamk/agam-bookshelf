@@ -17,7 +17,6 @@ import (
 	"slices"
 	"strings"
 	"unicode"
-	"unicode/utf8"
 )
 
 const (
@@ -247,10 +246,22 @@ func HasUnsafeLink(s string) bool {
 	}
 }
 
+// preview returns the first maxPreviewChars characters of s with runs of
+// whitespace collapsed. It stops there, because s can be as long as the file.
 func preview(s string) string {
-	s = strings.Join(strings.Fields(s), " ")
-	if utf8.RuneCountInString(s) <= maxPreviewChars {
-		return s
+	var b strings.Builder
+	n := 0
+	for word := range strings.FieldsSeq(s) {
+		if n > 0 {
+			word = " " + word
+		}
+		for _, r := range word {
+			if n == maxPreviewChars {
+				return b.String() + "…"
+			}
+			b.WriteRune(r)
+			n++
+		}
 	}
-	return string([]rune(s)[:maxPreviewChars]) + "…"
+	return b.String()
 }

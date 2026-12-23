@@ -80,10 +80,11 @@ jobs:
       - name: go test
         run: go test -race -coverprofile=coverage.out ./...
 
-      # The race detector multiplies memory, so the run above has a looser limit.
-      # This one holds PDF parsing to the 80 MB of AB-016.
-      - name: PDF memory limit (without -race)
-        run: go test -count=1 -run '^TestMemoryBigFiles$' -v ./internal/pdfmeta
+      # The race detector multiplies memory and time, so the run above has a looser
+      # limit for PDF parsing, and none for the time of decoding an annotation
+      # file. This one has the real ones. -p 1: nothing else runs meanwhile.
+      - name: memory and time limits (without -race)
+        run: go test -count=1 -p 1 -run '^(TestMemoryBigFiles|TestHostileInputIsCheap)$' -v ./internal/pdfmeta ./internal/annotation/mdcodec
 
       - name: go test (dev tag)
         run: go test -race -tags dev ./cmd/... ./internal/...

@@ -1,9 +1,11 @@
 package mdcodec
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
-	"maps"
+	"os"
+	"os/exec"
 	"reflect"
 	"regexp"
 	"runtime"
@@ -246,27 +248,67 @@ func TestPreview(t *testing.T) {
 	}
 }
 
-// Files up to the size limit that are built to be expensive must not be. The
-// worst ones measured take 52 MB, with and without the race detector: a file of
-// nothing but broken comments, whose errors are all kept. The time limit is far
-// above the normal time (see BenchmarkDecodeHostile) because CI runs this with
-// the race detector on shared machines.
+// Files up to the size limit that are built to be expensive must not be: neither
+// in time (here) nor in memory (checkHostileMemory, in a child process).
+//
+// CI runs this in three ways: without -race for the time limit, with -race, and
+// with -race and coverage. The last one makes some cases 20 times slower than
+// -race alone (every line of a loop is an atomic operation that the detector
+// follows), so it uses files of a fifth of the size.
 func TestHostileInputIsCheap(t *testing.T) {
-	const maxPeak = 70 << 20
-	for name, data := range hostileFiles() {
-		start := time.Now()
+	size, coverage := MaxBytes, testing.CoverMode() == "atomic"
+	if raceEnabled && coverage {
+		size /= 5
+	}
+	if os.Getenv(memoryChildEnv) != "" {
+		checkHostileMemory(t, size)
+		return
+	}
+
+	if !raceEnabled && !coverage {
+		const maxTime = 5 * time.Second // of Decode alone; the slowest one takes 0.4 s
+		for name, file := range hostileFiles(size) {
+			data := file()
+			start := time.Now()
+			_, _ = Decode(data)
+			d := time.Since(start)
+			t.Logf("%s: %v", name, d.Round(time.Millisecond))
+			if d > maxTime {
+				t.Errorf("%s: took %v, limit %v", name, d, maxTime)
+			}
+		}
+	}
+
+	// Whatever is allocated while the collector runs counts as alive, which is a
+	// lot on a busy machine. Stopping the program meanwhile makes the result
+	// repeatable, but can only be set at the start of a process.
+	cmd := exec.Command(os.Args[0], "-test.run=^"+t.Name()+"$", "-test.v")
+	cmd.Env = append(os.Environ(), memoryChildEnv+"=1", "GODEBUG=gcstoptheworld=1")
+	out, err := cmd.CombinedOutput()
+	t.Logf("memory:\n%s", out)
+	if err != nil || !bytes.Contains(out, []byte(" peak ")) {
+		t.Errorf("memory check failed: %v", err)
+	}
+}
+
+const memoryChildEnv = "MDCODEC_TEST_MEMORY"
+
+func checkHostileMemory(t *testing.T, size int) {
+	for name, file := range hostileFiles(size) {
+		// Only one file exists at a time: the collector runs after a relative
+		// growth, so other files would hide memory.
+		data := file()
 		var err error
 		peak := peakHeap(func() any {
 			var f *File
 			f, err = Decode(data)
 			return f
 		})
-		t.Logf("%s: peak %d MB, %v", name, peak>>20, time.Since(start).Round(time.Millisecond))
-		if d := time.Since(start); d > 20*time.Second {
-			t.Errorf("%s: took %v", name, d)
-		}
-		if peak > maxPeak {
-			t.Errorf("%s: peak %d MB, limit %d MB", name, peak>>20, maxPeak>>20)
+		runtime.KeepAlive(data) // it is part of what was there before
+		limit := maxPeakMB(name)
+		t.Logf("%s: peak %d MB, limit %d MB", name, peak>>20, limit)
+		if peak > limit<<20 {
+			t.Errorf("%s: peak %d MB, over the limit of %d MB", name, peak>>20, limit)
 		}
 		if errors.Is(err, ErrTooLarge) {
 			t.Errorf("%s: too large to be a useful test", name)
@@ -280,11 +322,24 @@ func TestHostileInputIsCheap(t *testing.T) {
 	}
 }
 
+// maxPeakMB is the memory limit of a hostile file. Most need at most 23 MB; files
+// of many lines need more, most of all if each line is an error.
+func maxPeakMB(name string) int64 {
+	switch name {
+	case "unknown kinds":
+		return 60 // measured: 52
+	case "malformed comments", "notes without page":
+		return 42 // 35, 32
+	case "note of short lines", "newlines", "highlights, blank lines":
+		return 38 // 30, 25, 24
+	}
+	return 30
+}
+
 // peakHeap returns the most memory that f and its result keep alive at a time,
-// in addition to what is there before. Garbage does not count, so the result
-// does not depend on when the collector runs: it runs after every 5% of growth
-// here, and the live heap it finds is what is compared. A peak between two
-// collections can be missed, but not by more than that.
+// in addition to what is there before. The collector runs after every 5% of
+// growth here, and the live heap that it finds is read until the next run
+// replaces it. Garbage does not count.
 func peakHeap(f func() any) int64 {
 	defer debug.SetGCPercent(debug.SetGCPercent(5))
 	live := func() int64 {
@@ -308,9 +363,10 @@ func peakHeap(f func() any) int64 {
 		}
 	}()
 	result := f()
-	runtime.GC()
 	close(stop)
 	<-stopped
+	peak = max(peak, live())
+	runtime.GC()
 	peak = max(peak, live())
 	runtime.KeepAlive(result)
 	return peak - before
@@ -351,8 +407,9 @@ func TestFrontMatterLimit(t *testing.T) {
 }
 
 func BenchmarkDecodeHostile(b *testing.B) {
-	for name, data := range hostileFiles() {
+	for name, file := range hostileFiles(MaxBytes) {
 		b.Run(name, func(b *testing.B) {
+			data := file()
 			b.ReportAllocs()
 			for b.Loop() {
 				_, _ = Decode(data)
@@ -361,17 +418,19 @@ func BenchmarkDecodeHostile(b *testing.B) {
 	}
 }
 
-func hostileFiles() map[string][]byte {
-	const room = MaxBytes - 1024
+// hostileFiles returns functions that build files of nearly size bytes.
+func hostileFiles(size int) map[string]func() []byte {
+	room := size - 1024
 	fill := func(s string) string { return strings.Repeat(s, room/len(s)) }
-	body := func(s string) []byte { return []byte(front + s) }
-	files := map[string][]byte{}
+	files := map[string]func() []byte{}
 	// A YAML case is used twice: filling the file, and filling the largest
 	// front-matter that is still parsed.
 	yaml := func(name string, s func(fill func(string) string) string) {
-		for size, room := range map[string]int{"whole file": room, "64 KB": maxFrontMatterBytes - len(front) - 32} {
-			src := s(func(s string) string { return strings.Repeat(s, room/len(s)) })
-			files["YAML "+name+", "+size] = []byte(strings.Replace(front, "\n---", "\n"+src+"\n---", 1))
+		for part, room := range map[string]int{"whole file": room, "64 KB": maxFrontMatterBytes - len(front) - 32} {
+			files["YAML "+name+", "+part] = func() []byte {
+				src := s(func(s string) string { return strings.Repeat(s, room/len(s)) })
+				return []byte(strings.Replace(front, "\n---", "\n"+src+"\n---", 1))
+			}
 		}
 	}
 
@@ -383,34 +442,48 @@ func hostileFiles() map[string][]byte {
 		}
 		bomb += "k" + n + ": &" + n + " [" + strings.Repeat("*"+p+",", 9) + "]\n"
 	}
-	maps.Copy(files, map[string][]byte{
-		"unclosed comments, one line":   body(fill(`<!-- agam:note {"page":1} `)),
-		"unclosed comments, many lines": body(fill("<!-- agam:note {\n")),
-		"unclosed comment, spaces":      body("<!-- agam:note " + fill(" ")),
-		"comment openings":              body(fill("<!-- ") + "agam:"),
-		"closed comments, one line":     body(fill(`<!-- agam:note {} -->`)),
-		"unknown kinds":                 body(fill("<!--agam:a-->\n")),
-		"malformed comments":            body(fill("<!--agam:a-->x\n")),
-		"notes without page":            body(fill("<!--agam:note{}-->\na\n")),
-		"highlights, blank lines":       body(fill("> a\n<!-- agam:highlight {} -->\n\n\n\n")),
-		"valid bookmarks":               body(fill("- Halaman 1 — a <!-- agam:bookmark {\"page\":1} -->\n")),
-		"valid notes":                   body(fill("<!-- agam:note {\"page\":1} -->\na\n")),
-		"valid highlights":              body(fill("> a\n<!-- agam:highlight {\"page\":1,\"color\":\"red\",\"rects\":[[0,0,1,1]]} -->\n")),
-		"one long quote":                body(fill("> a\n") + "<!-- agam:highlight {} -->"),
-		"quote of empty lines":          body(fill(">\n") + "<!-- agam:highlight {} -->"),
-		"note of empty lines":           body("<!-- agam:note {\"page\":1} -->\n" + fill("\r\n")),
-		"note of short words":           body("<!-- agam:note {\"page\":1} -->\n" + fill("a ")),
-		"newlines":                      body(fill("\n")),
-		"links":                         body("<!-- agam:note {\"page\":1} -->\n" + fill("](#") + ")"),
-		"links with spaces":             body("<!-- agam:note {\"page\":1} -->\n" + fill("](#"+strings.Repeat(" ", 1000)) + ")"),
-		"nested JSON":                   body("<!-- agam:note " + fill("[") + " -->"),
-		"nested JSON, malformed":        body(`<!-- agam:note {"a":` + fill("[") + " --> x"),
-		"many rects":                    body("> a\n" + `<!-- agam:highlight {"page":1,"color":"red","rects":[` + fill("[0,0,0,0],") + "[0,0,0,0]]} -->"),
-		"rect with many numbers":        body("> a\n" + `<!-- agam:highlight {"page":1,"color":"red","rects":[[0` + fill(",0") + "]]} -->"),
-		"many JSON fields":              body("<!-- agam:note {" + jsonFields(room) + `"page":1} -->`),
-		"backslashes":                   body("<!-- agam:note {\"page\":1} -->\n" + fill(`\`) + "#"),
-	})
-	files["YAML alias bomb"] = []byte(strings.Replace(front, "\n---", "\n"+bomb+"---", 1))
+	for name, body := range map[string]func() string{
+		"unclosed comments, one line":   func() string { return fill(`<!-- agam:note {"page":1} `) },
+		"unclosed comments, many lines": func() string { return fill("<!-- agam:note {\n") },
+		"unclosed comment, spaces":      func() string { return "<!-- agam:note " + fill(" ") },
+		"comment openings":              func() string { return fill("<!-- ") + "agam:" },
+		"closed comments, one line":     func() string { return fill(`<!-- agam:note {} -->`) },
+		"unknown kinds":                 func() string { return fill("<!--agam:a-->\n") },
+		"malformed comments":            func() string { return fill("<!--agam:a-->x\n") },
+		"notes without page":            func() string { return fill("<!--agam:note{}-->\na\n") },
+		"highlights, blank lines":       func() string { return fill("> a\n<!-- agam:highlight {} -->\n\n\n\n") },
+		"valid bookmarks":               func() string { return fill("- Halaman 1 — a <!-- agam:bookmark {\"page\":1} -->\n") },
+		"valid notes":                   func() string { return fill("<!-- agam:note {\"page\":1} -->\na\n") },
+		"valid highlights": func() string {
+			return fill("> a\n<!-- agam:highlight {\"page\":1,\"color\":\"red\",\"rects\":[[0,0,1,1]]} -->\n")
+		},
+		"one long quote":       func() string { return fill("> a\n") + "<!-- agam:highlight {} -->" },
+		"quote of empty lines": func() string { return fill(">\n") + "<!-- agam:highlight {} -->" },
+		"note of empty lines":  func() string { return "<!-- agam:note {\"page\":1} -->\n" + fill("\r\n") },
+		"note of short words":  func() string { return "<!-- agam:note {\"page\":1} -->\n" + fill("a ") },
+		"newlines":             func() string { return fill("\n") },
+		"links":                func() string { return "<!-- agam:note {\"page\":1} -->\n" + fill("](#") + ")" },
+		"links with spaces": func() string {
+			return "<!-- agam:note {\"page\":1} -->\n" + fill("](#"+strings.Repeat(" ", 1000)) + ")"
+		},
+		"nested JSON":            func() string { return "<!-- agam:note " + fill("[") + " -->" },
+		"nested JSON, malformed": func() string { return `<!-- agam:note {"a":` + fill("[") + " --> x" },
+		"many rects": func() string {
+			return "> a\n" + `<!-- agam:highlight {"page":1,"color":"red","rects":[` + fill("[0,0,0,0],") + "[0,0,0,0]]} -->"
+		},
+		// The text is decoded in several steps: line endings, entities, hashes.
+		"note of short lines": func() string { return "<!--agam:note{-->\n\\# &lt;\r\n" + fill("a\n") },
+		"rect with many numbers": func() string {
+			return "> a\n" + `<!-- agam:highlight {"page":1,"color":"red","rects":[[0` + fill(",0") + "]]} -->"
+		},
+		"many JSON fields": func() string { return "<!-- agam:note {" + jsonFields(room) + `"page":1} -->` },
+		"backslashes":      func() string { return "<!-- agam:note {\"page\":1} -->\n" + fill(`\`) + "#" },
+	} {
+		files[name] = func() []byte { return []byte(front + body()) }
+	}
+	files["YAML alias bomb"] = func() []byte {
+		return []byte(strings.Replace(front, "\n---", "\n"+bomb+"---", 1))
+	}
 	yaml("nested flow", func(fill func(string) string) string { return "a: " + fill("[") })
 	yaml("nested flow maps", func(fill func(string) string) string { return "a: " + fill("{a: ") })
 	yaml("nested blocks", func(fill func(string) string) string { return fill("- ") })

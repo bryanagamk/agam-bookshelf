@@ -85,12 +85,14 @@ type lines struct {
 
 func splitLines(text string) lines {
 	starts := make([]int32, 1, strings.Count(text, "\n")+1)
-	for i := range len(text) {
-		if text[i] == '\n' {
-			starts = append(starts, int32(i+1))
+	for start := 0; ; {
+		n := strings.IndexByte(text[start:], '\n')
+		if n < 0 {
+			return lines{text, starts}
 		}
+		start += n + 1
+		starts = append(starts, int32(start))
 	}
-	return lines{text, starts}
 }
 
 func (l lines) len() int { return len(l.starts) }
