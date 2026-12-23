@@ -5,7 +5,15 @@ import {
   type UseInfiniteQueryResult,
 } from '@tanstack/react-query'
 import { BookOpen, CloudAlert, SearchX, Upload, X, type LucideIcon } from 'lucide-react'
-import { useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import type { components } from '@/api/schema'
@@ -40,12 +48,7 @@ import { booksQuery, continueReadingQuery } from './queries'
 
 type BooksResult = UseInfiniteQueryResult<InfiniteData<components['schemas']['BookPage']>>
 
-const NO_FILTERS = {
-  q: undefined,
-  tag: undefined,
-  author: undefined,
-  series: undefined,
-}
+const NO_FILTERS = { tag: undefined, author: undefined, series: undefined }
 
 export function Component() {
   usePageTitle('Katalog')
@@ -53,7 +56,7 @@ export function Component() {
   const params = useMemo(() => readParams(search), [search])
   const filtering = isFiltering(params)
   const [view, setView] = useCatalogView()
-  const continuing = useQuery(continueReadingQuery)
+  const continuing = useContinueReading()
   const list = useInfiniteQuery(booksQuery(params))
   const libraryIsEmpty =
     !filtering && !list.isPlaceholderData && list.data?.pages[0]?.items.length === 0
@@ -73,7 +76,7 @@ export function Component() {
     <>
       <h1 className="sr-only">Katalog</h1>
       {/* "Lanjutkan membaca" ditunggu dulu, supaya grid tidak terdorong turun setelah tampil. */}
-      {!filtering && !touched && continuing.isPending ? (
+      {!filtering && !touched && continuing.waiting ? (
         <SkeletonGroup label="Memuat katalog…">
           <ContinueReadingSkeleton />
           <div className="mb-6 h-12 max-w-md rounded-full bg-secondary" />
@@ -83,7 +86,7 @@ export function Component() {
         <EmptyLibrary />
       ) : (
         <>
-          {!filtering && <ContinueReading books={continuing.data?.items ?? []} />}
+          {!filtering && <ContinueReading books={continuing.books} />}
           <section aria-label="Semua buku">
             <div ref={toolbar} className="flex scroll-mt-18 items-start gap-2 md:scroll-mt-4">
               <CatalogSearch
@@ -95,12 +98,36 @@ export function Component() {
               <CatalogOptions params={params} onChange={change} view={view} onView={setView} />
             </div>
             <ActiveFilters params={params} onChange={change} />
-            <Results query={list} q={params.q} view={view} onReset={() => change(NO_FILTERS)} />
+            <Results query={list} params={params} view={view} onChange={change} />
           </section>
         </>
       )}
     </>
   )
+}
+
+const MAX_WAIT_MS = 1000
+
+const watchScroll = (onChange: () => void) => {
+  window.addEventListener('scroll', onChange, { passive: true })
+  return () => window.removeEventListener('scroll', onChange)
+}
+
+/**
+ * Halaman menunggu bagian ini sebentar. Yang datang setelah itu baru tampil saat user berada di
+ * puncak halaman, supaya daftar yang sedang dilihat tidak melompat.
+ */
+function useContinueReading() {
+  const { data, isPending } = useQuery(continueReadingQuery)
+  const [late, setLate] = useState(false)
+  const [shown, setShown] = useState(data)
+  const scrolled = useSyncExternalStore(watchScroll, () => window.scrollY > 0)
+  useEffect(() => {
+    const timer = setTimeout(() => setLate(true), MAX_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [])
+  if (data !== shown && (!scrolled || (!shown && !late))) setShown(data)
+  return { books: shown?.items ?? [], waiting: isPending && !late }
 }
 
 /** "Lanjutkan membaca" di atasnya muncul dan hilang; kolom cari tidak boleh ikut keluar dari layar. */
@@ -115,6 +142,9 @@ function useKeepInView(changed: boolean) {
   }, [changed])
   return ref
 }
+
+/** Untuk tombol yang hilang setelah ditekan: fokus tidak boleh jatuh ke <body>. */
+const focusMain = () => document.getElementById('main')?.focus({ preventScroll: true })
 
 function ActiveFilters({
   params,
@@ -134,8 +164,7 @@ function ActiveFilters({
             className="max-w-full rounded-full pr-3 pl-4"
             onClick={() => {
               onChange({ [name]: undefined })
-              // Tombol ini hilang; jangan jatuhkan fokus ke <body>.
-              document.getElementById('main')?.focus({ preventScroll: true })
+              focusMain()
             }}
           >
             <span className="sr-only">Hapus filter</span>
@@ -157,14 +186,14 @@ const isRejectedCursor = (error: unknown) =>
 
 function Results({
   query,
-  q,
+  params,
   view,
-  onReset,
+  onChange,
 }: {
   query: BooksResult
-  q?: string
+  params: CatalogParams
   view: CatalogView
-  onReset: () => void
+  onChange: (change: Partial<CatalogParams>) => void
 }) {
   const { data, error, isFetching, hasNextPage, isPlaceholderData } = query
   // Buku bisa berpindah halaman bila progresnya berubah di antara dua request.
@@ -217,7 +246,7 @@ function Results({
           <BookItems books={books} view={view} />
         </div>
       ) : (
-        <NoMatch q={q} onReset={onReset} />
+        <NoMatch params={params} onChange={onChange} />
       )}
       {query.isFetchNextPageError ? (
         <div className="mt-10 grid justify-items-center gap-3 text-center text-sm">
@@ -271,16 +300,42 @@ function Notice({
   )
 }
 
-function NoMatch({ q, onReset }: { q?: string; onReset: () => void }) {
+function NoMatch({
+  params,
+  onChange,
+}: {
+  params: CatalogParams
+  onChange: (change: Partial<CatalogParams>) => void
+}) {
+  const filtered = FILTERS.some((name) => params[name])
+  function reset(change: Partial<CatalogParams>) {
+    onChange(change)
+    focusMain()
+  }
   return (
     <Notice
       icon={SearchX}
       title="Tidak ada buku yang cocok"
-      description={q ? `Tidak ada hasil untuk “${q}”.` : 'Tidak ada buku dengan filter ini.'}
+      description={
+        params.q
+          ? `Tidak ada hasil untuk “${params.q}”${filtered ? ' dengan filter ini' : ''}.`
+          : 'Tidak ada buku dengan filter ini.'
+      }
     >
-      <Button variant="secondary" className="rounded-full" onClick={onReset}>
-        Tampilkan semua buku
-      </Button>
+      <div className="flex flex-wrap justify-center gap-2">
+        {params.q && filtered && (
+          <Button className="rounded-full" onClick={() => reset(NO_FILTERS)}>
+            Hapus filter
+          </Button>
+        )}
+        <Button
+          variant="secondary"
+          className="rounded-full"
+          onClick={() => reset({ ...NO_FILTERS, q: undefined })}
+        >
+          Tampilkan semua buku
+        </Button>
+      </div>
     </Notice>
   )
 }

@@ -30,6 +30,8 @@ export const continueReadingQuery = queryOptions({
         signal,
       }),
     ),
+  // Tambahan saja: bila gagal, katalog tampil tanpanya tanpa menunggu percobaan ulang.
+  retry: false,
   // Selalu berubah setelah membaca, dan user biasanya baru kembali dari sana.
   staleTime: 0,
 })

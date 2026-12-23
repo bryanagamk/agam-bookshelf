@@ -52,7 +52,7 @@ export function CatalogSearch({
     >
       <SearchField
         label="Cari buku"
-        placeholder="Cari judul atau penulis"
+        placeholder="Cari judul, penulis, tag…"
         maxLength={Q_MAX}
         value={draft}
         onChange={setDraft}

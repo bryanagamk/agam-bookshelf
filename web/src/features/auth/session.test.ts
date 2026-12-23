@@ -54,6 +54,29 @@ it('refuses a write when the marker is missing and the server cannot be reached'
   await expect(confirmSession(loggedIn())).rejects.toMatchObject({ code: 'network_error' })
 })
 
+it.each([
+  ['matching', String(budi.id)],
+  ['missing', null],
+])('succeeds on the second try after a request that hung (%s marker)', async (_, marker) => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+  let calls = 0
+  server.use(
+    http.get('*/api/auth/me', async () => {
+      calls += 1
+      if (calls === 1) await delay('infinite')
+      return HttpResponse.json(budi)
+    }),
+  )
+  if (marker) localStorage.setItem('agam.session', marker)
+  const client = loggedIn()
+  void client.fetchQuery({ ...currentUserQuery, staleTime: 0 }).catch(() => {})
+  const first = confirmSession(client).catch((error: unknown) => error)
+  await vi.advanceTimersByTimeAsync(10_100)
+  expect(await first).toMatchObject({ code: 'network_error' })
+  vi.useRealTimers()
+  await expect(confirmSession(client)).resolves.toBe(true)
+})
+
 it('gives up after ten seconds without an answer', async () => {
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
   server.use(

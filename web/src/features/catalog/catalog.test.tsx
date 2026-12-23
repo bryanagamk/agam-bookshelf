@@ -156,8 +156,59 @@ describe('search', () => {
     await screen.findByRole('heading', { name: 'Tidak ada buku yang cocok' })
     await userEvent.click(screen.getByRole('button', { name: 'Tampilkan semua buku' }))
     await books()
+    expect(document.activeElement?.id).toBe('main')
     expect(router.state.location.search).toBe('')
     expect((await searchBox()).getAttribute('value')).toBe('')
+  })
+})
+
+describe('filters without a match', () => {
+  it('can be removed without losing the search', async () => {
+    serve((search) => page(search.has('tag') ? [] : [book(1)]))
+    const router = renderCatalog('/?q=kopi&tag=puisi')
+    await screen.findByText('Tidak ada hasil untuk “kopi” dengan filter ini.')
+    await userEvent.click(screen.getByRole('button', { name: 'Hapus filter' }))
+    await books()
+    expect(router.state.location.search).toBe('?q=kopi')
+    expect(document.activeElement?.id).toBe('main')
+  })
+})
+
+describe('"Lanjutkan membaca" that is slow', () => {
+  const section = () => screen.queryByRole('region', { name: 'Lanjutkan membaca' })
+  const scrollTo = (y: number) =>
+    act(() => {
+      vi.stubGlobal('scrollY', y)
+      window.dispatchEvent(new Event('scroll'))
+    })
+  let answer: () => void
+  beforeEach(() => {
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.get('*/api/books/continue-reading', async () => {
+        await held
+        return HttpResponse.json({ items: [book(1, { progress: progress(42) })] })
+      }),
+    )
+  })
+
+  it('does not hold up the catalog, and appears when it arrives', async () => {
+    renderCatalog()
+    await books()
+    expect(section()).toBeNull()
+    act(() => answer())
+    await waitFor(() => expect(section()).toBeTruthy())
+  })
+
+  it('waits until the user is back at the top', async () => {
+    renderCatalog()
+    await books()
+    scrollTo(400)
+    act(() => answer())
+    await act(() => new Promise((resolve) => setTimeout(resolve, 200)))
+    expect(section()).toBeNull()
+    scrollTo(0)
+    expect(section()).toBeTruthy()
   })
 })
 
@@ -350,6 +401,8 @@ describe('parameters', () => {
     ['sort=relevance', {}],
     ['q=%20%20&tag=', {}],
     ['q=a&sort=relevance', { q: 'a', sort: 'relevance' }],
+    [`tag=${'x'.repeat(51)}&author=${'x'.repeat(201)}&series=${'x'.repeat(201)}`, {}],
+    [`tag=${'😀'.repeat(50)}`, { tag: '😀'.repeat(50) }],
     [`q=${'x'.repeat(300)}`, { q: 'x'.repeat(200) }],
   ])('reads %s', (search, expected) => {
     expect(readParams(new URLSearchParams(search))).toEqual(expected)
