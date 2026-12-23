@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookX, CloudAlert, FolderPlus } from 'lucide-react'
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { BookX, CloudAlert, Ellipsis, FolderPlus } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
@@ -21,7 +21,7 @@ import { DownloadButton, ReadButton, RestartButton, StatusControl } from './Read
 
 const ShelfMenu = deferMenu(async () => (await import('@/features/shelves/ShelfMenu')).ShelfMenu)
 /** Pembaca biasa tidak pernah membutuhkannya. */
-const AdminMenu = lazy(() => import('./AdminMenu'))
+const AdminMenu = deferMenu(async () => (await import('./AdminMenu')).AdminMenu)
 
 const LAYOUT =
   'grid gap-x-12 gap-y-7 md:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]'
@@ -106,9 +106,16 @@ function Detail({ book }: { book: BookDetail }) {
                 </ShelfMenu>
                 <DownloadButton book={book} />
                 {isAdmin && (
-                  <Suspense fallback={<Skeleton className="size-12 rounded-full dense:size-11" />}>
-                    <AdminMenu book={book} />
-                  </Suspense>
+                  <AdminMenu book={book}>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      className="size-12 rounded-full dense:size-11"
+                      aria-label="Kelola buku"
+                    >
+                      <Ellipsis aria-hidden className="size-5" />
+                    </Button>
+                  </AdminMenu>
                 )}
               </div>
             </div>

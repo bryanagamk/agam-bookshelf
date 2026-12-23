@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Ellipsis, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { Trash2 } from 'lucide-react'
+import { useState, type ReactElement } from 'react'
 import { useLocation, useNavigate } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -19,21 +19,20 @@ import { matchesTitle, titleToType } from './confirm-title'
 import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
 
 /** Tindakan admin atas satu buku. "Edit" menyusul bersama halamannya (AB-028). */
-export default function AdminMenu({ book }: { book: BookDetail }) {
+export function AdminMenu({
+  book,
+  defaultOpen,
+  children,
+}: {
+  book: BookDetail
+  defaultOpen?: boolean
+  children: ReactElement
+}) {
   const [deleting, setDeleting] = useState(false)
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="secondary"
-            size="icon"
-            className="size-12 rounded-full dense:size-11"
-            aria-label="Kelola buku"
-          >
-            <Ellipsis aria-hidden className="size-5" />
-          </Button>
-        </DropdownMenuTrigger>
+      <DropdownMenu defaultOpen={defaultOpen}>
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-44">
           <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
             <Trash2 aria-hidden />
