@@ -17,6 +17,7 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { PasswordSuggestion } from '@/features/auth/PasswordSuggestion'
 import { cn } from '@/lib/utils'
 import { adminHub, adminNav, mainNav, profileNav, type NavItem } from './nav'
 import { useSidebarState } from './sidebar-state'
@@ -74,6 +75,7 @@ export function AppShell() {
 
       <SidebarInset id="main" tabIndex={-1} className="min-w-0 outline-none">
         <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:py-8 lg:px-10 lg:py-10">
+          <PasswordSuggestion />
           <Outlet />
         </div>
       </SidebarInset>
