@@ -354,7 +354,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-019 · API progres baca
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Review` |
 | **Deskripsi** | `GET`/`PUT /api/books/{id}/progress` (`page`, `percentage`, `status`, `client_updated_at`), plus `POST` yang kompatibel dengan `sendBeacon`. Last-write-wins; status otomatis `reading` (> 0%) / `finished` (≥ 99%) kecuali di-set manual. |
 | **DoD** | • Update dengan timestamp lebih lama tidak menimpa yang lebih baru (test multi-device).<br>• Validasi `page` ≤ `page_count` dan rentang `percentage`. |
 
@@ -368,7 +368,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-021 · API bookmark, highlight & notes
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
 | **Deskripsi** | `GET /api/books/{id}/annotations` (semua bookmark, highlight, dan note milik user di buku itu dalam 1 request). CRUD `/api/bookmarks`, `/api/highlights` (page, color, quote, rects, is_public), `/api/notes` (highlight_id opsional, page, body, is_public). Sinkronisasi `highlights_fts` dan `notes_fts`. |
 | **DoD** | • Validasi: `rects` JSON valid dan bernilai 0–1, warna sesuai enum, `page` ≤ `page_count`, maksimal 1 note per highlight, body ≤ 10.000 karakter.<br>• Satu bookmark per halaman (toggle idempoten).<br>• User hanya bisa mengubah anotasinya sendiri.<br>• Memuat 1.000 anotasi < 100 ms. |
 
@@ -544,9 +544,9 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | To Do |
 | AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | In Progress |
 | AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | To Do |
-| AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Progress |
+| AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Review |
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | To Do |
-| AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | To Do |
+| AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | In Progress |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | To Do |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | To Do |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Review |
@@ -671,3 +671,6 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-036 (dari AB-017) | `catalog.List` bisa dipakai untuk feed OPDS. |
 | AB-025 (dari AB-017) | Beri debounce pada pencarian. Bila menerima 400 karena cursor, mulai lagi dari halaman pertama. |
 | AB-039 (dari AB-017) | `mmap_size` 64 MB pada koneksi baca mempercepat pencarian paralel, tetapi menaikkan RSS sekitar 30 MB (halaman file). Periksa cara Railway menghitung memori itu, lalu ukur p95 dan putuskan. |
+| AB-031 (dari AB-019) | `client_updated_at` berpresisi detik dan harus lebih baru agar tersimpan: kirim `max(sekarang, terakhir + 1 detik)`, supaya ganti halaman lalu langsung menutup tab tidak hilang. Di dev, buka aplikasi lewat alamat yang sama dengan `APP_BASE_URL`; bila tidak, beacon ditolak 403. Uji `sendBeacon` di Safari iPhone. |
+| AB-037 (dari AB-019) | Jangan memakai `Referrer-Policy: no-referrer` tanpa menguji beacon progres: header `Origin` bisa menjadi `null` dan ditolak 403. |
+| AB-014, AB-015, AB-020, AB-021 (dari AB-013) | `httpx.DecodeJSON` menolak `null`, field ganda, dan nama field beda huruf di tingkat atas. Untuk field yang boleh `null`, pakai tipe dengan `UnmarshalJSON`. Di objek bersarang, keduanya masih diterima. |
