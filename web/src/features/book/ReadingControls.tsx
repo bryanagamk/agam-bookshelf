@@ -27,7 +27,7 @@ export function StatusControl({ book }: { book: BookDetail }) {
   const save = useSaveProgress(book.id)
   const stored = book.progress?.status ?? 'unread'
   // Pilihan langsung terlihat, dan kembali ke semula bila gagal disimpan.
-  const status = save.isPending ? save.variables.status : stored
+  const status = (save.isPending && save.variables.status) || stored
   return (
     <div className="flex min-h-11 items-center gap-4 max-md:justify-center dense:min-h-9">
       <DropdownMenu>
@@ -74,43 +74,45 @@ export function StatusControl({ book }: { book: BookDetail }) {
   )
 }
 
-/** Reader selalu membuka halaman yang tersimpan, jadi "dari awal" harus disimpan lebih dulu. */
+/** Tidak menulis apa pun: reader membuka halaman yang tersimpan dan memperbaruinya sendiri. */
 export function ReadButton({ book }: { book: BookDetail }) {
+  const { status = 'unread', page = 1 } = book.progress ?? {}
+  return (
+    <Button asChild size="lg" className="min-w-0 flex-1 rounded-full">
+      <Link to={readerPath(book.id)} state={fromApp}>
+        {status === 'finished'
+          ? 'Buka buku'
+          : status === 'reading' || page > 1
+            ? `Lanjutkan · hlm. ${page}`
+            : 'Mulai membaca'}
+      </Link>
+    </Button>
+  )
+}
+
+/**
+ * Untuk buku yang selesai atau ditandai belum dibaca, tetapi masih punya posisi. Hanya posisinya
+ * yang berganti; tanda "Selesai" tetap ada sampai user sendiri mengubahnya.
+ */
+export function RestartButton({ book }: { book: BookDetail }) {
   const navigate = useNavigate()
   const restart = useSaveProgress(book.id)
   const { status = 'unread', page = 1 } = book.progress ?? {}
-  const label =
-    status === 'reading'
-      ? `Lanjutkan · hlm. ${page}`
-      : status === 'finished'
-        ? 'Baca lagi'
-        : 'Mulai membaca'
-  const look = { size: 'lg', className: 'min-w-0 flex-1 rounded-full' } as const
-
-  if (status === 'reading' || (status === 'unread' && page === 1)) {
-    return (
-      <Button asChild {...look}>
-        <Link to={readerPath(book.id)} state={fromApp}>
-          {label}
-        </Link>
-      </Button>
-    )
-  }
+  // Server menolak halaman 1 bila jumlah halamannya tidak diketahui.
+  if (status === 'reading' || page === 1 || book.page_count === 0) return null
   return (
     <Button
-      {...look}
+      variant="outline"
+      className="w-full rounded-full"
       loading={restart.isPending}
       onClick={() =>
         restart.mutate(
-          // Server menolak halaman 1 bila jumlah halamannya tidak diketahui.
-          book.page_count > 0
-            ? { status: 'reading', page: 1, percentage: Math.round(10_000 / book.page_count) / 100 }
-            : { status: 'reading' },
+          { page: 1, percentage: Math.round(10_000 / book.page_count) / 100 },
           { onSuccess: () => void navigate(readerPath(book.id), { state: fromApp }) },
         )
       }
     >
-      {label}
+      Baca dari awal
     </Button>
   )
 }
@@ -149,7 +151,7 @@ export function DownloadButton({ book }: { book: BookDetail }) {
         onClick={(event: MouseEvent) => {
           if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
           event.preventDefault()
-          if (!download.isPending) download.mutate()
+          download.mutate()
         }}
       >
         <Download aria-hidden className="size-5" />

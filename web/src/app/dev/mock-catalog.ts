@@ -221,6 +221,8 @@ export function catalogHandlers() {
       const item = find(params.bookId)
       if (!item) return missing()
       const change = (await request.json()) as Partial<NonNullable<Book['progress']>>
+      const finished = item.progress?.status === 'finished' || Number(change.percentage) >= 99
+      if (change.page) change.status ??= finished ? 'finished' : 'reading'
       item.progress = {
         book_id: item.id,
         page: 1,

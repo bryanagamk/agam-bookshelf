@@ -9,7 +9,8 @@ export type ReadingStatus = components['schemas']['ReadingStatus']
 type Progress = components['schemas']['ReadingProgress']
 type ProgressChange =
   | { status: ReadingStatus }
-  | { status: ReadingStatus; page: number; percentage: number }
+  /** Tanpa status, server menurunkannya dari posisi, tetapi tidak pernah menurunkan `finished`. */
+  | { status?: undefined; page: number; percentage: number }
 
 const path = (bookId: number) => ({ params: { path: { bookId } } })
 

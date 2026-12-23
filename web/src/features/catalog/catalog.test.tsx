@@ -176,11 +176,7 @@ describe('filters without a match', () => {
 
 describe('"Lanjutkan membaca" that is slow', () => {
   const section = () => screen.queryByRole('region', { name: 'Lanjutkan membaca' })
-  const scrollTo = (y: number) =>
-    act(() => {
-      vi.stubGlobal('scrollY', y)
-      window.dispatchEvent(new Event('scroll'))
-    })
+  const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
   let answer: () => void
   beforeEach(() => {
     const held = new Promise<void>((resolve) => (answer = resolve))
@@ -192,23 +188,48 @@ describe('"Lanjutkan membaca" that is slow', () => {
     )
   })
 
-  it('does not hold up the catalog, and appears when it arrives', async () => {
-    renderCatalog()
+  it('never pushes a visible catalog down; it shows up on the next visit', async () => {
+    const router = renderCatalog()
     await books()
     expect(section()).toBeNull()
     act(() => answer())
-    await waitFor(() => expect(section()).toBeTruthy())
+    await wait(200)
+    expect(section()).toBeNull()
+
+    await act(() => router.navigate('/books/1'))
+    await act(() => router.navigate('/'))
+    await books()
+    expect(section()).toBeTruthy()
   })
 
-  it('waits until the user is back at the top', async () => {
+  it('starts the wait when the books arrive, however slow they are', async () => {
+    let sendBooks = () => {}
+    const held = new Promise<void>((resolve) => (sendBooks = resolve))
+    server.use(
+      http.get('*/api/books', async () => {
+        await held
+        return page([book(1)])
+      }),
+    )
     renderCatalog()
-    await books()
-    scrollTo(400)
+    await wait(1200)
+    act(() => sendBooks())
+    await wait(300)
+    expect(screen.queryByRole('list', { name: 'Buku' })).toBeNull()
     act(() => answer())
-    await act(() => new Promise((resolve) => setTimeout(resolve, 200)))
-    expect(section()).toBeNull()
-    scrollTo(0)
+    await books()
     expect(section()).toBeTruthy()
+  })
+
+  it('does not wait when going back to books that are already loaded', async () => {
+    const router = renderCatalog()
+    await books()
+    await act(() => router.navigate('/books/1'))
+    await act(() => router.navigate(-1))
+    expect(screen.getByRole('list', { name: 'Buku' })).toBeTruthy()
+    act(() => answer())
+    await wait(200)
+    expect(section()).toBeNull()
   })
 })
 
