@@ -30,6 +30,8 @@ interface BookBrowserProps {
   toolbar?: Ref<HTMLDivElement>
   /** Rak sendiri yang isinya sedang ditampilkan: bukunya bisa dikeluarkan dari sana. */
   shelf?: Shelf
+  /** Lihat `BookItems`. */
+  linkState?: object
 }
 
 /** Kolom cari, filter, dan daftar buku yang memuat halaman berikutnya sendiri. */
@@ -42,6 +44,7 @@ export function BookBrowser({
   onView,
   toolbar,
   shelf,
+  linkState,
 }: BookBrowserProps) {
   return (
     <section aria-label={label}>
@@ -55,7 +58,14 @@ export function BookBrowser({
         <CatalogOptions params={params} onChange={onChange} view={view} onView={onView} />
       </div>
       <ActiveFilters params={params} onChange={onChange} />
-      <Results query={query} params={params} view={view} onChange={onChange} shelf={shelf} />
+      <Results
+        query={query}
+        params={params}
+        view={view}
+        onChange={onChange}
+        shelf={shelf}
+        linkState={linkState}
+      />
     </section>
   )
 }
@@ -104,12 +114,14 @@ function Results({
   view,
   onChange,
   shelf,
+  linkState,
 }: {
   query: BooksResult
   params: CatalogParams
   view: CatalogView
   onChange: (change: Partial<CatalogParams>) => void
   shelf?: Shelf
+  linkState?: object
 }) {
   const { data, error, isFetching, hasNextPage, isPlaceholderData } = query
   // Buku bisa berpindah halaman bila progresnya berubah di antara dua request.
@@ -159,7 +171,7 @@ function Results({
           aria-busy={isPlaceholderData}
           className={cn('mt-6 transition-opacity', isPlaceholderData && 'opacity-60')}
         >
-          <BookItems books={books} view={view} shelf={shelf} />
+          <BookItems books={books} view={view} shelf={shelf} linkState={linkState} />
         </div>
       ) : (
         <NoMatch params={params} onChange={onChange} />

@@ -12,9 +12,10 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
-import { fromApp } from '@/lib/came-from-app'
+import { openedFrom } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
+import { bookPath } from './book'
 import { languageName } from './language'
 import { bookQuery, type BookDetail } from './queries'
 import { DownloadButton, ReadButton, RestartButton, StatusControl } from './ReadingControls'
@@ -227,7 +228,7 @@ function Facts({ book }: { book: BookDetail }) {
             <li key={shelf.id} className="min-w-0">
               <Link
                 to={shelfPath(shelf.id)}
-                state={fromApp}
+                state={openedFrom(bookPath(book.id), book.title)}
                 className={cn(LINK, 'relative after:absolute after:-inset-x-2 after:-inset-y-3.5')}
               >
                 {shelf.name}

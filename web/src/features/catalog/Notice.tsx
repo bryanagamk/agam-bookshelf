@@ -18,7 +18,7 @@ export function Notice({
 }: {
   icon: LucideIcon
   title: string
-  description: string
+  description: ReactNode
   children?: ReactNode
 }) {
   return (

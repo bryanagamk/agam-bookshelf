@@ -378,7 +378,7 @@ describe('content', () => {
 describe('the title to type', () => {
   const LONG = 'Prosiding Seminar Nasional Pengelolaan Arsip Digital, Perpustakaan Komunitas'
   const volume = (end: string) =>
-    `Ensiklopedia Tumbuhan Obat Nusantara dan Khasiatnya Edisi Lengkap ${end}`
+    `Ensiklopedia Tumbuhan Obat Nusantara dan Khasiatnya bagi Kesehatan ${end}`
   const INVISIBLE = '\u200b\u3164 \u2060\u2800'
 
   it.each([
@@ -391,6 +391,8 @@ describe('the title to type', () => {
     [LONG, 'Prosiding Seminar Nasional Perpustakaan Komunitas'],
     [volume('Jilid 3'), 'Ensiklopedia Tumbuhan Obat Jilid 3'],
     [volume('Jilid 3 untuk Pembaca Muda'), 'Ensiklopedia Tumbuhan Obat Jilid 3 Pembaca Muda'],
+    [volume('Jilid Tiga untuk Pembaca Muda'), 'Ensiklopedia Tumbuhan Obat Jilid Tiga Pembaca Muda'],
+    [volume('Vol. Dua untuk Pembaca Muda'), 'Ensiklopedia Tumbuhan Obat Vol. Dua Pembaca Muda'],
     [volume('Jilid IV: Akar dan Umbi'), 'Ensiklopedia Tumbuhan Obat Jilid IV: dan Umbi'],
     [INVISIBLE, 'hapus'],
   ])('of "%s" is "%s"', (title, expected) => expect(titleToType(title)).toBe(expected))
@@ -416,5 +418,6 @@ describe('the title to type', () => {
     ['Ensiklopedia Tumbuhan Obat Jilid 4', volume('Jilid 3')],
     [volume('Jilid 4'), volume('Jilid 3')],
     ['Ensiklopedia Tumbuhan Obat Jilid Empat', volume('Jilid Tiga')],
+    ['Ensiklopedia Tumbuhan Obat Pembaca Muda', volume('Jilid Tiga untuk Pembaca Muda')],
   ])('refuses "%s" for "%s"', (typed, title) => expect(matchesTitle(typed, title)).toBe(false))
 })

@@ -21,6 +21,7 @@ export const bookQuery = (id: number) =>
     queryFn: ({ signal }) => unwrap(api.GET('/api/books/{bookId}', { ...path(id), signal })),
     // Tanpa koneksi harus berakhir dengan pesan, bukan menunggu terus.
     networkMode: 'always',
+    refetchOnReconnect: true,
   })
 
 export const deleteImpactQuery = (id: number) =>

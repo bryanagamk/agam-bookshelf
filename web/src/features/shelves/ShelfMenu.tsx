@@ -71,11 +71,14 @@ export function ShelfMenu({ book, shelf, defaultOpen = false, children }: ShelfM
             </>
           )}
           <DropdownMenuLabel>{shelf ? 'Simpan juga ke rak' : 'Simpan ke rak'}</DropdownMenuLabel>
-          <ShelfChoices
-            bookId={book.id}
-            without={shelf?.id}
-            onChange={(target, on) => save.mutate({ shelf: target, on })}
-          />
+          {/* Hanya raknya yang bergulir: "Rak baru…" selalu terlihat. */}
+          <div className="max-h-[max(6rem,min(18rem,calc(var(--radix-dropdown-menu-content-available-height)-11rem)))] overflow-y-auto">
+            <ShelfChoices
+              bookId={book.id}
+              without={shelf?.id}
+              onChange={(target, on) => save.mutate({ shelf: target, on })}
+            />
+          </div>
           <DropdownMenuItem onSelect={() => setCreating(true)}>
             <Plus aria-hidden />
             Rak baru…

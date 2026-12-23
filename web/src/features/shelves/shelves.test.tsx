@@ -1,5 +1,5 @@
-import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter } from 'react-router'
@@ -12,7 +12,7 @@ import type { Book } from '@/features/book/book'
 import { Component as BookDetailPage } from '@/features/book/BookDetailPage'
 import { Component as CatalogPage } from '@/features/catalog/CatalogPage'
 import { server } from '@/mocks/node'
-import type { Shelf } from './queries'
+import { shelvesQuery, type Shelf } from './queries'
 import { Component as ShelfPage } from './ShelfPage'
 import { Component as ShelvesPage } from './ShelvesPage'
 
@@ -151,7 +151,8 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
-function open(path: string) {
+const open = (path: string) => openWithClient(path).router
+function openWithClient(path: string) {
   const client = createQueryClient()
   client.setDefaultOptions({ queries: { retry: false } })
   client.setQueryData(currentUserQuery.queryKey, { ...ME, role: 'reader' } as User)
@@ -172,7 +173,7 @@ function open(path: string) {
       <Toaster />
     </QueryClientProvider>,
   )
-  return router
+  return { client, router }
 }
 const click = async (role: string, name: string | RegExp) =>
   userEvent.click(await screen.findByRole(role, { name }))
@@ -325,6 +326,72 @@ describe('an own shelf', () => {
   })
 })
 
+describe('while the connection is down', () => {
+  /** Semua request gagal, juga pemuatan ulang sesudahnya. */
+  function disconnect() {
+    onlineManager.setOnline(false)
+    server.use(http.all('*', () => HttpResponse.error()))
+  }
+  let handlers: ReturnType<typeof server.listHandlers>
+  beforeEach(() => {
+    handlers = server.listHandlers()
+  })
+  function reconnect() {
+    server.resetHandlers(...(handlers as Parameters<typeof server.use>))
+    act(() => onlineManager.setOnline(true))
+  }
+  afterEach(() => {
+    onlineManager.setOnline(true)
+    server.resetHandlers()
+  })
+  const settled = () => new Promise((resolve) => setTimeout(resolve, 150))
+
+  it('two failed clicks on "Publik" end where the server is', async () => {
+    open('/shelves/1')
+    const toggle = await screen.findByRole('switch', { name: 'Publik' })
+    disconnect()
+    await userEvent.dblClick(toggle)
+    await act(settled)
+    expect(toggle.getAttribute('aria-checked')).toBe('false')
+    screen.getByText(/Hanya Anda yang melihat/)
+    // Berubah di perangkat lain sementara itu.
+    find(1)!.is_public = true
+    reconnect()
+    await waitFor(() => expect(toggle.getAttribute('aria-checked')).toBe('true'))
+  })
+
+  it('a click that succeeded stays when the next one fails', async () => {
+    open('/shelves/1')
+    const toggle = await screen.findByRole('switch', { name: 'Publik' })
+    let first = true
+    server.use(
+      http.patch('*/api/shelves/1', () => {
+        if (!first) return HttpResponse.error()
+        first = false
+        find(1)!.is_public = true
+        return HttpResponse.json(shown(find(1)!))
+      }),
+      http.get('*/api/shelves', () => HttpResponse.error()),
+    )
+    await userEvent.dblClick(toggle)
+    await act(settled)
+    expect(toggle.getAttribute('aria-checked')).toBe('true')
+  })
+
+  it.each([2, 3])('%i failed clicks on a shelf end where the server is', async (clicks) => {
+    open('/')
+    await saveMenu('Laut Biru')
+    const before = await checked('Favorit')
+    disconnect()
+    for (let click = 0; click < clicks; click += 1) await userEvent.click(await choice('Favorit'))
+    await act(settled)
+    expect(await checked('Favorit')).toBe(before)
+    find(1)!.books = []
+    reconnect()
+    await waitFor(async () => expect(await checked('Favorit')).toBe('false'))
+  })
+})
+
 describe("another reader's shelf", () => {
   it('is read-only', async () => {
     open('/shelves/3')
@@ -344,6 +411,53 @@ describe("another reader's shelf", () => {
     open('/shelves/3')
     await screen.findByRole('heading', { name: 'Rak tidak ditemukan' })
   })
+})
+
+describe('a shelf that is no longer shared', () => {
+  const gone = () => {
+    shelves = shelves.filter(({ id }) => id !== 3)
+    server.use(http.get('*/api/shelves/3/books', fail(404, 'not_found')))
+  }
+  const notFound = () => screen.findByRole('heading', { name: 'Rak tidak ditemukan' })
+
+  it('says so when its books are loaded again', async () => {
+    const { client } = openWithClient('/shelves/3')
+    await screen.findByText('Laut Biru')
+    gone()
+    await act(() => client.invalidateQueries({ queryKey: ['books'] }))
+    await notFound()
+    await waitFor(() => expect(client.getQueryData(shelvesQuery.queryKey)).toHaveLength(2))
+  })
+
+  it('says so when coming from another shelf', async () => {
+    const { router } = openWithClient('/shelves/1')
+    await heading('Favorit')
+    gone()
+    await act(() => router.navigate('/shelves/3'))
+    await notFound()
+  })
+
+  it('finds a shelf shared since the list was loaded', async () => {
+    const { router } = openWithClient('/shelves/1')
+    await heading('Favorit')
+    shelves.push({ id: 5, name: 'Baru dibagikan', is_public: true, owner: SITI, books: [] })
+    await act(() => router.navigate('/shelves/5'))
+    await heading('Baru dibagikan')
+  })
+})
+
+it('names the shelf in the way back from a book', async () => {
+  const router = open('/shelves/3')
+  await userEvent.click(await screen.findByRole('link', { name: /Laut Biru/ }))
+  await heading('Laut Biru')
+  expect(screen.getByRole('link', { name: 'Pilihan Siti' }).getAttribute('href')).toBe('/shelves/3')
+  await click('link', 'Favorit')
+  await heading('Favorit')
+  await click('link', 'Laut Biru')
+  await heading('Laut Biru')
+  await click('link', 'Pilihan Siti')
+  await heading('Pilihan Siti')
+  expect(router.state.location.pathname).toBe('/shelves/3')
 })
 
 describe('the list of shelves', () => {

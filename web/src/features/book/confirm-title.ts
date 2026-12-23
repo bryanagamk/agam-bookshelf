@@ -23,9 +23,11 @@ const simplify = (text: string) =>
 /** Angka biasa atau Romawi, mis. nomor jilid. Huruf kecil tidak dihitung: "di" juga angka Romawi. */
 const isNumber = (word: string) => /\p{N}/u.test(word) || /^\W*[IVXLCDM]+\W*$/.test(word)
 
+const isVolume = (word: string) => /^\W*(jilid|volume|vol|bagian|buku|edisi)\W*$/i.test(word)
+
 /**
  * Yang harus diketik untuk menghapus buku: judulnya. Judul panjang diringkas menjadi awal, akhir,
- * dan semua angkanya beserta kata sebelumnya ("Jilid 3"), karena itulah pembeda antarjilid.
+ * dan semua yang membedakan antarjilid: angka beserta kata sebelumnya, dan "Jilid Tiga".
  */
 export function titleToType(title: string): string {
   const text = visible(title)
@@ -38,7 +40,9 @@ export function titleToType(title: string): string {
         index < FIRST_WORDS ||
         index >= words.length - LAST_WORDS ||
         isNumber(word) ||
-        isNumber(words[index + 1] ?? ''),
+        isNumber(words[index + 1] ?? '') ||
+        isVolume(word) ||
+        isVolume(words[index - 1] ?? ''),
     )
     .join(' ')
 }
