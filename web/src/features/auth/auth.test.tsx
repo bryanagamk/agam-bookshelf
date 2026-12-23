@@ -231,6 +231,19 @@ describe('profile', () => {
     expect(current.value + next.value).toBe('')
   })
 
+  it('says how long the password form is locked, and keeps the user logged in', async () => {
+    const attempts = vi.fn(reply('changeMyPassword', 429, { 'Retry-After': '900' }))
+    server.use(http.patch('*/api/auth/me/password', attempts))
+    const { router } = renderPage('/profile', me('budi'))
+    await userEvent.type(await screen.findByLabelText('Kata sandi saat ini'), 'salah')
+    await userEvent.type(screen.getByLabelText('Kata sandi baru'), 'lebih-rahasia-456{Enter}')
+    expect(await screen.findByText(/terlalu sering salah\. Coba lagi setelah pukul/)).toBeTruthy()
+    const button = screen.getByRole('button', { name: /^Coba lagi dalam 1[45]:/ })
+    await userEvent.click(button)
+    expect(attempts).toHaveBeenCalledOnce()
+    expect(router.state.location.pathname).toBe('/profile')
+  })
+
   it('points at the current password when it is wrong', async () => {
     server.use(http.patch('*/api/auth/me/password', reply('changeMyPassword', 422)))
     renderPage('/profile', me('budi'))
