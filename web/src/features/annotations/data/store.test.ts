@@ -39,7 +39,10 @@ const texts = () => notices.map(({ text }) => text).join(' | ')
 const held = new Map<string, Promise<unknown>>()
 const locks = {
   request(name: string, run: () => Promise<unknown>) {
-    const result = (held.get(name) ?? Promise.resolve()).then(run)
+    const before = held.get(name)
+    // Not in the same instant: the next one may be another process.
+    const turn = before?.then(() => new Promise((resolve) => setTimeout(resolve, 2)))
+    const result = (turn ?? Promise.resolve()).then(run)
     held.set(
       name,
       result.catch(() => {}),
@@ -660,6 +663,24 @@ describe('undoing a deletion', () => {
     await store.retryUnsaved(true)
     expect(backend.data.highlights).toMatchObject(restored)
     expect(drafts(store)).toEqual([])
+  })
+
+  it('does not make a second page note from two tabs', async () => {
+    const first = await open()
+    await first.store.saveNote({ kind: 'page', page: 4 }, 'isi', false)
+    const second = await open()
+    first.store.removePageNote(first.view().pageNotes[0].id)
+    await settle()
+    backend.failWhen(() => true)
+    lastNotice().action!.run()
+    await settle()
+    backend.failWhen(null)
+    second.store.drafts.get('') // reads the disk, as the event of the browser makes it do
+    expect(drafts(second.store)).toHaveLength(1)
+    // Both tabs hear that the connection is back.
+    await Promise.all([first.store.retryUnsaved(true), second.store.retryUnsaved(true)])
+    expect(backend.data.page_notes).toMatchObject([{ body: 'isi' }])
+    expect(drafts(first.store)).toEqual([])
   })
 
   it('does not make a second page note', async () => {

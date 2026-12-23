@@ -35,6 +35,7 @@ vi.mock('@/features/reader/PdfReader', async () => {
       }))
       const page = {
         ...{ pageNumber: 1, textLayerStatus: 'ready', viewport: { rotation: 0 } },
+        ...{ width: 600, height: 800 },
       } as PageOverlayContext
       return (
         <>
@@ -219,6 +220,12 @@ describe('a highlight', () => {
     backend.failWhen((request) => request.method === 'PATCH' || request.method === 'GET')
     await click(/^Privat/)
     await click('Jadikan publik')
+    await waitFor(() => expect(button(/^Belum pasti/)).toBeTruthy())
+    await click('Anotasi')
+    const row = within(screen.getByRole('region', { name: 'Anotasi' })).getAllByRole('listitem')[0]
+    expect(row.textContent).toContain('Belum pasti')
+    expect(row.textContent).not.toContain('Publik')
+    await userEvent.click(within(row).getByRole('button'))
     await click(/^Belum pasti/) // a press makes it private
     backend.failWhen(null)
     await waitFor(() => expect(button(/^(Privat|Belum pasti)/)).toBeTruthy())

@@ -12,16 +12,17 @@ interface Piece {
 
 const at = ([x, y, w, h]: Rect) => () => new DOMRect(x * 600, y * 800, w * 600, h * 800)
 
-function sides(rotation: number, pieces: Piece[], rects: Rect[]) {
+function sides(rotation: number, pieces: Piece[], rects: Rect[], textLayerStatus = 'ready') {
   const textLayer = document.createElement('div')
   textLayer.getBoundingClientRect = at([0, 0, 1, 1])
   for (const { rect, rotate } of pieces) {
     const span = document.createElement('span')
+    span.textContent = 'teks'
     if (rotate !== undefined) span.style.setProperty('--rotate', `${rotate}deg`)
     span.getBoundingClientRect = at(rect)
     textLayer.append(span)
   }
-  const context = { pageNumber: 1, textLayerStatus: 'ready', textLayer, viewport: { rotation } }
+  const context = { pageNumber: 1, textLayerStatus, textLayer, viewport: { rotation } }
   const { container } = render(
     <HighlightLayer
       context={context as unknown as PageOverlayContext}
@@ -57,4 +58,10 @@ it.each(['before', 'after'])('is not misled by an upright label %s the text', (o
   // The highlight of the label itself has its line next to it.
   expect(sides(0, all, [LINE, LABEL, [0.8, 0.8, 0.1, 0.02]]).toSorted()).toEqual(['b', 'b', 'r'])
   expect(sides(0, all, [LINE])).toEqual(['b'])
+})
+
+it('waits for the text of a turned page', () => {
+  expect(sides(90, [], [LINE], 'loading')).toEqual([])
+  expect(sides(90, [], [LINE], 'error')).toEqual(['l'])
+  expect(sides(0, [], [LINE], 'loading')).toEqual(['b'])
 })

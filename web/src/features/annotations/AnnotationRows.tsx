@@ -1,4 +1,4 @@
-import { Globe, NotebookPen } from 'lucide-react'
+import { CircleHelp, Globe, NotebookPen } from 'lucide-react'
 import { memo, type ReactNode } from 'react'
 import type { HighlightItem, PageNoteItem, PublicHighlightItem, PublicNoteItem } from './data/types'
 import { plainText } from './markdown/parse'
@@ -34,7 +34,11 @@ export const HighlightRow = memo(function HighlightRow(props: {
             <span className="mt-1 block text-xs text-destructive">Belum tersimpan</span>
           )}
         </span>
-        <PageNumber page={highlight.page} isPublic={highlight.is_public && !('owner' in highlight)} />
+        <PageNumber
+          page={highlight.page}
+          isPublic={highlight.is_public && !('owner' in highlight)}
+          unsure={highlight.unsure}
+        />
       </button>
     </li>
   )
@@ -56,7 +60,7 @@ export const NoteRow = memo(function NoteRow(props: {
             {plainText(note.body)}
           </span>
         </span>
-        <PageNumber page={note.page} isPublic={note.is_public && !('owner' in note)} />
+        <PageNumber page={note.page} isPublic={note.is_public && !('owner' in note)} unsure={note.unsure} />
       </button>
     </li>
   )
@@ -66,17 +70,25 @@ function Owner({ name }: { name: string }) {
   return <span className="block truncate text-[0.8125rem] font-semibold">{name}</span>
 }
 
-export function PageNumber({ page, isPublic = false }: { page: number; isPublic?: boolean }) {
+interface PageNumberProps {
+  page: number
+  isPublic?: boolean
+  /** Whether others can see it is not known at the moment. */
+  unsure?: boolean
+}
+
+export function PageNumber({ page, isPublic = false, unsure = false }: PageNumberProps) {
+  const Icon = unsure ? CircleHelp : Globe
   return (
     <span className="flex shrink-0 flex-col items-end gap-1 text-muted-foreground tabular-nums">
       <span>
         <span className="sr-only">Halaman </span>
         {page}
       </span>
-      {isPublic && (
+      {(isPublic || unsure) && (
         <>
-          <Globe aria-hidden="true" className="size-3.5 text-primary" />
-          <span className="sr-only">Publik</span>
+          <Icon aria-hidden="true" className="size-3.5 text-primary" />
+          <span className="sr-only">{unsure ? 'Belum pasti' : 'Publik'}</span>
         </>
       )}
     </span>
