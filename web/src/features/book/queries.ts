@@ -100,5 +100,6 @@ export function useDeleteBook(bookId: number) {
     // Detailnya masih tampil sampai pindah halaman; jangan dimuat ulang menjadi 404.
     void client.invalidateQueries({ queryKey: ['books', bookId], refetchType: 'none' })
     void refreshLists(client)
+    void client.invalidateQueries({ queryKey: ['shelves'] })
   }
 }

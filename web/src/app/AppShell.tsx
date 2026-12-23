@@ -18,6 +18,7 @@ import {
 } from '@/components/ui/sidebar'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { PasswordSuggestion } from '@/features/auth/PasswordSuggestion'
+import { SidebarShelves } from '@/features/shelves/SidebarShelves'
 import { cn } from '@/lib/utils'
 import { adminHub, adminNav, mainNav, profileNav, type NavItem } from './nav'
 import { useSidebarState } from './sidebar-state'
@@ -40,8 +41,10 @@ export function AppShell() {
         </SidebarHeader>
         <SidebarContent asChild>
           <nav aria-label="Navigasi utama">
-            <SidebarList items={mainNav} />
+            {/* Selagi sidebar terbuka, rak yang sedang dibuka disorot di daftarnya sendiri. */}
+            <SidebarList items={mainNav.map((item) => (open ? { ...item, end: true } : item))} />
             {isAdmin && <SidebarList items={adminNav} label="Kelola" />}
+            <SidebarShelves />
           </nav>
         </SidebarContent>
         <SidebarFooter>
@@ -102,8 +105,7 @@ function Brand({ className }: { className?: string }) {
 
 function useIsActive() {
   const { pathname } = useLocation()
-  return ({ to, end }: NavItem) =>
-    pathname === to || (!end && pathname.startsWith(`${to}/`))
+  return ({ to, end }: NavItem) => pathname === to || (!end && pathname.startsWith(`${to}/`))
 }
 
 function SidebarList({ items, label }: { items: NavItem[]; label?: string }) {

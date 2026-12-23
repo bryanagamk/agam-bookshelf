@@ -54,7 +54,7 @@ describe('session in <App />', () => {
     expect(screen.queryByText(/Sesi Anda sudah berakhir/)).toBeNull()
 
     await logIn()
-    await heading('Isi rak')
+    await heading('Favorit')
     expect(here()).toBe('/shelves/1?q=a#x')
   })
 

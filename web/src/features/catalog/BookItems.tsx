@@ -1,24 +1,45 @@
-import { Check } from 'lucide-react'
+import { Check, Ellipsis } from 'lucide-react'
+import { lazy, Suspense, type ComponentType } from 'react'
 import { Link } from 'react-router'
 import { BookCover } from '@/components/BookCover'
+import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { bookPath, shownPercent, type Book } from '@/features/book/book'
+import type { Shelf } from '@/features/shelves/queries'
+import type { ShelfMenuProps } from '@/features/shelves/ShelfMenu'
 import { fromApp } from '@/lib/came-from-app'
 import { cn } from '@/lib/utils'
 import type { CatalogView } from './catalog-view'
+
+/** Dimuat setelah daftarnya tampil. Bila gagal, hanya tombolnya yang hilang, bukan daftarnya. */
+const ShelfMenu = lazy(async (): Promise<{ default: ComponentType<ShelfMenuProps> }> => {
+  try {
+    return { default: (await import('@/features/shelves/ShelfMenu')).ShelfMenu }
+  } catch {
+    return { default: () => null }
+  }
+})
 
 const GRID =
   'grid grid-cols-2 gap-x-5 gap-y-7 min-[26rem]:gap-x-6 sm:grid-cols-3 sm:gap-x-7 lg:grid-cols-4 xl:grid-cols-5 xl:gap-x-8 xl:gap-y-10'
 /** Kira-kira yang muat di layar pertama. */
 const EAGER = 6
 
-export function BookItems({ books, view }: { books: Book[]; view: CatalogView }) {
+export function BookItems({
+  books,
+  view,
+  shelf,
+}: {
+  books: Book[]
+  view: CatalogView
+  shelf?: Shelf
+}) {
   const Item = view === 'list' ? Row : Card
   return (
     <ul aria-label="Buku" className={view === 'list' ? '-my-3 divide-y' : GRID}>
       {books.map((book, index) => (
-        <Item key={book.id} book={book} eager={index < EAGER} />
+        <Item key={book.id} book={book} eager={index < EAGER} shelf={shelf} />
       ))}
     </ul>
   )
@@ -27,11 +48,13 @@ export function BookItems({ books, view }: { books: Book[]; view: CatalogView })
 interface ItemProps {
   book: Book
   eager: boolean
+  shelf?: Shelf
 }
 
-function Card({ book, eager }: ItemProps) {
+function Card({ book, eager, shelf }: ItemProps) {
+  const isReading = book.progress?.status === 'reading'
   return (
-    <li className="min-w-0">
+    <li className="group/item @container relative min-w-0">
       <Link
         to={bookPath(book.id)}
         state={fromApp}
@@ -54,29 +77,38 @@ function Card({ book, eager }: ItemProps) {
             className="mt-2.5 h-1"
           />
         )}
-        <span className="mt-2.5 line-clamp-2 text-sm leading-snug font-semibold break-words">
+        <span className="mt-2.5 line-clamp-2 pr-9 text-sm leading-snug font-semibold break-words">
           {book.title}
         </span>
-        <span className="mt-0.5 line-clamp-1 text-[0.8125rem] break-all text-muted-foreground">
+        <span className="mt-0.5 line-clamp-1 pr-9 text-[0.8125rem] break-all text-muted-foreground">
           {book.authors.join(', ')}
         </span>
       </Link>
+      {/* Sejajar judul: di bawah sampul (2:3) dan garis progresnya. */}
+      <div
+        className={cn(
+          'absolute -right-2',
+          isReading ? 'top-[calc(150cqw+0.75rem)]' : 'top-[calc(150cqw-0.125rem)]',
+        )}
+      >
+        <CardMenu book={book} shelf={shelf} />
+      </div>
     </li>
   )
 }
 
-function Row({ book, eager }: ItemProps) {
+function Row({ book, eager, shelf }: ItemProps) {
   const details = [
     book.series && [book.series, book.series_index].filter((part) => part !== null).join(' #'),
     book.published_year,
     `${book.page_count} halaman`,
   ].filter(Boolean)
   return (
-    <li>
+    <li className="group/item flex items-center gap-1">
       <Link
         to={bookPath(book.id)}
         state={fromApp}
-        className="group flex items-center gap-4 rounded-md py-3"
+        className="group flex min-w-0 flex-1 items-center gap-4 rounded-md py-3"
       >
         <BookCover book={book} eager={eager} className="w-12 shrink-0 rounded-sm" />
         <span className="min-w-0 flex-1">
@@ -102,7 +134,29 @@ function Row({ book, eager }: ItemProps) {
           </span>
         )}
       </Link>
+      <CardMenu book={book} shelf={shelf} />
     </li>
+  )
+}
+
+/** Dengan mouse baru terlihat saat bukunya ditunjuk; di layar sentuh selalu terlihat. */
+function CardMenu({ book, shelf }: { book: Book; shelf?: Shelf }) {
+  const button = (
+    <Button
+      variant="ghost"
+      size="icon"
+      className="rounded-full text-muted-foreground transition-opacity focus-visible:opacity-100 data-[state=open]:opacity-100 dense:not-group-hover/item:opacity-0"
+      aria-label={`Simpan “${book.title}” ke rak`}
+    >
+      <Ellipsis aria-hidden />
+    </Button>
+  )
+  return (
+    <Suspense fallback={button}>
+      <ShelfMenu book={book} shelf={shelf}>
+        {button}
+      </ShelfMenu>
+    </Suspense>
   )
 }
 

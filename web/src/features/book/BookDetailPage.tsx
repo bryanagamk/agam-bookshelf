@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookX, CloudAlert } from 'lucide-react'
+import { BookX, CloudAlert, FolderPlus } from 'lucide-react'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
@@ -10,6 +10,9 @@ import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
+import { ShelfMenu } from '@/features/shelves/ShelfMenu'
+import { fromApp } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
 import { bookQuery, type BookDetail } from './queries'
@@ -84,8 +87,20 @@ function Detail({ book }: { book: BookDetail }) {
           )}
           <div className="mx-auto mt-6 grid max-w-sm gap-4 md:mx-0">
             <StatusControl book={book} />
-            <div className="flex gap-2">
+            {/* Tombol kecilnya pindah ke baris berikut bila tulisan tombol utama tidak muat. */}
+            <div className="flex flex-wrap justify-center gap-2">
               <ReadButton book={book} />
+              <ShelfMenu book={book}>
+                <Button
+                  variant="secondary"
+                  size="icon"
+                  className="size-12 rounded-full dense:size-11"
+                  aria-label="Simpan ke rak"
+                  title="Simpan ke rak"
+                >
+                  <FolderPlus aria-hidden className="size-5" />
+                </Button>
+              </ShelfMenu>
               <DownloadButton book={book} />
               {isAdmin && (
                 <Suspense fallback={<Skeleton className="size-12 rounded-full dense:size-11" />}>
@@ -180,6 +195,7 @@ const megabytes = new Intl.NumberFormat('id', { maximumFractionDigits: 1 })
 
 /** Hanya yang diketahui; tidak ada baris kosong. */
 function Facts({ book }: { book: BookDetail }) {
+  const shelves = useQuery(shelvesQuery).data?.filter(({ id }) => book.my_shelf_ids.includes(id))
   const { bookmarks, highlights, notes } = book.my_annotation_counts
   const marks = [
     highlights > 0 && `${highlights} highlight`,
@@ -210,6 +226,24 @@ function Facts({ book }: { book: BookDetail }) {
     ['ISBN', book.isbn],
     ['Ukuran PDF', `${megabytes.format(Math.max(0.1, book.file_size_bytes / 1024 / 1024))} MB`],
     ['Yang Anda tandai', marks.join(', ')],
+    [
+      'Di rak',
+      shelves && shelves.length > 0 && (
+        <ul className="flex flex-wrap gap-x-5">
+          {shelves.map((shelf) => (
+            <li key={shelf.id} className="min-w-0">
+              <Link
+                to={shelfPath(shelf.id)}
+                state={fromApp}
+                className={cn(LINK, 'relative after:absolute after:-inset-x-2 after:-inset-y-3.5')}
+              >
+                {shelf.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ),
+    ],
   ]
   return (
     <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-4 text-sm max-md:text-left">

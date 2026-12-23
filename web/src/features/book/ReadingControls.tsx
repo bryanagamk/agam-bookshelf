@@ -78,7 +78,7 @@ export function StatusControl({ book }: { book: BookDetail }) {
 export function ReadButton({ book }: { book: BookDetail }) {
   const { status = 'unread', page = 1 } = book.progress ?? {}
   return (
-    <Button asChild size="lg" className="min-w-0 flex-1 rounded-full">
+    <Button asChild size="lg" className="min-w-fit flex-1 rounded-full max-sm:px-4">
       <Link to={readerPath(book.id)} state={fromApp}>
         {status === 'finished'
           ? 'Buka buku'

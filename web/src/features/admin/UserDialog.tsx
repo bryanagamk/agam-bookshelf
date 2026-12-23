@@ -1,9 +1,9 @@
 import { useIsMutating } from '@tanstack/react-query'
 import { Check, Copy, RefreshCw } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react'
+import { useId, useRef, useState } from 'react'
 import { ApiError, errorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
-import { FormError } from '@/components/FormError'
+import { DialogForm } from '@/components/DialogForm'
 import { PasswordField } from '@/components/PasswordField'
 import { TextField } from '@/components/TextField'
 import { toast } from '@/components/toast'
@@ -78,61 +78,6 @@ type Fields = Partial<Record<'email' | 'display_name' | 'role' | 'password', str
 interface Credentials {
   email: string
   password: string
-}
-
-function DialogForm({
-  title,
-  description,
-  submitLabel,
-  pending,
-  errors,
-  error,
-  onSubmit,
-  onClose,
-  children,
-}: {
-  title: string
-  description?: ReactNode
-  submitLabel: string
-  pending: boolean
-  /** Objek baru setiap kali diperiksa; isian salah yang pertama difokuskan. */
-  errors: Fields
-  /** Masalah yang bukan milik satu isian. */
-  error?: string | false
-  onSubmit: (data: FormData) => void
-  onClose: () => void
-  children: ReactNode
-}) {
-  const form = useRef<HTMLFormElement>(null)
-  useEffect(() => {
-    const [first] = Object.keys(errors)
-    if (first) form.current?.querySelector<HTMLInputElement>(`[name=${first}]`)?.focus()
-  }, [errors])
-
-  function submit(event: SubmitEvent<HTMLFormElement>) {
-    event.preventDefault()
-    if (!pending) onSubmit(new FormData(event.currentTarget))
-  }
-  return (
-    <form ref={form} noValidate onSubmit={submit} className="flex min-h-0 flex-col">
-      <DialogHeader>
-        <DialogTitle>{title}</DialogTitle>
-        {description && <DialogDescription>{description}</DialogDescription>}
-      </DialogHeader>
-      <DialogBody>
-        {children}
-        <FormError>{error ?? false}</FormError>
-      </DialogBody>
-      <DialogFooter>
-        <Button variant="outline" onClick={onClose} disabled={pending}>
-          Batal
-        </Button>
-        <Button type="submit" loading={pending}>
-          {submitLabel}
-        </Button>
-      </DialogFooter>
-    </form>
-  )
 }
 
 const nameProblem = (name: string) =>
