@@ -53,8 +53,8 @@ func TestParseValid(t *testing.T) {
 		t.Fatalf("Configured = %v, MaxUploadBytes = %d", c.R2.Configured(), c.MaxUploadBytes())
 	}
 
-	c, err = parse(with(map[string]string{"PORT": "9000", "MAX_UPLOAD_MB": "20", "STORAGE_LOCAL_DIR": "/ignored"}), false)
-	if err != nil || c.Port != 9000 || c.MaxUploadMB != 20 || c.StorageLocalDir != "" {
+	c, err = parse(with(map[string]string{"PORT": "9000", "MAX_UPLOAD_MB": "20", "STORAGE_LOCAL_DIR": "/ignored", "GOOGLE_BOOKS_API_KEY": " s3cr3t-google\n"}), false)
+	if err != nil || c.GoogleBooksAPIKey.Reveal() != "s3cr3t-google" || c.Port != 9000 || c.MaxUploadMB != 20 || c.StorageLocalDir != "" {
 		t.Fatalf("got %+v, %v", c, err)
 	}
 }
@@ -155,7 +155,7 @@ func TestParseLenient(t *testing.T) {
 }
 
 func TestSecretsAreRedacted(t *testing.T) {
-	c, err := parse(with(nil), false)
+	c, err := parse(with(map[string]string{"GOOGLE_BOOKS_API_KEY": "s3cr3t-google"}), false)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -80,10 +80,8 @@ func (c *Client) queryGoogleBooks(ctx context.Context, q, isbn string, needISBN 
 	// There is no printType: the documentation disagrees on the spelling of its
 	// values. Magazines are dropped below.
 	params := url.Values{"q": {q}, "maxResults": {strconv.Itoa(maxCandidates)}}
-	header := http.Header{}
-	if c.GoogleAPIKey != "" {
-		header.Set("X-Goog-Api-Key", c.GoogleAPIKey) // in the URL it would end up in errors
-	}
+	// In the URL the key would end up in errors and logs.
+	header := http.Header{"X-Goog-Api-Key": {c.GoogleAPIKey.Reveal()}}
 	var resp struct {
 		TotalItems *text                       `json:"totalItems"`
 		Items      list[lenient[googleVolume]] `json:"items"` // absent if there are none

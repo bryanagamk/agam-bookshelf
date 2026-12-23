@@ -340,6 +340,9 @@ func TestProductionBinary(t *testing.T) {
 			if err := cmd.Wait(); err != nil {
 				t.Errorf("exit: %v", err)
 			}
+			if n := strings.Count(out.String(), "GOOGLE_BOOKS_API_KEY is not set"); n != 1 {
+				t.Errorf("%d lines about the missing API key, want 1\n%s", n, out.String())
+			}
 			if got := strings.Contains(out.String(), `"addr":"127.0.0.1:`+port); got != loopback {
 				t.Errorf("loopback only = %v, want %v\n%s", got, loopback, out.String())
 			}
@@ -361,6 +364,7 @@ func TestProductionBinary(t *testing.T) {
 
 	t.Run("healthz and SIGTERM", func(t *testing.T) {
 		port, env := serverEnv(t)
+		env = append(env, "GOOGLE_BOOKS_API_KEY=s3cr3t-google")
 		var out bytes.Buffer
 		cmd := exec.Command(prod)
 		cmd.Stdout, cmd.Stderr = &out, &out
@@ -390,7 +394,7 @@ func TestProductionBinary(t *testing.T) {
 		if err := cmd.Wait(); err != nil {
 			t.Errorf("exit after SIGTERM: %v", err)
 		}
-		if !strings.Contains(out.String(), "shutdown complete") || strings.Contains(out.String(), "s3cr3t") {
+		if !strings.Contains(out.String(), "shutdown complete") || strings.Contains(out.String(), "s3cr3t") || strings.Contains(out.String(), "GOOGLE_BOOKS_API_KEY") {
 			t.Errorf("log:\n%s", out.String())
 		}
 		wantCleanDB(t, path)
