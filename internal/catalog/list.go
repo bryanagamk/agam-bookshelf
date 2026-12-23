@@ -61,8 +61,11 @@ const dbTime = "2006-01-02 15:04:05"
 // see the same data. An unusable cursor is ErrCursor.
 //
 // Paging continues after the position of the last book, not after a number of
-// books, so books that are added or deleted meanwhile do not shift the others.
-// Only a book whose own sort key changes can move past the reader.
+// books. Except by relevance, books that are added or deleted meanwhile do not
+// shift the others, and only a book whose own sort key changes can be missed or
+// listed twice. By relevance, any change of the library can also swap books with
+// nearly equal scores, so that one of them crosses the border between two pages;
+// see byRelevance.
 func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	match := matchQuery(q.Text)
 	searching := strings.TrimSpace(q.Text) != ""

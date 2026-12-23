@@ -251,6 +251,13 @@ CREATE TABLE notes (
 CREATE INDEX idx_notes_book_page ON notes(book_id, page);
 CREATE UNIQUE INDEX idx_notes_one_per_highlight ON notes(highlight_id) WHERE highlight_id IS NOT NULL;
 
+-- ===== Penghapusan objek yang tertunda =====
+-- Key dicatat di transaksi yang menghapus rujukan terakhirnya, dan dihapus setelah objeknya hilang dari R2.
+CREATE TABLE storage_deletions (
+  key TEXT PRIMARY KEY,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- ===== Full-Text Search (external content) =====
 -- Disinkronkan oleh service layer dalam transaksi yang sama dengan penulisan tabel sumber.
 CREATE VIRTUAL TABLE books_fts USING fts5(
