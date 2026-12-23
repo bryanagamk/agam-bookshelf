@@ -390,3 +390,5 @@ Aturan:
 | D32 | Anotasi publik | Layer publik awalnya mati; pilihan user diingat. |
 | D33 | Katalog | Tampilan awal grid sampul; pilihan user diingat. |
 | D34 | PDF terlalu rumit | PDF dengan objek atau halaman melebihi batas ditolak permanen saat upload, dengan kode error dan pesan sendiri. |
+| D35 | Salah kata sandi lama | Setelah 5 kali salah, ganti kata sandi terkunci 15 menit untuk akun itu; user tetap login. |
+| D36 | Retensi backup | Backup database disimpan 7 hari. |
