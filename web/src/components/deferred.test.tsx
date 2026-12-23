@@ -1,3 +1,4 @@
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
@@ -29,16 +30,26 @@ function Menu({ children, defaultOpen }: MenuProps) {
 
 const load = vi.fn<() => Promise<typeof Menu>>()
 let arrive: () => Promise<void>
+let client: QueryClient
 
 beforeEach(() => {
+  vi.useFakeTimers({ shouldAdvanceTime: true })
+  client = new QueryClient()
   load.mockReset()
   load.mockReturnValueOnce(
     new Promise((resolve) => {
-      arrive = () => act(async () => resolve(Menu))
+      arrive = () =>
+        act(async () => {
+          resolve(Menu)
+          await vi.advanceTimersByTimeAsync(300)
+        })
     }),
   )
 })
-afterEach(cleanup)
+afterEach(() => {
+  cleanup()
+  vi.useRealTimers()
+})
 
 const button = () => screen.getByRole('button', { name: 'Buka', hidden: true })
 const isLoaded = () => button().dataset.slot === 'dropdown-menu-trigger'
@@ -46,14 +57,14 @@ const isLoaded = () => button().dataset.slot === 'dropdown-menu-trigger'
 function open() {
   const Deferred = deferMenu(load)
   render(
-    <>
+    <QueryClientProvider client={client}>
       <Deferred>
         <button>Buka</button>
       </Deferred>
       <button>Lain</button>
-    </>,
+    </QueryClientProvider>,
   )
-  return userEvent.setup()
+  return userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 }
 
 it('has the button at once and swaps it without opening anything', async () => {
@@ -111,18 +122,14 @@ it('waits for the release when loading ends in the middle of a press', async () 
 })
 
 it('swaps after a press that never became a click', async () => {
-  vi.useFakeTimers()
-  try {
-    open()
-    fireEvent.pointerDown(button())
-    await arrive()
-    fireEvent.pointerUp(document.body)
-    act(() => vi.advanceTimersByTime(1000))
-    expect(isLoaded()).toBe(true)
-    expect(screen.queryByRole('menu')).toBeNull()
-  } finally {
-    vi.useRealTimers()
-  }
+  open()
+  fireEvent.pointerDown(button())
+  await arrive()
+  expect(isLoaded()).toBe(false)
+  fireEvent.pointerUp(document.body)
+  act(() => vi.advanceTimersByTime(1000))
+  expect(isLoaded()).toBe(true)
+  expect(screen.queryByRole('menu')).toBeNull()
 })
 
 it('says so when loading fails, and tries again on the next press', async () => {
@@ -130,7 +137,8 @@ it('says so when loading fails, and tries again on the next press', async () => 
   load.mockReset()
   load.mockRejectedValue(new TypeError('Failed to fetch dynamically imported module'))
   const user = open()
-  await act(async () => {})
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  expect(load).toHaveBeenCalled()
   expect(error).not.toHaveBeenCalled()
   await user.click(button())
   expect(error).toHaveBeenCalledWith(expect.stringMatching(/^Menu gagal dimuat\./))
@@ -139,4 +147,25 @@ it('says so when loading fails, and tries again on the next press', async () => 
   await user.click(button())
   expect(await screen.findByRole('menu')).toBeTruthy()
   error.mockRestore()
+})
+
+it('lets the content of the page load first, unless the button is about to be used', async () => {
+  let answer = () => {}
+  void client.fetchQuery({
+    queryKey: ['isi'],
+    queryFn: () => new Promise<null>((resolve) => (answer = () => resolve(null))),
+  })
+  const user = open()
+  await act(() => vi.advanceTimersByTimeAsync(5000))
+  expect(load).not.toHaveBeenCalled()
+  answer()
+  await act(() => vi.advanceTimersByTimeAsync(300))
+  expect(load).toHaveBeenCalledTimes(1)
+  cleanup()
+
+  load.mockClear()
+  load.mockResolvedValue(Menu)
+  open()
+  await user.hover(button())
+  expect(load).toHaveBeenCalledTimes(1)
 })

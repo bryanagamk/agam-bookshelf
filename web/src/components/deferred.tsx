@@ -1,3 +1,4 @@
+import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { Slot } from 'radix-ui'
 import {
   useCallback,
@@ -20,6 +21,14 @@ interface TriggerProps {
 /** Jarak terjauh antara jari diangkat dan `click`-nya. */
 const CLICK_MS = 400
 
+const QUIET_MS = 200
+
+/** Isi halaman didahulukan: di jaringan lambat keduanya berebut koneksi. */
+async function untilQuiet(client: QueryClient) {
+  do await new Promise((resolve) => setTimeout(resolve, QUIET_MS))
+  while (client.isFetching() > 0)
+}
+
 /**
  * Menu yang kodenya baru dimuat setelah halaman tampil. Tombolnya langsung ada dengan rupa yang
  * sama; menekannya lebih awal membuka menunya begitu selesai dimuat.
@@ -34,8 +43,11 @@ export const deferTooltip = <P extends TriggerProps>(load: () => Promise<Compone
 function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, isMenu: boolean) {
   let ready: ComponentType<P> | undefined
   const loadOnce = async () => (ready ??= await load())
+  /** Dipakai bersama oleh semua tombol sejenis, mis. satu per baris. */
+  let background: Promise<void> | undefined
 
   return function Deferred(props: P) {
+    const client = useQueryClient()
     const [Loaded, setLoaded] = useState(() => ready)
     const [pressed, setPressed] = useState(false)
     // Elemennya diganti saat selesai dimuat. Bila itu terjadi di tengah tekanan, browser tidak
@@ -49,13 +61,17 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, is
     }, [])
 
     useEffect(() => {
-      // Gagal di sini tidak apa-apa: dicoba lagi saat ditekan.
-      loadOnce().then(
-        (component) => setLoaded(() => component),
-        () => {},
+      let mounted = true
+      background ??= untilQuiet(client)
+      background.then(loadOnce).then(
+        (component) => mounted && setLoaded(() => component),
+        () => {}, // dicoba lagi saat ditekan
       )
-      return () => clearTimeout(release.current)
-    }, [])
+      return () => {
+        mounted = false
+        clearTimeout(release.current)
+      }
+    }, [client])
 
     useEffect(() => {
       if (!held) return
@@ -105,6 +121,8 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, is
             press()
           }
         }}
+        // Sebentar lagi mungkin ditekan.
+        onPointerEnter={() => void loadOnce().catch(() => {})}
         onFocus={() => (focused.current = true)}
         onBlur={() => {
           focused.current = false
