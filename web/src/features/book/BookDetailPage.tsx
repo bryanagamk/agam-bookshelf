@@ -5,13 +5,13 @@ import { Link, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
 import { BookCover } from '@/components/BookCover'
+import { deferMenu } from '@/components/deferred'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
-import { ShelfMenu } from '@/features/shelves/ShelfMenu'
 import { openedFrom } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
@@ -19,6 +19,7 @@ import { bookPath } from './book'
 import { bookQuery, type BookDetail } from './queries'
 import { DownloadButton, ReadButton, RestartButton, StatusControl } from './ReadingControls'
 
+const ShelfMenu = deferMenu(async () => (await import('@/features/shelves/ShelfMenu')).ShelfMenu)
 /** Pembaca biasa tidak pernah membutuhkannya. */
 const AdminMenu = lazy(() => import('./AdminMenu'))
 

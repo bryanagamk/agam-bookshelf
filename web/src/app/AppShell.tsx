@@ -1,5 +1,6 @@
 import { ChevronsUpDown } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { deferMenu } from '@/components/deferred'
 import { Button } from '@/components/ui/button'
 import {
   Sidebar,
@@ -22,7 +23,9 @@ import { SidebarShelves } from '@/features/shelves/SidebarShelves'
 import { cn } from '@/lib/utils'
 import { adminHub, adminNav, mainNav, profileNav, type NavItem } from './nav'
 import { useSidebarState } from './sidebar-state'
-import { UserAvatar, UserMenu, UserSummary } from './UserMenu'
+import { UserAvatar, UserSummary } from './UserSummary'
+
+const UserMenu = deferMenu(async () => (await import('./UserMenu')).UserMenu)
 
 /**
  * Kerangka semua halaman kecuali login dan reader. Mulai 768px: sidebar inset (konten di panel

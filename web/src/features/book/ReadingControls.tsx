@@ -3,19 +3,15 @@ import { Check, ChevronDown, Download } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
+import { deferMenu } from '@/components/deferred'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Progress } from '@/components/ui/progress'
 import { fromApp } from '@/lib/came-from-app'
 import { readerPath, shownPercent } from './book'
 import { bookQuery, useSaveProgress, type BookDetail, type ReadingStatus } from './queries'
+
+const StatusMenu = deferMenu(async () => (await import('./StatusMenu')).StatusMenu)
 
 const STATUS: Record<ReadingStatus, string> = {
   unread: 'Belum dibaca',
@@ -30,34 +26,23 @@ export function StatusControl({ book }: { book: BookDetail }) {
   const status = (save.isPending && save.variables.status) || stored
   return (
     <div className="flex min-h-11 items-center gap-4 max-md:justify-center dense:min-h-9">
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="secondary"
-            className="rounded-full pr-3"
-            aria-label={`Status baca: ${STATUS[status]}`}
-          >
-            {status === 'finished' && <Check aria-hidden className="text-primary" />}
-            {STATUS[status]}
-            <ChevronDown aria-hidden className="text-muted-foreground" />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" className="min-w-48">
-          <DropdownMenuRadioGroup
-            aria-label="Status baca"
-            value={status}
-            onValueChange={(next) => {
-              if (next !== status) save.mutate({ status: next as ReadingStatus })
-            }}
-          >
-            {Object.entries(STATUS).map(([value, label]) => (
-              <DropdownMenuRadioItem key={value} value={value}>
-                {label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <StatusMenu
+        labels={STATUS}
+        status={status}
+        onChange={(next) => {
+          if (next !== status) save.mutate({ status: next })
+        }}
+      >
+        <Button
+          variant="secondary"
+          className="rounded-full pr-3"
+          aria-label={`Status baca: ${STATUS[status]}`}
+        >
+          {status === 'finished' && <Check aria-hidden className="text-primary" />}
+          {STATUS[status]}
+          <ChevronDown aria-hidden className="text-muted-foreground" />
+        </Button>
+      </StatusMenu>
       {status === 'reading' && book.progress && (
         <span className="flex flex-1 items-center gap-3 text-sm">
           <Progress
