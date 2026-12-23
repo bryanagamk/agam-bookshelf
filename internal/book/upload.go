@@ -17,11 +17,10 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
 )
 
-// An upload session (table uploads) names all of its objects: the browser PUTs
-// uploads/{id}.pdf and .jpg, and the book gets books/{id}.pdf and covers/{id}.jpg.
-// Therefore nothing is lost track of when the server stops at any point: until
-// the transaction that ends the session, a new attempt writes the same objects,
-// and that transaction records all those that the book does not use for deletion.
+// An upload session (table uploads) names the objects that the browser PUTs:
+// uploads/{id}.pdf and .jpg. They stay until the transaction that ends the
+// session, so completeUpload can be repeated whenever the server stops. The book
+// gets copies with new keys, see the rule in cleanup.go.
 
 const (
 	uploadLifetime  = 24 * time.Hour // of a session, API contract

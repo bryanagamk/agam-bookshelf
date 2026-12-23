@@ -3,9 +3,11 @@ package book
 import (
 	"bytes"
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +20,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/pdfmeta"
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
 )
@@ -169,7 +172,11 @@ func TestUpload(t *testing.T) {
 	if got := e.search(strings.Fields(b.Authors[0])[0]); !slices.Equal(got, []int64{b.ID}) {
 		t.Errorf("search by author finds %v", got)
 	}
-	e.wantObjects("after the upload", storage.BookKey(id), storage.CoverKey(id))
+	files := e.bookFiles(b.ID)
+	if len(files) != 2 || strings.Contains(strings.Join(files, " "), id) {
+		t.Errorf("the book has the files %q", files)
+	}
+	e.wantObjects("after the upload", files...)
 	if e.sessions() != 0 || e.count("SELECT count(*) FROM storage_deletions") != 0 {
 		t.Error("the session is not cleaned up")
 	}
@@ -181,7 +188,7 @@ func TestUpload(t *testing.T) {
 	if dup.Status != "skipped_duplicate" || dup.ExistingBookID == nil || *dup.ExistingBookID != b.ID || dup.Book.ID != b.ID || dup.CoverStatus != "invalid" || *dup.Book.CoverURL != *b.CoverURL {
 		t.Errorf("got %+v", dup)
 	}
-	e.wantObjects("after the duplicate", storage.BookKey(id), storage.CoverKey(id))
+	e.wantObjects("after the duplicate", files...)
 	if e.books() != 1 || e.sessions() != 0 {
 		t.Errorf("%d books, %d sessions", e.books(), e.sessions())
 	}
@@ -215,7 +222,11 @@ func TestCoverNeverFailsTheUpload(t *testing.T) {
 			if res.Status != "created" || res.CoverStatus != c.status || res.Book.CoverURL != nil || res.Book.Title != "Judul Buku" {
 				t.Errorf("got %+v", res)
 			}
-			e.wantObjects("after the upload", storage.BookKey(id))
+			if files := e.bookFiles(res.Book.ID); len(files) != 1 {
+				t.Errorf("the book has the files %q", files)
+			} else {
+				e.wantObjects("after the upload", files...)
+			}
 		})
 	}
 }
@@ -279,39 +290,32 @@ func TestStorageFailuresKeepTheUpload(t *testing.T) {
 
 	e.store.beforeCopy = func() error { return down }
 	e.wantError(e.complete(id), 500, "internal_error")
-	// The PDF is copied, then the cover fails: as if the server had died there.
 	e.store.beforeCopy, e.store.putErr = nil, down
 	e.wantError(e.complete(id), 500, "internal_error")
-	e.wantObjects("after the failures", storage.UploadPDFKey(id), storage.UploadCoverKey(id), storage.BookKey(id))
+	uploaded := []string{storage.UploadPDFKey(id), storage.UploadCoverKey(id)}
+	e.wantObjects("after the failures", uploaded...)
 	if e.sessions() != 1 || e.books() != 0 || e.count("SELECT attempts FROM uploads") != 0 {
 		t.Error("the session was changed")
 	}
 	e.cleanUp(time.Now())
-	e.wantObjects("the cleanup spares a running session", storage.UploadPDFKey(id), storage.UploadCoverKey(id), storage.BookKey(id))
+	e.wantObjects("the cleanup spares a running session", uploaded...)
 
 	e.store.putErr = nil
-	if res := decode[uploadResult](e, e.complete(id)); res.Status != "created" || res.CoverStatus != "ok" {
+	res := decode[uploadResult](e, e.complete(id))
+	if res.Status != "created" || res.CoverStatus != "ok" {
 		t.Errorf("got %+v", res)
 	}
-	e.wantObjects("at the end", storage.BookKey(id), storage.CoverKey(id))
+	e.wantObjects("at the end", e.bookFiles(res.Book.ID)...)
 }
 
-// Copies of an unfinished attempt must not stay when the session ends otherwise.
-func TestCopiesOfAnAbandonedAttempt(t *testing.T) {
-	e := newEnv(t, nil)
-	pdf := fixture(t, "text-no-metadata.pdf")
-	expired, duplicate := e.upload("a.pdf", pdf, "x"), e.upload("a.pdf", pdf, "x")
-	for _, id := range []string{expired, duplicate} {
-		e.put(storage.BookKey(id), pdf)
-		e.put(storage.CoverKey(id), "x")
+// bookFiles returns the keys of a book.
+func (e *env) bookFiles(id int64) []string {
+	e.Helper()
+	var pdf, cover string
+	if err := e.db.Read().QueryRowContext(context.Background(), "SELECT storage_key, cover_key FROM books WHERE id = ?", id).Scan(&pdf, &cover); err != nil {
+		e.Fatal(err)
 	}
-	winner := e.upload("a.pdf", pdf, "")
-	decode[uploadResult](e, e.complete(winner))
-	decode[uploadResult](e, e.complete(duplicate))
-	e.exec("UPDATE uploads SET expires_at = '2026-01-01 00:00:00'")
-	e.wantError(e.complete(expired), 404, "not_found")
-	e.cleanUp(time.Now())
-	e.wantObjects("at the end", storage.BookKey(winner))
+	return slices.DeleteFunc([]string{pdf, cover}, func(key string) bool { return key == "" })
 }
 
 // complete is called n times at once for each of the ids.
@@ -343,7 +347,9 @@ func TestConcurrentCompletion(t *testing.T) {
 	if got := e.completeAll(id, id, id); got["created"] != 1 || got["404"] != 2 {
 		t.Errorf("same session: %v", got)
 	}
-	e.wantObjects("same session", storage.BookKey(id))
+	if n := len(e.objects()); n != 1 {
+		t.Errorf("same session: %d objects", n)
+	}
 
 	other := pdf + "\n"
 	if got := e.completeAll(e.upload("a.pdf", other, ""), e.upload("b.pdf", other, ""), e.upload("c.pdf", other, "")); got["created"] != 1 || got["skipped_duplicate"] != 2 {
@@ -369,9 +375,10 @@ func TestSameFileFromAnotherProcess(t *testing.T) {
 		return err
 	}
 	res := decode[uploadResult](e, e.complete(id))
-	if res.Status != "skipped_duplicate" || *res.ExistingBookID != other || slices.Contains(e.objects(), storage.BookKey(id)) {
-		t.Errorf("got %+v, objects %v", res, e.objects())
+	if res.Status != "skipped_duplicate" || *res.ExistingBookID != other {
+		t.Errorf("got %+v", res)
 	}
+	e.wantObjects("the copy is not used", e.bookFiles(other)...)
 
 	// The session ends meanwhile.
 	id = e.upload("a.pdf", pdf+"\n", "")
@@ -383,6 +390,7 @@ func TestSameFileFromAnotherProcess(t *testing.T) {
 	if e.books() != 1 {
 		t.Errorf("%d books, want 1", e.books())
 	}
+	e.wantObjects("the copy is deleted, the upload not yet", append(e.bookFiles(other), storage.UploadPDFKey(id))...)
 }
 
 func TestRepeatedAttempts(t *testing.T) {
@@ -500,21 +508,16 @@ func TestRateLimiter(t *testing.T) {
 func TestCleanup(t *testing.T) {
 	e := newEnv(t, nil)
 	_, pdf, cover := e.addBook("Tetap", true)
-	expired := e.upload("a.pdf", "x", "x")
+	e.upload("a.pdf", "x", "x")
 	e.exec("UPDATE uploads SET expires_at = '2026-01-01 00:00:00', user_id = NULL") // the admin was deleted
 	active := e.upload("a.pdf", "x", "")
-	e.put(storage.CoverKey(expired), "x")
 	stray := uuid.NewString()
 	e.put(storage.UploadPDFKey(stray), "x") // PUT after the session ended
 	e.exec("INSERT INTO storage_deletions (key) VALUES (?)", storage.UploadCoverKey(stray))
 
-	e.put(storage.CoverKey(stray), "x")  // the server died in replaceCover
-	e.put(storage.CoverKey(active), "x") // or in completeUpload
-	e.put(storage.BookKey(stray), "x")   // of a book newer than a restored backup
-
-	keep := []string{pdf, cover, storage.UploadPDFKey(active), storage.CoverKey(active), storage.BookKey(stray)}
+	keep := []string{pdf, cover, storage.UploadPDFKey(active)}
 	e.cleanUp(time.Now())
-	e.wantObjects("young stray objects may stay", append(keep, storage.UploadPDFKey(stray), storage.CoverKey(stray))...)
+	e.wantObjects("young stray objects may stay", append(keep, storage.UploadPDFKey(stray))...)
 
 	// In a day all are old, but a session that still exists protects its objects.
 	e.exec("UPDATE uploads SET expires_at = '2126-01-01 00:00:00'")
@@ -581,4 +584,126 @@ func (s truncating) Open(ctx context.Context, key string, rng storage.Range) (*s
 		o.Body = io.NopCloser(bytes.NewReader([]byte("%PDF-")))
 	}
 	return o, err
+}
+
+// A database that knows nothing of the bucket, for example because the name of the
+// replica is wrong, must not empty it.
+func TestCleanupWithAnotherDatabase(t *testing.T) {
+	e := newEnv(t, nil)
+	var files []string
+	for range 5 {
+		id := uuid.NewString()
+		files = append(files, storage.BookKey(id), storage.CoverKey(id))
+	}
+	for _, key := range files {
+		e.put(key, "x")
+	}
+	e.cleanUp(time.Now().Add(1000 * time.Hour))
+	e.wantObjects("at the end", files...)
+}
+
+// The database is restored to each point in the life of a book, but the storage is
+// not. No PDF or cover that existed may disappear, whatever happens then.
+func TestRestoredDatabaseKeepsFiles(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	pdf := fixture(t, "text-no-metadata.pdf")
+	live := filepath.Join(dir, "live.db")
+	e := newEnvWith(t, nil, openFile(t, live))
+	copier, err := sql.Open("sqlite", live) // the driver of package db
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = copier.Close() }()
+	var backups []string
+	backup := func() {
+		path := filepath.Join(dir, fmt.Sprintf("%d.db", len(backups)))
+		if _, err := copier.ExecContext(ctx, "VACUUM INTO ?", path); err != nil {
+			t.Fatal(err)
+		}
+		backups = append(backups, path)
+	}
+	// Within the requests: before the files are stored, and before they are saved.
+	e.store.beforeCopy = func() error { backup(); return nil }
+	e.store.afterPut = backup
+
+	backup()
+	id := e.upload("a.pdf", pdf, jpegImage(t, 60, 80))
+	backup()
+	book := decode[uploadResult](e, e.complete(id)).Book.ID
+	backup()
+	decode[Detail](e, e.putCover(book, jpegImage(t, 50, 50)))
+	backup()
+	files := e.bookFiles(book)
+	// Also with the uploaded file still there, or again: its URL works for a while.
+	content := map[string]string{storage.UploadPDFKey(id): pdf, storage.UploadCoverKey(id): "x", files[0]: pdf, files[1]: jpegImage(t, 50, 50)}
+	if len(backups) != 7 {
+		t.Fatalf("%d backups", len(backups))
+	}
+
+	for i, path := range backups {
+		for _, uploaded := range []string{"", pdf, "%PDF-broken"} {
+			for _, action := range []string{"nothing", "complete", "same file"} {
+				t.Run(fmt.Sprintf("%d %.6s %s", i, uploaded, action), func(t *testing.T) {
+					copied := filepath.Join(t.TempDir(), "l.db")
+					data, err := os.ReadFile(path)
+					if err != nil {
+						t.Fatal(err)
+					}
+					if err := os.WriteFile(copied, data, 0o600); err != nil {
+						t.Fatal(err)
+					}
+					e := newEnvWith(t, nil, openFile(t, copied))
+					for key, data := range content {
+						if !strings.HasPrefix(key, storage.UploadsPrefix) {
+							e.put(key, data)
+						} else if uploaded != "" && key == storage.UploadPDFKey(id) {
+							e.put(key, uploaded)
+						}
+					}
+					switch action {
+					case "complete":
+						e.complete(id)
+					case "same file":
+						decode[uploadResult](e, e.complete(e.upload("b.pdf", pdf, "")))
+					}
+					e.cleanUp(time.Now().Add(25 * time.Hour))
+					e.cleanUp(time.Now().Add(1000 * time.Hour))
+					for _, key := range files {
+						o, err := e.store.Open(ctx, key, storage.Range{})
+						if err != nil {
+							t.Errorf("%s is lost: %v", key, err)
+							continue
+						}
+						got, err := io.ReadAll(o.Body)
+						_ = o.Body.Close()
+						if err != nil || string(got) != content[key] {
+							t.Errorf("%s was replaced", key)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func openFile(t *testing.T, path string) *db.DB {
+	t.Helper()
+	d, err := db.Open(context.Background(), path, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = d.Close() })
+	return d
+}
+
+func TestInvisibleTitle(t *testing.T) {
+	e := newEnv(t, nil)
+	for i, name := range []string{"\u3164\u3164.pdf", "\u115f\u1160.pdf"} {
+		id := e.upload("x.pdf", fixture(t, "text-no-metadata.pdf")+strings.Repeat("\n", i), "")
+		e.exec("UPDATE uploads SET filename = ?", name)
+		if b := decode[uploadResult](e, e.complete(id)).Book; b.Title != "Tanpa judul" {
+			t.Errorf("%q: title %q", name, b.Title)
+		}
+	}
 }

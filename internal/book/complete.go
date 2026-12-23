@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/go-chi/chi/v5"
+	"github.com/google/uuid"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
@@ -164,8 +165,31 @@ func (h *handlers) processUpload(ctx context.Context, u upload) (uploadResult, e
 	if err != nil {
 		return uploadResult{}, err
 	}
-	pdfKey, coverKey := storage.BookKey(u.id), ""
+	var pdfKey, coverKey string
 	if existing == 0 {
+		id := uuid.NewString()
+		pdfKey = storage.BookKey(id)
+		if cover != nil {
+			coverKey = storage.CoverKey(id)
+		}
+	}
+	result, err := h.saveUpload(ctx, u, meta, etag, cover, pdfKey, coverKey)
+	if err != nil || result.Status != statusCreated {
+		h.discard(ctx, pdfKey, coverKey)
+	}
+	result.CoverStatus = coverStatus
+	return result, err
+}
+
+// saveUpload stores the files under the keys, unless pdfKey is empty because the
+// file is a duplicate, and ends the session.
+func (h *handlers) saveUpload(ctx context.Context, u upload, meta pdfmeta.Metadata, etag string, cover []byte, pdfKey, coverKey string) (uploadResult, error) {
+	if coverKey != "" {
+		if err := h.Storage.Put(ctx, coverKey, bytes.NewReader(cover), int64(len(cover))); err != nil {
+			return uploadResult{}, err
+		}
+	}
+	if pdfKey != "" {
 		err := h.Storage.Copy(ctx, storage.UploadPDFKey(u.id), pdfKey, etag)
 		if errors.Is(err, storage.ErrPreconditionFailed) || errors.Is(err, storage.ErrNotFound) {
 			return uploadResult{}, errUploadChanged
@@ -173,16 +197,13 @@ func (h *handlers) processUpload(ctx context.Context, u upload) (uploadResult, e
 		if err != nil {
 			return uploadResult{}, err
 		}
-		if cover != nil {
-			coverKey = storage.CoverKey(u.id)
-			if err := h.Storage.Put(ctx, coverKey, bytes.NewReader(cover), int64(len(cover))); err != nil {
-				return uploadResult{}, err
-			}
-		}
 	}
 
-	result := uploadResult{UploadID: u.id, CoverStatus: coverStatus}
-	err = h.DB.Write(ctx, func(tx *sql.Tx) error {
+	result := uploadResult{UploadID: u.id}
+	err := h.DB.Write(ctx, func(tx *sql.Tx) error {
+		if err := endUpload(ctx, tx, u.id); err != nil {
+			return err
+		}
 		// No other transaction can write between this check and the insert, so
 		// the UNIQUE constraint on the hash is never violated.
 		bookID, err := bookByHash(ctx, tx, meta.SHA256)
@@ -191,17 +212,13 @@ func (h *handlers) processUpload(ctx context.Context, u upload) (uploadResult, e
 			return err
 		case bookID != 0:
 			result.Status, result.ExistingBookID = statusDuplicate, &bookID
-			err = endUpload(ctx, tx, u.id)
-		case existing != 0:
+		case pdfKey == "":
 			return errors.New("the book with the same file was deleted during the upload")
 		default:
 			result.Status = statusCreated
-			if bookID, err = insertBook(ctx, tx, meta, pdfKey, coverKey); err == nil {
-				err = endUpload(ctx, tx, u.id, pdfKey, coverKey)
+			if bookID, err = insertBook(ctx, tx, meta, pdfKey, coverKey); err != nil {
+				return err
 			}
-		}
-		if err != nil {
-			return err
 		}
 		cards, err := catalog.Books(ctx, tx, u.userID, []int64{bookID})
 		if err != nil {
@@ -224,30 +241,17 @@ func bookByHash(ctx context.Context, q db.Queryer, sha256 string) (id int64, err
 	return id, err
 }
 
-// endUpload deletes the session and has all its objects deleted except those to
-// keep, including copies that an earlier attempt may have made.
-func endUpload(ctx context.Context, tx *sql.Tx, id string, keep ...string) error {
+// endUpload deletes the session and has the objects that the browser uploaded
+// deleted. It must not touch books/ and covers/, see the rule in cleanup.go.
+func endUpload(ctx context.Context, tx *sql.Tx, id string) error {
 	res, err := tx.ExecContext(ctx, "DELETE FROM uploads WHERE id = ?", id)
 	if err != nil {
 		return err
 	}
 	if n, err := res.RowsAffected(); err != nil || n == 0 {
-		// Another server process ended it, whose objects must stay.
-		return errors.Join(err, errUploadGone)
+		return errors.Join(err, errUploadGone) // another server process ended it
 	}
-	kept := map[string]bool{}
-	for _, key := range keep {
-		kept[key] = true
-	}
-	for _, key := range []string{storage.UploadPDFKey(id), storage.UploadCoverKey(id), storage.BookKey(id), storage.CoverKey(id)} {
-		if kept[key] {
-			continue
-		}
-		if err := DeleteLater(ctx, tx, key); err != nil {
-			return err
-		}
-	}
-	return nil
+	return DeleteLater(ctx, tx, storage.UploadPDFKey(id), storage.UploadCoverKey(id))
 }
 
 // inspect downloads and reads the PDF. etag identifies the content that was read.
@@ -375,6 +379,9 @@ func insertBook(ctx context.Context, tx *sql.Tx, meta pdfmeta.Metadata, pdfKey, 
 	unusable := func(name string) bool { return cleanLine(&name, 1, maxName) != "" }
 	meta.Authors = slices.DeleteFunc(meta.Authors, unusable)
 	meta.Keywords = slices.DeleteFunc(meta.Keywords, unusable)
+	if cleanLine(&meta.Title, 1, maxTitle) != "" {
+		meta.Title = pdfmeta.FallbackTitle
+	}
 	u := update{Title: &meta.Title, Description: &meta.Subject, Authors: &meta.Authors, Tags: &meta.Keywords}
 	if invalid := u.clean(); len(invalid) > 0 {
 		return 0, fmt.Errorf("unusable metadata: %v", map[string]string(invalid))

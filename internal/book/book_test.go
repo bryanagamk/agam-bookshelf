@@ -54,12 +54,17 @@ func (s *flakyStorage) Delete(ctx context.Context, key string) error {
 
 func newEnv(t *testing.T, client *enrich.Client) *env {
 	t.Helper()
+	return newEnvWith(t, client, dbtest.New(t))
+}
+
+func newEnvWith(t *testing.T, client *enrich.Client, database *db.DB) *env {
+	t.Helper()
 	local, err := storage.NewLocalFS(storage.LocalFSOptions{Dir: t.TempDir(), BaseURL: "http://localhost/_storage"})
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = local.Close() })
-	e := &env{T: t, db: dbtest.New(t), store: &flakyStorage{Storage: local}, log: &bytes.Buffer{}}
+	e := &env{T: t, db: database, store: &flakyStorage{Storage: local}, log: &bytes.Buffer{}}
 	if client == nil {
 		client = &enrich.Client{OpenLibraryURL: "http://127.0.0.1:1"} // must not be asked
 	}
@@ -70,7 +75,7 @@ func newEnv(t *testing.T, client *enrich.Client) *env {
 	catalog.Register(r, deps)
 	e.h = r
 	for id := 1; id <= 3; id++ {
-		e.exec("INSERT INTO users (id, email, password_hash) VALUES (?, ?, '')", id, fmt.Sprintf("u%d@example.com", id))
+		e.exec("INSERT OR IGNORE INTO users (id, email, password_hash) VALUES (?, ?, '')", id, fmt.Sprintf("u%d@example.com", id))
 	}
 	t.Cleanup(func() { dbtest.CheckFTS(t, e.db) }) // runs before the database is closed
 	return e

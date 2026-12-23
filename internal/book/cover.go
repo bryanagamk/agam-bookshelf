@@ -118,21 +118,29 @@ func setCover(ctx context.Context, tx *sql.Tx, id int64, key string) error {
 	return DeleteLater(ctx, tx, old)
 }
 
-// discard deletes a new object that no book refers to because of an error.
-func (h *handlers) discard(ctx context.Context, key string) {
+// discard deletes objects that this request stored under new keys, after an error.
+// Empty keys are ignored.
+func (h *handlers) discard(ctx context.Context, keys ...string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), purgeTimeout)
 	defer cancel()
 	err := h.DB.Write(ctx, func(tx *sql.Tx) error {
-		// A commit can report an error although it was saved.
-		var used bool
-		err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM books WHERE cover_key = ?)", key).Scan(&used)
-		if err != nil || used {
-			return err
+		for _, key := range keys {
+			// A commit can report an error although it was saved.
+			var used bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM books WHERE storage_key = ?1 OR cover_key = ?1)", key).Scan(&used); err != nil {
+				return err
+			}
+			if used {
+				continue
+			}
+			if err := DeleteLater(ctx, tx, key); err != nil {
+				return err
+			}
 		}
-		return DeleteLater(ctx, tx, key)
+		return nil
 	})
 	if err != nil {
-		h.Logger.ErrorContext(ctx, "unused cover is left to the cleanup job", "key", key, "err", err)
+		h.Logger.ErrorContext(ctx, "unused objects are left in the storage", "keys", keys, "err", err)
 		return
 	}
 	h.purgeWithin(ctx)
