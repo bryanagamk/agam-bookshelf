@@ -28,6 +28,27 @@ describe('HighlightLayer', () => {
     expect(onOpen).toHaveBeenCalledWith(1)
   })
 
+  it('marks the open highlight with an outline on dark paper, not with more colour', () => {
+    const layer = (theme: string, activeId: number | null) => {
+      const view = render(
+        <HighlightLayer
+          context={{ ...context(1), theme } as PageOverlayContext}
+          highlights={highlights}
+          activeId={activeId}
+          onOpen={() => {}}
+        />,
+      )
+      const fill = view.container.querySelector('[data-overlay-blend]')!.className
+      const outline = view.container.querySelector('[data-outline]')!.classList
+      view.unmount()
+      return [fill, outline.contains('outline-2')]
+    }
+    expect(layer('dark', null)).toEqual(['opacity-30', false])
+    expect(layer('dark', 1)).toEqual(['opacity-30', true])
+    expect(layer('light', null)).toEqual(['opacity-50', false])
+    expect(layer('light', 1)).toEqual(['opacity-85', false])
+  })
+
   it('says that a page without text cannot be highlighted', () => {
     render(<HighlightLayer context={context(1, 'empty')} highlights={[]} onOpen={() => {}} />)
     expect(screen.getByText(/tidak bisa di-highlight/)).toBeTruthy()
