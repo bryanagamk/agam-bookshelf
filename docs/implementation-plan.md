@@ -319,7 +319,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-014 · API manajemen user
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-013 · **Status** `To Do` |
+| **Track** | OPS (dipindah dari BE-1) · **Estimasi** S · **Depends on** AB-013 · **Status** `In Progress` |
 | **Deskripsi** | `GET/POST/PATCH/DELETE /api/users` (admin): buat user, ubah role & display name, reset password, hapus user. `PATCH /api/auth/me` agar user bisa mengubah display name sendiri. Display name default = bagian depan email. Hapus user = cascade semua data, termasuk anotasi publik. |
 | **DoD** | • Admin terakhir tidak bisa dihapus atau diturunkan rolenya.<br>• Reset password me-revoke session user tersebut.<br>• Hapus user menghapus progres, shelf, bookmark, highlight, dan notes (termasuk yang publik) — dibuktikan dengan test.<br>• Display name divalidasi (1–50 karakter, di-trim).<br>• Test otorisasi untuk setiap endpoint. |
 
@@ -361,7 +361,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-020 · API shelves
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
+| **Track** | OPS · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Review` |
 | **Deskripsi** | CRUD `/api/shelves`, `POST/DELETE /api/shelves/{id}/books/{bookId}`, `GET /api/shelves/{id}/books` (memakai query katalog). Shelf publik bisa dilihat user lain secara read-only. |
 | **DoD** | • Hanya pemilik yang bisa mengubah shelf (test 403).<br>• Nama shelf unik per user.<br>• Shelf publik milik user lain muncul di daftar. |
 
@@ -539,13 +539,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-043 | Penyesuaian kontrak & fondasi Wave 2 | BE-1 | 2 | S | 003, 007, 009 | Done |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Review |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | In Review |
-| AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
+| AB-014 | API manajemen user | OPS | 2 | S | 013 | In Progress |
 | AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | In Progress |
 | AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | To Do |
 | AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | Done |
 | AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | To Do |
 | AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Review |
-| AB-020 | API shelves | OPS | 2 | S | 003, 004 | In Progress |
+| AB-020 | API shelves | OPS | 2 | S | 003, 004 | In Review |
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | In Progress |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | To Do |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | To Do |
@@ -683,3 +683,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-025 (dari review AB-017) | Hasil relevansi bisa memuat buku yang sama di dua halaman bila buku lain ditambah di antaranya: buang id kembar di UI. |
 | AB-039 (dari review AB-017) | Pencarian 8 huruf tunggal masih p95 107–241 ms di mesin sibuk: ukur ulang bersama `mmap_size`. |
 | Kontrak (dari review AB-017) | Belum tercantum: 400 pada `continue-reading`, dan urutan judul yang mengabaikan huruf besar/kecil hanya untuk ASCII. Masukkan ke PR kontrak berikutnya setelah disetujui pemilik. |
+| AB-037 (dari AB-020) | Cek `Origin` wajib mencakup endpoint tanpa body, seperti `POST` dan `DELETE` buku di rak: syarat `application/json` tidak melindunginya. |
+| AB-015 (dari AB-020) | Indeks `shelf_books(book_id)` sudah dibuat di migrasi `0200`: jangan dibuat lagi. |
