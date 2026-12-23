@@ -1,6 +1,8 @@
 export { PdfReader, type PdfReaderProps } from './PdfReader'
 export type { PdfReaderHandle } from './DocumentView'
+export { MAX_SELECTED_PAGES } from './textSelection'
 export type { PageOverlayContext, RenderPageOverlay, TextLayerStatus } from './PageView'
+export type { PagePoint } from './layout'
 export type { ReaderError, ReaderErrorCode } from './pdf/errors'
 export type { ReaderTheme } from './preferences'
 export { documentOptions, loadPdfjs } from './pdf/pdfjs'

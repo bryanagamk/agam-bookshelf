@@ -211,6 +211,26 @@ export function focalPointAt(
   }
 }
 
+/** A point on a page as fractions of its box, together with the size of that box in CSS px. */
+export interface PagePoint extends FocalPoint, Size {}
+
+/** The point of a page at (`x`, `y`) in the viewport, or null next to and between pages. */
+export function pagePointAt(
+  layout: Layout,
+  scroll: { left: number; top: number },
+  x: number,
+  y: number,
+): PagePoint | null {
+  const page = indexAt(layout, scroll.top + y) + 1
+  const { top, width, height } = layout.pages[page - 1]
+  const inPage = {
+    x: (scroll.left + x - pageLeft(layout, page)) / width,
+    y: (scroll.top + y - top) / height,
+  }
+  const inside = Math.min(inPage.x, inPage.y) >= 0 && Math.max(inPage.x, inPage.y) <= 1
+  return inside ? { page, ...inPage, width, height } : null
+}
+
 /** Browsers silently blank canvases above these limits (iOS Safari: 16.7 M px per canvas). */
 export const MAX_CANVAS_SIDE = 8192
 export const MAX_CANVAS_PIXELS = 4096 * 4096
