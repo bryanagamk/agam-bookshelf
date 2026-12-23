@@ -131,6 +131,7 @@ CREATE TABLE users (
   display_name TEXT NOT NULL DEFAULT '',
   password_hash TEXT NOT NULL,             -- argon2id
   role TEXT NOT NULL DEFAULT 'reader' CHECK (role IN ('admin','reader')),
+  password_change_suggested INTEGER NOT NULL DEFAULT 0, -- saran ganti password (D27)
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
 
