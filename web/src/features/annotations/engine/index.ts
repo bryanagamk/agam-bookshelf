@@ -1,5 +1,6 @@
 export { HIGHLIGHT_COLORS, loadLastColor, saveLastColor, type HighlightColor } from './color'
 export { highlightAt } from './hitTest'
+export { overlaps } from './overlap'
 export type { Rect } from './rects'
 export type { HighlightDraft, SelectionResult } from './selection'
 export { useTextSelection, type TextSelection } from './useTextSelection'

@@ -12,6 +12,8 @@ export interface PageHighlight {
   quote: string
   rects: Rect[]
   note?: object | null
+  /** Set for what somebody else made public. */
+  owner?: { display_name: string }
 }
 
 interface HighlightLayerProps {
@@ -31,10 +33,11 @@ interface HighlightLayerProps {
 export function HighlightLayer({ context, highlights, activeId, onOpen }: HighlightLayerProps) {
   if (context.textLayerStatus === 'empty') return <NoTextNotice />
   const dark = context.theme === 'dark'
-  return highlights
+  const onPage = highlights
     .filter((highlight) => highlight.page === context.pageNumber)
     .sort((a, b) => comparePosition(a.rects[0], b.rects[0])) // the order of the Tab key
-    .map(({ id, color, quote, rects, note }) => {
+  const badges = ownerBadges(onPage)
+  return onPage.map(({ id, color, quote, rects, note, owner }) => {
       const active = id === activeId
       const bounds = boundsOf(rects)
       const boxes = rects.map((rect) => boxStyle(rect, bounds))
@@ -43,7 +46,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
           key={id}
           type="button"
           data-annotation={id}
-          aria-label={`Highlight${note ? ' dengan catatan' : ''}: ${shorten(quote)}`}
+          aria-label={`Highlight${owner ? ` dari ${owner.display_name}` : ''}${note ? ' dengan catatan' : ''}: ${shorten(quote)}`}
           aria-pressed={active}
           // As large as the highlight: the browser scrolls to this box when it gets the focus.
           className="group/mark pointer-events-none absolute outline-none"
@@ -51,6 +54,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
           onClick={() => onOpen(id)}
         >
           {/* Opacity on the group: rects that touch must not get darker where they meet. */}
+          {(!owner || active) && (
           <span data-overlay-blend className={fillOpacity(dark, active)}>
             {boxes.map((box, index) => (
               <span
@@ -60,7 +64,30 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
               />
             ))}
           </span>
-          {note && (
+          )}
+          {/* A line under the text: a filled box is what the user marked. */}
+          {owner &&
+            boxes.map((box, index) => (
+              <span
+                key={index}
+                data-underline
+                className="absolute border-b-2"
+                style={{ ...box, borderColor: lineColor(color, dark) }}
+              />
+            ))}
+          {owner && badges.has(id) && (
+            <span
+              aria-hidden="true"
+              className={cn(
+                'absolute flex h-4 min-w-4 -translate-y-3/5 items-center justify-center rounded-full bg-popover px-1 text-[0.625rem] leading-none font-bold text-popover-foreground shadow-sm',
+                badges.get(id)!.beside ? 'translate-x-3/4' : '-translate-x-1/4',
+              )}
+              style={noteCorner(boxes)}
+            >
+              {badges.get(id)!.text}
+            </span>
+          )}
+          {note && !owner && (
             <span
               className="absolute flex size-4 -translate-x-1/4 -translate-y-3/5 items-center justify-center rounded-full bg-popover text-popover-foreground shadow-sm"
               style={noteCorner(boxes)}
@@ -94,6 +121,35 @@ function boundsOf(rects: readonly Rect[]): Rect {
   const bottom = Math.max(...rects.map(([, y, , h]) => y + h))
   return [left, top, right - left, bottom - top]
 }
+
+/**
+ * Initials at the end of what others marked. Popular passages are marked by several people, whose
+ * initials would cover each other: there one badge says how many. `beside` the user's own note.
+ */
+function ownerBadges(onPage: readonly PageHighlight[]) {
+  const corner = ({ rects }: PageHighlight) => {
+    const [x, y, w] = rects[rects.length - 1]
+    return `${Math.round((x + w) * 50)} ${Math.round(y * 50)}`
+  }
+  const own = new Set(onPage.filter(({ owner, note }) => !owner && note).map(corner))
+  const groups = new Map<string, PageHighlight[]>()
+  for (const highlight of onPage) {
+    if (!highlight.owner) continue
+    const place = corner(highlight)
+    groups.set(place, [...(groups.get(place) ?? []), highlight])
+  }
+  return new Map(
+    [...groups].map(([place, group]) => {
+      const initial = [...group[0].owner!.display_name.trim()][0]?.toUpperCase() ?? '?'
+      const text = group.length === 1 ? initial : String(group.length)
+      return [group[0].id, { text, beside: own.has(place) }]
+    }),
+  )
+}
+
+/** The slots are light, to be read through; a thin line needs more contrast on light paper. */
+const lineColor = (color: HighlightColor, dark: boolean) =>
+  dark ? `var(--highlight-${color})` : `color-mix(in oklab, var(--highlight-${color}) 62%, black)`
 
 /** At the end of the last line, where a footnote would be. */
 function noteCorner(boxes: ReturnType<typeof boxStyle>[]) {

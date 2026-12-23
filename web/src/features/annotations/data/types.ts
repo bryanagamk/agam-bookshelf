@@ -5,6 +5,7 @@ type Schemas = components['schemas']
 export type BookAnnotations = Schemas['BookAnnotations']
 export type Highlight = Schemas['Highlight']
 export type Note = Schemas['Note']
+export type PublicAnnotations = Schemas['PublicAnnotations']
 export type Bookmark = Schemas['Bookmark']
 
 /** A highlight as the reader shows it, also while it is not on the server yet. */
@@ -28,6 +29,14 @@ export interface PageNoteItem {
   body: string
   is_public: boolean
 }
+
+/** Made public by somebody else; only to be read. */
+interface Shared {
+  id: number
+  owner: Schemas['UserRef']
+}
+export type PublicHighlightItem = HighlightItem & Shared
+export type PublicNoteItem = PageNoteItem & Shared
 
 export interface Annotations {
   /** In reading order. */

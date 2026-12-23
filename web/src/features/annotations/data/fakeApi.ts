@@ -1,5 +1,5 @@
 import { http, HttpResponse } from 'msw'
-import type { BookAnnotations, Bookmark, Highlight, Note } from './types'
+import type { BookAnnotations, Bookmark, Highlight, Note, PublicAnnotations } from './types'
 
 type Body = Record<string, unknown>
 
@@ -18,8 +18,12 @@ export function fakeAnnotationApi(bookId: number) {
     page_notes: [],
   })
 
+  const emptyPublic = (): PublicAnnotations => ({ book_id: bookId, highlights: [], page_notes: [] })
+
   const api = {
     data: empty(),
+    /** What others made public. */
+    others: emptyPublic(),
     requests,
     /** `status` 0: no connection. */
     failWhen(condition: typeof fails, status = 0) {
@@ -48,6 +52,7 @@ export function fakeAnnotationApi(bookId: number) {
     },
     reset() {
       api.data = empty()
+      api.others = emptyPublic()
       requests.length = 0
       fails = null
       answersLost = false
@@ -70,6 +75,7 @@ export function fakeAnnotationApi(bookId: number) {
   function respond(method: string, path: string, body: Body): Response {
     const { data } = api
     if (path === `/api/books/${bookId}/annotations`) return HttpResponse.json(data)
+    if (path === `/api/books/${bookId}/annotations/public`) return HttpResponse.json(api.others)
     const [, , kind, idText] = path.split('/')
     const id = Number(idText)
     const base = { id: 0, book_id: bookId, created_at: now(), updated_at: now() }
@@ -102,6 +108,14 @@ export function fakeAnnotationApi(bookId: number) {
     const list = lists[kind as keyof typeof lists] as { id: number }[]
     const owner = data.highlights.find(({ note }) => kind === 'notes' && note?.id === id)
     const item = owner?.note ?? list.find((other) => other.id === id)
+    const shared = (kind === 'highlights' ? api.others.highlights : api.others.page_notes) as {
+      id: number
+    }[]
+    const moderated = shared.find((other) => other.id === id)
+    if (!item && moderated && method === 'DELETE') {
+      shared.splice(shared.indexOf(moderated), 1)
+      return new HttpResponse(null, { status: 204 })
+    }
     if (!item) return error(404, 'not_found')
     if (method === 'DELETE') {
       if (owner) owner.note = null
