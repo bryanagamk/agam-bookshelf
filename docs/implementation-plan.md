@@ -702,3 +702,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-022 (dari AB-021) | Moderasi admin belum ada: titik ubahnya `requireOwner` dan `ownHighlight`/`ownNote`. Query di `model.go` sudah membawa `UserID` dan visibilitas efektif. |
 | AB-023 (dari AB-021) | `insertHighlight` dan `insertNote` bisa dipakai di `db.Savepoint` per item; pemanggil memeriksa buku, halaman, dan note ganda. Ukur kebutuhan indeks `user_id` untuk pencarian lintas buku. |
 | OPS (dari AB-021) | Tambahkan `TestLoadIsFast` ke langkah CI tanpa `-race`: batas 100 ms untuk 1.000 anotasi sekarang tidak diperiksa di CI. |
+| AB-039 (dari review AB-016) | Pastikan Railway tidak menjalankan dua instance bersamaan saat redeploy, dan staging memakai `R2_BUCKET` sendiri. Uji `x-amz-copy-source-if-match` dan lama `Copy` file 500 MB di R2 asli. |
