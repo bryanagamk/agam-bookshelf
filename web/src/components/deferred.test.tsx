@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import type { ReactElement } from 'react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
@@ -67,11 +67,15 @@ function open() {
   return userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
 }
 
-it('has the button at once and swaps it without opening anything', async () => {
+it('has the button at once and never replaces it', async () => {
   open()
+  const before = button()
+  before.focus()
   expect(button().getAttribute('aria-haspopup')).toBe('menu')
   await arrive()
   expect(isLoaded()).toBe(true)
+  expect(button()).toBe(before)
+  expect(document.activeElement).toBe(before)
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
@@ -102,26 +106,30 @@ it('does not surprise someone who has moved on', async () => {
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
-it('keeps focus when the button is swapped', async () => {
-  open()
-  const before = button()
-  before.focus()
+it('opens and closes like any other menu once loaded', async () => {
+  const user = open()
   await arrive()
-  expect(button()).not.toBe(before)
-  expect(document.activeElement).toBe(button())
+  for (let round = 0; round < 2; round++) {
+    await user.click(button())
+    expect(screen.getByRole('menu').getAttribute('aria-labelledby')).toBe(button().id)
+    expect(button().getAttribute('aria-expanded')).toBe('true')
+    await user.keyboard('{Escape}')
+    expect(screen.queryByRole('menu')).toBeNull()
+    expect(document.activeElement).toBe(button())
+    expect(button().getAttribute('aria-expanded')).toBe('false')
+  }
 })
 
 it('waits for the release when loading ends in the middle of a press', async () => {
   open()
-  const before = button()
-  fireEvent.pointerDown(before)
+  fireEvent.pointerDown(button())
   await arrive()
-  expect(button()).toBe(before)
-  fireEvent.click(before)
+  expect(isLoaded()).toBe(false)
+  fireEvent.click(button())
   expect(screen.getByRole('menu')).toBeTruthy()
 })
 
-it('swaps after a press that never became a click', async () => {
+it('is ready after a press that never became a click', async () => {
   open()
   fireEvent.pointerDown(button())
   await arrive()
@@ -141,8 +149,10 @@ it('says so when loading fails, and tries again on the next press', async () => 
   expect(load).toHaveBeenCalled()
   expect(error).not.toHaveBeenCalled()
   await user.click(button())
-  expect(error).toHaveBeenCalledWith(expect.stringMatching(/^Menu gagal dimuat\./))
-  expect(button().getAttribute('aria-expanded')).toBe('false')
+  await waitFor(() =>
+    expect(error).toHaveBeenCalledWith(expect.stringMatching(/^Menu gagal dimuat\./)),
+  )
+  await waitFor(() => expect(button().getAttribute('aria-expanded')).toBe('false'))
   load.mockResolvedValue(Menu)
   await user.click(button())
   expect(await screen.findByRole('menu')).toBeTruthy()

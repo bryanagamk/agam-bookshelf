@@ -1,26 +1,24 @@
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { Slot } from 'radix-ui'
 import {
   useCallback,
   useEffect,
   useRef,
   useState,
   type ComponentType,
-  type HTMLAttributes,
   type KeyboardEvent,
   type ReactElement,
 } from 'react'
+import { StandIn, StandInTrigger, type ElementProps } from '@/components/stand-in'
 import { toast } from '@/components/toast'
 
 interface TriggerProps {
-  /** Tombol atau tautan pembukanya. */
+  /** Tombol atau tautan pembukanya, untuk `<…Trigger asChild>`. */
   children: ReactElement
   defaultOpen?: boolean
 }
 
 /** Jarak terjauh antara jari diangkat dan `click`-nya. */
 const CLICK_MS = 400
-
 const QUIET_MS = 200
 
 /** Isi halaman didahulukan: di jaringan lambat keduanya berebut koneksi. */
@@ -30,8 +28,8 @@ async function untilQuiet(client: QueryClient) {
 }
 
 /**
- * Menu yang kodenya baru dimuat setelah halaman tampil. Tombolnya langsung ada dengan rupa yang
- * sama; menekannya lebih awal membuka menunya begitu selesai dimuat.
+ * Menu yang kodenya baru dimuat setelah halaman tampil. Tombolnya ada sejak awal dan tidak pernah
+ * diganti; menekannya lebih awal membuka menunya begitu selesai dimuat.
  */
 export const deferMenu = <P extends TriggerProps>(load: () => Promise<ComponentType<P>>) =>
   defer(load, true)
@@ -50,15 +48,13 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, is
     const client = useQueryClient()
     const [Loaded, setLoaded] = useState(() => ready)
     const [pressed, setPressed] = useState(false)
-    // Elemennya diganti saat selesai dimuat. Bila itu terjadi di tengah tekanan, browser tidak
-    // mengirim `click`, jadi penggantian menunggu dilepas.
+    // Radix membuka saat ditekan. Bila dipasang di tengah tekanan, ia hanya melihat `click`-nya dan
+    // tidak membuka apa pun, jadi pemasangan menunggu dilepas.
     const [held, setHeld] = useState(false)
     const release = useRef<ReturnType<typeof setTimeout>>(undefined)
-    const focused = useRef(false)
-    const keepFocus = useCallback((element: HTMLElement | null) => {
-      if (focused.current) element?.focus({ preventScroll: true })
-      focused.current = false
-    }, [])
+    const element = useRef<HTMLElement>(null)
+    const adoptRef = useRef<(props: ElementProps) => void>(null)
+    const adopt = useCallback((given: ElementProps) => adoptRef.current?.(given), [])
 
     useEffect(() => {
       let mounted = true
@@ -84,14 +80,6 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, is
       return () => events.forEach((name) => window.removeEventListener(name, letGo))
     }, [held])
 
-    if (Loaded && !held) {
-      return (
-        <Loaded {...props} defaultOpen={pressed}>
-          <Slot.Root ref={keepFocus}>{props.children}</Slot.Root>
-        </Loaded>
-      )
-    }
-
     function press() {
       setPressed(true)
       loadOnce().then(
@@ -102,7 +90,7 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, is
         },
       )
     }
-    const menuProps: HTMLAttributes<HTMLElement> = {
+    const menuProps: ElementProps = {
       'aria-haspopup': 'menu',
       'aria-expanded': pressed,
       onClick: () => {
@@ -110,28 +98,32 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, is
         setHeld(false)
       },
     }
+    const early: ElementProps = {
+      ...(isMenu && menuProps),
+      // Sebentar lagi mungkin ditekan.
+      onPointerEnter: () => void loadOnce().catch(() => {}),
+      onPointerDown: () => setHeld(true),
+      onKeyDown: (event: KeyboardEvent) => {
+        if (event.key === 'Enter' || event.key === ' ') setHeld(true)
+        if (isMenu && event.key === 'ArrowDown') {
+          event.preventDefault()
+          press()
+        }
+      },
+      // Pengguna sudah beralih ke hal lain: jangan tiba-tiba membuka menu.
+      onBlur: () => setPressed(false),
+    }
     return (
-      <Slot.Root
-        {...(isMenu && menuProps)}
-        onPointerDown={() => setHeld(true)}
-        onKeyDown={(event: KeyboardEvent) => {
-          if (event.key === 'Enter' || event.key === ' ') setHeld(true)
-          if (isMenu && event.key === 'ArrowDown') {
-            event.preventDefault()
-            press()
-          }
-        }}
-        // Sebentar lagi mungkin ditekan.
-        onPointerEnter={() => void loadOnce().catch(() => {})}
-        onFocus={() => (focused.current = true)}
-        onBlur={() => {
-          focused.current = false
-          // Pengguna sudah beralih ke hal lain: jangan tiba-tiba membuka menu.
-          setPressed(false)
-        }}
-      >
-        {props.children}
-      </Slot.Root>
+      <>
+        <StandInTrigger ref={element} adoptRef={adoptRef} early={early}>
+          {props.children}
+        </StandInTrigger>
+        {Loaded && !held && (
+          <Loaded {...props} defaultOpen={pressed}>
+            <StandIn element={element} onProps={adopt} />
+          </Loaded>
+        )}
+      </>
     )
   }
 }
