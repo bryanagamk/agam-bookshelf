@@ -1,31 +1,50 @@
-const MAX_WORDS = 4
-const MAX_LENGTH = 40
+const MAX_LENGTH = 60
+const FIRST_WORDS = 3
+const LAST_WORDS = 2
 
-/** Yang sulit atau tidak mungkin diketik persis: spasi ganda, kutip miring, tanda hubung panjang. */
-const simplify = (text: string) =>
+/** Tanpa karakter yang tidak terlihat, yang tidak mungkin diketik. */
+const visible = (text: string) =>
   text
+    .replace(/\p{Default_Ignorable_Code_Point}/gu, '')
+    .replace(/[\s\u2800]+/g, ' ')
+    .replace(/\p{Cc}/gu, '')
+    .trim()
+
+/** Yang sulit diketik persis: huruf besar, kutip miring, tanda hubung panjang. */
+const simplify = (text: string) =>
+  visible(text)
     .normalize('NFC')
-    .replace(/[\u00ad\u200b-\u200f\u2060\ufeff]/g, '')
     .replace(/[“”„‟«»″]/g, '"')
     .replace(/[‘’‚‛′`´]/g, "'")
     .replace(/[‐‑‒–—―−]/g, '-')
     .replace(/…/g, '...')
-    .replace(/\s+/g, ' ')
-    .trim()
     .toLowerCase()
 
-/** Yang harus diketik untuk menghapus buku: judulnya, atau beberapa kata pertamanya bila panjang. */
+/** Angka biasa atau Romawi, mis. nomor jilid. Huruf kecil tidak dihitung: "di" juga angka Romawi. */
+const isNumber = (word: string) => /\p{N}/u.test(word) || /^\W*[IVXLCDM]+\W*$/.test(word)
+
+/**
+ * Yang harus diketik untuk menghapus buku: judulnya. Judul panjang diringkas menjadi awal, akhir,
+ * dan semua angkanya beserta kata sebelumnya ("Jilid 3"), karena itulah pembeda antarjilid.
+ */
 export function titleToType(title: string): string {
-  const words = title.trim().split(/\s+/)
-  const start = words.slice(0, words.length > MAX_WORDS + 1 ? MAX_WORDS : undefined).join(' ')
-  const letters = [...start]
-  if (letters.length <= MAX_LENGTH) return start.replace(/[\s,;:–—-]+$/, '') || start
-  const cut = letters.slice(0, MAX_LENGTH).join('')
-  return cut.includes(' ') ? cut.slice(0, cut.lastIndexOf(' ')) : letters.slice(0, 12).join('')
+  const text = visible(title)
+  if (!text) return 'hapus'
+  if ([...text].length <= MAX_LENGTH) return text
+  const words = text.split(' ')
+  return words
+    .filter(
+      (word, index) =>
+        index < FIRST_WORDS ||
+        index >= words.length - LAST_WORDS ||
+        isNumber(word) ||
+        isNumber(words[index + 1] ?? ''),
+    )
+    .join(' ')
 }
 
-/** Mengetik lebih banyak, sampai judul lengkapnya, juga boleh. */
+/** Mengetik judul lengkapnya juga boleh. */
 export function matchesTitle(typed: string, title: string): boolean {
   const text = simplify(typed)
-  return text.startsWith(simplify(titleToType(title))) && simplify(title).startsWith(text)
+  return text !== '' && [titleToType(title), title].some((accepted) => simplify(accepted) === text)
 }
