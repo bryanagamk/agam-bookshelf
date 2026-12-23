@@ -36,7 +36,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
   const onPage = highlights
     .filter((highlight) => highlight.page === context.pageNumber)
     .sort((a, b) => comparePosition(a.rects[0], b.rects[0])) // the order of the Tab key
-  const underline = onPage.some(({ owner }) => owner) ? UNDERLINES[textTurn(context)] : ''
+  const turnAt = onPage.some(({ owner }) => owner) ? textTurns(context) : () => 0
   return onPage.map(({ id, color, quote, rects, note, owner }) => {
       const active = id === activeId
       const bounds = boundsOf(rects)
@@ -71,7 +71,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
               <span
                 key={index}
                 data-underline
-                className={cn('absolute', underline)}
+                className={cn('absolute', UNDERLINES[turnAt(rects[index])])}
                 style={{ ...box, borderColor: lineColor(color, dark) }}
               />
             ))}
@@ -101,14 +101,44 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
     })
 }
 
-/** Below the letters, which stand on another side of the box on a turned page. */
+/** Below the letters, which stand on another side of the box where the text is turned. */
 const UNDERLINES = ['border-b-2', 'border-l-2', 'border-t-2', 'border-r-2']
 
-/** Clockwise quarter turns of the page's text, judged by its first piece. */
-function textTurn({ viewport, textLayer }: PageOverlayContext): number {
-  const piece = textLayer?.querySelector<HTMLElement>('span[style*="--rotate"]')
-  const angle = viewport.rotation + (parseFloat(piece?.style.getPropertyValue('--rotate') ?? '') || 0)
-  return ((Math.round(angle / 90) % 4) + 4) % 4
+/** For each rect the clockwise quarter turns of the text under it: labels may differ from the rest. */
+function textTurns({ viewport, textLayer, textLayerStatus }: PageOverlayContext) {
+  const turn = (angle: number) => ((Math.round(angle / 90) % 4) + 4) % 4
+  const page = turn(viewport.rotation)
+  // pdf.js writes no `--rotate` for level text, so most pages need no measuring.
+  const mixed =
+    textLayerStatus === 'ready' && textLayer?.querySelector('[style*="--rotate"]') != null
+  if (!mixed) return () => page
+  const box = textLayer.getBoundingClientRect()
+  const pieces = [...textLayer.querySelectorAll<HTMLElement>('span:not(.markedContent)')].map(
+    (piece) => {
+      const { left, top, right, bottom } = piece.getBoundingClientRect()
+      return {
+        left: (left - box.left) / box.width,
+        top: (top - box.top) / box.height,
+        right: (right - box.left) / box.width,
+        bottom: (bottom - box.top) / box.height,
+        turn: turn(
+          viewport.rotation + (parseFloat(piece.style.getPropertyValue('--rotate')) || 0),
+        ),
+      }
+    },
+  )
+  return ([x, y, w, h]: Rect) => {
+    let most = 0
+    let found = page
+    for (const piece of pieces) {
+      const width = Math.min(x + w, piece.right) - Math.max(x, piece.left)
+      const height = Math.min(y + h, piece.bottom) - Math.max(y, piece.top)
+      if (width <= 0 || height <= 0 || width * height <= most) continue
+      most = width * height
+      found = piece.turn
+    }
+    return found
+  }
 }
 
 const comparePosition = (a: Rect, b: Rect) => a[1] - b[1] || a[0] - b[0]
