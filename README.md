@@ -61,6 +61,10 @@ empty, listens on `127.0.0.1` only and accepts a fake login through the header
 curl -H 'X-Dev-User: 1:admin' http://localhost:8080/api/...
 ```
 
+The normal login works too. The first start with an empty database creates the
+admin `ADMIN_EMAIL` / `ADMIN_PASSWORD` (`make dev` without `.env`:
+`admin@example.com` / `dev-admin-password`).
+
 Production builds do not contain the header stub. Never deploy a `dev` build.
 
 Production-like single binary:
