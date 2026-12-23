@@ -2,6 +2,7 @@ import { http, HttpResponse, type JsonBodyType } from 'msw'
 import type { User } from '@/features/auth/current-user'
 import { worker } from '@/mocks/browser'
 import { mockOperations } from '@/mocks/handlers.generated'
+import { catalogHandlers } from './mock-catalog'
 
 /** JSON user yang sedang masuk, atau `keluar`. Kosong berarti Budi. */
 const USER_KEY = 'agam.mock.user'
@@ -44,6 +45,7 @@ export async function startMocks(): Promise<void> {
 
   let failures = 0
   worker.use(
+    ...catalogHandlers(),
     http.get('*/api/auth/me', () => {
       const user = currentUser()
       return user ? HttpResponse.json(user) : error('getMe', 401)

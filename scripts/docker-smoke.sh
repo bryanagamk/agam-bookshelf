@@ -7,66 +7,9 @@
 set -euo pipefail
 
 image=${1:?usage: $0 IMAGE}
-# Any S3-compatible server works; pinned by digest (v1.12.0).
-s3_image=versity/versitygw@sha256:6c597c8e9f7aa4ea25ebc1c414349949d1b385a08eac84705e1ec2a876bb8158
-
 id=ab-008-smoke-$$
-tmp=$(mktemp -d)
-containers=() volumes=()
-cleanup() {
-	status=$?
-	if [ "$status" -ne 0 ]; then
-		for c in "${containers[@]}"; do
-			echo "--- logs: $c" >&2
-			docker logs "$c" >&2 2>&1 || true
-		done
-	fi
-	[ ${#containers[@]} -eq 0 ] || docker rm -f "${containers[@]}" >/dev/null 2>&1 || true
-	[ ${#volumes[@]} -eq 0 ] || docker volume rm "${volumes[@]}" >/dev/null 2>&1 || true
-	docker network rm "$id" >/dev/null 2>&1 || true
-	rm -rf "$tmp"
-}
-trap cleanup EXIT
-
-fail() { echo "FAIL: $*" >&2; exit 1; }
-pass() { echo "ok   $*"; }
-
-# start NAME [docker run args...]: run detached; sets $c
-start() {
-	c=$id-$1; shift
-	containers+=("$c")
-	docker run -d --name "$c" "$@" >/dev/null
-}
-# new_volume NAME: empty volume owned by root, like a fresh Railway volume; sets
-# $mount. volume-nocopy matters: without it Docker copies the owner of the
-# image's /data onto an empty volume and hides permission problems.
-new_volume() {
-	v=$id-$1; volumes+=("$v")
-	docker volume create "$v" >/dev/null
-	mount="type=volume,src=$v,dst=/data,volume-nocopy"
-}
-logs() { docker logs "$1" 2>&1; }
-has_log() { grep -qF -- "$2" <<<"$(logs "$1")"; }
-wait_log() {
-	for _ in $(seq 75); do
-		has_log "$1" "$2" && return
-		sleep 0.2
-	done
-	fail "$1: no log line containing: $2"
-}
-# stop_cleanly CONTAINER: SIGTERM must end it well before the SIGKILL at 20 s.
-stop_cleanly() {
-	docker stop -t 20 "$1" >/dev/null
-	code=$(docker inspect -f '{{.State.ExitCode}}' "$1")
-	[ "$code" != 137 ] || fail "$1 ignored SIGTERM and was killed"
-}
-# exits_with_error CONTAINER MESSAGE: it must stop by itself, before the server runs.
-exits_with_error() {
-	code=$(timeout 60 docker wait "$1") || fail "$1 did not exit"
-	[ "$code" != 0 ] || fail "$1 exited 0, expected an error"
-	has_log "$1" "$2" || fail "$1: missing error message: $2"
-	! has_log "$1" "listening" || fail "$1 started the server anyway"
-}
+# shellcheck source-path=SCRIPTDIR source=docker-lib.sh
+. "$(dirname "$0")/docker-lib.sh"
 
 cat >"$tmp/server" <<'STUB'
 #!/bin/sh
@@ -77,33 +20,13 @@ while :; do sleep 1 & wait $!; done
 STUB
 chmod 755 "$tmp" "$tmp/server"
 
-docker network create "$id" >/dev/null
-# versitygw's posix backend exposes each directory as a bucket.
-start s3 --network "$id" --network-alias s3 -e ROOT_ACCESS_KEY=smoke-key -e ROOT_SECRET_KEY=smoke-secret \
-	--entrypoint /bin/sh "$s3_image" -c 'mkdir -p /srv/s3/smoke-db && exec versitygw --port :9000 --region auto posix /srv/s3'
-
-env_full=(
-	-e R2_ENDPOINT=http://s3:9000 -e R2_BUCKET=smoke-books
-	-e R2_ACCESS_KEY_ID=smoke-key -e R2_SECRET_ACCESS_KEY=smoke-secret
-	-e PORT=8080 -e DB_PATH=/data/library.db
-	-e SESSION_SECRET=smoke-test-only-session-secret-0123456789abcdef0123456789abcdef
-	-e ADMIN_EMAIL=admin@example.com -e ADMIN_PASSWORD=smoke-test-only-password
-	-e LITESTREAM_BUCKET=smoke-db -e LITESTREAM_ENDPOINT=http://s3:9000
-	-e MAX_UPLOAD_MB=500 -e APP_BASE_URL=https://book.agamtech.id
-)
+start_s3 smoke-db
 
 # --- 1. real server, full env, new root-owned volume, backup on ---
 new_volume real
 start real --network "$id" -p 127.0.0.1::8080 --mount "$mount" "${env_full[@]}" "$image"
 real=$c
-for i in $(seq 100); do
-	[ "$(docker inspect -f '{{.State.Running}}' "$real")" = true ] || fail "server container exited"
-	port=$(docker port "$real" 8080/tcp | sed -n '1s/.*://p') || port=
-	health=$(curl -s -m 5 -w '\n%{http_code}' "http://127.0.0.1:$port/healthz") || health=
-	[ "${health##*$'\n'}" != 200 ] || break
-	[ "$i" -lt 100 ] || fail "/healthz is not 200, last answer: ${health:-none}"
-	sleep 0.2
-done
+wait_healthy "$real"
 pass "real server: /healthz answers 200, database migrated on a new volume"
 grep -q '/assets/index-' <<<"$(curl -fsS "http://127.0.0.1:$port/")" || fail "GET / is not the built SPA"
 pass "real server: GET / serves the built SPA"

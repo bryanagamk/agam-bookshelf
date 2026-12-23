@@ -2,8 +2,8 @@ import { BookOpen, Check, SearchX, SlidersHorizontal, Upload, X } from 'lucide-r
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { BottomSheet } from '@/components/BottomSheet'
+import { SearchField } from '@/components/SearchField'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
-import { TextField } from '@/components/TextField'
 import { Button } from '@/components/ui/button'
 import {
   Empty,
@@ -79,15 +79,12 @@ export function Component() {
           {!filtering && <ContinueReading />}
           <section aria-label="Semua buku">
             <div className="flex items-start gap-2">
-              <TextField
+              <SearchField
                 label="Cari buku"
-                hideLabel
-                type="search"
-                enterKeyHint="search"
                 placeholder="Cari judul atau penulis"
-                className="agam-search flex-1 md:max-w-md"
+                className="flex-1 md:max-w-md"
                 value={query}
-                onChange={(event) => setQuery(event.target.value)}
+                onChange={setQuery}
               />
               <Filters sort={sort} onSort={setSort} tag={tag} onTag={setTag} />
             </div>

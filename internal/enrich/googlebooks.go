@@ -60,7 +60,7 @@ func (s search) googleQueries() [2]string {
 	return [2]string{strings.Join(operators, " "), strings.Join(plain, " ")}
 }
 
-func (c *Client) searchGoogleBooks(ctx context.Context, s search) ([]Candidate, []error, error) {
+func (c *Client) searchGoogleBooks(ctx context.Context, s *search) ([]Candidate, []error, error) {
 	queries := s.googleQueries()
 	found, err := c.queryGoogleBooks(ctx, queries[0], s.isbn, false)
 	if err != nil || len(selectCandidates(found)) > 0 {
@@ -68,8 +68,7 @@ func (c *Client) searchGoogleBooks(ctx context.Context, s search) ([]Candidate, 
 	}
 	found, err = c.queryGoogleBooks(ctx, queries[1], s.isbn, true)
 	if err != nil {
-		// Google did answer the first query.
-		return nil, []error{fmt.Errorf("plain text query: %w", err)}, nil
+		return nil, nil, fmt.Errorf("plain text query: %w", err)
 	}
 	return found, nil, nil
 }

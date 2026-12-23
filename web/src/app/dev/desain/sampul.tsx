@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
+import '@/components/book-cover.css'
 import './sampul.css'
 
 interface Line {
