@@ -26,7 +26,10 @@ func TestMatchQuery(t *testing.T) {
 		"a\xff\xfeb":             `"a"* "b"*`,
 		"ars Arsitek ars":        `"Arsitek"*`,
 		"sama SAMA":              `"sama"*`,
-		"日本 語":                   `"日本"* "語"*`,
+		"a b c d e f g h":        `"a"* "b"* "c"* "d"* "e"* "f"* "g"* "h"*`,
+		"a b c d e f g h i j":    `"a"* "b"* "c"* "d"* "e"* "f"* "g"* "h"*`,
+		"x satu ii dua i tiga empat lima enam tujuh": `"empat"* "tujuh"* "satu"* "tiga"* "lima"* "enam"* "dua"* "ii"*`,
+		"日本 語": `"日本"* "語"*`,
 	} {
 		if got := matchQuery(in); got != want {
 			t.Errorf("matchQuery(%q) = %s, want %s", in, got, want)
@@ -122,6 +125,7 @@ func FuzzSearch(f *testing.F) {
 	}
 	d := dbtest.New(f)
 	addBooks(f, d, testBook{Title: "a b c", Description: "d e f"})
+	dbtest.CheckFTS(f, d) // searches do not write
 	h := newHandler(d)
 	f.Fuzz(func(t *testing.T, s string) {
 		rec := httptest.NewRecorder()

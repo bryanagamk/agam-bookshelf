@@ -1,9 +1,17 @@
 package catalog
 
 import (
+	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
+
+// maxTerms is how many words of a search are used. Every word costs a pass over
+// all books that contain it, so a search for 26 letters would keep the server
+// busy for a long time. Words are dropped shortest first: these cost the most and
+// say the least about the book.
+const maxTerms = 8
 
 // matchQuery turns the text typed by a user into an FTS5 query in which every
 // word must occur as the beginning of a word. It returns "" if there is nothing
@@ -19,8 +27,15 @@ func matchQuery(s string) string {
 	var terms []string
 	for i, w := range words {
 		if hasToken(w) && !implied(w, i, words) {
-			terms = append(terms, `"`+strings.ReplaceAll(w, `"`, `""`)+`"*`)
+			terms = append(terms, w)
 		}
+	}
+	if len(terms) > maxTerms {
+		slices.SortStableFunc(terms, func(a, b string) int { return utf8.RuneCountInString(b) - utf8.RuneCountInString(a) })
+		terms = terms[:maxTerms]
+	}
+	for i, w := range terms {
+		terms[i] = `"` + strings.ReplaceAll(w, `"`, `""`) + `"*`
 	}
 	return strings.Join(terms, " ")
 }

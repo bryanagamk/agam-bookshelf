@@ -255,4 +255,5 @@ func TestContinueReading(t *testing.T) {
 	wantIDs(t, "user 1, limit", ids(decode[page](t, get(t, h, 1, target+"?limit=1")).Items), list[3])
 	wantIDs(t, "user 2", ids(decode[page](t, get(t, h, 2, target)).Items), list[5])
 	wantIDs(t, "user 3", ids(decode[page](t, get(t, h, 3, target)).Items))
+	dbtest.CheckFTS(t, d)
 }

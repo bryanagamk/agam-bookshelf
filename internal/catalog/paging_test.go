@@ -105,6 +105,7 @@ func TestOrder(t *testing.T) {
 			t.Errorf("%s: wrong order: %v", target, ids(got))
 		}
 	}
+	dbtest.CheckFTS(t, d)
 }
 
 func TestLastReadIsPersonal(t *testing.T) {
@@ -132,6 +133,7 @@ func TestLastReadIsPersonal(t *testing.T) {
 			t.Errorf("user 3 sees progress %+v", b.Progress)
 		}
 	}
+	dbtest.CheckFTS(t, d)
 }
 
 // Books that stay as they are must appear exactly once, whatever happens to
@@ -234,6 +236,7 @@ func TestCursorBelongsToItsQuery(t *testing.T) {
 			}
 		}
 	}
+	dbtest.CheckFTS(t, d)
 }
 
 func TestLongTitles(t *testing.T) {

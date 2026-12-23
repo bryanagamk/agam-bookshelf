@@ -1,6 +1,9 @@
 package catalog
 
 import (
+	"cmp"
+	"database/sql"
+	"maps"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -10,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/db/dbtest"
 )
 
@@ -25,6 +29,7 @@ func BenchmarkCatalog(b *testing.B) {
 	seedLibrary(b, d, 10_000)
 	h := newHandler(d)
 	first := decode[page](b, get(b, h, 1, "/books?q=a&limit=24"))
+	common := commonWords(b, d)
 	for _, bm := range []struct{ name, target string }{
 		{"newest", "/books"},
 		{"title", "/books?sort=title"},
@@ -37,6 +42,9 @@ func BenchmarkCatalog(b *testing.B) {
 		{"search_2_words", "/books?q=ka+se"},
 		{"search_many_words", "/books?q=" + url.QueryEscape(strings.Join(strings.Split("abcdefghijklmnopqrstuvwxyz", ""), " "))},
 		{"search_66_words", "/books?q=" + url.QueryEscape(manyWords(66))},
+		{"search_common_letters", "/books?q=" + url.QueryEscape("a k s m p b t d n l r i")},
+		{"search_common_words", "/books?q=" + url.QueryEscape(firstRunes(strings.Join(common[:60], " "), 200))},
+		{"search_common_phrase", "/books?q=" + url.QueryEscape(firstRunes(strings.Join(common[:60], "-"), 200))},
 		{"search_and_filter", "/books?q=a&tag=" + url.QueryEscape(first.Items[0].Tags[0])},
 		{"filter_tag", "/books?sort=title&tag=" + url.QueryEscape(decode[page](b, get(b, h, 1, "/books?limit=1")).Items[0].Tags[0])},
 		{"authors", "/authors?q=a"},
@@ -82,4 +90,21 @@ func manyWords(n int) string {
 		words[i] = string([]byte{"aeioubdgkl"[i%10], byte('a' + i/10*3)})
 	}
 	return strings.Join(words, " ")
+}
+
+// commonWords returns the words of the descriptions, most frequent first.
+func commonWords(b *testing.B, d *db.DB) []string {
+	count := map[string]int{}
+	err := each(b.Context(), d.Read(), func(rows *sql.Rows) error {
+		var text string
+		err := rows.Scan(&text)
+		for _, w := range strings.Fields(text) {
+			count[w]++
+		}
+		return err
+	}, "SELECT description FROM books")
+	if err != nil {
+		b.Fatal(err)
+	}
+	return slices.SortedFunc(maps.Keys(count), func(x, y string) int { return cmp.Or(count[y]-count[x], strings.Compare(x, y)) })
 }
