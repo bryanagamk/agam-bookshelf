@@ -284,7 +284,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 - **Urutan:** AB-043 selesai lebih dulu, lalu kelima track berjalan paralel.
 - **Tampilan diperiksa pemilik per kelompok** lewat link pratinjau di iPhone. Tiket UI baru di-merge setelah kelompoknya disetujui:
   - **Kelompok 1, katalog dan akun:** AB-024, AB-025, AB-026, AB-029, AB-030. Disetujui pemilik 2026-12-23.
-  - **Kelompok 2, kelola buku (admin):** AB-027, AB-028.
+  - **Kelompok 2, kelola buku (admin):** AB-027, AB-028. Disetujui pemilik 2026-12-23.
   - **Kelompok 3, reader dan anotasi:** AB-031, AB-032, AB-033, AB-034, AB-035.
 - **Review:** hasil agent reviewer dicatat di deskripsi PR, menggantikan status `agent-review`.
 - **AB-032** baru `Done` setelah daftar uji di iPhone dan Android milik pemilik lolos.
