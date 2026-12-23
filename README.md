@@ -12,6 +12,7 @@ Production: <https://book.agamtech.id> (Railway).
 
 - Product requirements: [`docs/prd.md`](docs/prd.md)
 - Implementation plan & tickets: [`docs/implementation-plan.md`](docs/implementation-plan.md)
+- Deploying to Railway with R2 and Google Books: [`docs/deploy-railway.md`](docs/deploy-railway.md)
 - Operations (backup, restore, database incidents): [`docs/runbook.md`](docs/runbook.md)
 - How agents/contributors work in this repo: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
@@ -28,7 +29,7 @@ web/                 Vite + React + TypeScript + Tailwind SPA
   web/embed.go       go:embed of the built SPA (web/dist/app) with placeholder fallback
 scripts/gen-testdata generator for the PDF fixtures
 testdata/pdf/        PDF fixtures (see testdata/pdf/README.md)
-docs/                PRD, implementation plan, runbook
+docs/                PRD, implementation plan, deploy guide, runbook
 ```
 
 ## Prerequisites
@@ -118,6 +119,12 @@ read by the Go runtime of both processes.
   the SPA — the binary then serves the placeholder in `web/fallback/` and logs
   a warning;
 - `vite build` empties only `web/dist/app`, so the working tree stays clean.
+
+`vite build` also writes `.gz` and `.br` copies of the text files
+(`web/scripts/precompress.ts`), and the server picks one by `Accept-Encoding`
+(`internal/server/static.go`). Nothing is compressed per request. API answers are
+never compressed: they hold session data (BREACH). Without the copies, as in dev
+and test builds, the originals are sent.
 
 Routing: unknown `/api/*` paths return JSON
 `{"error":{"code":"not_found","message":"…"}}`; any other path that is not a

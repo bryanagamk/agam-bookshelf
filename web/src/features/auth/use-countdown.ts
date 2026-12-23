@@ -19,6 +19,10 @@ export function useCountdown() {
   return { secondsLeft: Math.max(0, Math.ceil((until - now) / 1000)), until, start }
 }
 
+/** Untuk region alert: jam, bukan sisa waktu, karena teks yang berubah dibacakan ulang. */
+export const formatUntil = (until: number) =>
+  new Date(until).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })
+
 /** 899 → "14:59". */
 export function formatCountdown(seconds: number): string {
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`

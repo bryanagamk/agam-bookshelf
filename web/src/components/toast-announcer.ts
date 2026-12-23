@@ -18,6 +18,11 @@ export function announceAssertively(text: string): void {
   clearTimer = setTimeout(() => set(''), 5000)
 }
 
+export function clearAnnouncement(): void {
+  clearTimeout(clearTimer)
+  set('')
+}
+
 export function useAssertiveMessage(): string {
   return useSyncExternalStore(
     (notify) => {

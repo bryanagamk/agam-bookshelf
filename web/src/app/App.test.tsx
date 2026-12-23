@@ -43,7 +43,11 @@ afterEach(() => {
   server.resetHandlers()
   resetMockState()
 })
-afterAll(() => server.close())
+afterAll(async () => {
+  server.close()
+  // sonner membuang notifikasi yang ditutup 200 ms kemudian, tanpa membatalkannya saat dilepas.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+})
 
 describe('session in <App />', () => {
   it('sends a visitor to login and back to the page they asked for', async () => {
@@ -54,7 +58,7 @@ describe('session in <App />', () => {
     expect(screen.queryByText(/Sesi Anda sudah berakhir/)).toBeNull()
 
     await logIn()
-    await heading('Isi rak')
+    await heading('Favorit')
     expect(here()).toBe('/shelves/1?q=a#x')
   })
 

@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { usePageTitle } from '@/lib/use-page-title'
 import { startSession, type User } from './current-user'
 import { resetPasswordSuggestion } from './password-suggestion'
-import { formatCountdown, useCountdown } from './use-countdown'
+import { formatCountdown, formatUntil, useCountdown } from './use-countdown'
 
 interface FieldErrors {
   email?: string
@@ -48,6 +48,7 @@ export function Component() {
   }, [enter])
 
   const login = useMutation({
+    gcTime: 0, // kata sandinya tidak boleh tertinggal di cache
     mutationFn: (body: { email: string; password: string }) =>
       unwrap(api.POST('/api/auth/login', { body })),
     onSuccess: ({ user }) => {
@@ -87,7 +88,7 @@ export function Component() {
     login.mutate({ email, password })
   }
 
-  const expired = (location.state as LoginState | null)?.expired
+  const { expired, passwordChanged } = (location.state as LoginState | null) ?? {}
   return (
     <main
       id="main"
@@ -100,9 +101,11 @@ export function Component() {
           Agam Bookshelf
         </p>
         <h1 className="mt-8 text-2xl font-bold tracking-tight md:text-3xl">Masuk</h1>
-        {expired && (
+        {(expired || passwordChanged) && (
           <p className="mt-1.5 text-muted-foreground">
-            Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.
+            {passwordChanged
+              ? 'Kata sandi diganti. Masuk dengan kata sandi baru.'
+              : 'Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.'}
           </p>
         )}
 
@@ -145,12 +148,7 @@ function LoginError({ error, lockedUntil }: { error: Error | null; lockedUntil: 
   const limited = error instanceof ApiError && error.code === 'rate_limited'
   let message = ''
   if (lockedUntil) {
-    // Jam, bukan sisa waktu: region alert akan dibacakan ulang setiap kali teksnya berubah.
-    const time = new Date(lockedUntil).toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-    message = `Terlalu banyak percobaan masuk. Coba lagi setelah pukul ${time}.`
+    message = `Terlalu banyak percobaan masuk. Coba lagi setelah pukul ${formatUntil(lockedUntil)}.`
   } else if (limited) {
     message = error.retryAfterSeconds ? '' : 'Terlalu banyak percobaan masuk. Coba lagi nanti.'
   } else if (error instanceof ApiError && error.code === 'invalid_credentials') {

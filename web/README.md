@@ -76,6 +76,11 @@ Di atasnya ada pembungkus untuk pola yang berulang, di `src/components`: `TextFi
 petunjuk, error, dan atribut aria), `PasswordField`, `ConfirmDialog`, `BottomSheet` (sheet ponsel yang bisa ditarik),
 `SkeletonGroup`, `StatusMessage`, `PageHeader`, dan `toast`. Contohnya ada di `/_komponen`.
 
+**Menu.** Kode menu tidak ikut bundle awal. Taruh isinya di file sendiri dan muat lewat
+`deferMenu(…)` (`src/components/deferred.tsx`, contoh: `StatusMenu`); tombolnya tetap
+langsung tampil, dan tekanan sebelum menunya siap tidak hilang. Jangan mengimpor `ui/dropdown-menu`
+atau `ui/tooltip` langsung dari halaman atau `AppShell`.
+
 **Menambah komponen.** `npx shadcn add <nama>` bekerja bila `ui.shadcn.com` bisa diakses. Bila
 diblokir, salin sumbernya dari GitHub:
 `https://raw.githubusercontent.com/shadcn-ui/ui/main/apps/v4/registry/new-york-v4/ui/<nama>.tsx`.

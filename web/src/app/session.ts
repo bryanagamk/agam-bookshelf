@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { createBrowserRouter } from 'react-router'
 import { setSessionCheck, setUnauthorizedHandler } from '@/api/client'
+import { toast } from '@/components/toast'
 import { confirmSession, currentUserQuery, recheckSession } from '@/features/auth/current-user'
 import { watchSessionMarker } from '@/features/auth/session-marker'
 
@@ -30,6 +31,8 @@ export function returnPath(search: string): string {
 /** State riwayat di `/login`: user tadi masuk lalu sesinya habis, bukan baru datang. */
 export interface LoginState {
   expired?: boolean
+  /** User baru saja mengganti kata sandinya sendiri, yang mencabut semua sesinya. */
+  passwordChanged?: boolean
 }
 
 /**
@@ -48,6 +51,7 @@ export function connectSession(router: AppRouter, queryClient: QueryClient): () 
     const state: LoginState = {
       expired: queryClient.getQueryData(currentUserQuery.queryKey) !== undefined,
     }
+    toast.dismiss()
     void router
       .navigate(loginPath(current), { replace: true, state })
       .then(() => queryClient.clear())

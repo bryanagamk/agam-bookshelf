@@ -27,11 +27,17 @@ export const currentUserQuery = queryOptions({
   refetchOnWindowFocus: 'always',
 })
 
+/** Notifikasi bisa menyebut data akun lama, mis. nama rak privat. */
+function leaveSession(): void {
+  beginSession()
+  toast.dismiss()
+}
+
 /** Akun di balik cookie sudah berbeda: tidak ada data atau respons user lama yang boleh tersisa. */
 function adoptUser(client: QueryClient, user: User): void {
   const old = client.getQueryData<User>(queryKey)
   if (old && old.id !== user.id) {
-    beginSession()
+    leaveSession()
     client.removeQueries({ predicate: (query) => query.queryKey[0] !== queryKey[0] })
     toast.info(`Sekarang masuk sebagai ${user.display_name}`)
   }
@@ -40,7 +46,7 @@ function adoptUser(client: QueryClient, user: User): void {
 
 /** Panggil setelah login berhasil, sebelum pindah halaman. Tidak ada sisa data user sebelumnya. */
 export function startSession(client: QueryClient, user: User): void {
-  beginSession()
+  leaveSession()
   client.clear()
   client.setQueryData(queryKey, user)
   writeSessionMarker(user.id)
@@ -48,7 +54,7 @@ export function startSession(client: QueryClient, user: User): void {
 
 /** Panggil setelah logout berhasil. Cache dibuang pemanggilnya setelah meninggalkan halaman. */
 export function endSession(): void {
-  beginSession()
+  leaveSession()
   writeSessionMarker(null)
 }
 
@@ -62,7 +68,8 @@ function matchesMarker(client: QueryClient): boolean {
 /** Memuat ulang identitas bila tab lain sudah berganti akun. 401 mengarah ke login seperti biasa. */
 export function recheckSession(client: QueryClient): void {
   // Penanda hilang: tab lain berganti akun tetapi tidak bisa menyimpannya.
-  if (readSessionMarker() === null || !matchesMarker(client)) void client.invalidateQueries({ queryKey })
+  if (readSessionMarker() === null || !matchesMarker(client))
+    void client.invalidateQueries({ queryKey })
 }
 
 const CONFIRM_TIMEOUT_MS = 10_000
