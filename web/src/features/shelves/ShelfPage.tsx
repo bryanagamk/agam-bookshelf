@@ -3,12 +3,13 @@ import {
   keepPreviousData,
   useInfiniteQuery,
   useQuery,
+  useQueryClient,
 } from '@tanstack/react-query'
 import { BookOpen, CloudAlert, FolderX } from 'lucide-react'
-import { lazy, Suspense } from 'react'
+import { lazy, Suspense, useEffect } from 'react'
 import { Link, useParams } from 'react-router'
 import { api, unwrap } from '@/api/client'
-import { errorMessage } from '@/api/errors'
+import { ApiError, errorMessage } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
@@ -21,7 +22,8 @@ import { isFiltering, type CatalogParams } from '@/features/catalog/catalog-para
 import { useCatalogView } from '@/features/catalog/catalog-view'
 import { Notice } from '@/features/catalog/Notice'
 import { useCatalogParams } from '@/features/catalog/use-catalog-params'
-import { shelfBooksKey, shelvesQuery, type Shelf } from './queries'
+import { openedFrom } from '@/lib/came-from-app'
+import { shelfBooksKey, shelfPath, shelvesQuery, type Shelf } from './queries'
 
 /** Pemilik rak saja yang membutuhkannya. */
 const OwnerActions = lazy(() => import('./OwnerActions'))
@@ -43,13 +45,18 @@ const shelfBooksQuery = (shelfId: number, params: CatalogParams) =>
 
 export function Component() {
   const { shelfId = '' } = useParams()
+  // Berpindah rak memuat ulang daftarnya juga.
+  return <ShelfView key={shelfId} shelfId={shelfId} />
+}
+
+function ShelfView({ shelfId }: { shelfId: string }) {
   // Rak yang baru dibagikan orang lain belum tentu ada di daftar yang tersimpan.
   const { data, error, isFetching, refetch } = useQuery({
     ...shelvesQuery,
     refetchOnMount: 'always',
   })
   const shelf = data?.find(({ id }) => String(id) === shelfId)
-  if (shelf) return <ShelfContent key={shelf.id} shelf={shelf} />
+  if (shelf) return <ShelfContent shelf={shelf} />
   if (isFetching) return <Loading />
   if (error) {
     return (
@@ -60,6 +67,10 @@ export function Component() {
       </StatusMessage>
     )
   }
+  return <NotFound />
+}
+
+function NotFound() {
   return (
     <StatusMessage
       icon={FolderX}
@@ -77,6 +88,14 @@ function ShelfContent({ shelf }: { shelf: Shelf }) {
   const [params, change] = useCatalogParams()
   const [view, setView] = useCatalogView()
   const query = useInfiniteQuery(shelfBooksQuery(shelf.id, params))
+  // Dihapus, atau tidak lagi dibagikan, sejak daftar rak dimuat.
+  const isGone = query.error instanceof ApiError && query.error.status === 404
+  const client = useQueryClient()
+  useEffect(() => {
+    if (isGone) void client.invalidateQueries(shelvesQuery)
+  }, [isGone, client])
+  if (isGone) return <NotFound />
+
   const isEmpty =
     !isFiltering(params) &&
     !query.isPlaceholderData &&
@@ -106,9 +125,16 @@ function ShelfContent({ shelf }: { shelf: Shelf }) {
           icon={BookOpen}
           title="Rak ini masih kosong"
           description={
-            shelf.is_owner
-              ? 'Tekan ⋯ di sebelah judul buku di katalog untuk menyimpannya ke sini.'
-              : 'Belum ada buku di rak ini.'
+            shelf.is_owner ? (
+              <>
+                {/* Dengan mouse, ⋯ baru muncul saat bukunya ditunjuk. */}
+                <span className="dense:hidden">Tekan ⋯ di sebelah judul buku</span>
+                <span className="hidden dense:inline">Arahkan kursor ke buku lalu klik ⋯</span> di
+                katalog untuk menyimpannya ke sini.
+              </>
+            ) : (
+              'Belum ada buku di rak ini.'
+            )
           }
         >
           {shelf.is_owner && (
@@ -126,6 +152,7 @@ function ShelfContent({ shelf }: { shelf: Shelf }) {
           view={view}
           onView={setView}
           shelf={shelf.is_owner ? shelf : undefined}
+          linkState={openedFrom(shelfPath(shelf.id), shelf.name)}
         />
       )}
     </>

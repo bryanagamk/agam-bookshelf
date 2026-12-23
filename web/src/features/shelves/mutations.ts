@@ -3,12 +3,14 @@ import {
   useQueryClient,
   type InfiniteData,
   type QueryClient,
+  type QueryKey,
 } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { toast } from '@/components/toast'
 import { bookQuery } from '@/features/book/queries'
+import { joinBurst } from './burst'
 import { shelfBooksKey, shelvesQuery, type Shelf } from './queries'
 
 type ShelfCreate = components['schemas']['ShelfCreate']
@@ -50,20 +52,23 @@ export function useUpdateShelf({ id }: Shelf) {
     mutationFn: (body: ShelfUpdate) =>
       unwrap(api.PATCH('/api/shelves/{shelfId}', { ...path(id), body })),
     onMutate: async (change) => {
+      const joined = joinBurst(client, `shelf-${id}`, () => {
+        const shelf = client.getQueryData(shelvesQuery.queryKey)?.find((item) => item.id === id)
+        return shelf && { name: shelf.name, is_public: shelf.is_public }
+      })
       await client.cancelQueries(shelvesQuery)
-      const old = client.getQueryData(shelvesQuery.queryKey)?.find((shelf) => shelf.id === id)
       patchShelf(client, id, (shelf) => ({ ...shelf, ...change }))
-      return old
+      return joined
     },
-    onError: (_error, change, old) => {
-      if (!old) return
-      patchShelf(client, id, (shelf) => ({
-        ...shelf,
-        ...(change.name !== undefined && { name: old.name }),
-        ...(change.is_public !== undefined && { is_public: old.is_public }),
-      }))
+    onSuccess: ({ name, is_public }, _change, { burst }) => {
+      burst.confirmed = { name, is_public }
     },
-    onSettled: () => void client.invalidateQueries(shelvesQuery),
+    onSettled: (_data, _error, _change, joined) => {
+      // Jawaban di antara dua perubahan akan menampilkan keadaan lama sesaat.
+      if (!joined?.leave()) return
+      patchShelf(client, id, (shelf) => ({ ...shelf, ...joined.burst.confirmed }))
+      void client.invalidateQueries(shelvesQuery)
+    },
   })
 }
 
@@ -90,12 +95,24 @@ export function useDeleteShelf({ id }: Shelf) {
 
 const SHELF_BOOK = ['shelves', 'book']
 
+/** Satu buku di satu rak. */
+interface Saved {
+  /** Menurut server. */
+  inside: boolean
+  /** Menurut layar. */
+  shown: boolean
+  /** Isi rak sebelum bukunya dikeluarkan. */
+  lists: [QueryKey, BookPages | undefined][]
+}
+
 /** Menyimpan buku ke rak atau mengeluarkannya: langsung terlihat, dan dibatalkan bila gagal. */
 export function useShelfBook(bookId: number) {
   const client = useQueryClient()
   const { queryKey } = bookQuery(bookId)
 
-  function apply(shelfId: number, on: boolean) {
+  function show(shelfId: number, state: Saved, on: boolean) {
+    if (state.shown === on) return
+    state.shown = on
     client.setQueryData(queryKey, (book) => {
       if (!book) return book
       const others = book.my_shelf_ids.filter((id) => id !== shelfId)
@@ -121,30 +138,45 @@ export function useShelfBook(bookId: number) {
       )
     },
     onMutate: async ({ shelf, on }) => {
+      const joined = joinBurst<Saved>(client, `shelf-${shelf.id}-book-${bookId}`, () => {
+        const inside = client.getQueryData(queryKey)?.my_shelf_ids.includes(shelf.id) ?? !on
+        return { inside, shown: inside, lists: [] }
+      })
+      const state = joined.burst.confirmed
       const listKey = shelfBooksKey(shelf.id)
       await Promise.all([
         client.cancelQueries(shelvesQuery),
         client.cancelQueries({ queryKey, exact: true }),
         client.cancelQueries({ queryKey: listKey }),
       ])
-      const lists = on ? [] : client.getQueriesData<BookPages>({ queryKey: listKey })
-      apply(shelf.id, on)
-      for (const [key, pages] of lists) {
-        client.setQueryData(key, pages && filterBooks(pages, (id) => id !== bookId))
+      show(shelf.id, state, on)
+      if (!on && state.lists.length === 0) {
+        state.lists = client.getQueriesData<BookPages>({ queryKey: listKey })
+        for (const [key, pages] of state.lists) {
+          client.setQueryData(key, pages && filterBooks(pages, (id) => id !== bookId))
+        }
       }
-      return { lists }
+      return joined
     },
-    onError: (error, { shelf, on }, context) => {
-      if (context) apply(shelf.id, !on)
-      for (const [key, before] of context?.lists ?? []) {
-        client.setQueryData<BookPages>(key, (now) => now && before && putBack(before, now, bookId))
-      }
+    onSuccess: (_data, { on }, { burst }) => {
+      burst.confirmed.inside = on
+    },
+    onError: (error, { shelf, on }) =>
       showError(
         on ? `Belum tersimpan ke “${shelf.name}”.` : `Belum dikeluarkan dari “${shelf.name}”.`,
         error,
-      )
-    },
-    onSettled: () => {
+      ),
+    onSettled: (_data, _error, { shelf }, joined) => {
+      if (joined?.leave()) {
+        const state = joined.burst.confirmed
+        show(shelf.id, state, state.inside)
+        for (const [key, before] of state.inside ? state.lists : []) {
+          client.setQueryData<BookPages>(
+            key,
+            (now) => now && before && putBack(before, now, bookId),
+          )
+        }
+      }
       // Jawaban di antara dua perubahan akan menampilkan keadaan lama sesaat.
       if (client.isMutating({ mutationKey: SHELF_BOOK }) > 1) return
       void client.invalidateQueries(shelvesQuery)

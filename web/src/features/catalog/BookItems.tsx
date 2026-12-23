@@ -30,16 +30,19 @@ export function BookItems({
   books,
   view,
   shelf,
+  linkState = fromApp,
 }: {
   books: Book[]
   view: CatalogView
   shelf?: Shelf
+  /** `state` tautan ke buku; menentukan tulisan tombol kembali di sana. */
+  linkState?: object
 }) {
   const Item = view === 'list' ? Row : Card
   return (
     <ul aria-label="Buku" className={view === 'list' ? '-my-3 divide-y' : GRID}>
       {books.map((book, index) => (
-        <Item key={book.id} book={book} eager={index < EAGER} shelf={shelf} />
+        <Item key={book.id} book={book} eager={index < EAGER} shelf={shelf} linkState={linkState} />
       ))}
     </ul>
   )
@@ -49,15 +52,16 @@ interface ItemProps {
   book: Book
   eager: boolean
   shelf?: Shelf
+  linkState: object
 }
 
-function Card({ book, eager, shelf }: ItemProps) {
+function Card({ book, eager, shelf, linkState }: ItemProps) {
   const isReading = book.progress?.status === 'reading'
   return (
     <li className="group/item @container relative min-w-0">
       <Link
         to={bookPath(book.id)}
-        state={fromApp}
+        state={linkState}
         className="group block rounded-md outline-offset-4"
       >
         <span className="relative block">
@@ -97,7 +101,7 @@ function Card({ book, eager, shelf }: ItemProps) {
   )
 }
 
-function Row({ book, eager, shelf }: ItemProps) {
+function Row({ book, eager, shelf, linkState }: ItemProps) {
   const details = [
     book.series && [book.series, book.series_index].filter((part) => part !== null).join(' #'),
     book.published_year,
@@ -107,7 +111,7 @@ function Row({ book, eager, shelf }: ItemProps) {
     <li className="group/item flex items-center gap-1">
       <Link
         to={bookPath(book.id)}
-        state={fromApp}
+        state={linkState}
         className="group flex min-w-0 flex-1 items-center gap-4 rounded-md py-3"
       >
         <BookCover book={book} eager={eager} className="w-12 shrink-0 rounded-sm" />

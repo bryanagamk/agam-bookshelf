@@ -30,7 +30,7 @@ export function Component() {
     <>
       <PageHeader title="Rak" actions={own.length > 0 && createButton} />
       {shelves ? (
-        <div className="grid max-w-3xl gap-10">
+        <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-10">
           {own.length > 0 ? (
             <ShelfList label="Rak saya" shelves={own} />
           ) : (

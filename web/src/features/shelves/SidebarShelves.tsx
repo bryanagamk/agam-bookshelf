@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import { useEffect, useRef } from 'react'
 import { NavLink, useLocation } from 'react-router'
 import {
   SidebarGroup,
@@ -14,6 +15,12 @@ import { shelfPath, shelvesQuery } from './queries'
 export function SidebarShelves() {
   const { data: shelves = [] } = useQuery(shelvesQuery)
   const { pathname } = useLocation()
+  const active = useRef<HTMLAnchorElement>(null)
+  const isLoaded = shelves.length > 0
+  useEffect(() => {
+    // Jangan dikembalikan dari effect: di browser baru hasilnya Promise.
+    void active.current?.scrollIntoView({ block: 'nearest' })
+  }, [pathname, isLoaded])
   const groups = [
     { label: 'Rak saya', items: shelves.filter((shelf) => shelf.is_owner) },
     { label: 'Dari pembaca lain', items: shelves.filter((shelf) => !shelf.is_owner) },
@@ -28,7 +35,11 @@ export function SidebarShelves() {
               {items.map(({ id, name }) => (
                 <SidebarMenuItem key={id}>
                   <SidebarMenuButton asChild isActive={pathname === shelfPath(id)}>
-                    <NavLink to={shelfPath(id)} title={name}>
+                    <NavLink
+                      ref={pathname === shelfPath(id) ? active : undefined}
+                      to={shelfPath(id)}
+                      title={name}
+                    >
                       <span>{name}</span>
                     </NavLink>
                   </SidebarMenuButton>

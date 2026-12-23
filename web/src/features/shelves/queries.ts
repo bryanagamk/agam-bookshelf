@@ -11,6 +11,8 @@ export const shelvesQuery = queryOptions({
   queryKey: ['shelves'],
   queryFn: ({ signal }) => unwrap(api.GET('/api/shelves', { signal })).then(({ items }) => items),
   networkMode: 'always',
+  // `networkMode` itu mematikannya, padahal perubahan yang gagal saat luring harus dicocokkan lagi.
+  refetchOnReconnect: true,
 })
 
 /** Isi rak ikut dimuat ulang bersama semua daftar buku (`['books']`). */
