@@ -435,7 +435,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-030 · UI shelves
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Daftar shelf di sidebar, buat/rename/hapus, toggle publik, halaman isi shelf (memakai komponen katalog), tambah/hapus buku dari kartu dan halaman detail. |
 | **DoD** | • Optimistic update dengan rollback.<br>• Shelf publik milik orang lain tampil read-only. |
 
@@ -470,7 +470,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-035 · Halaman "Semua Anotasi" + export/import UI
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Review` |
 | **Deskripsi** | Halaman `/annotations`: daftar highlight & notes lintas buku, pencarian teks, filter buku/warna/tipe, klik untuk membuka reader di halaman tersebut. Dialog **Export** (unduh `.md`) dan **Import** (upload `.md` → pratinjau dry-run → konfirmasi → ringkasan added/skipped/failed). |
 | **DoD** | • Pencarian debounce dan hasil berpaginasi.<br>• Pratinjau import menampilkan error per item dengan jelas.<br>• Komponen dialog export/import dipakai ulang di halaman detail buku (AB-026). |
 
@@ -555,12 +555,12 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | Done |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Review |
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | Done |
-| AB-030 | UI shelves | FE-1 | 2 | S | 010 | In Review |
+| AB-030 | UI shelves | FE-1 | 2 | S | 010 | Done |
 | AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Review |
 | AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Review |
 | AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | In Review |
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | In Review |
-| AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | In Progress |
+| AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | In Review |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | To Do |
 | AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | To Do |
 | AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | To Do |
@@ -742,3 +742,10 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-033, AB-037 (dari review AB-033) | Sisa risiko yang sangat jarang: permintaan "jadikan publik" yang baru sampai di server lebih dari ±4 detik setelah pengecekan ulang membuat UI menulis "Privat" sampai data dimuat lagi. |
 | AB-037 (dari AB-028) | CSP perlu `img-src blob:` untuk pratinjau sampul yang baru dipilih. |
 | AB-038 (dari AB-028) | Buku yang dibuka dari daftar unggahan menampilkan "‹ Katalog", padahal kembali ke halaman unggah. Toast "Progres belum tersimpan" (`features/book/queries.ts`) dan "Belum keluar" (`use-logout.ts`) belum mengabaikan `session_changed`. |
+| AB-038 (dari review AB-034) | Highlight di halaman tanpa teks (hanya mungkin lewat import) tidak digambar; yang tampil hanya pesan "Tanpa teks, tidak bisa di-highlight". Pertimbangkan tetap menggambar kotaknya. |
+| AB-038, perlu `contract-change` (dari review AB-035) | Pemilih buku di Semua Anotasi memuat juga buku tanpa anotasi, karena API buku belum punya filter itu. |
+| AB-038 (dari review AB-035) | Kembali dari reader memuat ulang semua halaman hasil yang sudah terbuka (15 permintaan untuk 750 baris). Judul tanpa huruf Latin atau angka diekspor sebagai `anotasi.md`, jadi beberapa buku bisa bernama file sama. |
+| AB-038 (dari AB-028) | Keluar akun dari halaman unggah kemungkinan belum bertanya bila ada isian yang belum disimpan (belum diuji). `guardLogout` dari `lib/logout-guard.ts` bisa dipakai di sana. Nomor seri yang sah di server tetapi di luar format formulir (mis. `1234567.12345`) menghalangi simpan walau tidak disentuh. |
+| AB-038 (dugaan dari review AB-035) | Bila perangkat lain membaca lebih jauh selagi tautan anotasi terbuka, tab itu tidak memberi tahu. "Kembali ke hlm. N" lalu menyimpan posisi yang lebih lama. |
+| AB-038 (dari AB-031) | Di sinyal lemah, halaman yang gagal dimuat tidak dicoba lagi sendiri bila browser tidak mengirim event `online` atau koneksi masih gagal beberapa detik sesudahnya. Peringatan dan tombol "Muat ulang" tetap tampil dan berfungsi. Coba lagi berkala dan saat tab ditampilkan selama masih ada bagian yang gagal. |
+| AB-039 (dari #44) | Hashing berkas SPA saat mulai menaikkan memori idle server ±10 MB (±30 MB). Litestream ±49 MB, jadi target idle 20–60 MB perlu diukur ulang di Railway. |

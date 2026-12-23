@@ -54,7 +54,7 @@ describe('routes', () => {
     ['/', 'Katalog'],
     ['/books/1', 'Clean Architecture'],
     ['/shelves', 'Rak'],
-    ['/shelves/1', 'Isi rak'],
+    ['/shelves/1', 'Favorit'],
     ['/annotations', 'Anotasi'],
     ['/profile', 'Profil'],
     ['/login', 'Masuk'],

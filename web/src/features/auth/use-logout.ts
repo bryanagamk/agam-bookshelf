@@ -4,14 +4,20 @@ import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import { LOGIN_PATH } from '@/app/session'
 import { toast } from '@/components/toast'
+import { mayLogOut } from '@/lib/logout-guard'
 import { endSession } from './current-user'
 
 export function useLogout() {
   const navigate = useNavigate()
   const queryClient = useQueryClient()
   return useMutation({
-    mutationFn: () => unwrap(api.POST('/api/auth/logout')),
-    onSuccess: async () => {
+    mutationFn: async () => {
+      if (!(await mayLogOut())) return false
+      await unwrap(api.POST('/api/auth/logout'))
+      return true
+    },
+    onSuccess: async (isLoggedOut) => {
+      if (!isLoggedOut) return
       endSession()
       // Cache dibuang setelah pindah, supaya halaman lama tidak sempat memuat ulang datanya.
       await navigate(LOGIN_PATH)

@@ -1,18 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
-import { Ellipsis, KeyRound, Pencil, Trash2, UserPlus } from 'lucide-react'
+import { Ellipsis, UserPlus } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '@/api/errors'
+import { deferMenu } from '@/components/deferred'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser, type User } from '@/features/auth/current-user'
 import { initials } from '@/lib/initials'
@@ -23,6 +18,11 @@ import { usersQuery } from './user-queries'
 /** Tidak dibutuhkan untuk tampilan pertama, jadi dimuat setelahnya. */
 const loadDialog = () => import('./UserDialog')
 const UserDialog = lazy(loadDialog)
+
+const UserActions = deferMenu(async () => (await import('./UserActions')).UserActions, {
+  className: 'w-52',
+  align: 'end',
+})
 
 const date = new Intl.DateTimeFormat('id', { day: 'numeric', month: 'short', year: 'numeric' })
 const HIGHLIGHT_MS = 2500
@@ -190,34 +190,16 @@ function UserRow({
       <p className="shrink-0 text-sm text-muted-foreground max-md:hidden">
         Bergabung {date.format(new Date(user.created_at))}
       </p>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="ghost"
-            size="icon"
-            className="rounded-full"
-            aria-label={`Tindakan untuk ${user.display_name}`}
-          >
-            <Ellipsis aria-hidden />
-          </Button>
-        </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="min-w-52">
-          <DropdownMenuItem onSelect={() => onAction('edit', user)}>
-            <Pencil aria-hidden />
-            Ubah nama atau peran
-          </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => onAction('reset', user)}>
-            <KeyRound aria-hidden />
-            Atur ulang kata sandi
-          </DropdownMenuItem>
-          {!isMe && (
-            <DropdownMenuItem variant="destructive" onSelect={() => onAction('delete', user)}>
-              <Trash2 aria-hidden />
-              Hapus pengguna…
-            </DropdownMenuItem>
-          )}
-        </DropdownMenuContent>
-      </DropdownMenu>
+      <UserActions user={user} isMe={isMe} onAction={onAction}>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="rounded-full"
+          aria-label={`Tindakan untuk ${user.display_name}`}
+        >
+          <Ellipsis aria-hidden />
+        </Button>
+      </UserActions>
     </li>
   )
 }
