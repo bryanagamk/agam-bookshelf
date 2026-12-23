@@ -12,6 +12,7 @@ Production: <https://book.agamtech.id> (Railway).
 
 - Product requirements: [`docs/prd.md`](docs/prd.md)
 - Implementation plan & tickets: [`docs/implementation-plan.md`](docs/implementation-plan.md)
+- Deploying to Railway with R2 and Google Books: [`docs/deploy-railway.md`](docs/deploy-railway.md)
 - Operations (backup, restore, database incidents): [`docs/runbook.md`](docs/runbook.md)
 - How agents/contributors work in this repo: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
@@ -28,7 +29,7 @@ web/                 Vite + React + TypeScript + Tailwind SPA
   web/embed.go       go:embed of the built SPA (web/dist/app) with placeholder fallback
 scripts/gen-testdata generator for the PDF fixtures
 testdata/pdf/        PDF fixtures (see testdata/pdf/README.md)
-docs/                PRD, implementation plan, runbook
+docs/                PRD, implementation plan, deploy guide, runbook
 ```
 
 ## Prerequisites

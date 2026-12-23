@@ -414,14 +414,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-027 · UI upload PDF (admin)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 (dipindah dari FE-1) · **Estimasi** M · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | BE-2 (dipindah dari FE-1) · **Estimasi** M · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Drag & drop multi-file, validasi ekstensi dan ukuran, **render cover halaman 1 via pdf.js di browser → JPEG maks. 600px**, PUT ke presigned URL dengan progress bar per file, panggil `complete`, tampilkan hasil per file: sukses, **"sudah ada" + link ke buku**, atau gagal (termasuk "PDF dilindungi password"). Maksimal 3 upload paralel. PDF ber-password dideteksi di client (pdf.js) sebelum upload bila memungkinkan. |
 | **DoD** | • 10 file sekaligus berjalan dengan progress akurat.<br>• Kegagalan satu file tidak mengganggu yang lain; ada tombol retry.<br>• Cover tergenerate untuk PDF sampel. |
 
 #### AB-028 · UI edit metadata + Fetch Info (admin)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Review` |
 | **Deskripsi** | Form edit metadata (penulis & tag multi-input dengan autocomplete, seri + nomor urut), ganti cover, tombol **Fetch Info** dengan pilihan field yang ingin diterapkan, hapus buku dengan dialog yang menampilkan **dampak penghapusan** (jumlah anotasi, user terdampak, shelf) dari `delete-impact`. |
 | **DoD** | • Peringatan perubahan belum disimpan saat meninggalkan halaman.<br>• Fetch Info tidak menimpa field tanpa konfirmasi user.<br>• Dialog hapus menampilkan angka dampak dan meminta user mengetik judul buku untuk konfirmasi jika ada anotasi. |
 
@@ -470,7 +470,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-035 · Halaman "Semua Anotasi" + export/import UI
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Review` |
 | **Deskripsi** | Halaman `/annotations`: daftar highlight & notes lintas buku, pencarian teks, filter buku/warna/tipe, klik untuk membuka reader di halaman tersebut. Dialog **Export** (unduh `.md`) dan **Import** (upload `.md` → pratinjau dry-run → konfirmasi → ringkasan added/skipped/failed). |
 | **DoD** | • Pencarian debounce dan hasil berpaginasi.<br>• Pratinjau import menampilkan error per item dengan jelas.<br>• Komponen dialog export/import dipakai ulang di halaman detail buku (AB-026). |
 
@@ -552,15 +552,15 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | Done |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | Done |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | Done |
-| AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | In Review |
-| AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Progress |
+| AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | Done |
+| AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Review |
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | Done |
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | In Review |
 | AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Review |
 | AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Review |
 | AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | In Review |
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | In Review |
-| AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | In Progress |
+| AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | In Review |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | To Do |
 | AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | To Do |
 | AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | To Do |
@@ -738,3 +738,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Gate 2 (keputusan pemilik 2026-12-23) | Berhenti setelah Wave 2. Pemilik mencoba deploy ke Railway dengan R2 dan Google Books sebelum Wave 3 dimulai. |
 | AB-035, AB-038 (dari AB-034) | `AnnotationRows.tsx` bisa dipakai ulang di AB-035. `e2e/reader/public-layer.mjs` butuh satu akun admin dan satu akun biasa; lihat `e2e/reader/README.md`. |
 | AB-039 (dari panduan deploy) | IP klien di Railway belum terbukti: wajib lulus "Uji kunci login" di panduan. Branch `google-books-country` (`country=ID`) menunggu bukti dari uji key pemilik sebelum di-merge. Auto deploy dari `master`, bukan `main`. |
+| AB-037, AB-038 (dari review AB-034) | 5.000 anotasi publik di satu buku (±300 di satu halaman, 2,4 MB): menyalakan lapisan 0,7 detik di desktop dan 8,4 detik di ponsel yang diperlambat 4x. Pertimbangkan paginasi per halaman bila pemakaian mendekati itu. |
+| AB-033, AB-037 (dari review AB-033) | Sisa risiko yang sangat jarang: permintaan "jadikan publik" yang baru sampai di server lebih dari ±4 detik setelah pengecekan ulang membuat UI menulis "Privat" sampai data dimuat lagi. |
+| AB-037 (dari AB-028) | CSP perlu `img-src blob:` untuk pratinjau sampul yang baru dipilih. |
+| AB-038 (dari AB-028) | Buku yang dibuka dari daftar unggahan menampilkan "‹ Katalog", padahal kembali ke halaman unggah. Toast "Progres belum tersimpan" (`features/book/queries.ts`) dan "Belum keluar" (`use-logout.ts`) belum mengabaikan `session_changed`. |
