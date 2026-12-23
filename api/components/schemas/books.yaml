@@ -192,6 +192,10 @@ BookUpdate:
         - number
         - "null"
       minimum: 0
+      description: |
+        Only for a book in a series: a number for a book without one (and without a `series` in the
+        same request) → `422 validation_failed`, field `series_index`. If the request removes the
+        series, `series_index` is cleared whatever is sent.
     isbn:
       type: string
       pattern: '^$|^[0-9]{9}[0-9Xx]$|^[0-9]{13}$'
@@ -312,7 +316,10 @@ EnrichResponse:
   properties:
     query:
       type: object
-      description: The effective query sent to the providers.
+      description: |
+        The search that was made. If `isbn` is not `null`, only the ISBN was searched; `title` and
+        `author` are then the values that would have been used without it. If `isbn` is `null`,
+        `title` and `author` were searched.
       required: [isbn, title, author]
       properties:
         isbn:

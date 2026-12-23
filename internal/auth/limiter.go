@@ -10,19 +10,20 @@ import (
 	"time"
 )
 
-// Login lock (PRD D24): maxFailures failed logins of one client within
-// lockTime lock it for lockTime.
+// Lock (PRD D24): maxFailures wrong passwords of one client within lockTime lock
+// it for lockTime. The same numbers apply to password changes of one user.
 const (
 	maxFailures   = 5
 	lockTime      = 15 * time.Minute
 	sweepInterval = time.Minute
 )
 
-// LockedError reports that the client may not try to log in for a while.
+// LockedError reports that the client gave too many wrong passwords and may not
+// try again for a while.
 type LockedError struct{ RetryAfter time.Duration }
 
 func (e *LockedError) Error() string {
-	return fmt.Sprintf("login locked for %s", e.RetryAfter)
+	return fmt.Sprintf("too many wrong passwords, locked for %s", e.RetryAfter)
 }
 
 // ClientIP returns the address the login lock counts by: the right-most entry of
@@ -148,6 +149,13 @@ func (l *limiter[K]) begin(ctx context.Context, key K) (done func(failed bool) (
 		return nil, err
 	}
 	return done, nil
+}
+
+// reset forgets the failures of a client. Call it during an attempt.
+func (l *limiter[K]) reset(key K) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.clients[key].failures = nil
 }
 
 // forget drops the failures that no longer count.

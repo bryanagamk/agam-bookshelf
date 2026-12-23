@@ -128,3 +128,12 @@ ErrorLoginLocked:
       message: Terlalu banyak percobaan login. Coba lagi dalam 15 menit.
       details:
         retry_after_seconds: 900
+
+ErrorPasswordChangeLocked:
+  summary: Password change locked after 5 wrong current passwords
+  value:
+    error:
+      code: rate_limited
+      message: Password saat ini terlalu sering salah. Coba lagi dalam 15 menit.
+      details:
+        retry_after_seconds: 900

@@ -1,5 +1,5 @@
-// Package book serves single books: details, metadata, cover, deletion and
-// Fetch Info. Lists of books are in internal/catalog.
+// Package book serves single books: upload, details, files, metadata, cover,
+// deletion and Fetch Info. Lists of books are in internal/catalog.
 package book
 
 import (
@@ -8,6 +8,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"github.com/go-chi/chi/v5"
 
@@ -30,7 +31,10 @@ func Register(r chi.Router, d *app.Deps) {
 
 func register(r chi.Router, d *app.Deps, client *enrich.Client) {
 	h := &handlers{d, client}
-	r.With(auth.RequireRole(auth.RoleReader)).Get("/books/{bookId}", h.get)
+	reader := r.With(auth.RequireRole(auth.RoleReader))
+	reader.Get("/books/{bookId}", h.get)
+	reader.Get("/books/{bookId}/file", h.file)
+	reader.Get("/books/{bookId}/cover", h.cover)
 
 	admin := r.With(auth.RequireRole(auth.RoleAdmin))
 	admin.Patch("/books/{bookId}", h.update)
@@ -38,6 +42,10 @@ func register(r chi.Router, d *app.Deps, client *enrich.Client) {
 	admin.Get("/books/{bookId}/delete-impact", h.deleteImpact)
 	admin.Put("/books/{bookId}/cover", h.replaceCover)
 	admin.Get("/books/{bookId}/enrich", h.enrich)
+
+	uploads := admin.With(newRateLimiter(uploadsPerMin, time.Minute).middleware)
+	uploads.Post("/uploads", h.createUpload)
+	uploads.Post("/uploads/{uploadId}/complete", h.completeUpload)
 }
 
 type handlers struct {

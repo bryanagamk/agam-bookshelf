@@ -86,7 +86,7 @@ ValidationFailed:
               page: harus antara 1 dan 432
 
 PayloadTooLarge:
-  description: Request body (or declared upload size) exceeds the limit. `details.max_bytes` gives the limit.
+  description: Request body exceeds the limit. `details.max_bytes` gives the limit.
   content:
     application/json:
       schema:
@@ -94,9 +94,9 @@ PayloadTooLarge:
       example:
         error:
           code: payload_too_large
-          message: Ukuran file melebihi batas 2 MB.
+          message: Data yang dikirim terlalu besar.
           details:
-            max_bytes: 2097152
+            max_bytes: 16384
 
 UnsupportedMediaType:
   description: Wrong `Content-Type` for this operation.
@@ -111,7 +111,8 @@ UnsupportedMediaType:
 
 RateLimited:
   description: |
-    Too many requests. Login: 5 failed attempts per IP → locked 15 minutes.
+    Too many requests. Login: 5 failed attempts per IP (IPv6: per /64) → locked 15 minutes.
+    Password change: 5 wrong current passwords per user → locked 15 minutes.
     Uploads & import: 30 requests/minute per user. `Retry-After` gives the wait in seconds.
   headers:
     Retry-After:

@@ -10,7 +10,6 @@ import (
 	"io"
 	"mime"
 	"net/http"
-	"os"
 	"sync"
 	"time"
 
@@ -119,15 +118,32 @@ func setCover(ctx context.Context, tx *sql.Tx, id int64, key string) error {
 	return DeleteLater(ctx, tx, old)
 }
 
-// discard deletes a new object that no book refers to because of an error.
-func (h *handlers) discard(ctx context.Context, key string) {
+// discard deletes objects that this request stored under new keys, after an error.
+// Empty keys are ignored.
+func (h *handlers) discard(ctx context.Context, keys ...string) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), purgeTimeout)
 	defer cancel()
-	if err := h.DB.Write(ctx, func(tx *sql.Tx) error { return DeleteLater(ctx, tx, key) }); err != nil {
-		h.Logger.ErrorContext(ctx, "unused cover is left in the storage", "key", key, "err", err)
+	err := h.DB.Write(ctx, func(tx *sql.Tx) error {
+		for _, key := range keys {
+			// A commit can report an error although it was saved.
+			var used bool
+			if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM books WHERE storage_key = ?1 OR cover_key = ?1)", key).Scan(&used); err != nil {
+				return err
+			}
+			if used {
+				continue
+			}
+			if err := DeleteLater(ctx, tx, key); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		h.Logger.ErrorContext(ctx, "unused objects are left in the storage", "keys", keys, "err", err)
 		return
 	}
-	h.purge(ctx)
+	h.purgeWithin(ctx)
 }
 
 // readCover reads and checks the request body. If it is not acceptable, it
@@ -146,11 +162,11 @@ func (h *handlers) readCover(w http.ResponseWriter, r *http.Request) ([]byte, bo
 		httpx.WriteErrorDetails(w, http.StatusRequestEntityTooLarge, "payload_too_large", "Ukuran cover maksimal 2 MB.",
 			map[string]int64{"max_bytes": MaxCoverBytes})
 		return nil, false
-	case errors.Is(err, os.ErrDeadlineExceeded), errors.Is(err, io.ErrUnexpectedEOF):
-		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "Cover tidak diterima dengan lengkap.")
+	case err != nil && r.Context().Err() != nil:
+		httpx.WriteInternalError(w, r, h.Logger, err) // the client is gone
 		return nil, false
-	case err != nil:
-		httpx.WriteInternalError(w, r, h.Logger, err)
+	case err != nil: // too slow, cut off or malformed: always the client's fault
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "Cover tidak diterima dengan lengkap.")
 		return nil, false
 	}
 	if err := CheckCover(data); err != nil {
