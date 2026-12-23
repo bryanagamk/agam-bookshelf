@@ -570,6 +570,7 @@ describe('unsent highlights', () => {
     await settle()
     const store = annotationStore(first.client, USER.id, BOOK)
     const retry = store.retryUnsaved(true)
+    await settle()
     answer()
     await retry
     await settle()
