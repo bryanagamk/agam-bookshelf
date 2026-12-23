@@ -16,7 +16,10 @@ USER_A=surel:sandi USER_B=surel:sandi node e2e/reader/all-annotations.mjs http:/
 - `highlight.mjs` (AB-032): ujung kotak dibanding posisi kata yang sebenarnya, untuk beberapa jarak
   baris, putaran, dan ukuran layar; seret mouse tidak pernah kosong; fokus keyboard terlihat.
 - `progress.mjs` (AB-031): pindah perangkat, laju permintaan, tab ditutup, luring, ganti akun.
-  Perlu server Go dengan buku berkas asli; alamatnya harus sama dengan `APP_BASE_URL`.
+  Perlu server Go dengan buku berkas asli; alamatnya harus sama dengan `APP_BASE_URL`. Bukunya
+  minimal 200 halaman, belum dibaca kedua akun, dan tidak terunduh seluruhnya saat dibuka: lebih
+  dari 256 KB dan objek halamannya berkumpul, seperti PDF buatan ReportLab. PDF gabungan pypdf
+  tidak cocok. Skrip berhenti dengan alasannya bila bukunya tidak memenuhi syarat.
 - `annotations.mjs` (AB-033): highlight, catatan, dan bookmark di dua perangkat, luring, sebagian
   gagal, sesi habis, papan ketik ponsel (disimulasikan), dan 1.000 highlight. Server seperti di atas;
   bukunya minimal 10 halaman berteks dan kedua akun belum punya anotasi di sana.
