@@ -15,14 +15,12 @@ import (
 // characters. Accents are stored in one form (NFC), so that names that look equal
 // are equal.
 //
-// Zero-width characters are refused only at the ends, where nobody sees them. In
-// between they have a use: they join emoji and separate letters or words in
-// Persian, Hindi or Thai.
+// Zero-width characters are removed at the ends, where they often come along
+// with a copied text. In between they have a use: they join emoji and separate
+// letters or words in Persian, Hindi or Thai.
 func Clean(s *string, minimum, maximum int) (problem string) {
-	*s = strings.TrimSpace(norm.NFC.String(*s))
+	*s = trim(norm.NFC.String(*s))
 	n := utf8.RuneCountInString(*s)
-	first, _ := utf8.DecodeRuneInString(*s)
-	last, _ := utf8.DecodeLastRuneInString(*s)
 	switch {
 	case n < minimum:
 		return "tidak boleh kosong"
@@ -36,10 +34,43 @@ func Clean(s *string, minimum, maximum int) (problem string) {
 		return "tidak boleh berisi karakter pengatur arah teks"
 	case !strings.ContainsFunc(*s, Visible):
 		return "tidak boleh hanya berisi karakter yang tidak terlihat"
-	case blank(first) || blank(last):
-		return "tidak boleh diawali atau diakhiri karakter yang tidak terlihat"
+	case strings.ContainsFunc(*s, filler):
+		return "tidak boleh berisi karakter kosong"
 	}
 	return ""
+}
+
+// Repair replaces the characters that Clean refuses. It is for text that nobody
+// can correct before it is stored, such as the title in a PDF.
+func Repair(s string) string {
+	return strings.Map(func(r rune) rune {
+		switch {
+		case changesDirection(r) || r == '\u034f':
+			return -1
+		case breaksLine(r) || filler(r):
+			return ' '
+		}
+		return r
+	}, s)
+}
+
+// trim removes white space and blank characters at the ends, except a joiner that
+// belongs to the last letter: in Malayalam or Sinhala, a letter with a virama
+// looks different with it.
+func trim(s string) string {
+	remove := func(r rune) bool { return unicode.IsSpace(r) || Blank(r) && !changesDirection(r) }
+	s = strings.TrimLeftFunc(s, remove)
+	end := len(strings.TrimRightFunc(s, remove))
+	last, _ := utf8.DecodeLastRuneInString(s[:end])
+	if next, size := utf8.DecodeRuneInString(s[end:]); (next == '\u200c' || next == '\u200d') && virama(last) {
+		end += size
+	}
+	return s[:end]
+}
+
+func virama(r rune) bool {
+	const class = 9 // canonical combining class
+	return norm.NFC.PropertiesString(string(r)).CCC() == class
 }
 
 func breaksLine(r rune) bool { return unicode.IsControl(r) || r == '\u2028' || r == '\u2029' }
@@ -53,20 +84,29 @@ func changesDirection(r rune) bool {
 // Visible reports whether r shows something on its own, unlike a zero-width space
 // or a combining mark.
 func Visible(r rune) bool {
-	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) && !blank(r)
+	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) && !Blank(r)
 }
 
-// blank reports the characters, other than spaces, that show nothing. Not all of
+// Blank reports the characters, other than spaces, that show nothing. Not all of
 // unicode.Cf: flags such as the one of Wales end with an invisible tag, and some
 // Arabic signs in it are visible.
-func blank(r rune) bool {
+func Blank(r rune) bool {
 	switch r {
-	case '\u115f', '\u1160', '\u3164', '\uffa0', // Hangul fillers
-		'\u2800',           // blank Braille
-		'\u00ad', '\u034f', // soft hyphen, grapheme joiner
+	case '\u00ad', // soft hyphen
 		'\u061c', '\u200e', '\u200f', // direction marks
 		'\u180e', '\u200b', '\u200c', '\u200d', '\ufeff':
 		return true
 	}
-	return r >= '\u2060' && r <= '\u206f' // word joiner, invisible operators
+	return filler(r) || r >= '\u2060' && r <= '\u206f' // word joiner, invisible operators
+}
+
+// filler reports the blank characters that names do not need anywhere.
+func filler(r rune) bool {
+	switch r {
+	case '\u115f', '\u1160', '\u3164', '\uffa0', // Hangul fillers
+		'\u2800', // blank Braille
+		'\u034f': // grapheme joiner
+		return true
+	}
+	return false
 }

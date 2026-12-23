@@ -377,6 +377,13 @@ func (h *handlers) uploadedCover(ctx context.Context, u upload) (data []byte, st
 
 // insertBook adds the book described by the PDF. Its keywords become tags.
 func insertBook(ctx context.Context, tx *sql.Tx, meta pdfmeta.Metadata, pdfKey, coverKey string) (id int64, err error) {
+	// Nobody sees an error about these: save what can be saved.
+	meta.Title = textline.Repair(meta.Title)
+	for _, names := range [][]string{meta.Authors, meta.Keywords} {
+		for i := range names {
+			names[i] = textline.Repair(names[i])
+		}
+	}
 	unusable := func(name string) bool { return textline.Clean(&name, 1, maxName) != "" }
 	meta.Authors = slices.DeleteFunc(meta.Authors, unusable)
 	meta.Keywords = slices.DeleteFunc(meta.Keywords, unusable)

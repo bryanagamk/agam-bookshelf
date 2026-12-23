@@ -557,7 +557,7 @@ func TestLoginWithAccents(t *testing.T) {
 		})).ServeHTTP(httptest.NewRecorder(), r)
 		return u.ID
 	}
-	for email, id := range map[string]int64{composed: 3, "REN\u00c9@example.com": 3, decomposed: 4, "RENE\u0301@Example.com": 4, onlyOld: 5} {
+	for email, id := range map[string]int64{composed: 3, "REN\u00c9@example.com": 3, "zo\u00eb@example.com": 5, decomposed: 4, "RENE\u0301@Example.com": 4, onlyOld: 5} {
 		if got := login(email); got != id {
 			t.Errorf("%+q is user %d, want %d", email, got, id)
 		}

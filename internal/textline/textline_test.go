@@ -12,7 +12,7 @@ func TestClean(t *testing.T) {
 		control   = "tidak boleh berisi baris baru atau karakter kontrol"
 		direction = "tidak boleh berisi karakter pengatur arah teks"
 		invisible = "tidak boleh hanya berisi karakter yang tidak terlihat"
-		ends      = "tidak boleh diawali atau diakhiri karakter yang tidak terlihat"
+		fillers   = "tidak boleh berisi karakter kosong"
 	)
 	family, wales := "👨\u200d👩\u200d👧", "🏴\U000e0067\U000e0062\U000e0077\U000e006c\U000e0073\U000e007f"
 	for _, tt := range []struct{ in, want, problem string }{
@@ -45,21 +45,35 @@ func TestClean(t *testing.T) {
 		{"\u202aab\u202c", "", direction},
 		{"\u2066ab\u2069", "", direction},
 
-		{"\u3164", "", invisible},
-		{"\u2800 \u2800", "", invisible},
-		{"\u115f\u1160", "", invisible},
-		{"\u200b\u2060", "", invisible},
+		{"\u0301", "", invisible},
 		{"\u200d \u0301", "", invisible},
+		{"Bu\u3164di", "", fillers},
+		{"Bu\u115fdi", "", fillers},
+		{"Bu\u2800di", "", fillers},
+		{"Bu\u034fdi", "", fillers},
 
-		{"\u200bBudi", "", ends},
-		{"Budi\u200d", "", ends},
-		{"Budi \u200b", "", ends},
-		{"Budi\u3164", "", ends},
-		{"\ufeffBudi", "", ends},
-		{"Budi\u200f", "", ends},
+		// Blank characters at the ends are removed.
+		{"\u3164", "", empty},
+		{"\u2800 \u2800", "", empty},
+		{"\u200b\u2060", "", empty},
+		{"\u200bBudi \u200b", "Budi", ""},
+		{"Budi\u200d", "Budi", ""},
+		{"Budi\u3164", "Budi", ""},
+		{"\ufeffBudi\u00ad", "Budi", ""},
+		{"\u200eBudi\u200f", "Budi", ""},
+		{"\u200d\u0d05", "\u0d05", ""},
+		// Except a joiner after a virama.
+		{"\u0d05\u0d35\u0d28\u0d4d\u200d", "\u0d05\u0d35\u0d28\u0d4d\u200d", ""}, // Malayalam
+		{"\u0d05\u0d35\u0d28\u0d4d\u200d\u200b \ufeff", "\u0d05\u0d35\u0d28\u0d4d\u200d", ""},
+		{"\u0915\u094d\u200c", "\u0915\u094d\u200c", ""}, // Hindi
+		{"\u0d28\u0d4d \u200d", "\u0d28\u0d4d", ""},
 	} {
 		got := tt.in
 		problem := Clean(&got, 1, 10)
+		again := got
+		if Clean(&again, 1, 10); again != got {
+			t.Errorf("%+q: changed again from %+q to %+q", tt.in, got, again)
+		}
 		if problem != tt.problem || (problem == "" && got != tt.want) {
 			t.Errorf("%+q: got %+q, %q; want %+q, %q", tt.in, got, problem, tt.want, tt.problem)
 		}
@@ -67,9 +81,23 @@ func TestClean(t *testing.T) {
 }
 
 func TestEmptyMayBeAllowed(t *testing.T) {
-	for in, want := range map[string]bool{"": true, "  ": true, "\u3164": false, "\u200b": false} {
+	for in, want := range map[string]bool{"": true, "  ": true, "\u3164": true, "\u200b": true, "\u0301": false} {
 		if problem := Clean(&in, 0, 10); (problem == "") != want {
 			t.Errorf("%+q: %q", in, problem)
+		}
+	}
+}
+
+func TestRepair(t *testing.T) {
+	for in, want := range map[string]string{
+		"Judul\u3164Buku\u2800\u115f":    "Judul Buku",
+		"a\nb\u2028c\x00d":               "a b c d",
+		"\u202aab\u034fc\u202e\u2069":    "abc",
+		"\u0d28\u0d4d\u200d \u200bbiasa": "\u0d28\u0d4d\u200d \u200bbiasa",
+	} {
+		got := Repair(in)
+		if problem := Clean(&got, 1, 20); problem != "" || got != want {
+			t.Errorf("%+q: %+q, %q; want %+q", in, got, problem, want)
 		}
 	}
 }

@@ -5,6 +5,7 @@ package user
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/mail"
@@ -16,6 +17,7 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/config"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
+	"github.com/bryanagamk/agam-bookshelf/internal/textline"
 )
 
 // Limits of api/components/schemas/users.yaml, in characters.
@@ -55,9 +57,12 @@ func isEmail(email string) bool {
 }
 
 // validEmail reports whether email may be used for a new account. Characters that
-// nobody can see or type, such as a zero-width space, are refused.
+// nobody can see or type, such as a zero-width space, are refused: two emails
+// that look the same would be two accounts.
 func validEmail(email string) bool {
-	return isEmail(email) && !strings.ContainsFunc(email, func(r rune) bool { return unicode.In(r, unicode.Z, unicode.Cc, unicode.Cf) })
+	return isEmail(email) && !strings.ContainsFunc(email, func(r rune) bool {
+		return unicode.In(r, unicode.Z, unicode.Cc, unicode.Cf, unicode.Variation_Selector) || textline.Blank(r)
+	})
 }
 
 // defaultDisplayName is the local part of the email, cut to the maximum length.
@@ -73,11 +78,14 @@ func Bootstrap(ctx context.Context, d *db.DB, a *auth.Service, cfg *config.Confi
 	if err := d.Read().QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users)").Scan(&exists); err != nil || exists {
 		return err
 	}
+	email := auth.NormalizeEmail(cfg.AdminEmail)
+	if !validEmail(email) {
+		return errors.New("ADMIN_EMAIL is not usable: it must be an email address without spaces or invisible characters")
+	}
 	hash, err := a.HashPassword(ctx, cfg.AdminPassword.Reveal())
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	email := auth.NormalizeEmail(cfg.AdminEmail)
 	var created int64
 	err = d.Write(ctx, func(tx *sql.Tx) error {
 		// Checked again: another process may have been faster.

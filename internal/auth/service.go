@@ -103,10 +103,11 @@ func (s *Service) check(ctx context.Context, ip netip.Addr, email, password stri
 	}()
 
 	var a account
-	// Older accounts were stored without NFC. They are found, and preferred, by
-	// the email exactly as it was typed then.
-	err = s.db.Read().QueryRowContext(ctx, `SELECT id, role, password_hash FROM users WHERE email IN (?1, ?2)
-		ORDER BY email = ?2 DESC LIMIT 1`, NormalizeEmail(email), strings.ToLower(email)).
+	// Older accounts were stored as typed, without NFC. If there is one for the
+	// email exactly as it is typed now, that is the one.
+	normal := NormalizeEmail(email)
+	err = s.db.Read().QueryRowContext(ctx, `SELECT id, role, password_hash FROM users WHERE email IN (?1, ?2, ?3)
+		ORDER BY email = ?1 DESC, email = ?2 DESC LIMIT 1`, strings.ToLower(email), normal, norm.NFD.String(normal)).
 		Scan(&a.ID, &a.Role, &a.hash)
 	known := err == nil
 	switch {

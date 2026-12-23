@@ -167,6 +167,13 @@ func TestEmailWithAccents(t *testing.T) {
 	wantJSON(t, a.request("POST", "/api/users", credentials(stored, password), admin), 409, duplicate)
 	a.login(typed, password)
 	a.login(stored, password)
+
+	// An account from before is stored in the other form.
+	a.exec("UPDATE users SET email = 'zoe\u0308@example.com' WHERE id = 2")
+	for _, email := range []string{"zoe\u0308@example.com", "ZO\u00cb@example.com"} {
+		wantJSON(t, a.request("POST", "/api/users", credentials(email, password), admin), 409, duplicate)
+		a.login(email, password)
+	}
 }
 
 // The rules for new emails do not lock out accounts that exist already.
@@ -197,10 +204,13 @@ func TestValidation(t *testing.T) {
 		{create, credentials("dewi@example.com", "1234567"), "password"},
 		{create, credentials("dewi@example.com", strings.Repeat("é", 129)), "password"},
 		{create, `{"email":"dewi@example.com","password":"12345678","display_name":" "}`, "display_name"},
-		{create, `{"email":"\u3164@example.com","password":"12345678"}`, "display_name"}, // no usable default
+		{create, `{"email":"\u0301@example.com","password":"12345678"}`, "display_name"}, // no usable default
 		{create, `{"email":"de\u200bwi@example.com","password":"12345678"}`, "email"},
 		{create, `{"email":"de\u00a0wi@example.com","password":"12345678"}`, "email"},
 		{create, `{"email":"dewi@example.com\u202e","password":"12345678"}`, "email"},
+		{create, `{"email":"de\u3164wi@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"de\u034fwi@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"dewi\ufe0f@example.com","password":"12345678"}`, "email"},
 		{create, `{"email":"de\u0085wi@example.com","password":"12345678"}`, "email"},
 		{create, `{"email":"dewi@example.com","password":"12345678","role":"owner"}`, "role"},
 		{create, `{"email":"dewi@example.com","password":"12345678","id":7}`, "id"},
@@ -209,7 +219,7 @@ func TestValidation(t *testing.T) {
 		{update, `{"display_name":"` + long + `"}`, "display_name"},
 		{update, `{"display_name":"a\nb"}`, "display_name"},
 		{update, `{"display_name":"\u200b\u2060"}`, "display_name"},
-		{update, `{"display_name":"Budi\u3164"}`, "display_name"},
+		{update, `{"display_name":"Bu\u3164di"}`, "display_name"},
 		{update, `{"display_name":"a\u202eb"}`, "display_name"},
 		{update, `{"display_name":null}`, "display_name"},
 		{update, `{"role":""}`, "role"},
