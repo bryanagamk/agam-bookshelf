@@ -305,14 +305,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-012 · Litestream & uji restore
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** S · **Depends on** AB-008 · **Status** `To Do` |
+| **Track** | OPS · **Estimasi** S · **Depends on** AB-008 · **Status** `In Progress` |
 | **Deskripsi** | `litestream.yml` (replika ke R2 dengan prefix `db/`, retention, sync interval). Script uji: volume kosong → restore otomatis. |
 | **DoD** | • Data tetap utuh setelah container dan volume dibuat ulang.<br>• Prosedur restore manual tertulis di `docs/runbook.md`. |
 
 #### AB-013 · Autentikasi backend
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** L · **Depends on** AB-003, AB-004 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** L · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
 | **Deskripsi** | Implementasi asli interface dari AB-004: argon2id, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/me/password`, session opaque di tabel `sessions` (**7 hari sliding**), bootstrap admin, rate limit login per IP (**5× gagal → kunci 15 menit**), helper Basic Auth untuk OPDS, job pembersihan session kedaluwarsa. |
 | **DoD** | • Cookie `HttpOnly`, `Secure` (prod), `SameSite=Lax`.<br>• Bootstrap admin hanya terjadi sekali; password tidak pernah masuk log.<br>• 5× login gagal → 429 selama 15 menit (test dengan jam palsu).<br>• Session tidak aktif > 7 hari ditolak; session aktif diperpanjang.<br>• Ganti password me-revoke semua session lain. |
 
@@ -340,7 +340,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-017 · API katalog & pencarian FTS5
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `To Do` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
 | **Deskripsi** | `GET /api/books?q=&sort=newest\|title\|last_read&author=&tag=&series=&cursor=&limit=`, prefix match + `bm25`, sanitasi query FTS, join `reading_progress` untuk `last_read` dan badge progres. Endpoint `GET /api/authors`, `GET /api/tags`, `GET /api/series`, `GET /api/books/continue-reading`. |
 | **DoD** | • p95 < 50 ms di 10.000 buku seed.<br>• Karakter khusus FTS (`"`, `*`, `-`, `:`) tidak menyebabkan 500.<br>• Pagination stabil (tanpa duplikat atau item terlewat). |
 
@@ -393,7 +393,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-024 · UI login & proteksi route
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `To Do` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Progress` |
 | **Deskripsi** | Halaman login, auth context (`/api/auth/me`), guard route (kembali ke halaman asal setelah login), guard admin, logout, halaman **profil** (ubah display name & ganti password). |
 | **DoD** | • Pesan error untuk kredensial salah dan rate limit.<br>• Menu admin tersembunyi untuk reader. |
 
@@ -449,7 +449,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-032 · Highlight engine (text selection → rect)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-011, AB-041 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-011, AB-041 · **Status** `In Progress` |
 | **Deskripsi** | Pendekatan seleksi mobile mengikuti hasil spike AB-041. Modul di `web/src/features/annotations/engine`: ubah seleksi teks pada text layer menjadi `{page, quote, rects}` dengan rect **dinormalisasi 0–1** (gabungkan rect per baris, dukung seleksi lintas baris), render layer highlight di slot overlay per halaman dengan 4 warna, hit-testing klik pada highlight. Deteksi halaman tanpa text layer (PDF scan). Dikembangkan dengan state lokal tanpa API. |
 | **DoD** | • Posisi highlight tepat di semua zoom, tema, dan ukuran layar (test visual / snapshot).<br>• Seleksi lintas baris menghasilkan rect rapi tanpa tumpang tindih.<br>• Bekerja dengan seleksi sentuh di mobile.<br>• Halaman tanpa teks menampilkan info "tidak bisa di-highlight". |
 
@@ -537,19 +537,19 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | Done |
 | AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | Done |
 | AB-043 | Penyesuaian kontrak & fondasi Wave 2 | BE-1 | 2 | S | 003, 007, 009 | Done |
-| AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | To Do |
-| AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | To Do |
+| AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Progress |
+| AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | In Progress |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
 | AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | To Do |
 | AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | To Do |
-| AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | To Do |
+| AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | In Progress |
 | AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | To Do |
 | AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | To Do |
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | To Do |
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | To Do |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | To Do |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | To Do |
-| AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | To Do |
+| AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Progress |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | To Do |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | To Do |
 | AB-027 | UI upload PDF + cover client | FE-1 | 2 | M | 010 | To Do |
@@ -557,7 +557,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | To Do |
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | To Do |
 | AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | To Do |
-| AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | To Do |
+| AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Progress |
 | AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | To Do |
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | To Do |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | To Do |
@@ -656,3 +656,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-024, AB-013, AB-014 (D27) | AB-014 menyalakan penanda saat admin membuat user atau me-reset password; AB-013 mematikannya saat user mengganti password; AB-024 menampilkan sarannya, bisa ditutup. |
 | AB-039 (dari wawancara) | Akun Railway, bucket R2, akses DNS `agamtech.id`, dan API key Google Books belum ada: tulis panduan penyiapannya untuk pemilik sebelum tiket ini mulai. |
 | AB-015, AB-039 (dari AB-043) | Key Google Books yang salah hanya terlihat sebagai `google_books: status 400` di `Result.Warnings`: AB-015 wajib mencatatnya ke log. AB-039 mengisi `GOOGLE_BOOKS_API_KEY` di Railway. |
+| AB-012 (dari review AB-043) | `go test -run` pada langkah "memory and time limits" di `ci.yml` tetap hijau bila salah satu test diganti nama: periksa bahwa kedua test benar-benar lulus (`--- PASS:`). |
+| AB-015 (dari review AB-043) | Schema menyebut `query` pada respons `enrichBook` sebagai query yang dikirim ke provider, padahal bila ISBN valid, `title`/`author` tetap terisi walau tidak dicari: usulkan perjelasan teks kontrak ke koordinator. |
