@@ -3,7 +3,7 @@ import { act, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router'
-import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { currentUserQuery, startSession, type User } from '@/features/auth/current-user'
@@ -100,6 +100,78 @@ it('opens the book at the stored page, with its title', async () => {
   const { title } = example('getBook')
   await waitFor(() => expect(document.title).toBe(`${String(title)} · Agam Bookshelf`))
   expect(props().src).toBe('/api/books/42/file')
+})
+
+describe('a link to a page', () => {
+  /** The document opens where the user is and goes on to the page of the link. */
+  async function follow(path = '/read/42?page=12&highlight=9', pageCount = 200) {
+    const view = renderPage(path)
+    await screen.findByText(/Halaman awal/)
+    act(() => props().onLoad!({ page: 87, pageCount }))
+    const [[target]] = reader.goToPage.mock.calls as [[number]]
+    turnTo(Math.min(target, pageCount), pageCount)
+    return view
+  }
+  const turnTo = (page: number, pageCount = 200) => act(() => props().onPageChange!(page, pageCount))
+  const puts = () => requests.filter((request) => request.startsWith('PUT'))
+  const closeTab = () => act(async () => void window.dispatchEvent(new Event('pagehide')))
+
+  it('is only looking something up: the position stays, also when the tab closes', async () => {
+    const { router } = await follow()
+    expect(reader.goToPage.mock.calls).toEqual([[12, { offerReturn: true }]])
+    await closeTab()
+    expect(beacon).not.toHaveBeenCalled()
+    expect(progressQueue(user.id).books()).toEqual([])
+    // Reloading opens the same place.
+    expect(router.state.location.search).toBe('?page=12&highlight=9')
+    await act(() => router.navigate('/annotations'))
+    await act(async () => {})
+    expect(puts()).toEqual([])
+  })
+
+  it('does not finish the book at its last page, or beyond it', async () => {
+    const { router } = await follow('/read/42?page=999')
+    await act(() => router.navigate('/annotations'))
+    await act(async () => {})
+    expect(puts()).toEqual([])
+  })
+
+  it('does not count as opening a new book', async () => {
+    stored = { ...stored, page: 1, status: 'unread', client_updated_at: null }
+    const { router } = await follow()
+    await act(() => router.navigate('/annotations'))
+    await act(async () => {})
+    expect(puts()).toEqual([])
+  })
+
+  it('is forgotten once the user moves on, and from then on pages count, also this one', async () => {
+    const { router } = await follow()
+    turnTo(13)
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+    expect(router.state.historyAction).toBe('REPLACE')
+    await waitFor(() => expect(puts()).toEqual(['PUT 42 13']))
+    turnTo(12)
+    await act(() => router.navigate('/annotations'))
+    await waitFor(() => expect(puts()).toEqual(['PUT 42 13', 'PUT 42 12']))
+  })
+
+  it('keeps what was read offline before', async () => {
+    const position = { page: 160, percentage: 80, client_updated_at: '2026-01-06T10:00:00Z' }
+    progressQueue(user.id).put(42, position)
+    const { router } = await follow()
+    await act(() => router.navigate('/annotations'))
+    await act(async () => {})
+    expect(puts()).toEqual(['PUT 42 160'])
+  })
+
+  it('is not left because another device read on', async () => {
+    await follow()
+    stored = { ...stored, page: 120, client_updated_at: '2026-01-05T11:00:00Z' }
+    showTab()
+    await waitFor(() => expect(requests).toEqual(['GET', 'GET']))
+    await act(async () => {})
+    expect(reader.goToPage).toHaveBeenCalledOnce()
+  })
 })
 
 it('does not open at page 1 when the position cannot be loaded', async () => {

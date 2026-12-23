@@ -10,6 +10,7 @@ node e2e/reader/highlight.mjs http://127.0.0.1:5173
 USER_A=surel:sandi USER_B=surel:sandi node e2e/reader/progress.mjs http://localhost:8080 1
 USER_A=surel:sandi USER_B=surel:sandi node e2e/reader/annotations.mjs http://localhost:8080 1
 ADMIN=surel:sandi USER_B=surel:sandi node e2e/reader/public-layer.mjs http://localhost:8080 1
+USER_A=surel:sandi USER_B=surel:sandi node e2e/reader/all-annotations.mjs http://localhost:8080 1
 ```
 
 - `highlight.mjs` (AB-032): ujung kotak dibanding posisi kata yang sebenarnya, untuk beberapa jarak
@@ -24,6 +25,8 @@ ADMIN=surel:sandi USER_B=surel:sandi node e2e/reader/public-layer.mjs http://loc
   bukunya minimal 10 halaman berteks dan kedua akun belum punya anotasi di sana.
 - `public-layer.mjs` (AB-034): anotasi publik awalnya mati, hanya bisa dibaca, dihapus oleh admin,
   dan hilang setelah ditarik pemiliknya. Syaratnya sama; `USER_B` bukan admin.
+- `all-annotations.mjs` (AB-035): halaman Anotasi, tautan ke reader, lalu export dan import ke akun
+  lain. Syaratnya sama dengan `annotations.mjs`, dan `file_sha256` bukunya harus benar.
 - `sample-pdf.mjs` membuat PDF yang letak setiap katanya diketahui, tanpa dependensi.
 
 Hanya Chromium. Safari iPhone dan ponsel asli tetap perlu diuji dengan tangan.

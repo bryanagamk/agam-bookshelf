@@ -10,6 +10,7 @@ import { startSession, type User } from '@/features/auth/current-user'
 import type { PageOverlayContext, PdfReaderHandle, PdfReaderProps } from '@/features/reader'
 import { server } from '@/mocks/node'
 import { AnnotatedReader } from './AnnotatedReader'
+import type { ReaderLink } from './reader-link'
 import { fakeAnnotationApi } from './data/fakeApi'
 import type { Highlight, PublicAnnotations } from './data/types'
 import type { HighlightDraft, SelectionResult } from './engine'
@@ -88,10 +89,10 @@ const button = (name: string | RegExp) => screen.getByRole('button', { name })
 const click = (name: string | RegExp) => userEvent.click(button(name))
 const field = () => screen.getByLabelText<HTMLTextAreaElement>('Isi catatan')
 
-function show(role: User['role'] = 'reader') {
+function show(role: User['role'] = 'reader', link?: ReaderLink) {
   const client = createQueryClient()
   startSession(client, { id: 1, display_name: 'Uji', role } as User)
-  const props = { userId: 1, bookId: BOOK, src: '/x', initialPage: 1 }
+  const props = { userId: 1, bookId: BOOK, src: '/x', initialPage: 1, link }
   return render(
     <QueryClientProvider client={client}>
       <TooltipProvider>
@@ -100,8 +101,8 @@ function show(role: User['role'] = 'reader') {
     </QueryClientProvider>,
   )
 }
-async function open(role?: User['role']) {
-  const view = show(role)
+async function open(role?: User['role'], link?: ReaderLink) {
+  const view = show(role, link)
   await waitFor(() => expect(button('Bookmark halaman ini')).toHaveProperty('disabled', false))
   return view
 }
@@ -121,6 +122,36 @@ beforeEach(() => {
 })
 afterEach(() => server.resetHandlers())
 afterAll(() => server.close())
+
+describe('a link to an annotation', () => {
+  const load = () => act(() => (fake.props as PdfReaderProps).onLoad?.({ page: 1, pageCount: 9 } as never))
+  const card = () => screen.queryByRole('group', { name: /^(Highlight|Catatan halaman)/ })
+
+  it('opens its card on its page, also when the annotations come later', async () => {
+    backend.data.highlights.push(highlight(21, 5))
+    show('reader', { page: 5, key: 'h21' })
+    load()
+    expect(fake.goToPage).toHaveBeenCalledWith(5, { offerReturn: true })
+    await waitFor(() => expect(card()).toBeTruthy())
+    // Only once: it stays closed afterwards.
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(card()).toBeNull())
+  })
+
+  it('opens a page note', async () => {
+    const { id } = backend.addNote(null, 'soal halaman', 3)
+    await open('reader', { page: 3, key: `n${id}` })
+    load()
+    await waitFor(() => expect(card()?.textContent).toContain('soal halaman'))
+  })
+
+  it('says when it is gone', async () => {
+    await open('reader', { page: 3, key: 'h99' })
+    load()
+    await screen.findByText('Anotasi itu sudah dihapus.')
+    expect(fake.goToPage).toHaveBeenCalledWith(3, { offerReturn: true })
+  })
+})
 
 describe('selected text', () => {
   it('is announced, then marked with the last colour', async () => {

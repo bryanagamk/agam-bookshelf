@@ -1,9 +1,6 @@
-import { useId, type RefObject } from 'react'
-import { BottomSheet } from '@/components/BottomSheet'
-import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover'
+import type { RefObject } from 'react'
+import { Choices, OptionsSurface } from '@/components/OptionsSurface'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useIsMobile } from '@/lib/use-media-query'
 import { FILTER_LABELS, FILTERS, type BookSort, type CatalogParams } from './catalog-params'
 import type { CatalogView } from './catalog-view'
 import { FilterValues } from './FilterValues'
@@ -22,44 +19,12 @@ interface OptionsPanelProps extends CatalogOptionsProps {
   trigger: RefObject<HTMLButtonElement | null>
 }
 
-/** Sheet bawah di ponsel, popover di layar lebar. */
-export default function OptionsPanel({
-  title,
-  open,
-  onClose,
-  trigger,
-  ...fields
-}: OptionsPanelProps) {
-  const mobile = useIsMobile()
-  if (mobile) {
-    return (
-      <BottomSheet expandable open={open} onClose={onClose} title={title}>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-6">
-          <OptionFields {...fields} />
-        </div>
-      </BottomSheet>
-    )
-  }
+export default function OptionsPanel(props: OptionsPanelProps) {
+  const { title, open, onClose, trigger, ...fields } = props
   return (
-    <Popover open={open} onOpenChange={(next) => !next && onClose()}>
-      <PopoverAnchor virtualRef={trigger as RefObject<HTMLButtonElement>} />
-      <PopoverContent
-        align="end"
-        collisionPadding={16}
-        aria-label={title}
-        className="max-h-(--radix-popover-content-available-height) w-96 overflow-y-auto"
-        onCloseAutoFocus={(event) => {
-          event.preventDefault()
-          trigger.current?.focus()
-        }}
-        onInteractOutside={(event) => {
-          // Tombolnya sendiri yang menutup; kalau tidak, klik yang sama membukanya lagi.
-          if (trigger.current?.contains(event.target as Node)) event.preventDefault()
-        }}
-      >
-        <OptionFields {...fields} />
-      </PopoverContent>
-    </Popover>
+    <OptionsSurface title={title} open={open} onClose={onClose} trigger={trigger}>
+      <OptionFields {...fields} />
+    </OptionsSurface>
   )
 }
 
@@ -111,40 +76,6 @@ function OptionFields({ params, onChange, view, onView }: CatalogOptionsProps) {
           ))}
         </Tabs>
       </div>
-    </div>
-  )
-}
-
-function Choices<T extends string>(props: {
-  label: string
-  options: { value: T; label: string }[]
-  value: T
-  onChange: (value: T) => void
-}) {
-  const id = useId()
-  return (
-    <div>
-      <h3 id={id} className="mb-2.5 text-sm font-semibold">
-        {props.label}
-      </h3>
-      <ToggleGroup
-        type="single"
-        spacing={2}
-        aria-labelledby={id}
-        className="w-full flex-wrap"
-        value={props.value}
-        onValueChange={(next) => next && props.onChange(next as T)}
-      >
-        {props.options.map(({ value, label }) => (
-          <ToggleGroupItem
-            key={value}
-            value={value}
-            className="rounded-full bg-secondary px-4 data-[state=on]:bg-foreground data-[state=on]:text-background"
-          >
-            {label}
-          </ToggleGroupItem>
-        ))}
-      </ToggleGroup>
     </div>
   )
 }

@@ -47,6 +47,7 @@ import { HighlightLayer } from './HighlightLayer'
 import { NoteSheet, type NoteSubject } from './NoteSheet'
 import { NoticeBar } from './NoticeBar'
 import { PublicCard } from './PublicCard'
+import type { ReaderLink } from './reader-link'
 import { ReaderBar } from './ReaderBar'
 import { SelectionBar } from './SelectionBar'
 
@@ -57,6 +58,10 @@ interface AnnotatedReaderProps extends Pick<
   userId: number
   bookId: number
   initialPage: number
+  /** What to open instead, e.g. from the page with all annotations. */
+  link?: ReaderLink | null
+  /** The user has moved on from the place of `link`; only now `onPageChange` reports pages. */
+  onLinkLeft?: () => void
   ref: RefObject<PdfReaderHandle | null>
 }
 
@@ -70,7 +75,7 @@ const NOTHING: readonly never[] = []
 
 /** The reader with the user's own annotations and, on request, what others made public. */
 export function AnnotatedReader(props: AnnotatedReaderProps) {
-  const { userId, bookId, ref: reader, onLoad, onPageChange, ...rest } = props
+  const { userId, bookId, ref: reader, link, onLinkLeft, onLoad, onPageChange, ...rest } = props
   const root = useRef<HTMLDivElement>(null)
   const compact = useIsCompactReader()
   const { store, annotations, drafts, error, isFetching } = useAnnotations(userId, bookId)
@@ -90,6 +95,11 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
   const [notice, setNotice] = useState<Notice | null>(null)
   /** For screen readers only. */
   const [spoken, setSpoken] = useState('')
+  /** The page of `link` is shown; its annotation opens when the annotations are there, too. */
+  const [arrived, setArrived] = useState(false)
+  const linkOpened = useRef(false)
+  /** Where `link` leads, until the user leaves it: looking something up is not reading on. */
+  const visited = useRef(link?.page ?? null)
   /** The panel was left by going to one of its entries. */
   const jumped = useRef(false)
 
@@ -264,6 +274,24 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
     [goTo],
   )
   const openNote = useCallback(({ page, key }: PageNoteItem) => goTo(page, 0, key), [goTo])
+  const openLinked = useEffectEvent(() => {
+    if (!link?.key || !annotations) return
+    const highlight = annotations.highlights.find(({ key }) => key === link.key)
+    const note = annotations.pageNotes.find(({ key }) => key === link.key)
+    // What is stored on this device may be older than the link.
+    if (!highlight && !note && isFetching) return
+    linkOpened.current = true
+    // Leafed on meanwhile: do not pull the user back.
+    if (page !== link.page && page !== props.initialPage) return
+    // The address may name another page than the one of the annotation.
+    if (visited.current !== null) visited.current = (highlight ?? note)?.page ?? visited.current
+    if (highlight) openHighlight(highlight)
+    else if (note) openNote(note)
+    else showNotice({ tone: 'info', text: 'Anotasi itu sudah dihapus.' })
+  })
+  useEffect(() => {
+    if (arrived && !linkOpened.current) openLinked()
+  }, [arrived, annotations, isFetching])
   const openBookmark = useCallback((target: number) => goTo(target), [goTo])
   const removeBookmark = useCallback((target: number) => store.removeBookmark(target), [store])
 
@@ -291,9 +319,17 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
         onLoad={(info) => {
           setPage(info.page)
           onLoad?.(info)
+          if (!link || arrived) return
+          reader.current?.goToPage(link.page, { offerReturn: true })
+          setArrived(true)
         }}
         onPageChange={(next, pageCount) => {
           setPage(next)
+          if (visited.current !== null) {
+            if (next === Math.min(visited.current, pageCount)) return
+            visited.current = null
+            onLinkLeft?.()
+          }
           onPageChange?.(next, pageCount)
         }}
         renderPageOverlay={renderPageOverlay}

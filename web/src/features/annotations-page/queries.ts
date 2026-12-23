@@ -1,0 +1,62 @@
+import { infiniteQueryOptions, keepPreviousData } from '@tanstack/react-query'
+import { api, unwrap } from '@/api/client'
+import type { components } from '@/api/schema'
+import type { AnnotationParams } from './params'
+
+type Schemas = components['schemas']
+export type AnnotationSearchItem = Schemas['AnnotationSearchItem']
+export type AnnotationSearchPage = Schemas['AnnotationSearchPage']
+export type BookRef = Schemas['BookRef']
+export type ImportReport = Schemas['ImportReport']
+export type ImportItem = Schemas['ImportItem']
+
+const PAGE_SIZE = 50
+/** Batas server untuk berkas import; hasil export boleh lebih besar. */
+export const IMPORT_MAX_BYTES = 5 * 1024 * 1024
+
+export const annotationsQuery = (params: AnnotationParams) =>
+  infiniteQueryOptions({
+    // Diawali `annotations` seperti anotasi per buku di reader; import membatalkan keduanya.
+    queryKey: ['annotations', 'search', params],
+    queryFn: ({ pageParam, signal }) =>
+      unwrap(
+        api.GET('/api/annotations', {
+          params: { query: { ...params, limit: PAGE_SIZE, cursor: pageParam } },
+          signal,
+        }),
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page) => page.next_cursor ?? undefined,
+    // Hasil lama tetap tampil selagi pencarian berikutnya dimuat.
+    placeholderData: keepPreviousData,
+    // User biasanya baru kembali dari reader, tempat anotasinya berubah.
+    staleTime: 0,
+    networkMode: 'always',
+  })
+
+export interface ExportFile {
+  name: string
+  content: Blob
+}
+
+export async function exportAnnotations(bookId: number): Promise<ExportFile> {
+  const request = api.GET('/api/books/{bookId}/annotations/export', {
+    params: { path: { bookId } },
+    parseAs: 'blob',
+  })
+  const content = await unwrap(request)
+  const { response } = await request
+  const header = response.headers.get('Content-Disposition') ?? ''
+  return { name: /filename="([^"]+)"/.exec(header)?.[1] ?? 'anotasi.md', content }
+}
+
+/** Byte dikirim apa adanya: server yang menilai apakah isinya teks yang benar. */
+export const importAnnotations = (file: ArrayBuffer, dryRun: boolean): Promise<ImportReport> =>
+  unwrap(
+    api.POST('/api/annotations/import', {
+      params: { query: { dry_run: dryRun } },
+      headers: { 'Content-Type': 'text/markdown' },
+      body: file as unknown as string,
+      bodySerializer: (body) => body as unknown as ArrayBuffer,
+    }),
+  )
