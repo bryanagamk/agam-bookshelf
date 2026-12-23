@@ -354,7 +354,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-019 · API progres baca
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
 | **Deskripsi** | `GET`/`PUT /api/books/{id}/progress` (`page`, `percentage`, `status`, `client_updated_at`), plus `POST` yang kompatibel dengan `sendBeacon`. Last-write-wins; status otomatis `reading` (> 0%) / `finished` (≥ 99%) kecuali di-set manual. |
 | **DoD** | • Update dengan timestamp lebih lama tidak menimpa yang lebih baru (test multi-device).<br>• Validasi `page` ≤ `page_count` dan rentang `percentage`. |
 
@@ -544,7 +544,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | To Do |
 | AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | In Progress |
 | AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | To Do |
-| AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | To Do |
+| AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Progress |
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | To Do |
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | To Do |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | To Do |
