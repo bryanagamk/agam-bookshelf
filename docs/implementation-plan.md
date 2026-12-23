@@ -456,7 +456,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-033 · UI bookmark, highlight & notes di reader
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-032 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-032 · **Status** `Done` |
 | **Deskripsi** | Toggle bookmark di toolbar (label opsional). Menu di bawah layar setelah seleksi: tombol **Tandai** dengan warna terakhir (D30), tambah note, salin; warna dan visibilitas publik diatur setelah highlight dibuat. Klik highlight untuk ubah warna, edit/hapus note, atau hapus highlight. Tambah note halaman. Panel samping dengan tab *Bookmark* dan *Highlight & Notes* (urut per halaman, klik untuk lompat). Render Markdown note yang aman (tanpa HTML mentah). Integrasi ke API AB-021 dengan optimistic update. |
 | **DoD** | • Semua aksi CRUD tersimpan dan muncul kembali setelah reload.<br>• Panel bisa dipakai di mobile (bottom sheet) dan desktop (sidebar).<br>• Markdown note tersanitasi (test XSS). |
 
@@ -558,7 +558,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | Done |
 | AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | Done |
 | AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | Done |
-| AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | In Review |
+| AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | Done |
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | In Review |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | In Review |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | To Do |
