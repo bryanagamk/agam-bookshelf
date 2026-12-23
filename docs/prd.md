@@ -256,7 +256,8 @@ CREATE UNIQUE INDEX idx_notes_one_per_highlight ON notes(highlight_id) WHERE hig
 CREATE VIRTUAL TABLE books_fts USING fts5(
   title, description, authors_text, tags_text, series,
   content='books', content_rowid='id',
-  tokenize='unicode61 remove_diacritics 2'
+  tokenize='unicode61 remove_diacritics 2',
+  prefix='1 2'
 );
 
 -- Pencarian di halaman "Semua Anotasi" (kutipan highlight + isi note)
