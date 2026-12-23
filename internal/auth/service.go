@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"golang.org/x/text/unicode/norm"
+
 	"github.com/bryanagamk/agam-bookshelf/internal/config"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
@@ -70,6 +72,13 @@ func (s *Service) HashPassword(ctx context.Context, password string) (string, er
 	return s.hasher.hash(ctx, password)
 }
 
+// NormalizeEmail returns the form in which the emails of new accounts are stored:
+// lower-case, with accents in one form (NFC), because devices type them
+// differently.
+func NormalizeEmail(email string) string {
+	return norm.NFC.String(strings.ToLower(norm.NFC.String(email)))
+}
+
 // account is what a login needs to know about a user.
 type account struct {
 	User
@@ -94,7 +103,11 @@ func (s *Service) check(ctx context.Context, ip netip.Addr, email, password stri
 	}()
 
 	var a account
-	err = s.db.Read().QueryRowContext(ctx, "SELECT id, role, password_hash FROM users WHERE email = ?", strings.ToLower(email)).
+	// Older accounts were stored as typed, without NFC. If there is one for the
+	// email exactly as it is typed now, that is the one.
+	normal := NormalizeEmail(email)
+	err = s.db.Read().QueryRowContext(ctx, `SELECT id, role, password_hash FROM users WHERE email IN (?1, ?2, ?3)
+		ORDER BY email = ?1 DESC, email = ?2 DESC LIMIT 1`, strings.ToLower(email), normal, norm.NFD.String(normal)).
 		Scan(&a.ID, &a.Role, &a.hash)
 	known := err == nil
 	switch {
