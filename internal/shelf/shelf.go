@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
 
@@ -30,21 +31,7 @@ type Owner struct {
 	DisplayName string `json:"display_name"`
 }
 
-var (
-	errNoUser   = errors.New("the user does not exist")
-	errNotOwner = errors.New("the shelf belongs to another user")
-)
-
-// checkUser returns errNoUser if the user was deleted after the session was
-// checked. Every transaction begins with it.
-func checkUser(ctx context.Context, tx *sql.Tx, userID int64) error {
-	var exists bool
-	err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)", userID).Scan(&exists)
-	if err == nil && !exists {
-		err = errNoUser
-	}
-	return err
-}
+var errNotOwner = errors.New("the shelf belongs to another user")
 
 // visible selects the shelves that user ?1 may see.
 const visible = `SELECT s.id, s.name, s.is_public, u.id, u.display_name, s.user_id = ?1,
@@ -148,18 +135,18 @@ func removeBook(ctx context.Context, tx *sql.Tx, userID, id, bookID int64) error
 	return err
 }
 
-// view and write run fn in a transaction in which the user exists.
-func view(ctx context.Context, d *db.DB, userID int64, fn func(tx *sql.Tx) error) error {
-	return d.View(ctx, checked(ctx, userID, fn))
+// view and write run fn in a transaction in which the current user exists.
+func view(ctx context.Context, d *db.DB, fn func(tx *sql.Tx) error) error {
+	return d.View(ctx, checked(ctx, fn))
 }
 
-func write(ctx context.Context, d *db.DB, userID int64, fn func(tx *sql.Tx) error) error {
-	return d.Write(ctx, checked(ctx, userID, fn))
+func write(ctx context.Context, d *db.DB, fn func(tx *sql.Tx) error) error {
+	return d.Write(ctx, checked(ctx, fn))
 }
 
-func checked(ctx context.Context, userID int64, fn func(tx *sql.Tx) error) func(tx *sql.Tx) error {
+func checked(ctx context.Context, fn func(tx *sql.Tx) error) func(tx *sql.Tx) error {
 	return func(tx *sql.Tx) error {
-		if err := checkUser(ctx, tx, userID); err != nil {
+		if err := auth.CheckUser(ctx, tx); err != nil {
 			return err
 		}
 		return fn(tx)

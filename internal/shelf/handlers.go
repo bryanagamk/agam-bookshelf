@@ -8,9 +8,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
@@ -40,7 +42,7 @@ func Register(r chi.Router, d *app.Deps) {
 func (h handlers) list(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.CurrentUser(r.Context())
 	var shelves []Shelf
-	err := view(r.Context(), h.DB, u.ID, func(tx *sql.Tx) (err error) {
+	err := view(r.Context(), h.DB, func(tx *sql.Tx) (err error) {
 		shelves, err = list(r.Context(), tx, u.ID)
 		return err
 	})
@@ -54,7 +56,7 @@ func (h handlers) create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var s Shelf
-	err := write(r.Context(), h.DB, u.ID, func(tx *sql.Tx) (err error) {
+	err := write(r.Context(), h.DB, func(tx *sql.Tx) (err error) {
 		s, err = create(r.Context(), tx, u.ID, *name, public != nil && *public)
 		return err
 	})
@@ -67,7 +69,7 @@ func (h handlers) create(w http.ResponseWriter, r *http.Request) {
 func (h handlers) get(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.CurrentUser(r.Context())
 	var s Shelf
-	err := view(r.Context(), h.DB, u.ID, func(tx *sql.Tx) (err error) {
+	err := view(r.Context(), h.DB, func(tx *sql.Tx) (err error) {
 		s, err = get(r.Context(), tx, u.ID, pathID(r, "shelfId"))
 		return err
 	})
@@ -81,7 +83,7 @@ func (h handlers) update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var s Shelf
-	err := write(r.Context(), h.DB, u.ID, func(tx *sql.Tx) (err error) {
+	err := write(r.Context(), h.DB, func(tx *sql.Tx) (err error) {
 		s, err = update(r.Context(), tx, u.ID, pathID(r, "shelfId"), name, public)
 		return err
 	})
@@ -90,7 +92,7 @@ func (h handlers) update(w http.ResponseWriter, r *http.Request) {
 
 func (h handlers) remove(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.CurrentUser(r.Context())
-	err := write(r.Context(), h.DB, u.ID, func(tx *sql.Tx) error {
+	err := write(r.Context(), h.DB, func(tx *sql.Tx) error {
 		return remove(r.Context(), tx, u.ID, pathID(r, "shelfId"))
 	})
 	h.respond(w, r, err, http.StatusNoContent, nil)
@@ -99,22 +101,23 @@ func (h handlers) remove(w http.ResponseWriter, r *http.Request) {
 func (h handlers) books(w http.ResponseWriter, r *http.Request) {
 	u, _ := auth.CurrentUser(r.Context())
 	id := pathID(r, "shelfId")
-	err := view(r.Context(), h.DB, u.ID, func(tx *sql.Tx) error {
-		_, err := get(r.Context(), tx, u.ID, id)
-		return err
+	w.Header().Set("Cache-Control", "no-store")
+	err := catalog.ServeBooks(w, r, h.Deps, id, func(ctx context.Context, tx *sql.Tx) error {
+		return checked(ctx, func(tx *sql.Tx) error {
+			_, err := get(ctx, tx, u.ID, id)
+			return err
+		})(tx)
 	})
 	if err != nil {
 		h.fail(w, r, err)
-		return
 	}
-	catalog.ServeBooks(w, r, h.Deps, id)
 }
 
 // changeBook handles a request for one book of a shelf.
 func (h handlers) changeBook(change func(ctx context.Context, tx *sql.Tx, userID, id, bookID int64) error) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		u, _ := auth.CurrentUser(r.Context())
-		err := write(r.Context(), h.DB, u.ID, func(tx *sql.Tx) error {
+		err := write(r.Context(), h.DB, func(tx *sql.Tx) error {
 			return change(r.Context(), tx, u.ID, pathID(r, "shelfId"), pathID(r, "bookId"))
 		})
 		h.respond(w, r, err, http.StatusNoContent, nil)
@@ -143,10 +146,7 @@ func readBody(w http.ResponseWriter, r *http.Request, isNew bool) (name *string,
 	problem := ""
 	switch {
 	case body.Name != nil:
-		*body.Name = strings.TrimSpace(*body.Name)
-		if n := utf8.RuneCountInString(*body.Name); n < 1 || n > maxName {
-			problem = fmt.Sprintf("harus 1 sampai %d karakter", maxName)
-		}
+		problem = cleanName(body.Name)
 	case isNew:
 		problem = "wajib diisi"
 	case body.IsPublic == nil:
@@ -158,6 +158,24 @@ func readBody(w http.ResponseWriter, r *http.Request, isNew bool) (name *string,
 	}
 	return body.Name, body.IsPublic, true
 }
+
+// cleanName trims s and returns what is wrong with it, or "". Accents are stored
+// in one form, so that names that look equal are equal.
+func cleanName(s *string) string {
+	*s = strings.TrimSpace(norm.NFC.String(*s))
+	switch {
+	case strings.ContainsFunc(*s, unicode.IsControl):
+		return "tidak boleh berisi baris baru atau karakter kontrol"
+	case !strings.ContainsFunc(*s, visibleRune):
+		return "tidak boleh kosong"
+	case utf8.RuneCountInString(*s) > maxName:
+		return fmt.Sprintf("maksimal %d karakter", maxName)
+	}
+	return ""
+}
+
+// visibleRune reports false for spaces, zero-width characters and lone accents.
+func visibleRune(r rune) bool { return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) }
 
 // respond writes v, or the error response if err is not nil.
 func (h handlers) respond(w http.ResponseWriter, r *http.Request, err error, status int, v any) {
@@ -174,8 +192,8 @@ func (h handlers) respond(w http.ResponseWriter, r *http.Request, err error, sta
 
 func (h handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
-	case errors.Is(err, errNoUser):
-		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "Silakan login terlebih dahulu.")
+	case errors.Is(err, auth.ErrNoUser):
+		auth.WriteUnauthorized(w)
 	case errors.Is(err, sql.ErrNoRows):
 		httpx.WriteError(w, http.StatusNotFound, "not_found", "Data tidak ditemukan.")
 	case errors.Is(err, errNotOwner):

@@ -274,6 +274,9 @@ func TestNameIsUniquePerUser(t *testing.T) {
 	a.want(a.do(budi, "PATCH "+other, `{"name":"Favorit","is_public":true}`), 409, duplicate)
 	a.want(a.do(budi, "GET "+other, ""), 200, shelfJSON(2, "Lain", false, budi, "Budi", true, 0))
 	a.create(budi, "favorit", false) // case-sensitive
+	a.create(budi, "Caf\u00e9", false)
+	a.want(a.do(budi, "POST /shelves", `{"name":"Cafe\u0301"}`), 409, duplicate) // the same name in NFD
+	a.create(budi, "👨\u200d👩\u200d👧", false)
 	a.create(siti, "Favorit", false)
 }
 
@@ -288,6 +291,10 @@ func TestInvalidRequests(t *testing.T) {
 		{`{"name":""}`, 422, 422},
 		{`{"name":" \t\n "}`, 422, 422},
 		{`{"name":"` + strings.Repeat("é", 101) + `"}`, 422, 422},
+		{`{"name":"a\nb"}`, 422, 422},
+		{`{"name":"a\u0000b"}`, 422, 422},
+		{`{"name":"\u200b\u2060"}`, 422, 422}, // invisible
+		{`{"name":"\u200d \u0301"}`, 422, 422},
 		{`{"name":null}`, 422, 422},
 		{`{"name":1}`, 422, 422},
 		{`{"name":"x","is_public":null}`, 422, 422},
@@ -327,7 +334,11 @@ func TestBooks(t *testing.T) {
 
 	// All books have the same created_at, so only the id decides. The second
 	// page does not depend on changes of the first one.
-	first, next := a.bookIDs(a.do(siti, "GET "+shelf+"/books?limit=2", ""))
+	rec := a.do(siti, "GET "+shelf+"/books?limit=2", "")
+	if got := rec.Header().Get("Cache-Control"); got != "no-store" {
+		t.Errorf("Cache-Control %q", got)
+	}
+	first, next := a.bookIDs(rec)
 	a.want(a.do(budi, "DELETE "+shelf+"/books/5", ""), 204, "")
 	second, end := a.bookIDs(a.do(siti, "GET "+shelf+"/books?limit=2&cursor="+next, ""))
 	if !reflect.DeepEqual(append(first, second...), []int64{5, 4, 2, 1}) || end != "" {
