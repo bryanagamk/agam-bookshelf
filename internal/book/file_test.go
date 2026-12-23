@@ -109,6 +109,8 @@ func TestContentDisposition(t *testing.T) {
 		"nul":                                {"_nul", "_nul"},
 		"COM1.x":                             {"_COM1.x", "_COM1.x"},
 		"Console":                            {"Console", "Console"},
+		"Cön":                                {"_Con", "Cön"},
+		"Áux.x":                              {"_Aux.x", "Áux.x"},
 		".hidden...":                         {"hidden", "hidden"},
 		"":                                   {"buku-7", "buku-7"},
 		"\u200b?/":                           {"buku-7", "buku-7"},

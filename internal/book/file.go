@@ -98,6 +98,9 @@ func contentDisposition(disposition, title string, id int64) string {
 	if !strings.ContainsFunc(ascii, isAlnum) {
 		ascii = fallback
 	}
+	if reservedName.MatchString(ascii) { // such as "Cön" without its accent
+		ascii = "_" + ascii
+	}
 	return fmt.Sprintf(`%s; filename="%s.pdf"; filename*=UTF-8''%s`, disposition, ascii, extValue(name+".pdf"))
 }
 
