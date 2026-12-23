@@ -160,7 +160,7 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | `display_name` 1–50 chars after trim; default = email local part truncated to 50 chars; editable by the user (`updateMe`) and admins (`updateUser`) | `DisplayName` |
 | Upload duplicates (same SHA-256) → `200 status: skipped_duplicate` + `existing_book_id`, nothing created | `UploadResult` |
 | User-password PDFs → `422 password_protected`; too many objects or pages, or 3 attempts out of time or memory → `422 pdf_too_complex` | `completeUpload` |
-| Fetch Info: Open Library, then Google Books only if the server has `GOOGLE_BOOKS_API_KEY`; 5 s in total. `title` or `author` without `isbn` ignores the book's ISBN; an invalid `isbn` counts as none. `query` in the response: `isbn` not `null` = only the ISBN was searched; `null` = `title` and `author` were. A missing key is not an error and not visible in the response | `enrichBook` |
+| Fetch Info: Open Library, then Google Books only if the server has `GOOGLE_BOOKS_API_KEY`; 5 s in total. `title` or `author` without `isbn` ignores the book's ISBN; an invalid `isbn` counts as none. `query` in the response: `isbn` not `null` = only the ISBN was searched; `null` = `title` and `author` were. If Open Library finds nothing, it is asked again without subtitle, then without author (only books whose author it does not know); `query` is the search that found the candidates. A missing key is not an error and not visible in the response | `enrichBook` |
 | `password_change_suggested` on `User`: on after an admin creates the user or resets **another** user's password, off after users set their own password (`changeMyPassword`, or an admin resetting their own); `false` for the bootstrap admin. Advice only, never enforced | `User` |
 | `series_index` needs a series: a number for a book without one → `422 validation_failed`; removing the series clears it | `BookUpdate` |
 | Cover problems never fail an upload: > 2 MB, not an intact JPEG or more than 1.5 million pixels → `cover_status: invalid`, book without cover | `CoverStatus` |
@@ -170,7 +170,7 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 
 * `GET /api/books/{id}/file?disposition=inline|attachment` → `302` to a presigned R2 GET (TTL 15 min),
   `Cache-Control: no-store`. The download name in `Content-Disposition` is an ASCII `filename`, plus
-  `filename*=UTF-8''…` (RFC 8187) with the real name if that is not ASCII. pdf.js Range requests go directly to R2 (R2 CORS must allow
+  `filename*=UTF-8''…` (RFC 8187) with the real name if that is not ASCII or contains `%`. pdf.js Range requests go directly to R2 (R2 CORS must allow
   `https://book.agamtech.id`, `Range` header, and expose `Content-Range`, `Accept-Ranges`, `Content-Length`).
 * `GET /api/books/{id}/cover` → `302` to presigned GET, `Cache-Control: private, max-age=600` **only if** `v`
   is the version of the current cover; with an outdated or missing `v` it is `no-store`.
