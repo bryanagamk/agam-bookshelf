@@ -139,10 +139,22 @@ func cleanLine(s *string, minimum, maximum int) string {
 		return "tidak boleh kosong"
 	case n > maximum:
 		return fmt.Sprintf("maksimal %d karakter", maximum)
+	case n > 0 && !strings.ContainsFunc(*s, visible):
+		return "tidak boleh hanya berisi karakter yang tidak terlihat"
 	case strings.ContainsFunc(*s, unicode.IsControl):
 		return "tidak boleh berisi baris baru atau karakter kontrol"
 	}
 	return ""
+}
+
+// visible reports whether r shows something on its own, unlike a zero-width space,
+// a combining mark or one of the letters and symbols that are blank.
+func visible(r rune) bool {
+	switch r {
+	case '\u115f', '\u1160', '\u3164', '\uffa0', '\u2800': // Hangul fillers, blank Braille
+		return false
+	}
+	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S)
 }
 
 func (h *handlers) update(w http.ResponseWriter, r *http.Request) {

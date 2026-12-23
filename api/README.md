@@ -94,7 +94,7 @@ Every endpoint named in tickets AB-004 and AB-013…AB-023. `A` = `x-required-ro
 | AB-013 | `POST /api/auth/login` | `login` | public, 429 lock |
 | AB-013 | `POST /api/auth/logout` | `logout` | public, idempotent |
 | AB-013 | `GET /api/auth/me` | `getMe` | |
-| AB-013 | `PATCH /api/auth/me/password` | `changeMyPassword` | revokes other sessions |
+| AB-013 | `PATCH /api/auth/me/password` | `changeMyPassword` | revokes other sessions, 429 lock |
 | AB-014 | `PATCH /api/auth/me` | `updateMe` | display name |
 | AB-014 | `GET /api/users` | `listUsers` | A |
 | AB-014 | `POST /api/users` | `createUser` | A |

@@ -258,6 +258,20 @@ CREATE TABLE storage_deletions (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- ===== Sesi upload =====
+CREATE TABLE uploads (
+  id TEXT PRIMARY KEY,                     -- UUID
+  -- NULL if the user was deleted: the objects still have to be cleaned up.
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  filename TEXT NOT NULL,
+  has_cover INTEGER NOT NULL,              -- a cover was announced
+  attempts INTEGER NOT NULL DEFAULT 0,     -- extractions that hit a resource limit or killed the server
+  expires_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX uploads_expires_at ON uploads(expires_at);
+CREATE INDEX uploads_user_id ON uploads(user_id);
+
 -- ===== Full-Text Search (external content) =====
 -- Disinkronkan oleh service layer dalam transaksi yang sama dengan penulisan tabel sumber.
 CREATE VIRTUAL TABLE books_fts USING fts5(
@@ -390,3 +404,5 @@ Aturan:
 | D32 | Anotasi publik | Layer publik awalnya mati; pilihan user diingat. |
 | D33 | Katalog | Tampilan awal grid sampul; pilihan user diingat. |
 | D34 | PDF terlalu rumit | PDF dengan objek atau halaman melebihi batas ditolak permanen saat upload, dengan kode error dan pesan sendiri. |
+| D35 | Salah kata sandi lama | Setelah 5 kali salah, ganti kata sandi terkunci 15 menit untuk akun itu; user tetap login. |
+| D36 | Retensi backup | Backup database disimpan 7 hari. |

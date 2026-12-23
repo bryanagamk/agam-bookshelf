@@ -159,27 +159,47 @@ func TestCoverOfABookDeletedMeanwhile(t *testing.T) {
 	e.wantObjects("at the end")
 }
 
-// A client that stops sending gets an answer or loses the connection; it does
-// not change the book.
-func TestIncompleteCoverUpload(t *testing.T) {
+// The commit reports an error, but the new cover is saved.
+func TestDiscardKeepsACoverInUse(t *testing.T) {
+	e := newEnv(t, nil)
+	_, pdf, cover := e.addBook("A", true)
+	(&handlers{Deps: e.deps}).discard(t.Context(), cover)
+	e.wantObjects("in use", pdf, cover)
+	e.exec("UPDATE books SET cover_key = ''")
+	(&handlers{Deps: e.deps}).discard(t.Context(), cover)
+	e.wantObjects("not in use", pdf)
+}
+
+// A body that cannot be read is no server error and does not change the book.
+func TestBrokenCoverUpload(t *testing.T) {
 	e := newEnv(t, nil)
 	id, pdf, cover := e.addBook("A", true)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		e.h.ServeHTTP(w, r.WithContext(auth.WithUser(r.Context(), auth.User{ID: 1, Role: auth.RoleAdmin})))
 	}))
 	defer srv.Close()
-	conn, err := net.Dial("tcp", srv.Listener.Addr().String())
-	if err != nil {
-		t.Fatal(err)
-	}
 	good := jpegImage(t, 60, 80)
-	_, _ = fmt.Fprintf(conn, "PUT /books/%d/cover HTTP/1.1\r\nHost: x\r\nContent-Type: image/jpeg\r\nContent-Length: %d\r\n\r\n%s", id, len(good)+1, good)
-	_ = conn.(*net.TCPConn).CloseWrite()
-	_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
-	answer, _ := io.ReadAll(conn)
-	_ = conn.Close()
-	if len(answer) > 0 && !strings.HasPrefix(string(answer), "HTTP/1.1 400") && !strings.HasPrefix(string(answer), "HTTP/1.1 499") {
-		t.Errorf("answer %q", answer)
+	for name, body := range map[string]string{
+		"cut off":   fmt.Sprintf("Content-Length: %d\r\n\r\n%s", len(good)+1, good),
+		"bad chunk": "Transfer-Encoding: chunked\r\n\r\nxyz\r\n" + good,
+	} {
+		conn, err := net.Dial("tcp", srv.Listener.Addr().String())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _ = fmt.Fprintf(conn, "PUT /books/%d/cover HTTP/1.1\r\nHost: x\r\nContent-Type: image/jpeg\r\n%s", id, body)
+		_ = conn.(*net.TCPConn).CloseWrite()
+		_ = conn.SetReadDeadline(time.Now().Add(10 * time.Second))
+		answer, _ := io.ReadAll(conn)
+		_ = conn.Close()
+		// The server may notice first that the client is gone.
+		if !strings.HasPrefix(string(answer), "HTTP/1.1 400") && (name == "bad chunk" || len(answer) > 0 && !strings.HasPrefix(string(answer), "HTTP/1.1 499")) {
+			t.Errorf("%s: answer %q", name, answer)
+		}
 	}
-	e.wantObjects("after the upload", pdf, cover)
+	e.wantObjects("after the uploads", pdf, cover)
+	srv.Close() // waits for the requests
+	if strings.Contains(e.log.String(), "level=ERROR") {
+		t.Errorf("log: %s", e.log)
+	}
 }
