@@ -264,9 +264,8 @@ func (h handlers) deleteHighlight(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "highlightId")
 	var hl Highlight
 	err = h.write(r, err, func(ctx context.Context, tx *sql.Tx) (err error) {
-		u, _ := auth.CurrentUser(ctx)
-		hl, err = ownHighlight(ctx, tx, u.ID, id)
-		if err = orModerate(u, err); err != nil {
+		hl, err = ownHighlight(ctx, tx, userID(r), id)
+		if err = orModerate(ctx, tx, userID(r), err); err != nil {
 			return err
 		}
 		return db.DeleteHighlight(ctx, tx, id)
@@ -395,9 +394,8 @@ func (h handlers) deleteNote(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "noteId")
 	var n Note
 	err = h.write(r, err, func(ctx context.Context, tx *sql.Tx) (err error) {
-		u, _ := auth.CurrentUser(ctx)
-		n, err = ownNote(ctx, tx, u.ID, id)
-		if err = orModerate(u, err); err != nil {
+		n, err = ownNote(ctx, tx, userID(r), id)
+		if err = orModerate(ctx, tx, userID(r), err); err != nil {
 			return err
 		}
 		return db.DeleteNote(ctx, tx, id)
