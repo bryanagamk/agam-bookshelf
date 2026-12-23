@@ -7,9 +7,11 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
@@ -161,17 +163,25 @@ func checkLength(invalid map[string]string, field, password string, minimum int)
 	}
 }
 
-// checkDisplayName trims name and adds an error to invalid if it is then too
-// short or too long. nil means that the field was left out.
+// checkDisplayName trims name, stores accents in one form (NFC) and adds an error
+// to invalid if the name is not acceptable. nil means that it was left out.
 func checkDisplayName(invalid map[string]string, name *string) {
 	if name == nil {
 		return
 	}
-	*name = strings.TrimSpace(*name)
-	if n := utf8.RuneCountInString(*name); n < 1 || n > maxDisplayName {
-		invalid["display_name"] = fmt.Sprintf("harus 1 sampai %d karakter", maxDisplayName)
+	*name = strings.TrimSpace(norm.NFC.String(*name))
+	switch {
+	case strings.ContainsFunc(*name, unicode.IsControl):
+		invalid["display_name"] = "tidak boleh berisi baris baru atau karakter kontrol"
+	case !strings.ContainsFunc(*name, visibleRune):
+		invalid["display_name"] = "tidak boleh kosong"
+	case utf8.RuneCountInString(*name) > maxDisplayName:
+		invalid["display_name"] = fmt.Sprintf("maksimal %d karakter", maxDisplayName)
 	}
 }
+
+// visibleRune reports false for spaces, zero-width characters and lone accents.
+func visibleRune(r rune) bool { return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) }
 
 func writeUser(w http.ResponseWriter, v any) {
 	w.Header().Set("Cache-Control", "no-store")

@@ -84,6 +84,9 @@ func (h adminHandlers) create(w http.ResponseWriter, r *http.Request) {
 	invalid := map[string]string{}
 	if !validEmail(email) {
 		invalid["email"] = "harus berupa alamat email"
+	} else if body.DisplayName == nil {
+		name := defaultDisplayName(email)
+		body.DisplayName = &name
 	}
 	checkLength(invalid, "password", body.Password, minPassword)
 	checkDisplayName(invalid, body.DisplayName)
@@ -92,10 +95,7 @@ func (h adminHandlers) create(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteValidationError(w, invalid)
 		return
 	}
-	name, role := defaultDisplayName(email), auth.RoleReader
-	if body.DisplayName != nil {
-		name = *body.DisplayName
-	}
+	role := auth.RoleReader
 	if body.Role != nil {
 		role = *body.Role
 	}
@@ -105,7 +105,7 @@ func (h adminHandlers) create(w http.ResponseWriter, r *http.Request) {
 	if err == nil {
 		err = h.write(r.Context(), func(tx *sql.Tx) error {
 			res, err := tx.ExecContext(r.Context(), `INSERT INTO users (email, display_name, password_hash, role, password_change_suggested)
-				VALUES (?, ?, ?, ?, 1)`, email, name, hash, role)
+				VALUES (?, ?, ?, ?, 1)`, email, *body.DisplayName, hash, role)
 			if err != nil {
 				return err
 			}
