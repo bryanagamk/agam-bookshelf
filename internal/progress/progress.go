@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
 
@@ -109,8 +110,8 @@ func next(ctx context.Context, q db.Queryer, userID, bookID int64, u update, now
 }
 
 // save applies u unless the stored state is at least as new. It returns the state
-// stored afterwards. The error is sql.ErrNoRows if there is no such book, or an
-// errPageRange.
+// stored afterwards. The error is sql.ErrNoRows if there is no such book, an
+// errPageRange, or auth.ErrNoUser.
 func save(ctx context.Context, d *db.DB, userID, bookID int64, u update, now time.Time) (p Progress, applied bool, err error) {
 	// The database keeps whole seconds.
 	now = now.UTC().Truncate(time.Second)
@@ -126,6 +127,9 @@ func save(ctx context.Context, d *db.DB, userID, bookID int64, u update, now tim
 	// A newer write is stored even if the position is the same: its time decides
 	// about later writes of other devices.
 	err = d.Write(ctx, func(tx *sql.Tx) error {
+		if err := auth.CheckUser(ctx, tx); err != nil {
+			return err
+		}
 		// Again, now that nobody else can write.
 		if p, applied, err = next(ctx, tx, userID, bookID, u, now); err != nil || !applied {
 			return err

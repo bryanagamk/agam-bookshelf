@@ -182,9 +182,40 @@ func TestClockAhead(t *testing.T) {
 	if got := put("2031-01-01T00:00:10Z", 30); !strings.Contains(got, `"page":30`) || !strings.Contains(got, `"applied":true`) {
 		t.Errorf("the wrong device again: %s", got)
 	}
-	// Small differences are normal and kept.
-	if got := put("2026-12-22T10:01:40Z", 40); !strings.Contains(got, `"client_updated_at":"2026-12-22T10:01:40Z"`) {
-		t.Errorf("one minute ahead: %s", got)
+}
+
+// Up to one minute ahead is a normal difference and kept.
+func TestClockAheadLimit(t *testing.T) {
+	for sent, want := range map[string]string{ // the server has 10:00:30
+		"2026-12-22T10:01:30Z": "2026-12-22T10:01:30Z",
+		"2026-12-22T10:01:31Z": "2026-12-22T10:00:30Z",
+	} {
+		a := newAPI(t)
+		rec := a.do("PUT", "1", fmt.Sprintf(`{"page":1,"percentage":5,"client_updated_at":%q}`, sent))
+		if !strings.Contains(rec.Body.String(), `"client_updated_at":"`+want+`"`) {
+			t.Errorf("sent %s: %s, want %s", sent, rec.Body, want)
+		}
+	}
+}
+
+func TestUserDeletedMeanwhile(t *testing.T) {
+	a := newAPI(t)
+	a.user.ID = 3 // authenticated, but not in the database
+	for _, method := range []string{"PUT", "POST"} {
+		if rec := a.do(method, "1", at(0, 1, 1)); rec.Code != 401 || !strings.Contains(rec.Body.String(), `"unauthorized"`) {
+			t.Errorf("%s: %d %s, want 401", method, rec.Code, rec.Body)
+		}
+	}
+}
+
+func TestBookWithoutPages(t *testing.T) {
+	a := newAPI(t)
+	a.write(func(ctx context.Context, tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE books SET page_count = 0")
+		return err
+	})
+	if rec := a.do("PUT", "1", at(0, 1, 1)); rec.Code != 422 || !strings.Contains(rec.Body.String(), `"page":"buku ini tidak memiliki halaman"`) {
+		t.Errorf("%d %s", rec.Code, rec.Body)
 	}
 }
 

@@ -166,6 +166,10 @@ func (h handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		notFound(w)
+	case errors.Is(err, auth.ErrNoUser):
+		auth.WriteUnauthorized(w)
+	case errors.As(err, &pages) && pages.pageCount < 1:
+		httpx.WriteValidationError(w, map[string]string{"page": "buku ini tidak memiliki halaman"})
 	case errors.As(err, &pages):
 		httpx.WriteValidationError(w, map[string]string{"page": fmt.Sprintf("harus antara 1 dan %d", pages.pageCount)})
 	default:
