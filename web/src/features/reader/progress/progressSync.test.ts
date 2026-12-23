@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/errors'
 import { ProgressSync, RETRY_DELAY, SEND_INTERVAL, type Progress } from './progressSync'
 import { progressQueue, type Position } from './queue'
+import { readServerClock, serverNow } from './serverClock'
 
 const START = Date.parse('2026-01-05T10:00:00.700Z')
 const BOOK = 7
@@ -30,13 +31,23 @@ function fakeServer(serverClock = () => Date.now()) {
   return { write, page: () => stored.page, state: () => stored }
 }
 
-function setup(server = fakeServer(), userId = 1) {
+function setup(server = fakeServer(), now = () => Date.now()) {
   const save = vi.fn(async (position: Position) => server.write(position))
   const load = vi.fn(async () => server.state())
   const beacon = vi.fn((position: Position) => void server.write(position))
-  const queue = progressQueue(userId)
-  const sync = new ProgressSync({ bookId: BOOK, initial: server.state(), queue, save, load, beacon })
-  return { sync, save, load, beacon, queue, server }
+  const queue = progressQueue(1)
+  const isSameUser = vi.fn(async () => true)
+  const sync = new ProgressSync({
+    bookId: BOOK,
+    initial: server.state(),
+    queue,
+    save,
+    load,
+    beacon,
+    isSameUser,
+    now,
+  })
+  return { sync, save, load, beacon, queue, server, isSameUser }
 }
 
 beforeEach(() => {
@@ -102,15 +113,44 @@ describe('ProgressSync', () => {
     expect(server.page()).toBe(21)
   })
 
-  it('follows the server when the clock of this device is far ahead', async () => {
+  it('writes only the first opening of a book, not the page it opens at', async () => {
+    const server = fakeServer()
+    const first = setup(server)
+    first.sync.open(1, 100)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(first.save).toHaveBeenCalledOnce()
+
+    const again = setup(server)
+    // Another device read on, and this one learned that before its document was open.
+    server.write({ page: 30, percentage: 30, client_updated_at: iso(START + 20_000) })
+    expect(await again.sync.resume()).toBe(30)
+    again.sync.open(1, 100)
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
+    expect(again.save).not.toHaveBeenCalled()
+    expect(server.page()).toBe(30)
+  })
+
+  it.each([3_600_000, -3_600_000])('uses the clock of the server, here %i ms off', async (off) => {
+    const serverClock = () => Date.now() + off
+    const server = fakeServer(serverClock)
+    const { sync, save, queue } = setup(server, serverClock)
+    save.mockRejectedValue(offline())
+    sync.record(4, 100)
+    await vi.advanceTimersByTimeAsync(60_000)
+    // A device with the right clock reads on while this one is offline.
+    server.write({ page: 30, percentage: 30, client_updated_at: iso(serverClock()) })
+    const left = queue.get(BOOK)!
+    expect(server.write(left).page).toBe(30)
+  })
+
+  it('goes on when the server replaces a time that is ahead', async () => {
     const server = fakeServer(() => Date.now() - 3_600_000)
     const { sync, save } = setup(server)
     sync.record(1, 100)
     await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
     sync.record(2, 100)
     await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
-    const last = Date.parse(save.mock.lastCall![0].client_updated_at)
-    expect(Math.abs(last - (Date.now() - 3_600_000))).toBeLessThan(10_000)
+    expect(save).toHaveBeenCalledTimes(2)
     expect(server.page()).toBe(2)
   })
 
@@ -195,6 +235,20 @@ describe('ProgressSync', () => {
       expect(server.page()).toBe(2)
     })
 
+    it.each([
+      ['before it asks', [false]],
+      ['while it waits for the answer', [true, false]],
+    ])('changes nothing when the account changed %s', async (_, answers) => {
+      const { sync, server, save, queue, isSameUser } = setup()
+      save.mockRejectedValue(offline())
+      sync.record(4, 100)
+      await vi.advanceTimersByTimeAsync(0)
+      server.write({ page: 77, percentage: 77, client_updated_at: iso(START + 20_000) })
+      answers.forEach((answer) => isSameUser.mockResolvedValueOnce(answer))
+      expect(await sync.resume()).toBeNull()
+      expect(queue.get(BOOK)?.page).toBe(4)
+    })
+
     it('does not move the reader when the user turned the page meanwhile', async () => {
       const { sync, server } = setup()
       sync.record(1, 100)
@@ -228,5 +282,19 @@ describe('progressQueue', () => {
     expect(progressQueue(1).books()).toEqual([])
     localStorage.setItem('agam.reader.progress.1', '{')
     expect(progressQueue(1).books()).toEqual([])
+  })
+})
+
+describe('serverNow', () => {
+  const answer = (time: number) =>
+    new Response(null, { headers: { Date: new Date(time).toUTCString() } })
+
+  it('follows the Date header, but not for differences that are only the way of the answer', () => {
+    readServerClock(answer(START + 3_600_000))
+    expect(Math.abs(serverNow() - START - 3_600_000)).toBeLessThan(1000)
+    readServerClock(new Response())
+    expect(serverNow()).toBeGreaterThan(START + 3_500_000)
+    readServerClock(answer(START - 1000))
+    expect(serverNow()).toBe(START)
   })
 })

@@ -20,6 +20,10 @@ interface ProgressSyncOptions {
   load: () => Promise<Progress>
   /** Sends without an answer, while the page is being closed. */
   beacon: (position: Position) => void
+  /** Whether the browser is still signed in as the user whose position this is. */
+  isSameUser: () => Promise<boolean>
+  /** The time of the server: the clock of a device can be hours off. */
+  now?: () => number
 }
 
 /** The server will answer the same next time. */
@@ -40,8 +44,8 @@ export class ProgressSync {
   #savedPage: number | null = null
   /** Newest time the server has seen, from this device or another. */
   #lastTime = 0
-  /** Correction for a clock that is ahead: the server replaces such times by its own. */
-  #clockOffset = 0
+  /** How often the user has moved to another page. */
+  #turned = 0
   #sentAt = -Infinity
   #failed = false
   #sending: Promise<Progress | null> | null = null
@@ -54,10 +58,16 @@ export class ProgressSync {
     this.#adopt(options.initial)
   }
 
-  /** The reader shows this page. */
+  /** The document is open. Only the first time a book is opened counts as reading on. */
+  open(page: number, pageCount: number): void {
+    if (this.#savedPage === null) this.record(page, pageCount)
+  }
+
+  /** The user moved to this page. */
   record(page: number, pageCount: number): void {
     if (this.#stopped || page === (this.#unsaved?.page ?? this.#savedPage)) return
-    const now = Date.now() + this.#clockOffset
+    this.#turned++
+    const now = (this.#options.now ?? Date.now)()
     const time = Math.max(Math.floor(now / SECOND) * SECOND, this.#lastTime + SECOND)
     this.#unsaved = {
       page,
@@ -83,16 +93,20 @@ export class ProgressSync {
 
   /**
    * The user returns to this tab. Another device may have read on meanwhile: gives the page it is
-   * at, or null when this one is still the last.
+   * at, or null when this one is still the last. Changes nothing when the account has changed: the
+   * answer is then about somebody else's position.
    */
   async resume(): Promise<number | null> {
+    const { load, isSameUser } = this.#options
+    const turned = this.#turned
     const waiting = this.#unsaved
     const shown = waiting?.page ?? this.#savedPage
     const known = Math.max(this.#lastTime, Date.parse(waiting?.client_updated_at ?? '') || 0)
-    const state = await this.#options.load().catch(() => null)
-    if (this.#stopped) return null
+    if (!(await isSameUser()) || this.#stopped) return null
+    const state = await load().catch(() => null)
+    if (!(await isSameUser()) || this.#stopped) return null
     // Read on here while waiting for the answer: then this is the last device again.
-    if (!state?.client_updated_at || this.#unsaved !== waiting) {
+    if (!state?.client_updated_at || this.#turned !== turned) {
       this.retry()
       return null
     }
@@ -152,10 +166,8 @@ export class ProgressSync {
     try {
       state = await save(position)
       const storedTime = Date.parse(state.client_updated_at ?? '')
-      if (state.page === position.page && storedTime < sentTime) {
-        this.#clockOffset += storedTime - sentTime
-        this.#lastTime = storedTime
-      }
+      // It was ahead of the server, which then keeps its own time instead.
+      if (state.page === position.page && storedTime < sentTime) this.#lastTime = storedTime
       this.#adopt(state)
     } catch (error) {
       this.#failed = !isRefused(error)

@@ -108,6 +108,24 @@ await run(async (browser) => {
   await sleep(2000)
   check('missing parts of the file arrive once online', warned && !(await warning.isVisible()))
 
+  // Another device reads on before the document is open here.
+  await a.close()
+  await sleep(1100)
+  await contextA.route(file, (route) => route.fulfill({ status: 503 }))
+  a = await contextA.newPage()
+  await a.goto(`${base}/read/${book}`)
+  await a.getByRole('button', { name: 'Coba lagi' }).waitFor()
+  await goTo(b, 120)
+  await sleep(5500)
+  await a.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await sleep(1000)
+  await contextA.unroute(file)
+  await a.getByRole('button', { name: 'Coba lagi' }).click()
+  await a.waitForSelector('[data-page-number][aria-busy="false"]')
+  await sleep(1500)
+  const reopened = [await shownPage(a), (await stored(a)).page]
+  check('a file that opens late does not undo that', reopened.join() === '120,120', reopened)
+
   // Another tab signs in as somebody else while a position is still waiting.
   await sleep(5000)
   await goTo(a, 170)

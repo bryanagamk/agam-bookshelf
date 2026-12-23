@@ -5,10 +5,19 @@ import { ApiError } from '@/api/errors'
 import { confirmSession, currentUserQuery } from '@/features/auth/current-user'
 import { isRefused, ProgressSync, type Progress } from './progressSync'
 import { progressQueue, type Position } from './queue'
+import { readServerClock, serverNow } from './serverClock'
+
+/** A tab that is shown again asks at most this often whether another device read on. */
+export const CHECK_INTERVAL = 5000
 
 const path = (bookId: number) => ({ params: { path: { bookId } } })
 const load = (bookId: number, signal?: AbortSignal) =>
-  unwrap(api.GET('/api/books/{bookId}/progress', { ...path(bookId), signal }))
+  unwrap(
+    api.GET('/api/books/{bookId}/progress', { ...path(bookId), signal }).then((answer) => {
+      readServerClock(answer.response)
+      return answer
+    }),
+  )
 
 /** The client checks the session, but not whose position this is: the account may have changed. */
 const isSignedIn = (client: QueryClient, userId: number) =>
@@ -67,28 +76,41 @@ export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: O
 
   useEffect(() => {
     const queue = progressQueue(userId)
+    const isSameUser = async () =>
+      (await confirmSession(queryClient)) && isSignedIn(queryClient, userId)
     const current = new ProgressSync({
       bookId,
       initial: initialState(),
       queue,
       save: (position) => save(queryClient, userId, bookId, position),
       load: () => load(bookId),
+      isSameUser,
+      now: serverNow,
       beacon: (position) => {
         // Without a server round trip this is done before the page is gone. If it is not, the
         // position is still in the queue.
-        void confirmSession(queryClient).then((confirmed) => {
-          if (!confirmed || !isSignedIn(queryClient, userId)) return
+        void isSameUser().then((same) => {
+          if (!same) return
           navigator.sendBeacon?.(`/api/books/${bookId}/progress`, JSON.stringify(position))
         })
       },
     })
     sync.current = current
 
-    const onVisibilityChange = () => {
-      if (document.visibilityState === 'hidden') return current.handOver()
+    let checkedAt = -Infinity
+    let nextCheck: ReturnType<typeof setTimeout> | undefined
+    const check = () => {
+      checkedAt = Date.now()
       void current.resume().then((page) => {
         if (page !== null) movedElsewhere(page)
       })
+    }
+    const onVisibilityChange = () => {
+      clearTimeout(nextCheck)
+      if (document.visibilityState === 'hidden') return current.handOver()
+      const wait = checkedAt + CHECK_INTERVAL - Date.now()
+      if (wait <= 0) check()
+      else nextCheck = setTimeout(check, wait)
     }
     const onPageHide = () => current.handOver()
     const onOnline = () => current.retry()
@@ -103,6 +125,7 @@ export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: O
       }
     })()
     return () => {
+      clearTimeout(nextCheck)
       document.removeEventListener('visibilitychange', onVisibilityChange)
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('online', onOnline)
@@ -115,9 +138,8 @@ export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: O
   const onPageChange = useCallback((page: number, pageCount: number) => {
     sync.current?.record(page, pageCount)
   }, [])
-  /** The first time a book is opened counts as reading it. */
   const onLoad = useCallback(({ page, pageCount }: { page: number; pageCount: number }) => {
-    sync.current?.record(page, pageCount)
+    sync.current?.open(page, pageCount)
   }, [])
   return { onLoad, onPageChange }
 }
