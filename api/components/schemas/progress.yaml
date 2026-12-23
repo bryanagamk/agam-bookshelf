@@ -33,7 +33,7 @@ ReadingProgress:
     status:
       $ref: '#/ReadingStatus'
     client_updated_at:
-      description: Client clock of the write that produced this state (last-write-wins key).
+      description: Client clock of the write that produced this state (last-write-wins key), or the server time if that clock was more than 1 minute ahead.
       type:
         - string
         - "null"
@@ -55,6 +55,9 @@ ProgressUpdate:
     * **Last-write-wins:** the write is applied only if `client_updated_at` is strictly newer than
       the stored `client_updated_at`; otherwise nothing changes and the stored state is returned with
       `applied: false`.
+    * **Clock ahead:** a `client_updated_at` more than 1 minute ahead of the server clock is replaced by
+      the server time, so that a device with a wrong clock cannot block the others. Up to 1 minute
+      ahead it is used as sent. The rule above then compares the resulting time.
     * **Status:** if `status` is sent, it is stored as-is (manual choice, e.g. from the detail page).
       If omitted (position-only sync from the reader) the server derives it from the new percentage:
       `finished` when `percentage ≥ 99`, else `reading` when `percentage > 0`, else `unread` — except
