@@ -178,6 +178,46 @@ func TestMigrateCanRebuildParentTable(t *testing.T) {
 	}
 }
 
+// The real migrations must work on a database that has data since 0001.
+func TestMigrateExistingData(t *testing.T) {
+	pool, ctx := migrationPool(t), context.Background()
+	all, err := fs.Sub(embedded, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := fs.ReadFile(all, "0001_init.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrate(ctx, pool, files("0001_init.sql", string(first)), discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(`INSERT INTO users (id, email, display_name, password_hash, role) VALUES (1, 'a', 'A', 'ha', 'admin'), (2, 'b', 'B', 'hb', 'reader');
+		INSERT INTO sessions (id, user_id, expires_at) VALUES ('s', 2, '2030-01-01');
+		INSERT INTO shelves (user_id, name) VALUES (2, 'Favorit');`); err != nil {
+		t.Fatal(err)
+	}
+	for range 2 { // idempotent
+		if err := migrate(ctx, pool, all, discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const users = "SELECT id || email || display_name || password_hash || role || password_change_suggested AS name FROM users ORDER BY id"
+	if got := names(t, pool, users); got != "1aAhaadmin0 2bBhbreader0" {
+		t.Errorf("users: %s", got)
+	}
+	if got := names(t, pool, "SELECT id || name AS name FROM (SELECT s.id, h.name FROM sessions s JOIN shelves h USING (user_id))"); got != "sFavorit" {
+		t.Errorf("rows of the user: %q", got)
+	}
+	// New users too, unless the writer says otherwise.
+	if _, err := pool.Exec("INSERT INTO users (id, email, password_hash) VALUES (3, 'c', 'hc')"); err != nil {
+		t.Fatal(err)
+	}
+	if got := names(t, pool, "SELECT password_change_suggested AS name FROM users WHERE id = 3"); got != "0" {
+		t.Errorf("default = %s, want 0", got)
+	}
+}
+
 func TestOpenConcurrentlyAppliesOnce(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "x.db")
 	dir, err := fs.Sub(embedded, "migrations")
