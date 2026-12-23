@@ -1,5 +1,7 @@
 import { delay, http, HttpResponse } from 'msw'
+import { MOCK_SAMPLE_PDF_URL } from '@/mocks/handlers'
 import type { Book } from '@/features/book/book'
+import type { BookDetail } from '@/features/book/queries'
 
 const SCENARIO_KEY = 'agam.mock.books'
 const SCENARIOS = ['biasa', 'kosong', 'satu', 'banyak', 'gagal'] as const
@@ -110,6 +112,32 @@ const MESSY: Book[] = [
 const WIDE_COVER = 6
 const BROKEN_COVER = 7
 
+const LONG_DESCRIPTION = Array.from(
+  { length: 8 },
+  (_, index) =>
+    `Bagian ${index + 1} membahas cara komunitas merawat naskah, dari pencatatan sederhana sampai pemindaian, beserta kesalahan yang sering terjadi dan biaya yang jarang dihitung sejak awal.`,
+).join('\n\n')
+
+/** Buku 2 berdeskripsi sangat panjang; buku 3 hampir tanpa metadata. */
+function detail(item: Book): BookDetail {
+  const bare = item.id === 3
+  const marked = item.progress ? item.id : 0
+  return {
+    ...item,
+    description: bare
+      ? ''
+      : item.id === 2
+        ? LONG_DESCRIPTION
+        : `${item.title} mengikuti orang-orang yang hidupnya berubah oleh laut, pasar, dan surat yang datang terlambat. Ditulis dengan bahasa yang tenang dan penuh detail keseharian.`,
+    isbn: bare ? '' : `97860200${String(item.id).padStart(5, '0')}`,
+    publisher: bare ? '' : 'Pustaka Pesisir',
+    file_size_bytes: item.page_count * 31_000,
+    file_sha256: String(item.id).padStart(64, '0'),
+    my_annotation_counts: { bookmarks: marked, highlights: marked * 3, notes: marked },
+    my_shelf_ids: [],
+  }
+}
+
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => book(from + index))
 const PALETTES = [
@@ -177,7 +205,69 @@ export function catalogHandlers() {
     }
   }
 
+  const find = (id: unknown) => books.find((item) => item.id === Number(id))
+  const missing = () =>
+    HttpResponse.json(
+      { error: { code: 'not_found', message: 'Data tidak ditemukan.' } },
+      { status: 404 },
+    )
+
   return [
+    http.get('*/api/books/:bookId', ({ params }) => {
+      if (!/^\d+$/.test(String(params.bookId))) return
+      const item = find(params.bookId)
+      return item ? HttpResponse.json(detail(item)) : missing()
+    }),
+    http.get('*/api/books/:bookId/file', async ({ params, request }) => {
+      // Reader memakai handler bawaan.
+      if (new URL(request.url).searchParams.get('disposition') !== 'attachment') return
+      const item = find(params.bookId)
+      if (!item) return missing()
+      const pdf = await fetch(MOCK_SAMPLE_PDF_URL)
+      const name = encodeURIComponent(`${item.title}.pdf`)
+      return new HttpResponse(await pdf.arrayBuffer(), {
+        headers: {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': `attachment; filename*=UTF-8''${name}`,
+        },
+      })
+    }),
+    http.put('*/api/books/:bookId/progress', async ({ params, request }) => {
+      const item = find(params.bookId)
+      if (!item) return missing()
+      const change = (await request.json()) as Partial<NonNullable<Book['progress']>>
+      item.progress = {
+        book_id: item.id,
+        page: 1,
+        percentage: 0,
+        status: 'unread',
+        ...item.progress,
+        ...change,
+        client_updated_at: change.client_updated_at!,
+        updated_at: change.client_updated_at!,
+      }
+      return HttpResponse.json({ ...item.progress, applied: true })
+    }),
+    http.get('*/api/books/:bookId/delete-impact', ({ params }) => {
+      const item = find(params.bookId)
+      if (!item) return missing()
+      const counts = detail(item).my_annotation_counts
+      return HttpResponse.json({
+        book_id: item.id,
+        annotation_count: counts.bookmarks + counts.highlights + counts.notes,
+        bookmark_count: counts.bookmarks,
+        highlight_count: counts.highlights,
+        note_count: counts.notes,
+        affected_user_count: item.progress ? 2 : 0,
+        shelf_count: item.progress ? 1 : 0,
+      })
+    }),
+    http.delete('*/api/books/:bookId', ({ params }) => {
+      const item = find(params.bookId)
+      if (!item) return missing()
+      books.splice(books.indexOf(item), 1)
+      return new HttpResponse(null, { status: 204 })
+    }),
     http.get('*/api/books/continue-reading', ({ request }) => {
       const limit = Number(new URL(request.url).searchParams.get('limit') ?? 12)
       const items = books.filter((item) => item.progress?.status === 'reading')
