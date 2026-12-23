@@ -108,7 +108,10 @@ func (h handlers) changePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	err := h.Auth.ChangePassword(r.Context(), body.Current, body.New)
+	var locked *auth.LockedError
 	switch {
+	case errors.As(err, &locked):
+		writeLocked(w, locked, "Password saat ini terlalu sering salah.")
 	case errors.Is(err, auth.ErrInvalidCredentials):
 		httpx.WriteValidationError(w, map[string]string{"current_password": "password saat ini salah"})
 	case err != nil:
@@ -135,15 +138,20 @@ func (h handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var locked *auth.LockedError
 	switch {
 	case errors.As(err, &locked):
-		seconds := locked.Seconds()
-		w.Header().Set("Retry-After", strconv.Itoa(seconds))
-		httpx.WriteErrorDetails(w, http.StatusTooManyRequests, "rate_limited",
-			fmt.Sprintf("Terlalu banyak percobaan login. Coba lagi dalam %d menit.", (seconds+59)/60),
-			map[string]int{"retry_after_seconds": seconds})
+		writeLocked(w, locked, "Terlalu banyak percobaan login.")
 	case errors.Is(err, auth.ErrNoUser), errors.Is(err, sql.ErrNoRows):
 		// The user was deleted after the session was checked.
 		auth.WriteUnauthorized(w)
 	default:
 		httpx.WriteInternalError(w, r, h.Logger, err)
 	}
+}
+
+// writeLocked answers 429. reason is a sentence for the user.
+func writeLocked(w http.ResponseWriter, locked *auth.LockedError, reason string) {
+	seconds := locked.Seconds()
+	w.Header().Set("Retry-After", strconv.Itoa(seconds))
+	httpx.WriteErrorDetails(w, http.StatusTooManyRequests, "rate_limited",
+		fmt.Sprintf("%s Coba lagi dalam %d menit.", reason, (seconds+59)/60),
+		map[string]int{"retry_after_seconds": seconds})
 }

@@ -398,6 +398,24 @@ export const mockOperations: MockOperation[] = [
             }
           }
         }
+      },
+      {
+        "status": 429,
+        "contentType": "application/json",
+        "headers": {
+          "Retry-After": "900"
+        },
+        "examples": {
+          "locked": {
+            "error": {
+              "code": "rate_limited",
+              "message": "Password saat ini terlalu sering salah. Coba lagi dalam 15 menit.",
+              "details": {
+                "retry_after_seconds": 900
+              }
+            }
+          }
+        }
       }
     ]
   },

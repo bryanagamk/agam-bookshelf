@@ -169,6 +169,17 @@ me-password:
       Verifies `current_password`, stores the new argon2id hash and **revokes all other sessions**
       of the user (the current session stays valid). Clears `password_change_suggested`. A wrong current password is a `422`
       (not `401`, so the FE does not log the user out).
+
+      Wrong current passwords are counted **per user**, over all sessions: after 5 within 15 minutes
+      this operation is locked for 15 minutes and every valid request (even with the correct password)
+      gets `429` + `Retry-After`. The user stays logged in, and `login` is not locked. A successful
+      change resets the count.
+    x-rate-limit:
+      bucket: password_change_failures
+      limit: 5
+      window_seconds: 900
+      key: user
+      counts: failed_attempts_only
     requestBody:
       required: true
       content:
@@ -196,3 +207,19 @@ me-password:
             examples:
               wrongCurrent:
                 $ref: ../components/examples/users.yaml#/ErrorWrongCurrentPassword
+      '429':
+        description: Password change locked after 5 wrong current passwords (15 minutes). The session stays valid.
+        headers:
+          Retry-After:
+            description: Seconds until the lock expires.
+            schema:
+              type: integer
+              minimum: 1
+            example: 900
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              locked:
+                $ref: ../components/examples/users.yaml#/ErrorPasswordChangeLocked

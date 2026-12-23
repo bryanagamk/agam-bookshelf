@@ -108,6 +108,11 @@ export interface paths {
          * @description Verifies `current_password`, stores the new argon2id hash and **revokes all other sessions**
          *     of the user (the current session stays valid). Clears `password_change_suggested`. A wrong current password is a `422`
          *     (not `401`, so the FE does not log the user out).
+         *
+         *     Wrong current passwords are counted **per user**, over all sessions: after 5 within 15 minutes
+         *     this operation is locked for 15 minutes and every valid request (even with the correct password)
+         *     gets `429` + `Retry-After`. The user stays logged in, and `login` is not locked. A successful
+         *     change resets the count.
          */
         patch: operations["changeMyPassword"];
         trace?: never;
@@ -1799,6 +1804,7 @@ export interface components {
         };
         /**
          * @description Too many requests. Login: 5 failed attempts per IP → locked 15 minutes.
+         *     Password change: 5 wrong current passwords per user → locked 15 minutes.
          *     Uploads & import: 30 requests/minute per user. `Retry-After` gives the wait in seconds.
          */
         RateLimited: {
@@ -2178,6 +2184,20 @@ export interface operations {
             /** @description Validation failed or wrong current password. */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Password change locked after 5 wrong current passwords (15 minutes). The session stays valid. */
+            429: {
+                headers: {
+                    /**
+                     * @description Seconds until the lock expires.
+                     * @example 900
+                     */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {

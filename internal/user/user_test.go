@@ -225,6 +225,32 @@ func TestChangePassword(t *testing.T) {
 	}
 }
 
+func TestChangePasswordLock(t *testing.T) {
+	a := newAPI(t)
+	cookie, other := a.login("siti@example.com", password), a.login("siti@example.com", password)
+	change := func(current string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		return a.do("PATCH", "me/password", fmt.Sprintf(`{"current_password":%q,"new_password":"lebih-rahasia-456"}`, current), cookie)
+	}
+	for i := range 5 {
+		if rec := change("wrong", cookie); rec.Code != 422 {
+			t.Fatalf("attempt %d: %d %s", i+1, rec.Code, rec.Body)
+		}
+	}
+	for _, c := range []*http.Cookie{cookie, other} {
+		rec := change(password, c)
+		var retry int
+		if _, err := fmt.Sscan(rec.Header().Get("Retry-After"), &retry); err != nil || retry < 890 || retry > 900 {
+			t.Errorf("Retry-After = %q", rec.Header().Get("Retry-After"))
+		}
+		wantJSON(t, rec, 429, fmt.Sprintf(`{"error":{"code":"rate_limited",
+			"message":"Password saat ini terlalu sering salah. Coba lagi dalam 15 menit.","details":{"retry_after_seconds":%d}}}`, retry))
+		if rec := a.do("GET", "me", "", c); rec.Code != 200 {
+			t.Errorf("the user is logged out: %d", rec.Code)
+		}
+	}
+	a.login("siti@example.com", password) // logins are not locked
+}
+
 func TestDeletedUser(t *testing.T) {
 	a := newAPI(t)
 	cookie := a.login("siti@example.com", password)

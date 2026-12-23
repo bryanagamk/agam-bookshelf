@@ -131,6 +131,7 @@ Declared on operations as `x-rate-limit: {bucket, limit, window_seconds, key}` a
 | Bucket | Operations | Limit |
 | :--- | :--- | :--- |
 | `login_failures` | `login` | 5 **failed** attempts per client IP → IP locked 15 min (all attempts get `429` while locked). |
+| `password_change_failures` | `changeMyPassword` | 5 **wrong current passwords** per user, over all sessions → password change locked 15 min (valid requests get `429` while locked). The user stays logged in and `login` is not locked. A successful change resets the count. |
 | `uploads` | `createUpload`, `completeUpload` (shared bucket) | 30 requests / minute / user. Each file costs **2 requests** (init + complete) → ≈ 15 files/min. AB-027 must honour `Retry-After` on `429` (pause the queue and resume) rather than failing files. |
 | `import` | `importAnnotations` (dry-run and real) | 30 requests / minute / user. |
 
