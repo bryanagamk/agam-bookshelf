@@ -285,7 +285,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 - **Tampilan diperiksa pemilik per kelompok** lewat link pratinjau di iPhone. Tiket UI baru di-merge setelah kelompoknya disetujui:
   - **Kelompok 1, katalog dan akun:** AB-024, AB-025, AB-026, AB-029, AB-030. Disetujui pemilik 2026-12-23.
   - **Kelompok 2, kelola buku (admin):** AB-027, AB-028. Disetujui pemilik 2026-12-23.
-  - **Kelompok 3, reader dan anotasi:** AB-031, AB-032, AB-033, AB-034, AB-035.
+  - **Kelompok 3, reader dan anotasi:** AB-031, AB-032, AB-033, AB-034, AB-035. Disetujui pemilik 2026-12-23.
 - **Review:** hasil agent reviewer dicatat di deskripsi PR, menggantikan status `agent-review`.
 - **AB-032** baru `Done` setelah daftar uji di iPhone dan Android milik pemilik lolos.
 
@@ -421,7 +421,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-028 · UI edit metadata + Fetch Info (admin)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Form edit metadata (penulis & tag multi-input dengan autocomplete, seri + nomor urut), ganti cover, tombol **Fetch Info** dengan pilihan field yang ingin diterapkan, hapus buku dengan dialog yang menampilkan **dampak penghapusan** (jumlah anotasi, user terdampak, shelf) dari `delete-impact`. |
 | **DoD** | • Peringatan perubahan belum disimpan saat meninggalkan halaman.<br>• Fetch Info tidak menimpa field tanpa konfirmasi user.<br>• Dialog hapus menampilkan angka dampak dan meminta user mengetik judul buku untuk konfirmasi jika ada anotasi. |
 
@@ -442,21 +442,21 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-031 · Sinkronisasi progres baca (FE)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-011 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-011 · **Status** `Done` |
 | **Deskripsi** | Halaman `/read/:bookId`. Hook `useProgressSync`: debounce 5 detik dan kirim saat ganti halaman, flush via `sendBeacon` pada `pagehide`/`visibilitychange`, resume ke halaman terakhir, antrian offline sederhana. |
 | **DoD** | • Device B melanjutkan dari posisi device A.<br>• Maksimal 1 request per 5 detik.<br>• Progres tidak hilang saat tab ditutup. |
 
 #### AB-032 · Highlight engine (text selection → rect)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-011, AB-041 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-011, AB-041 · **Status** `Done` |
 | **Deskripsi** | Pendekatan seleksi mobile mengikuti hasil spike AB-041. Modul di `web/src/features/annotations/engine`: ubah seleksi teks pada text layer menjadi `{page, quote, rects}` dengan rect **dinormalisasi 0–1** (gabungkan rect per baris, dukung seleksi lintas baris), render layer highlight di slot overlay per halaman dengan 4 warna, hit-testing klik pada highlight. Deteksi halaman tanpa text layer (PDF scan). Dikembangkan dengan state lokal tanpa API. |
 | **DoD** | • Posisi highlight tepat di semua zoom, tema, dan ukuran layar (test visual / snapshot).<br>• Seleksi lintas baris menghasilkan rect rapi tanpa tumpang tindih.<br>• Bekerja dengan seleksi sentuh di mobile.<br>• Halaman tanpa teks menampilkan info "tidak bisa di-highlight". |
 
 #### AB-033 · UI bookmark, highlight & notes di reader
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-032 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-032 · **Status** `Done` |
 | **Deskripsi** | Toggle bookmark di toolbar (label opsional). Menu di bawah layar setelah seleksi: tombol **Tandai** dengan warna terakhir (D30), tambah note, salin; warna dan visibilitas publik diatur setelah highlight dibuat. Klik highlight untuk ubah warna, edit/hapus note, atau hapus highlight. Tambah note halaman. Panel samping dengan tab *Bookmark* dan *Highlight & Notes* (urut per halaman, klik untuk lompat). Render Markdown note yang aman (tanpa HTML mentah). Integrasi ke API AB-021 dengan optimistic update. |
 | **DoD** | • Semua aksi CRUD tersimpan dan muncul kembali setelah reload.<br>• Panel bisa dipakai di mobile (bottom sheet) dan desktop (sidebar).<br>• Markdown note tersanitasi (test XSS). |
 
@@ -553,12 +553,12 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | Done |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | Done |
 | AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | Done |
-| AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Review |
+| AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | Done |
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | Done |
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | Done |
-| AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Review |
-| AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Review |
-| AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | In Review |
+| AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | Done |
+| AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | Done |
+| AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | Done |
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | In Review |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | In Review |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | To Do |
@@ -749,3 +749,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-038 (dugaan dari review AB-035) | Bila perangkat lain membaca lebih jauh selagi tautan anotasi terbuka, tab itu tidak memberi tahu. "Kembali ke hlm. N" lalu menyimpan posisi yang lebih lama. |
 | AB-038 (dari AB-031) | Di sinyal lemah, halaman yang gagal dimuat tidak dicoba lagi sendiri bila browser tidak mengirim event `online` atau koneksi masih gagal beberapa detik sesudahnya. Peringatan dan tombol "Muat ulang" tetap tampil dan berfungsi. Coba lagi berkala dan saat tab ditampilkan selama masih ada bagian yang gagal. |
 | AB-039 (dari #44) | Hashing berkas SPA saat mulai menaikkan memori idle server ±10 MB (±30 MB). Litestream ±49 MB, jadi target idle 20–60 MB perlu diukur ulang di Railway. |
+| AB-038 (dari review #42) | Menu yang dimuat belakangan: pesan "Menu gagal dimuat" masih muncul walau menunya sudah dibatalkan; tanda memuat tertinggal bila halaman digulir dan bergeser 8 px di 390 px untuk ShelfMenu dan OwnerMenu; pesannya perlu "atau muat ulang halaman ini"; abaikan `event.repeat` pada Enter; `ui/dropdown-menu` jangan diimpor langsung dari halaman (belum ada aturan lint). |
