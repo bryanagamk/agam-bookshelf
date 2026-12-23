@@ -400,7 +400,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-025 · UI katalog & pencarian
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Grid/list (awalnya grid, pilihan tersimpan), sorting, search debounce 300 ms tersinkron ke URL, filter penulis/tag/seri, infinite scroll, badge progres, bagian "Lanjutkan membaca". |
 | **DoD** | • State pencarian bertahan saat refresh.<br>• Cover memakai lazy-load dan placeholder.<br>• Empty state dan error state tersedia. |
 
@@ -550,7 +550,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | Done |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | In Review |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | Done |
-| AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | In Review |
+| AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | Done |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Review |
 | AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | In Review |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Progress |
