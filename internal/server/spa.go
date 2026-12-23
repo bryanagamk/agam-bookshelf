@@ -1,10 +1,12 @@
 package server
 
 import (
+	"io"
 	"io/fs"
 	"net/http"
 	"path"
 	"strings"
+	"time"
 )
 
 // staticExts are extensions of static files. A missing path with one of these
@@ -18,13 +20,18 @@ var staticExts = map[string]bool{
 	".ico": true, ".webp": true, ".avif": true, ".bmp": true,
 	".woff": true, ".woff2": true, ".ttf": true, ".otf": true, ".eot": true,
 	".pdf": true, ".bcmap": true, ".pfb": true,
+	".gz": true, ".br": true, // the precompressed copies have no URL of their own
 }
 
 // spaHandler serves static files from fsys and falls back to index.html for
 // any path that is not a file (client-side routes such as /books/42).
 // Missing files under assets/ or with a static extension return 404.
+//
+// Text files are sent compressed when the build made compressed copies of them
+// (see static.go). This is only for the public files of the SPA: API answers are
+// never compressed, because they hold session data (BREACH).
 func spaHandler(fsys fs.FS) http.Handler {
-	files := http.FileServerFS(fsys)
+	files := indexStatic(fsys)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			w.Header().Set("Allow", "GET, HEAD")
@@ -33,35 +40,53 @@ func spaHandler(fsys fs.FS) http.Handler {
 		}
 
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
-		if name != "" && name != "index.html" {
-			if info, err := fs.Stat(fsys, name); err == nil && !info.IsDir() {
-				if strings.HasPrefix(name, "assets/") {
-					// Vite emits content-hashed file names under assets/.
-					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-				}
-				files.ServeHTTP(w, r)
+		file, ok := files[name]
+		switch {
+		case ok && strings.HasPrefix(name, "assets/"):
+			// Vite emits content-hashed file names under assets/.
+			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+		case ok && name != "index.html":
+		case strings.HasPrefix(name, "assets/") || staticExts[strings.ToLower(path.Ext(name))]:
+			http.NotFound(w, r)
+			return
+		default:
+			name = "index.html"
+			if file, ok = files[name]; !ok {
+				http.Error(w, "index.html not found", http.StatusInternalServerError)
 				return
 			}
-			if strings.HasPrefix(name, "assets/") || staticExts[strings.ToLower(path.Ext(name))] {
-				http.NotFound(w, r)
-				return
-			}
+			w.Header().Set("Cache-Control", "no-cache")
 		}
-
-		serveIndex(w, r, fsys)
+		serveStatic(w, r, fsys, name, file)
 	})
 }
 
-func serveIndex(w http.ResponseWriter, r *http.Request, fsys fs.FS) {
-	data, err := fs.ReadFile(fsys, "index.html")
+func serveStatic(w http.ResponseWriter, r *http.Request, fsys fs.FS, name string, file staticFile) {
+	v := file.identity
+	h := w.Header()
+	if len(file.compressed) > 0 {
+		h.Add("Vary", "Accept-Encoding") // also on uncompressed and 304 answers
+		v = file.negotiate(r.Header.Values("Accept-Encoding"))
+	}
+	f, err := fsys.Open(v.path)
 	if err != nil {
-		http.Error(w, "index.html not found", http.StatusInternalServerError)
+		http.Error(w, "file not readable", http.StatusInternalServerError)
 		return
 	}
-	w.Header().Set("Content-Type", "text/html; charset=utf-8")
-	w.Header().Set("Cache-Control", "no-cache")
-	if r.Method == http.MethodHead {
+	defer func() { _ = f.Close() }()
+	content, ok := f.(io.ReadSeeker) // true for embed.FS, os.DirFS and fstest.MapFS
+	if !ok {
+		http.Error(w, "file not readable", http.StatusInternalServerError)
 		return
 	}
-	_, _ = w.Write(data)
+	if ct := compressible[strings.ToLower(path.Ext(name))]; ct != "" {
+		h.Set("Content-Type", ct) // of the original, never sniffed from compressed bytes
+	}
+	h.Set("ETag", v.etag)
+	if v.encoding != "" {
+		h.Set("Content-Encoding", v.encoding)
+		w = &sizedWriter{ResponseWriter: w, size: v.size}
+	}
+	// No modification time: embedded files have none, the ETag does the work.
+	http.ServeContent(w, r, name, time.Time{}, content)
 }

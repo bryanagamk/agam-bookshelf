@@ -226,7 +226,7 @@ func TestAuthenticateAppliesToAPIOnly(t *testing.T) {
 		t.Errorf("authenticated: status %d, calls %d", rec.Code, calls)
 	}
 
-	// Without an authenticator (production until AB-013) nobody gets in.
+	// Without an authenticator nobody gets in.
 	h = newRouter(testSPA(), &app.Deps{Logger: d.Logger}, register)
 	r := httptest.NewRequest(http.MethodGet, "/api/books", nil)
 	r.Header.Set("X-Dev-User", "1:admin")

@@ -60,10 +60,29 @@ function Button({
     className: cn(buttonVariants({ variant, size, className })),
   }
 
+  const spinner = (
+    <LoaderCircleIcon aria-hidden className="motion-safe:animate-spin" />
+  )
+  const keepsLabel = !(loading && size?.startsWith("icon"))
+
   if (asChild) {
+    const child = children as React.ReactElement<React.ComponentProps<"a">>
     return (
-      <Slot.Root {...shared} onClick={onClick} {...props}>
-        {children}
+      <Slot.Root
+        {...shared}
+        aria-busy={loading || undefined}
+        aria-disabled={loading || undefined}
+        onClick={loading ? undefined : onClick}
+        {...props}
+      >
+        {loading
+          ? React.cloneElement(
+              child,
+              { onClick: (event) => event.preventDefault() },
+              spinner,
+              keepsLabel && child.props.children
+            )
+          : child}
       </Slot.Root>
     )
   }
@@ -81,10 +100,8 @@ function Button({
       }}
       {...props}
     >
-      {loading && (
-        <LoaderCircleIcon aria-hidden className="motion-safe:animate-spin" />
-      )}
-      {loading && size?.startsWith("icon") ? null : children}
+      {loading && spinner}
+      {keepsLabel && children}
     </button>
   )
 }

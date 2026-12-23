@@ -89,8 +89,8 @@ CoverStatus:
     Outcome of the cover object of the upload session (cover problems never fail the upload):
     * `ok` — cover stored; `book.cover_url` is set.
     * `missing` — no cover was requested, or it was requested but never PUT; `cover_url: null`.
-    * `invalid` — cover object > 2 MB or does not start with the JPEG magic bytes `FF D8 FF`;
-      it was deleted and the book was created with `cover_url: null`.
+    * `invalid` — cover object > 2 MB, not an intact JPEG, or more than 1.5 million pixels
+      (width × height); it was deleted and the book was created with `cover_url: null`.
 
     For `skipped_duplicate` the value describes the uploaded cover (which is discarded either way);
     the existing book's cover is unchanged.

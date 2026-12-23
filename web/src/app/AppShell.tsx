@@ -1,5 +1,6 @@
 import { ChevronsUpDown } from 'lucide-react'
 import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { deferMenu } from '@/components/deferred'
 import { Button } from '@/components/ui/button'
 import {
   Sidebar,
@@ -17,10 +18,17 @@ import {
   SidebarTrigger,
 } from '@/components/ui/sidebar'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { PasswordSuggestion } from '@/features/auth/PasswordSuggestion'
+import { SidebarShelves } from '@/features/shelves/SidebarShelves'
 import { cn } from '@/lib/utils'
 import { adminHub, adminNav, mainNav, profileNav, type NavItem } from './nav'
 import { useSidebarState } from './sidebar-state'
-import { UserAvatar, UserMenu, UserSummary } from './UserMenu'
+import { UserAvatar, UserSummary } from './UserSummary'
+
+const UserMenu = deferMenu(async () => (await import('./UserMenu')).UserMenu, {
+  className: 'w-60',
+  align: 'end',
+})
 
 /**
  * Kerangka semua halaman kecuali login dan reader. Mulai 768px: sidebar inset (konten di panel
@@ -39,8 +47,10 @@ export function AppShell() {
         </SidebarHeader>
         <SidebarContent asChild>
           <nav aria-label="Navigasi utama">
-            <SidebarList items={mainNav} />
+            {/* Selagi sidebar terbuka, rak yang sedang dibuka disorot di daftarnya sendiri. */}
+            <SidebarList items={mainNav.map((item) => (open ? { ...item, end: true } : item))} />
             {isAdmin && <SidebarList items={adminNav} label="Kelola" />}
+            <SidebarShelves />
           </nav>
         </SidebarContent>
         <SidebarFooter>
@@ -74,6 +84,7 @@ export function AppShell() {
 
       <SidebarInset id="main" tabIndex={-1} className="min-w-0 outline-none">
         <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:py-8 lg:px-10 lg:py-10">
+          <PasswordSuggestion />
           <Outlet />
         </div>
       </SidebarInset>
@@ -100,8 +111,7 @@ function Brand({ className }: { className?: string }) {
 
 function useIsActive() {
   const { pathname } = useLocation()
-  return ({ to, end }: NavItem) =>
-    pathname === to || (!end && pathname.startsWith(`${to}/`))
+  return ({ to, end }: NavItem) => pathname === to || (!end && pathname.startsWith(`${to}/`))
 }
 
 function SidebarList({ items, label }: { items: NavItem[]; label?: string }) {

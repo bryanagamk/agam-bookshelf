@@ -1,5 +1,5 @@
 import type { toast as SonnerToast } from 'sonner'
-import { announceAssertively } from './toast-announcer'
+import { announceAssertively, clearAnnouncement } from './toast-announcer'
 
 /**
  * sonner dimuat terpisah dari bundle awal (lihat Toaster.tsx). Notifikasi yang muncul sebelum ia
@@ -24,6 +24,9 @@ export const toast = {
     const text = <span aria-live="off">{message}</span>
     void ready.then((sonner) => sonner.error(text, { duration: 10_000 }))
   },
-  /** Menutup semua notifikasi. */
-  dismiss: () => void ready.then((sonner) => sonner.dismiss()),
+  /** Menutup semua notifikasi, juga yang sedang dibacakan. */
+  dismiss: () => {
+    clearAnnouncement()
+    void ready.then((sonner) => sonner.dismiss())
+  },
 }

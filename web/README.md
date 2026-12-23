@@ -10,10 +10,15 @@ Vite + React + TypeScript + Tailwind, React Router, TanStack Query.
 
 ## Mock
 
-User bawaan adalah Budi (reader). Buka `/?mock_user=admin` untuk menjadi admin di tab itu, dan
-`/?mock_user=budi` untuk kembali. Skenario lain (error, contoh bernama) dipilih per request dengan
+User bawaan adalah Budi (reader). `/?mock_user=admin`, `siti` (kata sandinya masih buatan admin),
+`budi`, atau `keluar` menggantinya di tab itu. Di halaman login, email contoh (mis.
+`admin@example.com`) memilih usernya; kata sandi `salah` selalu ditolak, dan setelah lima kali login
+terkunci sampai halaman dimuat ulang. Skenario lain (error, contoh bernama) dipilih per request dengan
 header `x-mock-status` / `x-mock-example`, lihat [`api/README.md`](../api/README.md).
 Contoh semua komponen dasar ada di `/_komponen` (hanya dev).
+
+Isi katalog dipilih dengan `/?mock_books=`: `biasa` (60 buku, sengaja tidak rapi), `kosong`, `satu`,
+`banyak` (600), atau `gagal` (halaman kedua gagal sampai "Coba lagi" ditekan).
 
 ## Menambah halaman
 
@@ -40,7 +45,17 @@ useQuery({
 
 `unwrap` melempar `ApiError`; bercabanglah pada `error.code` dan tampilkan `errorMessage(error)`.
 401 dengan `code: unauthorized` otomatis mengarah ke `/login?next=…`. 401 lain (mis.
-`invalid_credentials`) tidak. Setelah login, tujuan yang aman dibaca dengan `returnPath()`.
+`invalid_credentials`) tidak, begitu juga 401 dari request yang dimulai sebelum login terakhir.
+
+Cookie sesi dipakai bersama semua tab, jadi `connectSession` menjaga satu user per tab tanpa kode
+tambahan di halaman: bila akun berganti di tab lain, cache dibuang dan halaman dipasang ulang untuk
+user yang baru; request yang mengubah data dari tab usang dan respons milik sesi sebelumnya ditolak
+dengan `code: session_changed`. Ini hanya berlaku untuk panggilan lewat `api`; `sendBeacon` atau
+`fetch` langsung harus memanggil `confirmSession` sendiri.
+
+Semua route di dalam `RequireUser` (lihat `src/app/routes.tsx`) baru tampil setelah user diketahui,
+jadi `useCurrentUser().data` sudah terisi di sana. Halaman admin dibungkus `RequireAdmin`; keduanya
+ada di `src/features/auth/guards.tsx`.
 
 ## Komponen dan tema
 
@@ -54,9 +69,17 @@ import { Button } from '@/components/ui/button'
 <Button asChild variant="secondary"><Link to="/shelves">Buka rak</Link></Button>
 ```
 
+Tombol aksi di halaman (Masuk, Simpan, Lanjutkan, Kembali ke katalog) memakai `rounded-full`; tombol di
+dalam dialog, menu, dan toolbar memakai bentuk bawaannya.
+
 Di atasnya ada pembungkus untuk pola yang berulang, di `src/components`: `TextField` (label,
-petunjuk, error, dan atribut aria), `ConfirmDialog`, `BottomSheet` (sheet ponsel yang bisa ditarik),
+petunjuk, error, dan atribut aria), `PasswordField`, `ConfirmDialog`, `BottomSheet` (sheet ponsel yang bisa ditarik),
 `SkeletonGroup`, `StatusMessage`, `PageHeader`, dan `toast`. Contohnya ada di `/_komponen`.
+
+**Menu.** Kode menu tidak ikut bundle awal. Taruh isinya di file sendiri dan muat lewat
+`deferMenu(…)` (`src/components/deferred.tsx`, contoh: `StatusMenu`); tombolnya tetap
+langsung tampil, dan tekanan sebelum menunya siap tidak hilang. Jangan mengimpor `ui/dropdown-menu`
+atau `ui/tooltip` langsung dari halaman atau `AppShell`.
 
 **Menambah komponen.** `npx shadcn add <nama>` bekerja bila `ui.shadcn.com` bisa diakses. Bila
 diblokir, salin sumbernya dari GitHub:
@@ -120,3 +143,11 @@ Hanya ada di dev server, dengan data contoh dan tanpa API: `/_desain/katalog` (j
 `vite build` **gagal** bila kerangka + salah satu halaman (selain reader) mencapai 200 KB gzip, atau
 bila MSW, data mock, atau `src/app/dev` ikut ter-bundle (`scripts/bundle-budget.ts`). File huruf
 tidak termasuk hitungan itu.
+
+### Katalog
+
+- `/?q=&tag=&author=&series=&sort=` bisa ditautkan dari halaman lain (`features/catalog/catalog-params.ts`).
+- Query buku memakai key berawalan `['books']`; invalidate itu setelah buku atau progres berubah.
+- Tautan ke halaman yang punya `BackLink` memakai `state={fromApp}`, supaya "kembali" mempertahankan
+  filter dan posisi gulir.
+- Sampul selalu lewat `BookCover`: ia menangani buku tanpa sampul, sampul rusak, dan sampul mendatar.

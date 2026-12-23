@@ -1,10 +1,10 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { api } from '@/api/client'
 import { resetMockState } from '@/mocks/handlers'
 import { mockOperations } from '@/mocks/handlers.generated'
@@ -30,36 +30,51 @@ beforeAll(async () => {
 afterEach(() => {
   server.resetHandlers()
   resetMockState()
+  localStorage.clear()
 })
 afterAll(() => server.close())
 
 function renderApp(path: string) {
   const queryClient = createQueryClient()
   const router = createMemoryRouter(routes, { initialEntries: [path] })
-  const disconnect = connectSession(router, queryClient)
+  onTestFinished(connectSession(router, queryClient))
   render(
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  return { router, queryClient, disconnect }
+  return { router, queryClient }
 }
+
+const getMe = mockOperations.find((op) => op.operationId === 'getMe')!
+const admin = getMe.responses[0]!.examples.admin as Record<string, unknown>
 
 describe('routes', () => {
   it.each([
     ['/', 'Katalog'],
-    ['/books/1', 'Detail buku'],
-    ['/books/1/edit', 'Edit buku'],
+    ['/books/1', 'Clean Architecture'],
     ['/shelves', 'Rak'],
-    ['/shelves/1', 'Isi rak'],
+    ['/shelves/1', 'Favorit'],
     ['/annotations', 'Anotasi'],
-    ['/admin', 'Kelola'],
-    ['/admin/upload', 'Unggah buku'],
-    ['/admin/users', 'Pengguna'],
     ['/profile', 'Profil'],
     ['/login', 'Masuk'],
     ['/tidak/ada', 'Halaman tidak ditemukan'],
   ])('%s shows "%s"', async (path, heading) => {
+    renderApp(path)
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
+    await waitFor(() => expect(document.title).toBe(`${heading} · Agam Bookshelf`))
+  })
+
+  it.each([
+    ['/books/1/edit', 'Edit buku'],
+    ['/admin', 'Kelola'],
+    ['/admin/upload', 'Unggah buku'],
+    ['/admin/users', 'Pengguna'],
+  ])('%s shows "%s" to admins only', async (path, heading) => {
+    renderApp(path)
+    expect(await screen.findByRole('heading', { level: 1, name: 'Khusus admin' })).toBeTruthy()
+    cleanup()
+    server.use(http.get('*/api/auth/me', () => HttpResponse.json(admin)))
     renderApp(path)
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
     await waitFor(() => expect(document.title).toBe(`${heading} · Agam Bookshelf`))
@@ -80,8 +95,6 @@ describe('routes', () => {
   })
 
   it('shows admin links to admins', async () => {
-    const getMe = mockOperations.find((op) => op.operationId === 'getMe')!
-    const admin = getMe.responses[0]!.examples.admin as Record<string, unknown>
     server.use(http.get('*/api/auth/me', () => HttpResponse.json(admin)))
     renderApp('/')
     const link = await screen.findByRole('link', { name: 'Pengguna' })
@@ -105,6 +118,31 @@ describe('account menu', () => {
 
     await user.click(screen.getByRole('menuitem', { name: 'Profil' }))
     await waitFor(() => expect(router.state.location.pathname).toBe('/profile'))
+  })
+})
+
+describe('logout', () => {
+  it('goes to login and clears the cache', async () => {
+    const user = userEvent.setup()
+    const { router, queryClient } = renderApp('/shelves')
+    await user.click(await screen.findByRole('button', { name: 'Akun Budi' }))
+    queryClient.setQueryData(['rahasia'], 'data user lama')
+    await user.click(await screen.findByRole('menuitem', { name: 'Keluar' }))
+    expect(await screen.findByRole('heading', { level: 1, name: 'Masuk' })).toBeTruthy()
+    expect(router.state.location.search).toBe('')
+    await waitFor(() => expect(queryClient.getQueryData(['rahasia'])).toBeUndefined())
+  })
+})
+
+describe('account switched in another tab', () => {
+  it('removes every cached query of the previous user', async () => {
+    const { queryClient } = renderApp('/shelves')
+    await screen.findByRole('button', { name: 'Akun Budi' })
+    queryClient.setQueryData(['rahasia'], 'data Budi')
+    server.use(http.get('*/api/auth/me', () => HttpResponse.json(admin)))
+    await act(() => queryClient.invalidateQueries({ queryKey: ['auth', 'me'] }))
+    expect(await screen.findByRole('button', { name: 'Akun Admin' })).toBeTruthy()
+    expect(queryClient.getQueryData(['rahasia'])).toBeUndefined()
   })
 })
 

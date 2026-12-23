@@ -1,0 +1,110 @@
+package catalog
+
+import (
+	"cmp"
+	"database/sql"
+	"maps"
+	"net/http"
+	"net/http/httptest"
+	"net/url"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
+	"github.com/bryanagamk/agam-bookshelf/internal/db/dbtest"
+)
+
+// BenchmarkCatalog reports the p50 and p95 latency of requests to a library of
+// 10,000 books (target: p95 below 50 ms), for 1 and 4 parallel clients:
+//
+//	go test -run '^$' -bench Catalog -benchtime 200x ./internal/catalog
+//
+// It is not a test with a limit, because the numbers depend on the machine and
+// its load.
+func BenchmarkCatalog(b *testing.B) {
+	d := dbtest.NewFile(b)
+	seedLibrary(b, d, 10_000)
+	h := newHandler(d)
+	first := decode[page](b, get(b, h, 1, "/books?q=a&limit=24"))
+	common := commonWords(b, d)
+	for _, bm := range []struct{ name, target string }{
+		{"newest", "/books"},
+		{"title", "/books?sort=title"},
+		{"last_read", "/books?sort=last_read"},
+		{"search_1_letter", "/books?q=a"},
+		{"search_1_letter_page_2", "/books?q=a&cursor=" + first.next()},
+		{"search_1_letter_by_newest", "/books?q=a&sort=newest"},
+		{"search_2_letters", "/books?q=ka"},
+		{"search_word", "/books?q=kaba"},
+		{"search_2_words", "/books?q=ka+se"},
+		{"search_many_words", "/books?q=" + url.QueryEscape(strings.Join(strings.Split("abcdefghijklmnopqrstuvwxyz", ""), " "))},
+		{"search_66_words", "/books?q=" + url.QueryEscape(manyWords(66))},
+		{"search_common_letters", "/books?q=" + url.QueryEscape("a k s m p b t d n l r i")},
+		{"search_common_words", "/books?q=" + url.QueryEscape(firstRunes(strings.Join(common[:60], " "), 200))},
+		{"search_common_phrase", "/books?q=" + url.QueryEscape(firstRunes(strings.Join(common[:60], "-"), 200))},
+		{"search_and_filter", "/books?q=a&tag=" + url.QueryEscape(first.Items[0].Tags[0])},
+		{"filter_tag", "/books?sort=title&tag=" + url.QueryEscape(decode[page](b, get(b, h, 1, "/books?limit=1")).Items[0].Tags[0])},
+		{"authors", "/authors?q=a"},
+		{"continue_reading", "/books/continue-reading"},
+	} {
+		for _, clients := range []int{1, 4} {
+			b.Run(bm.name+"/clients="+string(rune('0'+clients)), func(b *testing.B) {
+				var mu sync.Mutex
+				var all []time.Duration
+				var wg sync.WaitGroup
+				for c := range clients {
+					wg.Go(func() {
+						for i := c; i < b.N; i += clients {
+							rec := httptest.NewRecorder()
+							req := request(1, bm.target)
+							start := time.Now()
+							h.ServeHTTP(rec, req)
+							took := time.Since(start)
+							if rec.Code != http.StatusOK {
+								b.Errorf("status %d: %s", rec.Code, rec.Body)
+							}
+							mu.Lock()
+							all = append(all, took)
+							mu.Unlock()
+						}
+					})
+				}
+				wg.Wait()
+				slices.Sort(all)
+				ms := func(q float64) float64 { return float64(all[int(q*float64(len(all)-1))].Microseconds()) / 1000 }
+				b.ReportMetric(ms(0.50), "p50-ms")
+				b.ReportMetric(ms(0.95), "p95-ms")
+				b.ReportMetric(0, "ns/op")
+			})
+		}
+	}
+}
+
+// manyWords returns n different words of two letters.
+func manyWords(n int) string {
+	words := make([]string, n)
+	for i := range words {
+		words[i] = string([]byte{"aeioubdgkl"[i%10], byte('a' + i/10*3)})
+	}
+	return strings.Join(words, " ")
+}
+
+// commonWords returns the words of the descriptions, most frequent first.
+func commonWords(b *testing.B, d *db.DB) []string {
+	count := map[string]int{}
+	err := each(b.Context(), d.Read(), func(rows *sql.Rows) error {
+		var text string
+		err := rows.Scan(&text)
+		for _, w := range strings.Fields(text) {
+			count[w]++
+		}
+		return err
+	}, "SELECT description FROM books")
+	if err != nil {
+		b.Fatal(err)
+	}
+	return slices.SortedFunc(maps.Keys(count), func(x, y string) int { return cmp.Or(count[y]-count[x], strings.Compare(x, y)) })
+}

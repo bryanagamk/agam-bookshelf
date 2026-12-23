@@ -1,6 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { createBrowserRouter } from 'react-router'
-import { setUnauthorizedHandler } from '@/api/client'
+import { setSessionCheck, setUnauthorizedHandler } from '@/api/client'
+import { toast } from '@/components/toast'
+import { confirmSession, currentUserQuery, recheckSession } from '@/features/auth/current-user'
+import { watchSessionMarker } from '@/features/auth/session-marker'
 
 type AppRouter = ReturnType<typeof createBrowserRouter>
 
@@ -25,12 +28,37 @@ export function returnPath(search: string): string {
   return url.pathname + url.search + url.hash
 }
 
-/** Session habis → halaman login, lalu buang cache agar data user lama tidak terlihat user berikutnya. */
+/** State riwayat di `/login`: user tadi masuk lalu sesinya habis, bukan baru datang. */
+export interface LoginState {
+  expired?: boolean
+  /** User baru saja mengganti kata sandinya sendiri, yang mencabut semua sesinya. */
+  passwordChanged?: boolean
+}
+
+/**
+ * Menjaga satu user per tab, untuk semua halaman:
+ * - sesi habis → halaman login, lalu cache dibuang;
+ * - tab lain masuk atau keluar → identitas dimuat ulang (`currentUserQuery` membuang data user lama);
+ * - permintaan yang mengubah data ditahan bila tab ini sudah usang.
+ */
 export function connectSession(router: AppRouter, queryClient: QueryClient): () => void {
-  return setUnauthorizedHandler(() => {
+  const stopChecking = setSessionCheck(() => confirmSession(queryClient))
+  const stopWatching = watchSessionMarker(() => recheckSession(queryClient))
+  const stopHandling = setUnauthorizedHandler(() => {
     // Beberapa request bisa gagal bersamaan; cukup satu redirect.
     const current = router.state.navigation.location ?? router.state.location
     if (current.pathname === LOGIN_PATH) return
-    void router.navigate(loginPath(current), { replace: true }).then(() => queryClient.clear())
+    const state: LoginState = {
+      expired: queryClient.getQueryData(currentUserQuery.queryKey) !== undefined,
+    }
+    toast.dismiss()
+    void router
+      .navigate(loginPath(current), { replace: true, state })
+      .then(() => queryClient.clear())
   })
+  return () => {
+    stopChecking()
+    stopWatching()
+    stopHandling()
+  }
 }

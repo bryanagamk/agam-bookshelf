@@ -37,8 +37,9 @@ export interface paths {
         /**
          * Log in with email + password
          * @description On success sets the `ab_session` cookie (opaque token, 7-day sliding expiry) and returns the
-         *     user. Failed attempts are counted **per client IP**: after 5 failures the IP is locked for
-         *     15 minutes and every attempt (even with correct credentials) gets `429` + `Retry-After`.
+         *     user. Failed attempts are counted **per client IP** (IPv6: per /64 network, because one client
+         *     usually has a whole /64): after 5 failures the IP or network is locked for 15 minutes and every
+         *     attempt (even with correct credentials) gets `429` + `Retry-After`.
          *     The FE 401 interceptor must not redirect on this endpoint (`invalid_credentials`).
          *     Like every mutating request, `login` is subject to the `Origin` check (`403 origin_mismatch`).
          */
@@ -108,6 +109,11 @@ export interface paths {
          * @description Verifies `current_password`, stores the new argon2id hash and **revokes all other sessions**
          *     of the user (the current session stays valid). Clears `password_change_suggested`. A wrong current password is a `422`
          *     (not `401`, so the FE does not log the user out).
+         *
+         *     Wrong current passwords are counted **per user**, over all sessions: after 5 within 15 minutes
+         *     this operation is locked for 15 minutes and every valid request (even with the correct password)
+         *     gets `429` + `Retry-After`. The user stays logged in, and `login` is not locked. A successful
+         *     change resets the count.
          */
         patch: operations["changeMyPassword"];
         trace?: never;
@@ -289,7 +295,9 @@ export interface paths {
          * Read or download the PDF (302 to presigned GET)
          * @description Checks the session, then redirects to a presigned R2 GET URL (TTL 15 minutes) whose
          *     response carries `Content-Disposition: <disposition>; filename="<safe-title>.pdf"`
-         *     (illegal filename characters removed). HTTP Range requests (pdf.js) go straight to R2.
+         *     (illegal filename characters removed). `filename` is always ASCII; if the real name is
+         *     not or contains `%`, `filename*=UTF-8''<percent-encoded name>` (RFC 8187) follows with the real
+         *     one, which browsers prefer. HTTP Range requests (pdf.js) go straight to R2.
          *     Response is `Cache-Control: no-store`.
          */
         get: operations["getBookFile"];
@@ -316,16 +324,21 @@ export interface paths {
         };
         /**
          * Cover image (302 to presigned GET)
-         * @description Redirects to a presigned R2 GET for the cover JPEG. The redirect itself is cacheable by the
-         *     browser (`Cache-Control: private, max-age=600`, shorter than the 15-minute URL TTL); use the
-         *     versioned `cover_url` from `Book` so a replaced cover busts the cache. `404` when the book has
-         *     no cover (UI shows a placeholder).
+         * @description Redirects to a presigned R2 GET for the cover JPEG. Use the versioned `cover_url` from `Book`:
+         *     only if `v` is the version of the **current** cover may the browser cache the redirect
+         *     (`Cache-Control: private, max-age=600`, shorter than the 15-minute URL TTL). With an outdated or
+         *     missing `v` the answer is still the current cover, but with `Cache-Control: no-store`. `404` when
+         *     the book has no cover (UI shows a placeholder).
          */
         get: operations["getBookCover"];
         /**
          * Replace the cover (admin)
          * @description Raw JPEG body (the client converts/resizes to JPEG, max width 600 px). Max 2 MB.
          *     The old cover object is deleted. Returns the book with a new versioned `cover_url`.
+         *
+         *     * `400` — the body did not arrive completely (cut off or too slow).
+         *     * `415` — `Content-Type` is not `image/jpeg`, **or** the content is not an intact JPEG or has
+         *       more than 1.5 million pixels (width × height).
          */
         put: operations["replaceBookCover"];
         post?: never;
@@ -380,9 +393,12 @@ export interface paths {
          *     value. A valid ISBN wins over title and author, so if `title` or `author` is sent without
          *     `isbn`, the **book's ISBN is ignored**. An `isbn` that is sent but not valid is ignored too
          *     (as is the book's): the search then uses title and author, and `query.isbn` is `null`.
-         *     If that leaves neither a valid ISBN nor a usable title → `422 missing_query`, and no
-         *     provider is asked. An empty `candidates` list is a normal 200; `502` only when every active
-         *     provider failed. Never writes to the DB.
+         *     If Open Library finds nothing for title and author, it is asked again without a subtitle or an
+         *     addition such as "(2nd edition)", and then without the author; that last search only returns
+         *     books whose author Open Library does not know. `query` is the search that found the candidates.
+         *     With neither a valid ISBN nor a usable title → `422 missing_query`, and no provider is asked.
+         *     An empty `candidates` list is a normal 200; `502` only when every active provider failed. A
+         *     provider whose repeated search failed counts as failed. Never writes to the DB.
          */
         get: operations["enrichBook"];
         put?: never;
@@ -498,17 +514,20 @@ export interface paths {
          * Finish an upload and create the book (admin)
          * @description The server streams the uploaded PDF object from R2 and:
          *
-         *     1. if the PDF object does not exist yet → `409 upload_incomplete` (session **kept**, retryable);
+         *     1. if the PDF object does not exist yet → `409 upload_incomplete` (session **kept**, retryable).
+         *        The same answer means that the PDF was uploaded again while it was being processed: just call
+         *        `completeUpload` again;
          *     2. checks the actual size (≤ `MAX_UPLOAD_MB`, else `413`) and the magic bytes `%PDF-`
          *        (else `422 invalid_pdf`);
          *     3. rejects PDFs that need a **user password** → `422 password_protected` (owner-password-only
          *        PDFs are accepted), and PDFs with more objects or pages than the server can process →
-         *        `422 pdf_too_complex` (permanent: the same file never succeeds);
+         *        `422 pdf_too_complex` (permanent: the same file never succeeds). A PDF that runs into the time
+         *        or memory limit gets a `5xx` at first, and `422 pdf_too_complex` after 3 such attempts;
          *     4. computes SHA-256; if a book with that hash exists → `200 status: skipped_duplicate` +
          *        `existing_book_id`, and the uploaded objects are deleted. A concurrent upload of the same file
          *        that loses the race on the `UNIQUE(file_sha256)` constraint is also reported as
          *        `skipped_duplicate` (never a 5xx);
-         *     5. validates the cover object, if any (≤ 2 MB and starts with `FF D8 FF`). A missing or invalid
+         *     5. validates the cover object, if any (≤ 2 MB, intact JPEG, ≤ 1.5 million pixels). A missing or invalid
          *        cover **never fails the upload**: the book is created with `cover_url: null` and
          *        `cover_status: missing | invalid`;
          *     6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count, moves objects
@@ -772,8 +791,8 @@ export interface paths {
          * Search my highlights & notes across books ("Semua Anotasi")
          * @description Lists the caller's highlights (with their note) and page notes across all books (AB-023,
          *     AB-035). `q` runs FTS5 over highlight quotes **and** note bodies (a highlight matches when
-         *     its quote or its note matches). Ordering: `bm25` rank when `q` is present, otherwise
-         *     `created_at` descending. `color` only matches highlights (page notes are excluded when
+         *     its quote or its note matches). A `q` with nothing but punctuation matches nothing.
+         *     Ordering: by relevance when `q` is present, otherwise `created_at` descending. `color` only matches highlights (page notes are excluded when
          *     `color` is set). `type=note` returns every note: page notes plus highlights that have a note.
          *     Bookmarks are not included.
          */
@@ -1009,7 +1028,7 @@ export interface components {
         };
         /**
          * Format: email
-         * @description Stored and compared lower-cased.
+         * @description Stored and compared lower-cased and in Unicode normalisation form NFC.
          */
         Email: string;
         LoginRequest: {
@@ -1120,7 +1139,7 @@ export interface components {
             status: components["schemas"]["ReadingStatus"];
             /**
              * Format: date-time
-             * @description Client clock of the write that produced this state (last-write-wins key).
+             * @description Client clock of the write that produced this state (last-write-wins key), or the server time if that clock was more than 1 minute ahead.
              */
             client_updated_at: string | null;
             /**
@@ -1197,6 +1216,11 @@ export interface components {
             authors?: string[];
             tags?: string[];
             series?: string | null;
+            /**
+             * @description Only for a book in a series: a number for a book without one (and without a `series` in the
+             *     same request) → `422 validation_failed`, field `series_index`. If the request removes the
+             *     series, `series_index` is cleared whatever is sent.
+             */
             series_index?: number | null;
             /** @description ISBN-10 or ISBN-13 without hyphens, or empty string. */
             isbn?: string;
@@ -1241,7 +1265,13 @@ export interface components {
             cover_image_url: string | null;
         };
         EnrichResponse: {
-            /** @description The effective query sent to the providers. */
+            /**
+             * @description The search that found the candidates; without candidates, the original one. If `isbn` is not
+             *     `null`, only the ISBN was searched; `title` and `author` are then the values that would have
+             *     been used without it. If `isbn` is `null`, `title` and `author` were searched:
+             *     `title` may lack the subtitle, and `author` is `null` if only the search without it found
+             *     something.
+             */
             query: {
                 isbn: string | null;
                 title: string | null;
@@ -1325,8 +1355,8 @@ export interface components {
          * @description Outcome of the cover object of the upload session (cover problems never fail the upload):
          *     * `ok` — cover stored; `book.cover_url` is set.
          *     * `missing` — no cover was requested, or it was requested but never PUT; `cover_url: null`.
-         *     * `invalid` — cover object > 2 MB or does not start with the JPEG magic bytes `FF D8 FF`;
-         *       it was deleted and the book was created with `cover_url: null`.
+         *     * `invalid` — cover object > 2 MB, not an intact JPEG, or more than 1.5 million pixels
+         *       (width × height); it was deleted and the book was created with `cover_url: null`.
          *
          *     For `skipped_duplicate` the value describes the uploaded cover (which is discarded either way);
          *     the existing book's cover is unchanged.
@@ -1374,6 +1404,9 @@ export interface components {
          *     * **Last-write-wins:** the write is applied only if `client_updated_at` is strictly newer than
          *       the stored `client_updated_at`; otherwise nothing changes and the stored state is returned with
          *       `applied: false`.
+         *     * **Clock ahead:** a `client_updated_at` more than 1 minute ahead of the server clock is replaced by
+         *       the server time, so that a device with a wrong clock cannot block the others. Up to 1 minute
+         *       ahead it is used as sent. The rule above then compares the resulting time.
          *     * **Status:** if `status` is sent, it is stored as-is (manual choice, e.g. from the detail page).
          *       If omitted (position-only sync from the reader) the server derives it from the new percentage:
          *       `finished` when `percentage ≥ 99`, else `reading` when `percentage > 0`, else `unread` — except
@@ -1621,7 +1654,12 @@ export interface components {
                 skipped: number;
                 failed: number;
             };
-            /** @description One entry per `agam:*` comment, in file order. */
+            /**
+             * @description One entry per `agam:*` comment, in file order. The list is limited to the first 1 000
+             *     `failed` items and the first 20 000 other items (`added` and `skipped` together); further
+             *     items are left out, but always counted in `summary`. The list was cut off if
+             *     `summary.total` is greater than the number of `items`.
+             */
             items: components["schemas"]["ImportItem"][];
         };
         BookmarkCreate: {
@@ -1682,6 +1720,43 @@ export interface components {
                  *       "error": {
                  *         "code": "bad_request",
                  *         "message": "Permintaan tidak valid."
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Request body exceeds the limit. `details.max_bytes` gives the limit. */
+        PayloadTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "payload_too_large",
+                 *         "message": "Data yang dikirim terlalu besar.",
+                 *         "details": {
+                 *           "max_bytes": 16384
+                 *         }
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /** @description Wrong `Content-Type` for this operation. */
+        UnsupportedMediaType: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "unsupported_media_type",
+                 *         "message": "Tipe konten tidak didukung."
                  *       }
                  *     }
                  */
@@ -1760,45 +1835,9 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Request body (or declared upload size) exceeds the limit. `details.max_bytes` gives the limit. */
-        PayloadTooLarge: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "error": {
-                 *         "code": "payload_too_large",
-                 *         "message": "Ukuran file melebihi batas 2 MB.",
-                 *         "details": {
-                 *           "max_bytes": 2097152
-                 *         }
-                 *       }
-                 *     }
-                 */
-                "application/json": components["schemas"]["Error"];
-            };
-        };
-        /** @description Wrong `Content-Type` for this operation. */
-        UnsupportedMediaType: {
-            headers: {
-                [name: string]: unknown;
-            };
-            content: {
-                /**
-                 * @example {
-                 *       "error": {
-                 *         "code": "unsupported_media_type",
-                 *         "message": "Tipe konten tidak didukung."
-                 *       }
-                 *     }
-                 */
-                "application/json": components["schemas"]["Error"];
-            };
-        };
         /**
-         * @description Too many requests. Login: 5 failed attempts per IP → locked 15 minutes.
+         * @description Too many requests. Login: 5 failed attempts per IP (IPv6: per /64) → locked 15 minutes.
+         *     Password change: 5 wrong current passwords per user → locked 15 minutes.
          *     Uploads & import: 30 requests/minute per user. `Retry-After` gives the wait in seconds.
          */
         RateLimited: {
@@ -2044,8 +2083,10 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
-            /** @description IP locked after 5 failed attempts (15 minutes). */
+            /** @description IP (IPv6 /64 network) locked after 5 failed attempts (15 minutes). */
             429: {
                 headers: {
                     /**
@@ -2143,6 +2184,8 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -2175,9 +2218,25 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description Validation failed or wrong current password. */
             422: {
                 headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Password change locked after 5 wrong current passwords (15 minutes). The session stays valid. */
+            429: {
+                headers: {
+                    /**
+                     * @description Seconds until the lock expires.
+                     * @example 900
+                     */
+                    "Retry-After"?: number;
                     [name: string]: unknown;
                 };
                 content: {
@@ -2265,6 +2324,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -2390,6 +2451,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -2428,6 +2491,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -2521,6 +2586,7 @@ export interface operations {
                     "application/json": components["schemas"]["BookList"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["ValidationFailed"];
         };
@@ -2612,6 +2678,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -2655,7 +2723,7 @@ export interface operations {
     getBookCover: {
         parameters: {
             query?: {
-                /** @description Cache-busting version token copied from `cover_url`; ignored by the server. */
+                /** @description Version token copied from `cover_url`. It only decides whether the redirect may be cached; any value is accepted. */
                 v?: string;
             };
             header?: never;
@@ -2675,7 +2743,10 @@ export interface operations {
                 headers: {
                     /** @example https://abc123.r2.cloudflarestorage.com/agam-bookshelf/covers/3f2b9c1e-6a7d-4f0e-8b5a-1c2d3e4f5a6b.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=7f9a2b */
                     Location?: string;
-                    /** @example private, max-age=600 */
+                    /**
+                     * @description `private, max-age=600` if `v` is the version of the current cover, else `no-store`.
+                     * @example private, max-age=600
+                     */
                     "Cache-Control"?: string;
                     [name: string]: unknown;
                 };
@@ -2713,10 +2784,30 @@ export interface operations {
                     "application/json": components["schemas"]["BookDetail"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            413: components["responses"]["PayloadTooLarge"];
+            /** @description Cover larger than 2 MB (`payload_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "payload_too_large",
+                     *         "message": "Ukuran cover maksimal 2 MB.",
+                     *         "details": {
+                     *           "max_bytes": 2097152
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             415: components["responses"]["UnsupportedMediaType"];
         };
     };
@@ -2780,7 +2871,10 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description Neither a valid ISBN nor a usable title to search for (`missing_query`). */
+            /**
+             * @description Neither a valid ISBN nor a usable title to search for (`missing_query`), or a query parameter
+             *     is longer than its `maxLength` (`validation_failed`).
+             */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -2948,7 +3042,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Declared PDF size exceeds `MAX_UPLOAD_MB` (or cover > 2 MB). */
+            /** @description Declared PDF size exceeds `MAX_UPLOAD_MB`, declared cover size exceeds 2 MB, or the JSON body itself is too large. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -2968,6 +3062,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description Validation failed (e.g. file name does not end in `.pdf`). */
             422: {
                 headers: {
@@ -3020,7 +3115,7 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description The PDF object was not found in storage yet (`upload_incomplete`). Session and objects are kept; PUT the PDF, then retry `completeUpload`. */
+            /** @description The PDF object was not found in storage yet, or it was uploaded again while being processed (`upload_incomplete`). Session and objects are kept; PUT the PDF if it is missing, then retry `completeUpload`. */
             409: {
                 headers: {
                     [name: string]: unknown;
@@ -3057,7 +3152,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages (`pdf_too_complex`). Session consumed, objects deleted. */
+            /** @description Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`). Session consumed, objects deleted. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3146,6 +3241,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -3188,6 +3285,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -3278,6 +3377,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -3400,6 +3501,8 @@ export interface operations {
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             409: components["responses"]["Conflict"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -3776,6 +3879,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -3871,6 +3976,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -3900,6 +4007,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description Validation failed (page range, colour, rects incl. off-page rects). */
             422: {
                 headers: {
@@ -4003,6 +4112,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -4041,6 +4152,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description Validation failed (length, page, visibility rules, unsafe content). */
             422: {
                 headers: {
@@ -4144,6 +4257,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description Validation failed (length, page, visibility rules, unsafe content). */
             422: {
                 headers: {

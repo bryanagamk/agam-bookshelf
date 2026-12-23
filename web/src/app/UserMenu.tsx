@@ -1,7 +1,6 @@
-import { Monitor, Moon, Sun, UserRound } from 'lucide-react'
+import { LogOut, Monitor, Moon, Sun, UserRound } from 'lucide-react'
 import type { ComponentProps, ReactElement } from 'react'
 import { Link } from 'react-router'
-import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -13,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { useLogout } from '@/features/auth/use-logout'
 import { setThemePreference, useThemePreference, type ThemePreference } from './theme'
 
 const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
@@ -21,20 +21,20 @@ const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
   { value: 'system', label: 'Ikuti sistem', icon: Monitor },
 ]
 
-const ROLES = { admin: 'Admin', reader: 'Pembaca' }
-
-/** Menu akun: profil dan tema. AB-024 menambahkan Keluar di akhir. */
+/** Menu akun: profil, tema, dan keluar. */
 export function UserMenu({
   children,
+  defaultOpen,
   ...content
-}: { children: ReactElement } & Pick<
+}: { children: ReactElement; defaultOpen?: boolean } & Pick<
   ComponentProps<typeof DropdownMenuContent>,
   'side' | 'align'
 >) {
   const { data: user } = useCurrentUser()
   const theme = useThemePreference()
+  const logout = useLogout()
   return (
-    <DropdownMenu>
+    <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
       <DropdownMenuContent className="w-60" collisionPadding={8} {...content}>
         {user && (
@@ -73,36 +73,12 @@ export function UserMenu({
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={logout.isPending} onSelect={() => logout.mutate()}>
+          <LogOut aria-hidden />
+          Keluar
+        </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )
-}
-
-export function UserAvatar({ className }: { className?: string }) {
-  const { data: user } = useCurrentUser()
-  return (
-    <Avatar className={className}>
-      <AvatarFallback>
-        {user ? initials(user.display_name) : <UserRound aria-hidden className="size-4" />}
-      </AvatarFallback>
-    </Avatar>
-  )
-}
-
-export function UserSummary() {
-  const { data: user } = useCurrentUser()
-  return (
-    <span className="grid min-w-0 flex-1 leading-tight">
-      <span className="truncate font-semibold text-sidebar-accent-foreground">
-        {user?.display_name ?? 'Akun'}
-      </span>
-      {user && <span className="truncate text-xs">{ROLES[user.role]}</span>}
-    </span>
-  )
-}
-
-function initials(name: string): string {
-  const words = name.trim().split(/\s+/)
-  const letters = words.length > 1 ? [words[0], words.at(-1)] : [words[0]]
-  return letters.map((word) => word?.charAt(0).toUpperCase()).join('')
 }

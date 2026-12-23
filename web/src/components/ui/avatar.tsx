@@ -1,16 +1,16 @@
 import * as React from "react"
 import { cn } from "@/lib/utils"
-import { Avatar as AvatarPrimitive } from "radix-ui"
 
+// Tanpa Avatar Radix: gunanya hanya menunggu foto dimuat, dan pengguna tidak punya foto.
 function Avatar({
   className,
   size = "default",
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Root> & {
+}: React.ComponentProps<"span"> & {
   size?: "default" | "sm" | "lg"
 }) {
   return (
-    <AvatarPrimitive.Root
+    <span
       data-slot="avatar"
       data-size={size}
       className={cn(
@@ -22,25 +22,12 @@ function Avatar({
   )
 }
 
-function AvatarImage({
-  className,
-  ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Image>) {
-  return (
-    <AvatarPrimitive.Image
-      data-slot="avatar-image"
-      className={cn("aspect-square size-full", className)}
-      {...props}
-    />
-  )
-}
-
 function AvatarFallback({
   className,
   ...props
-}: React.ComponentProps<typeof AvatarPrimitive.Fallback>) {
+}: React.ComponentProps<"span">) {
   return (
-    <AvatarPrimitive.Fallback
+    <span
       data-slot="avatar-fallback"
       className={cn(
         "flex size-full items-center justify-center rounded-full bg-primary-soft text-sm font-semibold text-primary-soft-foreground group-data-[size=sm]/avatar:text-xs",
@@ -53,6 +40,5 @@ function AvatarFallback({
 
 export {
   Avatar,
-  AvatarImage,
   AvatarFallback,
 }

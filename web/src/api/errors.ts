@@ -3,7 +3,17 @@ import type { components } from './schema'
 export type ApiErrorCode = components['schemas']['ErrorCode']
 
 /** Kode tambahan di sisi client untuk kegagalan yang tidak punya envelope error dari server. */
-export type ClientErrorCode = 'network_error' | 'unknown_error'
+export type ClientErrorCode = 'network_error' | 'session_changed' | 'unknown_error'
+
+export const networkError = () =>
+  new ApiError({
+    status: 0,
+    code: 'network_error',
+    message: 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
+  })
+
+/** Tunggu yang lebih lama dari ini bukan nilai yang masuk akal. */
+const MAX_RETRY_AFTER_SECONDS = 24 * 60 * 60
 
 const FALLBACK_MESSAGE = 'Terjadi kesalahan yang tidak terduga. Coba lagi.'
 
@@ -23,7 +33,7 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: ApiErrorCode | ClientErrorCode
   readonly details?: Record<string, unknown>
-  /** Dari header `Retry-After` (429). */
+  /** Dari header `Retry-After` (429); selalu > 0. */
   readonly retryAfterSeconds?: number
 
   constructor(init: ApiErrorInit) {
@@ -52,7 +62,8 @@ export function isErrorEnvelope(body: unknown): body is components['schemas']['E
 /** Mengubah respons gagal menjadi `ApiError`, termasuk saat body bukan envelope (mis. HTML dari proxy). */
 export function toApiError(response: Response, body: unknown): ApiError {
   const retryAfter = Number(response.headers.get('Retry-After') ?? NaN)
-  const retryAfterSeconds = Number.isFinite(retryAfter) ? retryAfter : undefined
+  const retryAfterSeconds =
+    retryAfter > 0 && retryAfter <= MAX_RETRY_AFTER_SECONDS ? retryAfter : undefined
   if (isErrorEnvelope(body)) {
     return new ApiError({ status: response.status, ...body.error, retryAfterSeconds })
   }

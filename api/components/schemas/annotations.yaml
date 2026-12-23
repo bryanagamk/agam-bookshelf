@@ -482,6 +482,10 @@ ImportReport:
           minimum: 0
     items:
       type: array
-      description: One entry per `agam:*` comment, in file order.
+      description: |
+        One entry per `agam:*` comment, in file order. The list is limited to the first 1 000
+        `failed` items and the first 20 000 other items (`added` and `skipped` together); further
+        items are left out, but always counted in `summary`. The list was cut off if
+        `summary.total` is greater than the number of `items`.
       items:
         $ref: '#/ImportItem'
