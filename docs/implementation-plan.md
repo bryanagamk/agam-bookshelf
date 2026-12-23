@@ -665,3 +665,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-036 (dari AB-013) | Pasang `d.Auth.BasicAuth`. E-reader yang terus memakai password lama ikut mengunci login web dari IP yang sama. |
 | AB-037 (dari AB-013) | Cek `Origin` belum ada, termasuk di login; sekarang hanya `SameSite=Lax` dan syarat `application/json`. Tebakan `current_password` lewat session curian belum dibatasi, dan kontraknya tidak punya 429. |
 | AB-039 (dari AB-013) | Pastikan entri paling kanan `X-Forwarded-For` di Railway adalah IP klien. Bila itu alamat proxy, 5 login gagal mengunci semua user. |
+| AB-037 (dari review AB-013) | Antrean hash password bisa dipenuhi dari banyak alamat IPv6 (300 koneksi yang berganti blok /64 menunda login lain 10 detik): batasi jumlah penunggu dan tolak cepat, atau catat sebagai risiko yang diterima. |
