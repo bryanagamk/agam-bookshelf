@@ -377,27 +377,44 @@ describe('content', () => {
 
 describe('the title to type', () => {
   const LONG = 'Prosiding Seminar Nasional Pengelolaan Arsip Digital, Perpustakaan Komunitas'
-
-  it('is only the start of a long title', () => {
-    expect(titleToType('Peta Rempah')).toBe('Peta Rempah')
-    expect(titleToType(LONG)).toBe('Prosiding Seminar Nasional Pengelolaan')
-    expect(titleToType('Sejarah: Sebuah Pengantar Singkat – Edisi Kedua')).toBe(
-      'Sejarah: Sebuah Pengantar Singkat',
-    )
-    expect(titleToType('a'.repeat(80))).toBe('a'.repeat(12))
-  })
+  const volume = (end: string) =>
+    `Ensiklopedia Tumbuhan Obat Nusantara dan Khasiatnya Edisi Lengkap ${end}`
+  const INVISIBLE = '\u200b\u3164 \u2060\u2800'
 
   it.each([
-    ['prosiding seminar  nasional pengelolaan', LONG],
+    ['Peta Rempah', 'Peta Rempah'],
+    [
+      'Sejarah: Sebuah Pengantar Singkat – Edisi Kedua',
+      'Sejarah: Sebuah Pengantar Singkat – Edisi Kedua',
+    ],
+    ['a'.repeat(60), 'a'.repeat(60)],
+    [LONG, 'Prosiding Seminar Nasional Perpustakaan Komunitas'],
+    [volume('Jilid 3'), 'Ensiklopedia Tumbuhan Obat Jilid 3'],
+    [volume('Jilid 3 untuk Pembaca Muda'), 'Ensiklopedia Tumbuhan Obat Jilid 3 Pembaca Muda'],
+    [volume('Jilid IV: Akar dan Umbi'), 'Ensiklopedia Tumbuhan Obat Jilid IV: dan Umbi'],
+    [INVISIBLE, 'hapus'],
+  ])('of "%s" is "%s"', (title, expected) => expect(titleToType(title)).toBe(expected))
+
+  it.each([
+    ['prosiding seminar  nasional perpustakaan komunitas', LONG],
     [LONG, LONG],
+    ['ensiklopedia tumbuhan obat jilid 3', volume('Jilid 3')],
     [`Kitab "Jum'at" - Edisi 2...`, 'Kitab “Jum’at” – Edisi 2…'],
     ['Cafe\u0301 Senja', 'Caf\u00e9 Senja'],
-  ])('accepts %s', (typed, title) => expect(matchesTitle(typed, title)).toBe(true))
+    ['Peta Rempah', 'Peta\u200b Rempah'],
+    ['hapus', INVISIBLE],
+  ])('accepts "%s"', (typed, title) => expect(matchesTitle(typed, title)).toBe(true))
 
   it.each([
     ['', 'Peta Rempah'],
+    ['', INVISIBLE],
+    [INVISIBLE, INVISIBLE],
     ['Peta', 'Peta Rempah'],
     ['Peta Rempah Baru', 'Peta Rempah'],
-    ['Prosiding Seminar', LONG],
-  ])('refuses "%s"', (typed, title) => expect(matchesTitle(typed, title)).toBe(false))
+    ['Prosiding Seminar Nasional Pengelolaan', LONG],
+    ['Ensiklopedia Tumbuhan Obat', volume('Jilid 3')],
+    ['Ensiklopedia Tumbuhan Obat Jilid 4', volume('Jilid 3')],
+    [volume('Jilid 4'), volume('Jilid 3')],
+    ['Ensiklopedia Tumbuhan Obat Jilid Empat', volume('Jilid Tiga')],
+  ])('refuses "%s" for "%s"', (typed, title) => expect(matchesTitle(typed, title)).toBe(false))
 })
