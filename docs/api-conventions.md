@@ -62,16 +62,18 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 | 409 | `duplicate` | Unique constraint: user email, shelf name per owner, second note on a highlight. | `{field, existing_note_id?}` |
 | 409 | `last_admin` | Deleting/demoting the last admin. | — |
 | 409 | `upload_incomplete` | `completeUpload` before the PDF object exists in R2. | — |
-| 413 | `payload_too_large` | Upload > `MAX_UPLOAD_MB`, cover > 2 MB, import > 1 MB, JSON body > limit. | `{max_bytes}` |
+| 413 | `payload_too_large` | Upload > `MAX_UPLOAD_MB`, cover > 2 MB, import > 5 MB, JSON body > limit. | `{max_bytes}` |
 | 415 | `unsupported_media_type` | Wrong `Content-Type`. | — |
 | 422 | `validation_failed` | Schema/semantic validation (ranges, enums, lengths, `page > page_count`, rect off-page, unsafe note content, wrong current password). | `{fields: {<field>: <message>}, reason_code?}` — `reason_code` (`invalid_rects`, `unsafe_content`) reuses the import vocabulary where applicable |
 | 422 | `password_protected` | `completeUpload`: PDF needs a *user* password (owner-password-only PDFs are accepted). | — |
 | 422 | `invalid_pdf` | `completeUpload`: magic bytes not `%PDF-` or unreadable PDF. | — |
+| 422 | `pdf_too_complex` | `completeUpload`: more objects or pages than the server can process. Permanent, unlike a `5xx`. | — |
+| 422 | `missing_query` | `enrichBook`: neither a valid ISBN nor a usable title to search for. | — |
 | 422 | `sha_mismatch` | `importAnnotations`: no book in the collection has the file's `book_sha256`. | `{book_sha256}` |
 | 422 | `unsupported_format_version` | `importAnnotations`: `agam_annotations` ≠ 1. | `{found, supported: [1]}` |
 | 422 | `invalid_format` | `importAnnotations`: missing/invalid front-matter, invalid UTF-8, missing `book_sha256`. | `{line?}` |
 | 429 | `rate_limited` | See §6. Always with `Retry-After` header. | `{retry_after_seconds}` |
-| 502 | `upstream_error` | `enrichBook`: every metadata provider failed/timed out. | — |
+| 502 | `upstream_error` | `enrichBook`: every active metadata provider failed/timed out. | — |
 | 500 | `internal_error` | Unexpected server error (logged with request id; message is generic). | — |
 
 `/healthz` is the exception: it always returns the `Health` object (`200` or `503`).
@@ -155,8 +157,10 @@ lock bucket (i.e. spoofing cannot bypass the 5-failure lock).
 | Bookmarks: one per (user, book, page); `createBookmark` is an idempotent upsert (`201` new / `200` existing); toggle = create/delete; always private | `createBookmark` |
 | `display_name` 1–50 chars after trim; default = email local part truncated to 50 chars; editable by the user (`updateMe`) and admins (`updateUser`) | `DisplayName` |
 | Upload duplicates (same SHA-256) → `200 status: skipped_duplicate` + `existing_book_id`, nothing created | `UploadResult` |
-| User-password PDFs → `422 password_protected` | `completeUpload` |
-| Import ≤ 1 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
+| User-password PDFs → `422 password_protected`; too many objects or pages → `422 pdf_too_complex` | `completeUpload` |
+| Fetch Info: Open Library, then Google Books only if the server has `GOOGLE_BOOKS_API_KEY`; 5 s in total. `title` or `author` without `isbn` ignores the book's ISBN; an invalid `isbn` counts as none. A missing key is not an error and not visible in the response | `enrichBook` |
+| `password_change_suggested` on `User`: on after an admin creates the user or resets **another** user's password, off after users set their own password (`changeMyPassword`, or an admin resetting their own); `false` for the bootstrap admin. Advice only, never enforced | `User` |
+| Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
 
 ## 8. Files, covers & caching
 

@@ -459,13 +459,13 @@ ErrorImportInvalidFormat:
         line: 1
 
 ErrorImportTooLarge:
-  summary: Import file > 1 MB
+  summary: Import file > 5 MB
   value:
     error:
       code: payload_too_large
-      message: Ukuran file melebihi batas 1 MB.
+      message: Ukuran file melebihi batas 5 MB.
       details:
-        max_bytes: 1048576
+        max_bytes: 5242880
 
 ErrorNoteDuplicate:
   summary: Highlight already has a note

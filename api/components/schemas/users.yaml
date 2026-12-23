@@ -28,7 +28,7 @@ Email:
 
 User:
   type: object
-  required: [id, email, display_name, role, created_at]
+  required: [id, email, display_name, role, password_change_suggested, created_at]
   properties:
     id:
       $ref: ./common.yaml#/Id
@@ -38,6 +38,14 @@ User:
       $ref: '#/DisplayName'
     role:
       $ref: '#/UserRole'
+    password_change_suggested:
+      type: boolean
+      description: |
+        `true` while the user still has a password that an admin chose (PRD D27). Set by
+        `createUser` and by `resetUserPassword` for another user; cleared by `changeMyPassword`
+        and by an admin's `resetUserPassword` for themselves; `false` for the bootstrap admin.
+        It is **only advice**: the UI may suggest a change, which the user can dismiss, and the
+        server never blocks anything because of it.
     created_at:
       $ref: ./common.yaml#/Timestamp
 

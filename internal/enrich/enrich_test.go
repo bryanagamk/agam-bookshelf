@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -18,6 +19,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/config"
 )
 
 // provider is a fake server that records its requests.
@@ -119,7 +122,7 @@ func openLibraryFixture(t *testing.T) http.HandlerFunc {
 func TestOpenLibrary(t *testing.T) {
 	ol := newProvider(t, openLibraryFixture(t))
 	gb := newProvider(t, reply(200, gbOne))
-	c := Client{OpenLibraryURL: ol.URL + "/", GoogleBooksURL: gb.URL}
+	c := Client{OpenLibraryURL: ol.URL + "/", GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
 	res, err := c.Search(context.Background(), Query{Title: " Bumi  Manusia ", Author: "Pramoedya", ISBN: "123"})
 	if err != nil {
 		t.Fatal(err)
@@ -186,7 +189,7 @@ func TestOpenLibrary(t *testing.T) {
 
 func TestOpenLibraryISBN(t *testing.T) {
 	ol := newProvider(t, openLibraryFixture(t))
-	c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: ol.URL}
+	c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: ol.URL, GoogleAPIKey: "secret-key"}
 	res, err := c.Search(context.Background(), Query{ISBN: "978-979-97312-3-4", Title: "ignored"})
 	if err != nil {
 		t.Fatal(err)
@@ -283,7 +286,7 @@ func TestFallback(t *testing.T) {
 				tt.ol(w, r)
 			})
 			gb := newProvider(t, tt.gb)
-			c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL}
+			c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
 			if strings.Contains(name, "timeout") || name == "never ending" {
 				c.openLibrary, c.total = 200*time.Millisecond, time.Second
 			}
@@ -309,18 +312,117 @@ func TestFallback(t *testing.T) {
 	}
 }
 
-// The real limits: 5 seconds in total although both providers hang.
+// The real limits: 5 seconds in total although every provider hangs.
 func TestTotalTimeout(t *testing.T) {
-	t.Parallel()
-	p := newProvider(t, hang)
-	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL}
-	start := time.Now()
-	_, err := c.Search(context.Background(), Query{Title: "x"})
-	if d := time.Since(start); !errors.Is(err, ErrUnavailable) || d < 4*time.Second || d > 6*time.Second {
-		t.Errorf("%v after %v", err, d)
+	for key, requests := range map[config.Secret]int{"secret-key": 2, "": 1} {
+		t.Run(fmt.Sprintf("%d providers", requests), func(t *testing.T) {
+			t.Parallel()
+			p := newProvider(t, hang)
+			c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL, GoogleAPIKey: key}
+			start := time.Now()
+			_, err := c.Search(context.Background(), Query{Title: "x"})
+			if d := time.Since(start); !errors.Is(err, ErrUnavailable) || d < 4*time.Second || d > 6*time.Second {
+				t.Errorf("%v after %v", err, d)
+			}
+			if n := len(p.requests()); n != requests {
+				t.Errorf("%d requests, want %d", n, requests)
+			}
+		})
 	}
-	if n := len(p.requests()); n != 2 {
-		t.Errorf("%d requests, want 2", n)
+}
+
+func TestWithoutGoogleKey(t *testing.T) {
+	for name, tt := range map[string]struct {
+		ol         http.HandlerFunc
+		candidates int
+		err        error
+	}{
+		"found": {reply(200, olOne), 1, nil},
+		"empty": {reply(200, olEmpty), 0, nil},
+		"error": {reply(503, ""), 0, ErrUnavailable},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ol := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+				if strings.HasPrefix(r.URL.Path, "/works/") {
+					reply(200, `{}`)(w, r)
+					return
+				}
+				tt.ol(w, r)
+			})
+			gb := newProvider(t, reply(200, gbOne))
+			c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL}
+			res, err := c.Search(context.Background(), Query{Title: "x"})
+			if !errors.Is(err, tt.err) || len(res.Candidates) != tt.candidates || len(res.Warnings) != 0 {
+				t.Errorf("got %+v, %v", res, err)
+			}
+			if err != nil && strings.Contains(err.Error(), string(GoogleBooks)) {
+				t.Errorf("the error mentions a provider that is not active: %v", err)
+			}
+			if len(gb.requests()) != 0 {
+				t.Error("Google Books was asked without a key")
+			}
+		})
+	}
+}
+
+// Whatever Google Books answers, the key is only in the request header.
+func TestGoogleKeyIsNotLeaked(t *testing.T) {
+	const key = "s3cr3t-key"
+	echo := func(w http.ResponseWriter, r *http.Request) {
+		reply(400, `{"error":{"message":"API key not valid: `+r.Header.Get("X-Goog-Api-Key")+`"}}`)(w, r)
+	}
+	redirect := func(target string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", strings.ReplaceAll(target, "KEY", key))
+			w.WriteHeader(http.StatusFound)
+		}
+	}
+	other := newProvider(t, echo)
+	for name, tt := range map[string]struct {
+		key config.Secret
+		gb  http.HandlerFunc
+	}{
+		"rejected":                 {key, echo},
+		"not JSON":                 {key, reply(200, key)},
+		"closed":                   {key, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }},
+		"timeout":                  {key, hang},
+		"redirect":                 {key, http.RedirectHandler(other.URL+"/x", http.StatusFound).ServeHTTP},
+		"key in the redirect path": {key, redirect("http://other.example/KEY?key=KEY")},
+		"key as redirect user":     {key, redirect("http://KEY@other.example/")},
+		"key as redirect password": {key, redirect("http://u:KEY@other.example/")},
+		"key as redirect host":     {key, redirect("http://KEY.example/")},
+		"key in a broken redirect": {key, redirect("http://%zz/KEY")},
+		"redirect loop with key":   {key, redirect("/KEY")},
+		"malformed response": {key, func(w http.ResponseWriter, _ *http.Request) {
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err == nil {
+				_, _ = conn.Write([]byte(key + "\r\n\r\n"))
+				_ = conn.Close()
+			}
+		}},
+		"escaped key":    {key + "/+", redirect("http://other.example/?k=" + url.QueryEscape(key+"/+"))},
+		"invalid header": {key + "\n" + key, echo},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ol, gb := newProvider(t, reply(500, "")), newProvider(t, tt.gb)
+			c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: tt.key, total: 300 * time.Millisecond}
+			_, err := c.Search(context.Background(), Query{Title: "x"})
+			if !errors.Is(err, ErrUnavailable) || !strings.Contains(err.Error(), string(GoogleBooks)) {
+				t.Fatalf("err = %v", err)
+			}
+			var log bytes.Buffer
+			slog.New(slog.NewJSONHandler(&log, nil)).Info("x", "err", err, "client", c)
+			out := fmt.Sprintf("%v %+v %+v %#v", err, err, c, c) + log.String()
+			for _, r := range gb.requests()[:min(1, len(gb.requests()))] { // later ones follow its redirect
+				out += r.URL.String()
+			}
+			if strings.Contains(out, "s3cr3t") {
+				t.Errorf("leaked: %s", out)
+			}
+		})
+	}
+	if len(other.requests()) != 0 {
+		t.Error("the redirect to another host was followed")
 	}
 }
 
@@ -341,7 +443,7 @@ func TestSlowDescription(t *testing.T) {
 
 func TestContext(t *testing.T) {
 	p := newProvider(t, hang)
-	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL}
+	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL, GoogleAPIKey: "secret-key"}
 	ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
 	defer cancel()
 	if _, err := c.Search(ctx, Query{Title: "x"}); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrUnavailable) {
@@ -354,7 +456,7 @@ func TestContext(t *testing.T) {
 
 func TestNoQuery(t *testing.T) {
 	p := newProvider(t, reply(200, olEmpty))
-	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL}
+	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL, GoogleAPIKey: "secret-key"}
 	for _, q := range []Query{{}, {Author: "Only Author"}, {ISBN: "9780306406158"}, {Title: ` "?" `}} {
 		if _, err := c.Search(context.Background(), q); !errors.Is(err, ErrNoQuery) {
 			t.Errorf("%+v: err = %v", q, err)
@@ -367,7 +469,7 @@ func TestNoQuery(t *testing.T) {
 
 func TestQueryEscaping(t *testing.T) {
 	p := newProvider(t, reply(500, ""))
-	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL}
+	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL, GoogleAPIKey: "secret-key"}
 	_, _ = c.Search(context.Background(), Query{Title: `Go: "A&B" OR (x) isbn:1 #é%`, Author: "O'Brien&limit=99"})
 	reqs := p.requests()
 	if len(reqs) != 2 {
@@ -391,7 +493,7 @@ func TestRedirectToOtherHost(t *testing.T) {
 		http.Redirect(w, r, other.URL+r.URL.RequestURI(), http.StatusFound)
 	})
 	gb := newProvider(t, reply(200, gbOne))
-	c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL}
+	c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
 	res, err := c.Search(context.Background(), Query{Title: "x"})
 	if err != nil || len(res.Candidates) != 1 || res.Candidates[0].Source != GoogleBooks || len(res.Warnings) != 1 {
 		t.Errorf("got %+v, %v", res, err)
@@ -459,7 +561,7 @@ func TestGooglePlainTextQuery(t *testing.T) {
 					tt.plain(w, r)
 				}
 			})
-			c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL}
+			c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
 			res, err := c.Search(context.Background(), tt.query)
 			if err != nil {
 				t.Fatal(err)
@@ -497,7 +599,7 @@ func TestHostileJSON(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			p := newProvider(t, reply(200, body))
-			c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL}
+			c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL, GoogleAPIKey: "secret-key"}
 			var before, after runtime.MemStats
 			runtime.ReadMemStats(&before)
 			start := time.Now()

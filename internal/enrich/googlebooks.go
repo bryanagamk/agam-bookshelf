@@ -80,17 +80,15 @@ func (c *Client) queryGoogleBooks(ctx context.Context, q, isbn string, needISBN 
 	// There is no printType: the documentation disagrees on the spelling of its
 	// values. Magazines are dropped below.
 	params := url.Values{"q": {q}, "maxResults": {strconv.Itoa(maxCandidates)}}
-	header := http.Header{}
-	if c.GoogleAPIKey != "" {
-		header.Set("X-Goog-Api-Key", c.GoogleAPIKey) // in the URL it would end up in errors
-	}
+	// In the URL the key would end up in errors and logs.
+	header := http.Header{"X-Goog-Api-Key": {c.GoogleAPIKey.Reveal()}}
 	var resp struct {
 		TotalItems *text                       `json:"totalItems"`
 		Items      list[lenient[googleVolume]] `json:"items"` // absent if there are none
 	}
 	base := orDefault(c.GoogleBooksURL, "https://www.googleapis.com")
 	if err := c.getJSON(ctx, base, "/books/v1/volumes", params, header, &resp); err != nil {
-		return nil, err
+		return nil, c.redact(err)
 	}
 	if resp.TotalItems == nil && resp.Items == nil {
 		return nil, errors.New("unexpected response: no items")
@@ -131,6 +129,22 @@ func (c *Client) queryGoogleBooks(ctx context.Context, q, isbn string, needISBN 
 		found = append(found, cand)
 	}
 	return found, nil
+}
+
+// redact removes the API key from an error. We never put it there, but errors
+// quote redirect targets and malformed responses, which could echo it. The
+// original error is dropped then, so that it cannot be unwrapped.
+func (c *Client) redact(err error) error {
+	key := c.GoogleAPIKey.Reveal()
+	text := err.Error()
+	clean := text
+	for _, s := range []string{key, url.QueryEscape(key), url.PathEscape(key)} {
+		clean = strings.ReplaceAll(clean, s, c.GoogleAPIKey.String())
+	}
+	if clean == text {
+		return err
+	}
+	return errors.New(clean)
 }
 
 // googleCover accepts only Google's cover host. The API returns http URLs, but

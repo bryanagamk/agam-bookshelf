@@ -45,6 +45,9 @@ type Config struct {
 	// AppBaseURL is APP_BASE_URL as an origin: scheme://host[:port], lower
 	// case, no default port, no trailing slash. It compares directly with an Origin header.
 	AppBaseURL string
+	// GoogleBooksAPIKey is GOOGLE_BOOKS_API_KEY. It is optional: if empty, Fetch
+	// Info does not use Google Books.
+	GoogleBooksAPIKey Secret
 }
 
 // R2 is the S3-compatible bucket for PDFs and covers.
@@ -99,6 +102,8 @@ func parse(getenv func(string) string, lenient bool) (*Config, error) {
 		AdminPassword: p.password("ADMIN_PASSWORD"),
 		MaxUploadMB:   p.integer("MAX_UPLOAD_MB", defaultMaxUploadMB, 1, maxMaxUploadMB),
 		AppBaseURL:    p.origin("APP_BASE_URL"),
+
+		GoogleBooksAPIKey: Secret(p.value("GOOGLE_BOOKS_API_KEY")),
 	}
 	// .env.example has an endpoint and bucket but no keys; in dev that means
 	// "no R2". Setting only one of the keys is still reported as an error.

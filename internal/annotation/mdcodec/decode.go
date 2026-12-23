@@ -53,16 +53,14 @@ func Decode(data []byte) (*File, error) {
 		return nil, err
 	}
 
-	lines := strings.Split(text, "\n")
-	for i := range lines {
-		lines[i] = strings.TrimRight(lines[i], "\r")
-	}
+	lines := splitLines(text)
 	f := &File{Header: header}
-	for i := strings.Count(front, "\n") + 2; i < len(lines); i++ { // after both "---"
-		if !strings.Contains(lines[i], "agam:") {
+	for i := strings.Count(front, "\n") + 2; i < lines.len(); i++ { // after both "---"
+		line := lines.at(i)
+		if !strings.Contains(line, "agam:") {
 			continue
 		}
-		c, ok := findComment(lines[i])
+		c, ok := findComment(line)
 		if !ok {
 			continue
 		}
@@ -75,6 +73,46 @@ func Decode(data []byte) (*File, error) {
 		}
 	}
 	return f, nil
+}
+
+// lines are the lines of a text. A file may have millions of empty lines, for
+// which a []string would take 16 times the size of the file. MaxBytes fits in an
+// int32.
+type lines struct {
+	text   string
+	starts []int32
+}
+
+func splitLines(text string) lines {
+	starts := make([]int32, 1, strings.Count(text, "\n")+1)
+	for start := 0; ; {
+		n := strings.IndexByte(text[start:], '\n')
+		if n < 0 {
+			return lines{text, starts}
+		}
+		start += n + 1
+		starts = append(starts, int32(start)) //nolint:gosec // at most MaxBytes
+	}
+}
+
+func (l lines) len() int { return len(l.starts) }
+
+// at returns line i without its line ending.
+func (l lines) at(i int) string {
+	end := len(l.text)
+	if i+1 < len(l.starts) {
+		end = int(l.starts[i+1]) - 1
+	}
+	return strings.TrimRight(l.text[l.starts[i]:end], "\r")
+}
+
+// join returns the lines from i up to, but not including, end.
+func (l lines) join(i, end int) string {
+	if i >= end {
+		return ""
+	}
+	last := int(l.starts[end-1]) + len(l.at(end-1))
+	return crlfToLF(l.text[l.starts[i]:last])
 }
 
 func invalidFormat(line int, detail string) *FileError {
@@ -243,9 +281,9 @@ func isQuoteLine(line string) bool {
 	return len(line)-len(rest) <= 3 && strings.HasPrefix(rest, ">")
 }
 
-// decode validates the item whose comment is on lines[i]. The checks run in the
+// decode validates the item whose comment is on line i. The checks run in the
 // normative order (README §1.3) and the first failure wins.
-func (c comment) decode(lines []string, i int) (Annotation, *ItemError) {
+func (c comment) decode(lines lines, i int) (Annotation, *ItemError) {
 	kind := fileKinds[c.name]
 
 	// 1. malformed_comment
@@ -294,10 +332,17 @@ func (c comment) decode(lines []string, i int) (Annotation, *ItemError) {
 	}
 
 	// 3. malformed_json
-	var fields map[string]json.RawMessage
-	if json.Unmarshal([]byte(c.payload), &fields) != nil || fields == nil {
+	payload := []byte(c.payload)
+	if !json.Valid(payload) || payload[0] != '{' {
 		return fail(ReasonMalformedJSON, "Data JSON pada komentar tidak valid.")
 	}
+	fields := map[string]json.RawMessage{} // only the known ones: there may be a million others
+	eachMember(payload, func(key string, value json.RawMessage) bool {
+		if key == "page" || key == "color" || key == "rects" {
+			fields[key] = value
+		}
+		return true
+	})
 	// 4. invalid_page
 	if page = parsePage(fields["page"]); page == 0 {
 		return fail(ReasonInvalidPage, "Nomor halaman harus bilangan bulat ≥ 1.")
@@ -353,27 +398,29 @@ func (c comment) decode(lines []string, i int) (Annotation, *ItemError) {
 	}
 }
 
-// quoteAbove returns the blockquote that ends on the line above lines[i].
-func quoteAbove(lines []string, i int) string {
+// quoteAbove returns the blockquote that ends on the line above line i.
+func quoteAbove(lines lines, i int) string {
 	start := i
-	for start > 0 && isQuoteLine(lines[start-1]) {
+	for start > 0 && isQuoteLine(lines.at(start-1)) {
 		start--
 	}
-	quote := make([]string, 0, i-start)
-	for _, line := range lines[start:i] {
-		_, line, _ = strings.Cut(line, ">")
-		quote = append(quote, strings.TrimPrefix(line, " "))
+	var quote strings.Builder
+	for ; start < i; start++ {
+		_, line, _ := strings.Cut(lines.at(start), ">")
+		quote.WriteString(strings.TrimPrefix(line, " "))
+		quote.WriteByte('\n')
 	}
-	return strings.TrimSpace(strings.Join(quote, "\n"))
+	return strings.TrimSpace(quote.String())
 }
 
-// noteBelow returns the note of the highlight whose comment is on lines[i].
-func noteBelow(lines []string, i int) string {
-	for i++; i < len(lines); i++ {
-		if strings.TrimSpace(lines[i]) == "" {
+// noteBelow returns the note of the highlight whose comment is on line i.
+func noteBelow(lines lines, i int) string {
+	for i++; i < lines.len(); i++ {
+		line := lines.at(i)
+		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		if first, ok := strings.CutPrefix(lines[i], notePrefix); ok {
+		if first, ok := strings.CutPrefix(line, notePrefix); ok {
 			return strings.TrimSpace(first + "\n" + untilTerminator(lines, i+1))
 		}
 		break
@@ -381,16 +428,17 @@ func noteBelow(lines []string, i int) string {
 	return ""
 }
 
-// untilTerminator returns the text from lines[i] up to the line that ends a note
+// untilTerminator returns the text from line i up to the line that ends a note
 // body. It is not trimmed: blank lines can be in the middle of the whole body.
-func untilTerminator(lines []string, i int) string {
+func untilTerminator(lines lines, i int) string {
 	end := i
-	for ; end < len(lines) && !isHeading(lines[end]) && !isQuoteLine(lines[end]); end++ {
-		if _, _, ok := cutOpening(lines[end], 0); ok {
+	for ; end < lines.len(); end++ {
+		line := lines.at(end)
+		if _, _, comment := cutOpening(line, 0); comment || isHeading(line) || isQuoteLine(line) {
 			break
 		}
 	}
-	return strings.Join(lines[i:end], "\n")
+	return lines.join(i, end)
 }
 
 func unescapeBody(s string) string {
@@ -407,6 +455,11 @@ func parsePage(raw json.RawMessage) int {
 }
 
 func parseRects(raw json.RawMessage) ([]Rect, bool) {
+	// Valid rects have 4 numbers each. More commas than that cannot be valid, and
+	// decoding them would take a multiple of their size in memory.
+	if bytes.Count(raw, []byte(",")) >= 4*maxRects {
+		return nil, false
+	}
 	var in [][]*float64 // pointers tell null from 0
 	if json.Unmarshal(raw, &in) != nil || len(in) == 0 || len(in) > maxRects {
 		return nil, false
@@ -431,20 +484,31 @@ func parseRects(raw json.RawMessage) ([]Rect, bool) {
 
 // leadingPage reads "page" from a payload that may be cut off, as happens when
 // a JSON string contains "-->". It only looks at complete top-level members.
-func leadingPage(payload string) int {
-	dec := json.NewDecoder(bytes.NewReader([]byte(payload)))
+func leadingPage(payload string) (page int) {
+	eachMember([]byte(payload), func(key string, value json.RawMessage) bool {
+		if key == "page" {
+			page = parsePage(value)
+		}
+		return key != "page"
+	})
+	return page
+}
+
+// eachMember calls f for the members of a JSON object, until f returns false or
+// the JSON turns out to be malformed.
+func eachMember(object []byte, f func(key string, value json.RawMessage) bool) {
+	dec := json.NewDecoder(bytes.NewReader(object))
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-		return 0
+		return
 	}
 	for dec.More() {
 		key, err := dec.Token()
 		var value json.RawMessage
 		if err != nil || dec.Decode(&value) != nil {
-			return 0
+			return
 		}
-		if key == "page" {
-			return parsePage(value)
+		if k, ok := key.(string); !ok || !f(k, value) {
+			return
 		}
 	}
-	return 0
 }

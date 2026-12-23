@@ -8,6 +8,7 @@ UserAdmin:
     email: admin@example.com
     display_name: Admin
     role: admin
+    password_change_suggested: false
     created_at: '2026-12-01T08:00:00Z'
 
 UserBudi:
@@ -17,15 +18,17 @@ UserBudi:
     email: budi@example.com
     display_name: Budi
     role: reader
+    password_change_suggested: false
     created_at: '2026-12-02T09:15:00Z'
 
 UserSiti:
-  summary: Reader Siti Rahma (id 3)
+  summary: Reader Siti Rahma (id 3), still using the password an admin chose
   value:
     id: 3
     email: siti@example.com
     display_name: Siti Rahma
     role: reader
+    password_change_suggested: true
     created_at: '2026-12-03T10:30:00Z'
 
 UserPageAll:
@@ -36,16 +39,19 @@ UserPageAll:
         email: admin@example.com
         display_name: Admin
         role: admin
+        password_change_suggested: false
         created_at: '2026-12-01T08:00:00Z'
       - id: 2
         email: budi@example.com
         display_name: Budi
         role: reader
+        password_change_suggested: false
         created_at: '2026-12-02T09:15:00Z'
       - id: 3
         email: siti@example.com
         display_name: Siti Rahma
         role: reader
+        password_change_suggested: true
         created_at: '2026-12-03T10:30:00Z'
     next_cursor: null
 
@@ -56,6 +62,7 @@ UserCreated:
     email: dewi@example.com
     display_name: dewi
     role: reader
+    password_change_suggested: true
     created_at: '2026-12-22T10:00:00Z'
 
 LoginBudi:
@@ -66,7 +73,19 @@ LoginBudi:
       email: budi@example.com
       display_name: Budi
       role: reader
+      password_change_suggested: false
       created_at: '2026-12-02T09:15:00Z'
+
+LoginSitiInitialPassword:
+  summary: Siti logged in with the password an admin chose (advise a change)
+  value:
+    user:
+      id: 3
+      email: siti@example.com
+      display_name: Siti Rahma
+      role: reader
+      password_change_suggested: true
+      created_at: '2026-12-03T10:30:00Z'
 
 ErrorLastAdmin:
   summary: Last admin protection

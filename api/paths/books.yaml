@@ -295,10 +295,16 @@ book-enrich:
     tags: [Books]
     summary: Fetch Info candidates (admin)
     description: |
-      Queries Open Library (primary) then Google Books (fallback), 5 s timeout each, generic
-      User-Agent. By default uses the book's ISBN, else title + first author; the query params
-      override. Never writes to the DB. An empty `candidates` list is a normal 200; `502` only when
-      every provider failed.
+      Queries Open Library, then Google Books if Open Library fails or finds nothing. Google Books
+      is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
+      skipped silently. The limit is **5 s in total** for both, with a generic User-Agent. By default
+      uses the book's ISBN, else title + first author. Each query param replaces the book's own
+      value. A valid ISBN wins over title and author, so if `title` or `author` is sent without
+      `isbn`, the **book's ISBN is ignored**. An `isbn` that is sent but not valid is ignored too
+      (as is the book's): the search then uses title and author, and `query.isbn` is `null`.
+      If that leaves neither a valid ISBN nor a usable title → `422 missing_query`, and no
+      provider is asked. An empty `candidates` list is a normal 200; `502` only when every active
+      provider failed. Never writes to the DB.
     x-required-role: admin
     parameters:
       - name: isbn
@@ -335,8 +341,17 @@ book-enrich:
         $ref: ../components/responses.yaml#/Forbidden
       '404':
         $ref: ../components/responses.yaml#/NotFound
+      '422':
+        description: Neither a valid ISBN nor a usable title to search for (`missing_query`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              missingQuery:
+                $ref: ../components/examples/books.yaml#/ErrorEnrichMissingQuery
       '502':
-        description: All metadata providers failed or timed out.
+        description: All active metadata providers failed or timed out.
         content:
           application/json:
             schema:

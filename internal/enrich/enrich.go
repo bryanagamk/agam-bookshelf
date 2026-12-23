@@ -1,6 +1,6 @@
 // Package enrich looks up book metadata for the "Fetch Info" button: Open
-// Library first, Google Books as fallback. It only returns candidates and
-// stores nothing. The JSON form of Result is EnrichResponse in
+// Library first, Google Books as fallback if there is an API key for it. It only
+// returns candidates and stores nothing. The JSON form of Result is EnrichResponse in
 // api/components/schemas/books.yaml.
 package enrich
 
@@ -15,12 +15,16 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/config"
 )
 
 var (
-	// ErrNoQuery means that there is neither a valid ISBN nor a usable title.
+	// ErrNoQuery means that there is neither a valid ISBN nor a usable title (API:
+	// 422 missing_query).
 	ErrNoQuery = errors.New("enrich: no valid ISBN and no title to search for")
-	// ErrUnavailable means that every provider failed. It wraps their errors.
+	// ErrUnavailable means that every active provider failed (API: 502
+	// upstream_error). It wraps their errors.
 	ErrUnavailable = errors.New("enrich: all providers failed")
 )
 
@@ -78,6 +82,7 @@ const (
 	userAgent = "book-metadata-client/1.0"
 
 	// totalTimeout includes the fallback, which has at least the difference.
+	// Without fallback, Open Library has all of it.
 	totalTimeout       = 5 * time.Second
 	openLibraryTimeout = 3 * time.Second
 )
@@ -88,14 +93,15 @@ type Client struct {
 	HTTPClient     *http.Client // its CheckRedirect is not used
 	OpenLibraryURL string       // default https://openlibrary.org
 	GoogleBooksURL string       // default https://www.googleapis.com
-	// GoogleAPIKey is optional, but Google may refuse requests without one.
-	GoogleAPIKey string
+	// GoogleAPIKey is optional. Google Books refuses requests without one, so it
+	// is only asked if this is set. The key never appears in errors.
+	GoogleAPIKey config.Secret
 
 	total, openLibrary time.Duration // for tests
 }
 
-// Search asks Open Library, and Google Books if that fails, takes too long or
-// finds nothing. Finding nothing is not an error. If at least one provider
+// Search asks Open Library, and Google Books (if there is a key) if that fails,
+// takes too long or finds nothing. Finding nothing is not an error. If at least one provider
 // answered, failures are in Result.Warnings; if none did, the error is
 // ErrUnavailable. If ctx ends first, the error is that of ctx.
 func (c *Client) Search(ctx context.Context, q Query) (Result, error) {
@@ -107,17 +113,24 @@ func (c *Client) Search(ctx context.Context, q Query) (Result, error) {
 	ctx, cancel := context.WithTimeout(ctx, orDefault(c.total, totalTimeout))
 	defer cancel()
 
+	type provider struct {
+		source  Source
+		timeout time.Duration // 0: only the total one
+		search  func(context.Context, search) (candidates []Candidate, warnings []error, err error)
+	}
+	providers := []provider{{OpenLibrary, 0, c.searchOpenLibrary}}
+	if c.GoogleAPIKey != "" {
+		providers[0].timeout = orDefault(c.openLibrary, openLibraryTimeout)
+		providers = append(providers, provider{GoogleBooks, 0, c.searchGoogleBooks})
+	}
+
 	res := Result{Query: s.effective(), Candidates: []Candidate{}}
 	answered := false
-	for _, p := range []struct {
-		source  Source
-		timeout time.Duration
-		search  func(context.Context, search) (candidates []Candidate, warnings []error, err error)
-	}{
-		{OpenLibrary, orDefault(c.openLibrary, openLibraryTimeout), c.searchOpenLibrary},
-		{GoogleBooks, orDefault(c.total, totalTimeout), c.searchGoogleBooks},
-	} {
-		pctx, cancel := context.WithTimeout(ctx, p.timeout)
+	for _, p := range providers {
+		pctx, cancel := context.WithCancel(ctx)
+		if p.timeout > 0 {
+			pctx, cancel = context.WithTimeout(ctx, p.timeout)
+		}
 		found, warnings, err := p.search(pctx, s)
 		cancel()
 		if parent.Err() != nil {
@@ -214,7 +227,7 @@ func selectCandidates(all []Candidate) []Candidate {
 	return kept
 }
 
-// getJSON fetches base+path. Errors do not contain the API key.
+// getJSON fetches base+path. Errors may quote what the provider sent.
 func (c *Client) getJSON(ctx context.Context, base, path string, params url.Values, header http.Header, v any) error {
 	u := strings.TrimRight(base, "/") + path
 	if len(params) > 0 {

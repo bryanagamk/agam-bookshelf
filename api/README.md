@@ -107,9 +107,9 @@ Every endpoint named in tickets AB-004 and AB-013…AB-023. `A` = `x-required-ro
 | AB-015 | `PUT /api/books/{bookId}/cover` | `replaceBookCover` | A, `image/jpeg` ≤ 2 MB |
 | AB-015 | `GET /api/books/{bookId}/delete-impact` | `getBookDeleteImpact` | A |
 | AB-015 | `DELETE /api/books/{bookId}` | `deleteBook` | A, cascade |
-| AB-015 | `GET /api/books/{bookId}/enrich` | `enrichBook` | A, Fetch Info |
+| AB-015 | `GET /api/books/{bookId}/enrich` | `enrichBook` | A, Fetch Info, `missing_query` |
 | AB-016 | `POST /api/uploads` | `createUpload` | A, 30/min |
-| AB-016 | `POST /api/uploads/{uploadId}/complete` | `completeUpload` | A, `created` / `skipped_duplicate`, `password_protected` |
+| AB-016 | `POST /api/uploads/{uploadId}/complete` | `completeUpload` | A, `created` / `skipped_duplicate`, `password_protected`, `pdf_too_complex` |
 | AB-017 | `GET /api/books` | `listBooks` | q, sort, author, tag, series, cursor, limit |
 | AB-017 | `GET /api/books/continue-reading` | `listContinueReading` | |
 | AB-017 | `GET /api/authors` | `listAuthors` | |
@@ -158,7 +158,7 @@ Current user in examples is **Budi** unless the operation is admin-only.
 | :--- | :--- |
 | 1 | `admin@example.com`, "Admin", admin |
 | 2 | `budi@example.com`, "Budi", reader |
-| 3 | `siti@example.com`, "Siti Rahma", reader |
+| 3 | `siti@example.com`, "Siti Rahma", reader, `password_change_suggested: true` |
 
 | Book | Title | Author | Pages | Notes |
 | :-: | :--- | :--- | :-: | :--- |

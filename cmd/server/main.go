@@ -85,6 +85,10 @@ func run(ctx context.Context, log *slog.Logger, openStorage storageOpener) (err 
 		log.Warn("development build: the X-Dev-User header is trusted, do not deploy")
 	}
 
+	if cfg.GoogleBooksAPIKey == "" {
+		log.Info("GOOGLE_BOOKS_API_KEY is not set, Fetch Info uses Open Library only")
+	}
+
 	var closeStorage func()
 	if deps.Storage, closeStorage, err = openStorage(cfg, log); err != nil {
 		return err

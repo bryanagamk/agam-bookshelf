@@ -106,7 +106,7 @@ export interface paths {
         /**
          * Change own password
          * @description Verifies `current_password`, stores the new argon2id hash and **revokes all other sessions**
-         *     of the user (the current session stays valid). A wrong current password is a `422`
+         *     of the user (the current session stays valid). Clears `password_change_suggested`. A wrong current password is a `422`
          *     (not `401`, so the FE does not log the user out).
          */
         patch: operations["changeMyPassword"];
@@ -127,7 +127,8 @@ export interface paths {
         put?: never;
         /**
          * Create a user (admin)
-         * @description `display_name` defaults to the local part of the email truncated to 50 characters; `role` defaults to `reader`.
+         * @description `display_name` defaults to the local part of the email truncated to 50 characters; `role`
+         *     defaults to `reader`. The new user has `password_change_suggested: true`.
          */
         post: operations["createUser"];
         delete?: never;
@@ -186,7 +187,9 @@ export interface paths {
         /**
          * Set a new password for a user (admin)
          * @description There is no email delivery: the admin sets the new password and tells the user out of band.
-         *     **Revokes all sessions** of that user.
+         *     **Revokes all sessions** of that user. Sets `password_change_suggested` when an admin resets
+         *     the password of **another** user; admins who reset their own password chose it themselves, so
+         *     it is cleared then.
          */
         post: operations["resetUserPassword"];
         delete?: never;
@@ -370,10 +373,16 @@ export interface paths {
         };
         /**
          * Fetch Info candidates (admin)
-         * @description Queries Open Library (primary) then Google Books (fallback), 5 s timeout each, generic
-         *     User-Agent. By default uses the book's ISBN, else title + first author; the query params
-         *     override. Never writes to the DB. An empty `candidates` list is a normal 200; `502` only when
-         *     every provider failed.
+         * @description Queries Open Library, then Google Books if Open Library fails or finds nothing. Google Books
+         *     is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
+         *     skipped silently. The limit is **5 s in total** for both, with a generic User-Agent. By default
+         *     uses the book's ISBN, else title + first author. Each query param replaces the book's own
+         *     value. A valid ISBN wins over title and author, so if `title` or `author` is sent without
+         *     `isbn`, the **book's ISBN is ignored**. An `isbn` that is sent but not valid is ignored too
+         *     (as is the book's): the search then uses title and author, and `query.isbn` is `null`.
+         *     If that leaves neither a valid ISBN nor a usable title → `422 missing_query`, and no
+         *     provider is asked. An empty `candidates` list is a normal 200; `502` only when every active
+         *     provider failed. Never writes to the DB.
          */
         get: operations["enrichBook"];
         put?: never;
@@ -493,7 +502,8 @@ export interface paths {
          *     2. checks the actual size (≤ `MAX_UPLOAD_MB`, else `413`) and the magic bytes `%PDF-`
          *        (else `422 invalid_pdf`);
          *     3. rejects PDFs that need a **user password** → `422 password_protected` (owner-password-only
-         *        PDFs are accepted);
+         *        PDFs are accepted), and PDFs with more objects or pages than the server can process →
+         *        `422 pdf_too_complex` (permanent: the same file never succeeds);
          *     4. computes SHA-256; if a book with that hash exists → `200 status: skipped_duplicate` +
          *        `existing_book_id`, and the uploaded objects are deleted. A concurrent upload of the same file
          *        that loses the race on the `UNIQUE(file_sha256)` constraint is also reported as
@@ -510,7 +520,7 @@ export interface paths {
          *     | :--- | :--- | :--- | :--- |
          *     | `200` created / skipped_duplicate | consumed | moved / deleted | — (done) |
          *     | `409 upload_incomplete` | kept | kept | re-PUT the PDF if needed, then call `completeUpload` again |
-         *     | `413`, `422` (`invalid_pdf`, `password_protected`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
+         *     | `413`, `422` (`invalid_pdf`, `password_protected`, `pdf_too_complex`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
          *     | `5xx` / network error | kept | kept | call `completeUpload` again (until `expires_at`) |
          *     | `404` (unknown, consumed or expired session) | — | — | start over with `createUpload` |
          *     | `429` | kept | kept | wait `Retry-After`, then call `completeUpload` again |
@@ -787,7 +797,7 @@ export interface paths {
         put?: never;
         /**
          * Import an exported Markdown file (merge, partial, with dry-run preview)
-         * @description Body = the raw `.md` file (max **1 MB**, checked before parsing → `413`). The target book is
+         * @description Body = the raw `.md` file (max **5 MB**, checked before parsing → `413`). The target book is
          *     found by `book_sha256` (none → `422 sha_mismatch`).
          *
          *     * `dry_run=true` → parse, validate and compute per-item `added | skipped | failed` without
@@ -1025,6 +1035,14 @@ export interface components {
             email: components["schemas"]["Email"];
             display_name: components["schemas"]["DisplayName"];
             role: components["schemas"]["UserRole"];
+            /**
+             * @description `true` while the user still has a password that an admin chose (PRD D27). Set by
+             *     `createUser` and by `resetUserPassword` for another user; cleared by `changeMyPassword`
+             *     and by an admin's `resetUserPassword` for themselves; `false` for the bootstrap admin.
+             *     It is **only advice**: the UI may suggest a change, which the user can dismiss, and the
+             *     server never blocks anything because of it.
+             */
+            password_change_suggested: boolean;
             created_at: components["schemas"]["Timestamp"];
         };
         LoginResponse: {
@@ -1035,7 +1053,7 @@ export interface components {
          *     See `docs/api-conventions.md` §Error codes for the HTTP status and `details` shape of each.
          * @enum {string}
          */
-        ErrorCode: "bad_request" | "validation_failed" | "unauthorized" | "invalid_credentials" | "forbidden" | "origin_mismatch" | "not_found" | "duplicate" | "last_admin" | "upload_incomplete" | "payload_too_large" | "unsupported_media_type" | "password_protected" | "invalid_pdf" | "sha_mismatch" | "unsupported_format_version" | "invalid_format" | "rate_limited" | "upstream_error" | "internal_error";
+        ErrorCode: "bad_request" | "validation_failed" | "unauthorized" | "invalid_credentials" | "forbidden" | "origin_mismatch" | "not_found" | "duplicate" | "last_admin" | "upload_incomplete" | "payload_too_large" | "unsupported_media_type" | "password_protected" | "invalid_pdf" | "pdf_too_complex" | "sha_mismatch" | "unsupported_format_version" | "invalid_format" | "rate_limited" | "missing_query" | "upstream_error" | "internal_error";
         /** @description Error envelope returned by every non-2xx/3xx JSON response. */
         Error: {
             error: {
@@ -1752,9 +1770,9 @@ export interface components {
                  * @example {
                  *       "error": {
                  *         "code": "payload_too_large",
-                 *         "message": "Ukuran file melebihi batas 1 MB.",
+                 *         "message": "Ukuran file melebihi batas 2 MB.",
                  *         "details": {
-                 *           "max_bytes": 1048576
+                 *           "max_bytes": 2097152
                  *         }
                  *       }
                  *     }
@@ -2115,6 +2133,7 @@ export interface operations {
                      *       "email": "budi@example.com",
                      *       "display_name": "Budi Santoso",
                      *       "role": "reader",
+                     *       "password_change_suggested": false,
                      *       "created_at": "2026-12-02T09:15:00Z"
                      *     }
                      */
@@ -2351,6 +2370,7 @@ export interface operations {
                      *       "email": "siti@example.com",
                      *       "display_name": "Siti R.",
                      *       "role": "admin",
+                     *       "password_change_suggested": true,
                      *       "created_at": "2026-12-03T10:30:00Z"
                      *     }
                      */
@@ -2760,7 +2780,16 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            /** @description All metadata providers failed or timed out. */
+            /** @description Neither a valid ISBN nor a usable title to search for (`missing_query`). */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description All active metadata providers failed or timed out. */
             502: {
                 headers: {
                     [name: string]: unknown;
@@ -3028,7 +3057,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not a PDF (`invalid_pdf`) or requires a user password (`password_protected`). Session consumed, objects deleted. */
+            /** @description Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages (`pdf_too_complex`). Session consumed, objects deleted. */
             422: {
                 headers: {
                     [name: string]: unknown;
@@ -3683,7 +3712,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description File larger than 1 MB. */
+            /** @description File larger than 5 MB. */
             413: {
                 headers: {
                     [name: string]: unknown;
