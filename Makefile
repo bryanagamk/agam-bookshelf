@@ -53,9 +53,10 @@ docker-build: ## Build the production image (IMAGE, default agam-bookshelf:local
 	docker build --build-arg VERSION=$(VERSION) -t $(IMAGE) .
 
 .PHONY: docker-check
-docker-check: ## Check image size (< 50 MB compressed) and smoke-test the container
+docker-check: ## Check image size (< 50 MB compressed), smoke-test the container, test backup and restore
 	scripts/docker-size.sh $(IMAGE)
 	scripts/docker-smoke.sh $(IMAGE)
+	scripts/docker-restore.sh $(IMAGE)
 
 .PHONY: test
 test: $(WEB)/node_modules/.modules.yaml ## Run Go (production and `dev` build tag) and web tests
