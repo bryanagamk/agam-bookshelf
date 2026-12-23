@@ -10,6 +10,7 @@ import (
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
@@ -48,12 +49,15 @@ func get(ctx context.Context, q db.Queryer, id int64) (User, error) {
 	return scan(q.QueryRowContext(ctx, selectUser+" WHERE id = ?", id))
 }
 
-// normalizeEmail returns the form in which emails are stored and compared.
-func normalizeEmail(email string) string { return strings.ToLower(email) }
-
-func validEmail(email string) bool {
+func isEmail(email string) bool {
 	a, err := mail.ParseAddress(email)
 	return err == nil && a.Address == email && utf8.RuneCountInString(email) <= maxEmail
+}
+
+// validEmail reports whether email may be used for a new account. Characters that
+// nobody can see or type, such as a zero-width space, are refused.
+func validEmail(email string) bool {
+	return isEmail(email) && !strings.ContainsFunc(email, func(r rune) bool { return unicode.In(r, unicode.Z, unicode.Cc, unicode.Cf) })
 }
 
 // defaultDisplayName is the local part of the email, cut to the maximum length.
@@ -73,7 +77,7 @@ func Bootstrap(ctx context.Context, d *db.DB, a *auth.Service, cfg *config.Confi
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	email := normalizeEmail(cfg.AdminEmail)
+	email := auth.NormalizeEmail(cfg.AdminEmail)
 	var created int64
 	err = d.Write(ctx, func(tx *sql.Tx) error {
 		// Checked again: another process may have been faster.

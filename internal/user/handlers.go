@@ -6,16 +6,14 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
+	"github.com/bryanagamk/agam-bookshelf/internal/textline"
 )
 
 const maxBody = 16 << 10
@@ -51,7 +49,7 @@ func (h handlers) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	invalid := map[string]string{}
-	if !validEmail(body.Email) {
+	if !isEmail(body.Email) { // not validEmail, which is for new accounts
 		invalid["email"] = "harus berupa alamat email"
 	}
 	checkLength(invalid, "password", body.Password, 1)
@@ -59,7 +57,7 @@ func (h handlers) login(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteValidationError(w, invalid)
 		return
 	}
-	u, cookie, err := h.Auth.Login(r.Context(), ip, normalizeEmail(body.Email), body.Password)
+	u, cookie, err := h.Auth.Login(r.Context(), ip, body.Email, body.Password)
 	if errors.Is(err, auth.ErrInvalidCredentials) {
 		httpx.WriteError(w, http.StatusUnauthorized, "invalid_credentials", "Email atau password salah.")
 		return
@@ -163,25 +161,16 @@ func checkLength(invalid map[string]string, field, password string, minimum int)
 	}
 }
 
-// checkDisplayName trims name, stores accents in one form (NFC) and adds an error
-// to invalid if the name is not acceptable. nil means that it was left out.
+// checkDisplayName cleans name and adds an error to invalid if it is not
+// acceptable. nil means that it was left out.
 func checkDisplayName(invalid map[string]string, name *string) {
 	if name == nil {
 		return
 	}
-	*name = strings.TrimSpace(norm.NFC.String(*name))
-	switch {
-	case strings.ContainsFunc(*name, unicode.IsControl):
-		invalid["display_name"] = "tidak boleh berisi baris baru atau karakter kontrol"
-	case !strings.ContainsFunc(*name, visibleRune):
-		invalid["display_name"] = "tidak boleh kosong"
-	case utf8.RuneCountInString(*name) > maxDisplayName:
-		invalid["display_name"] = fmt.Sprintf("maksimal %d karakter", maxDisplayName)
+	if problem := textline.Clean(name, 1, maxDisplayName); problem != "" {
+		invalid["display_name"] = problem
 	}
 }
-
-// visibleRune reports false for spaces, zero-width characters and lone accents.
-func visibleRune(r rune) bool { return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) }
 
 func writeUser(w http.ResponseWriter, v any) {
 	w.Header().Set("Cache-Control", "no-store")

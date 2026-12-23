@@ -22,6 +22,7 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 	"github.com/bryanagamk/agam-bookshelf/internal/pdfmeta"
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
+	"github.com/bryanagamk/agam-bookshelf/internal/textline"
 )
 
 const (
@@ -376,10 +377,10 @@ func (h *handlers) uploadedCover(ctx context.Context, u upload) (data []byte, st
 
 // insertBook adds the book described by the PDF. Its keywords become tags.
 func insertBook(ctx context.Context, tx *sql.Tx, meta pdfmeta.Metadata, pdfKey, coverKey string) (id int64, err error) {
-	unusable := func(name string) bool { return cleanLine(&name, 1, maxName) != "" }
+	unusable := func(name string) bool { return textline.Clean(&name, 1, maxName) != "" }
 	meta.Authors = slices.DeleteFunc(meta.Authors, unusable)
 	meta.Keywords = slices.DeleteFunc(meta.Keywords, unusable)
-	if cleanLine(&meta.Title, 1, maxTitle) != "" {
+	if textline.Clean(&meta.Title, 1, maxTitle) != "" {
 		meta.Title = pdfmeta.FallbackTitle
 	}
 	u := update{Title: &meta.Title, Description: &meta.Subject, Authors: &meta.Authors, Tags: &meta.Keywords}

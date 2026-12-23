@@ -452,6 +452,40 @@ func TestClientGoneIsNotAnError(t *testing.T) {
 	}
 }
 
+// Accents may be typed in two forms. Accounts from before NormalizeEmail are
+// stored as typed, in either, and stay reachable even if there is one of each.
+func TestLoginWithAccents(t *testing.T) {
+	const composed, decomposed, onlyOld = "ren\u00e9@example.com", "rene\u0301@example.com", "zoe\u0308@example.com"
+	f := newFixture(t)
+	for _, email := range []string{composed, decomposed, onlyOld} { // ids 3 to 5
+		f.exec(t, "INSERT INTO users (email, password_hash) SELECT ?, password_hash FROM users WHERE id = 1", email)
+	}
+	login := func(email string) (id int64) {
+		t.Helper()
+		u, _, err := f.Login(context.Background(), testIP, email, "password-1")
+		if err != nil {
+			t.Errorf("login as %+q: %v", email, err)
+		}
+		r := httptest.NewRequest(http.MethodGet, "/opds", nil)
+		r.SetBasicAuth(email, "password-1")
+		f.BasicAuth(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+			if basic, _ := CurrentUser(r.Context()); basic != u {
+				t.Errorf("%+q: Basic Auth %+v, Login %+v", email, basic, u)
+			}
+		})).ServeHTTP(httptest.NewRecorder(), r)
+		return u.ID
+	}
+	for email, id := range map[string]int64{composed: 3, "REN\u00c9@example.com": 3, decomposed: 4, "RENE\u0301@Example.com": 4, onlyOld: 5} {
+		if got := login(email); got != id {
+			t.Errorf("%+q is user %d, want %d", email, got, id)
+		}
+	}
+	f.exec(t, "DELETE FROM users WHERE id = 4")
+	if got := login(decomposed); got != 3 {
+		t.Errorf("%+q is user %d, want 3", decomposed, got)
+	}
+}
+
 func TestBasicAuth(t *testing.T) {
 	f := newFixture(t)
 	var got User

@@ -80,7 +80,7 @@ func (h adminHandlers) create(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, maxBody, &body) {
 		return
 	}
-	email := normalizeEmail(body.Email)
+	email := auth.NormalizeEmail(body.Email)
 	invalid := map[string]string{}
 	if !validEmail(email) {
 		invalid["email"] = "harus berupa alamat email"
