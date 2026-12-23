@@ -97,7 +97,7 @@ Uji key dari komputermu. Dengan `read -s`, key tidak tampil dan tidak masuk riwa
 
 ```sh
 read -rs KEY    # tempel key, lalu Enter
-curl -s -H "X-Goog-Api-Key: $KEY" "https://www.googleapis.com/books/v1/volumes?q=isbn:9780134494166" | head -n 20
+curl -s -H "X-Goog-Api-Key: $KEY" "https://www.googleapis.com/books/v1/volumes?q=isbn:9780134494166&country=ID" | head -n 20
 unset KEY
 ```
 
@@ -254,9 +254,7 @@ setelah Wave 2 selesai.
   `NEW EMPTY database`.
 - [ ] **11. Uji restore A**, di bawah.
 - [ ] **12. Uji restore B**, di bawah. Hanya selama isinya masih percobaan.
-- [ ] **13. Kunci login per orang.** Dengan ponsel di jaringan seluler, salah kata sandi 5 kali. Dari komputer di jaringan
-  lain, login harus **tetap bisa**. Log mencatat `ip` yang dikunci: itu harus alamat ponselmu. Bila komputer ikut terkunci, semua orang dianggap satu alamat: laporkan sebelum
-  mengundang pengguna lain. Kunci hilang setelah 15 menit atau setelah redeploy.
+- [ ] **13. Uji kunci login**, di bawah. Wajib lulus sebelum mengundang pengguna lain.
 
 ### Uji restore A: salinan backup bisa dibuka
 
@@ -287,6 +285,33 @@ Ini meniru kejadian terburuk. Catat dulu jumlah buku dan judul terakhir.
    [Bucket salah](runbook.md#bucket-salah). Data masih ada di volume lama.
 6. Setelah semuanya terbukti kembali, volume lama boleh dihapus. Jangan memasangnya lagi: isinya sudah usang. Baca
    [runbook §3](runbook.md#3-volume-hilang-restore-otomatis) bila terpaksa.
+
+### Uji kunci login: tiap orang punya alamat sendiri
+
+Lima kali salah kata sandi mengunci login dari satu alamat IP. Server mengambil alamat itu dari Railway, dan belum terbukti
+bahwa yang diterima benar-benar alamat pengunjung **[belum dicek]**.
+
+1. Siapkan dua perangkat di jaringan **berbeda**: ponsel dengan Wi-Fi dimatikan (data seluler), dan komputer di Wi-Fi. Keluar
+   dari akun di keduanya.
+2. Di ponsel, cari "what is my IP" dan catat alamatnya.
+3. Di ponsel, masuk dengan kata sandi yang salah 5 kali. Percobaan keenam harus menampilkan hitungan mundur.
+4. **Segera** setelah itu, masuk dari komputer dengan kata sandi yang benar.
+5. Di log Railway, cari `login locked after repeated failures` dan lihat nilai `ip`.
+
+| Hasil | Artinya |
+| :--- | :--- |
+| Komputer bisa masuk, dan `ip` sama dengan alamat ponsel | **Lulus** |
+| Komputer ikut terkunci, atau `ip` bukan alamat ponsel | **Gagal.** Server melihat alamat perantara milik Railway |
+| Ponsel tidak terkunci setelah 5 kali salah | **Gagal.** Alamat yang dilihat server berganti-ganti, jadi tebakan kata sandi tidak dibatasi |
+
+Pada IPv6, bagian belakang alamat boleh berbeda karena ponsel bisa memakai beberapa alamat; empat kelompok pertama harus sama.
+
+**Akibatnya bila gagal:** siapa pun di internet bisa mengunci login semua orang, termasuk kamu, selama 15 menit, dan
+mengulanginya terus. Yang sudah masuk tidak terganggu. Jangan bagikan alamat aplikasi dulu, dan laporkan nilai `ip` dari log;
+ini harus diperbaiki di kode, bukan di pengaturan Railway.
+
+Kunci hilang setelah 15 menit, atau setelah redeploy. Ulangi uji ini setelah memasang [domain sendiri](#37-domain-sendiri),
+karena jalurnya bisa berbeda.
 
 ## 7. Gejala umum
 
