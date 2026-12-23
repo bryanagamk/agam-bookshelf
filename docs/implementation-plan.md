@@ -735,3 +735,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Pemilik (dari AB-033) | Bila dua perangkat mengubah catatan yang sama, yang terakhir disimpan menang; API tidak punya pengecekan versi. |
 | AB-023 (dari review) | Waktu pencarian anotasi ikut jumlah kecocokan di seluruh pustaka. Pertimbangkan batas anotasi baru per import (keputusan pemilik). |
 | AB-035 (dari review AB-023) | Tampilkan "dan N lainnya" bila `summary.total` lebih besar dari jumlah `items`. |
+| Gate 2 (keputusan pemilik 2026-12-23) | Berhenti setelah Wave 2. Pemilik mencoba deploy ke Railway dengan R2 dan Google Books sebelum Wave 3 dimulai. |
