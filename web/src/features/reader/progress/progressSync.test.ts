@@ -235,6 +235,26 @@ describe('ProgressSync', () => {
       expect(server.page()).toBe(2)
     })
 
+    it('ignores an answer from before what was written here since', async () => {
+      const { sync, server, load } = setup()
+      sync.record(1, 100)
+      await vi.advanceTimersByTimeAsync(0)
+      const old = server.state()
+      let answer: (state: Progress) => void = () => {}
+      load.mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
+      sync.record(8, 100)
+      const resumed = sync.resume()
+      await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
+      expect(server.page()).toBe(8)
+      answer(old)
+      expect(await resumed).toBeNull()
+      // Still knows that the server has page 8: going back to page 1 is a change.
+      sync.record(1, 100)
+      await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
+      expect(server.page()).toBe(1)
+    })
+
     it.each([
       ['before it asks', [false]],
       ['while it waits for the answer', [true, false]],
@@ -290,11 +310,14 @@ describe('serverNow', () => {
     new Response(null, { headers: { Date: new Date(time).toUTCString() } })
 
   it('follows the Date header, but not for differences that are only the way of the answer', () => {
-    readServerClock(answer(START + 3_600_000))
+    readServerClock(answer(START + 3_600_000), START - 200)
     expect(Math.abs(serverNow() - START - 3_600_000)).toBeLessThan(1000)
-    readServerClock(new Response())
+    readServerClock(new Response(), START)
     expect(serverNow()).toBeGreaterThan(START + 3_500_000)
-    readServerClock(answer(START - 1000))
+    readServerClock(answer(START - 1000), START)
+    expect(serverNow()).toBe(START)
+    // Twenty seconds on its way: the clock is still right.
+    readServerClock(answer(START - 20_000), START - 20_000)
     expect(serverNow()).toBe(START)
   })
 })
