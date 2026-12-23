@@ -22,7 +22,7 @@ export function RequireUser({ fullScreen = false }: { fullScreen?: boolean }) {
       title="Akun gagal dimuat"
       description={errorMessage(error)}
     >
-      <Button loading={isFetching} onClick={() => void refetch()}>
+      <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
         Coba lagi
       </Button>
     </StatusMessage>
@@ -51,7 +51,7 @@ export function RequireAdmin() {
       title="Khusus admin"
       description="Halaman ini hanya bisa dibuka oleh admin perpustakaan."
     >
-      <Button asChild>
+      <Button asChild className="rounded-full">
         <Link to="/">Kembali ke katalog</Link>
       </Button>
     </StatusMessage>

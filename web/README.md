@@ -60,6 +60,9 @@ import { Button } from '@/components/ui/button'
 <Button asChild variant="secondary"><Link to="/shelves">Buka rak</Link></Button>
 ```
 
+Tombol aksi di halaman (Masuk, Simpan, Lanjutkan, Kembali ke katalog) memakai `rounded-full`; tombol di
+dalam dialog, menu, dan toolbar memakai bentuk bawaannya.
+
 Di atasnya ada pembungkus untuk pola yang berulang, di `src/components`: `TextField` (label,
 petunjuk, error, dan atribut aria), `PasswordField`, `ConfirmDialog`, `BottomSheet` (sheet ponsel yang bisa ditarik),
 `SkeletonGroup`, `StatusMessage`, `PageHeader`, dan `toast`. Contohnya ada di `/_komponen`.
