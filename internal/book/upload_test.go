@@ -508,9 +508,13 @@ func TestCleanup(t *testing.T) {
 	e.put(storage.UploadPDFKey(stray), "x") // PUT after the session ended
 	e.exec("INSERT INTO storage_deletions (key) VALUES (?)", storage.UploadCoverKey(stray))
 
-	keep := []string{pdf, cover, storage.UploadPDFKey(active)}
+	e.put(storage.CoverKey(stray), "x")  // the server died in replaceCover
+	e.put(storage.CoverKey(active), "x") // or in completeUpload
+	e.put(storage.BookKey(stray), "x")   // of a book newer than a restored backup
+
+	keep := []string{pdf, cover, storage.UploadPDFKey(active), storage.CoverKey(active), storage.BookKey(stray)}
 	e.cleanUp(time.Now())
-	e.wantObjects("young stray objects may stay", append(keep, storage.UploadPDFKey(stray))...)
+	e.wantObjects("young stray objects may stay", append(keep, storage.UploadPDFKey(stray), storage.CoverKey(stray))...)
 
 	// In a day all are old, but a session that still exists protects its objects.
 	e.exec("UPDATE uploads SET expires_at = '2126-01-01 00:00:00'")

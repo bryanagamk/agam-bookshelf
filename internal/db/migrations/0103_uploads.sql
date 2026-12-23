@@ -13,3 +13,6 @@ CREATE TABLE uploads (
 );
 CREATE INDEX uploads_expires_at ON uploads(expires_at);
 CREATE INDEX uploads_user_id ON uploads(user_id);
+
+-- The cleanup job looks up each object under covers/.
+CREATE INDEX books_cover_key ON books(cover_key);

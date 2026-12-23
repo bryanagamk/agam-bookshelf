@@ -48,7 +48,7 @@ func StartCleanup(ctx context.Context, d *app.Deps) (stop func()) {
 // the storage, but not the short database queries: the database could then not
 // always remove its WAL file when it closes.
 func cleanUp(ctx context.Context, d *app.Deps, now time.Time) error {
-	return errors.Join(expireUploads(ctx, d, now), deleteStrayUploads(ctx, d, now), Purge(ctx, d))
+	return errors.Join(expireUploads(ctx, d, now), deleteStrays(ctx, d, now, strayUpload), deleteStrays(ctx, d, now, strayCover), purge(ctx, context.WithoutCancel(ctx), d))
 }
 
 // expireUploads ends the sessions that were not completed in time.
@@ -92,15 +92,30 @@ func expiredUploads(ctx context.Context, tx *sql.Tx, now time.Time) (ids []strin
 	return ids, rows.Err()
 }
 
-// deleteStrayUploads deletes old objects without a session: a presigned URL can
-// still be used after its session has ended.
+// strayObjects finds objects that nothing refers to.
+type strayObjects struct {
+	prefix string
+	inUse  string // query with the key (?1) and the UUID in it (?2)
+}
+
+var (
+	// A presigned URL can still be used after its session has ended.
+	strayUpload = strayObjects{storage.UploadsPrefix, "SELECT EXISTS (SELECT 1 FROM uploads WHERE id = ?2)"}
+	// replaceCover stores the object first. If the server dies before the book
+	// refers to it, not even storage_deletions knows about it.
+	strayCover = strayObjects{storage.CoversPrefix, "SELECT EXISTS (SELECT 1 FROM books WHERE cover_key = ?1) OR EXISTS (SELECT 1 FROM uploads WHERE id = ?2)"}
+)
+
+// deleteStrays deletes such objects once they are old. Younger ones may belong to
+// a request in progress.
 //
-// There is no such search among the objects of books. After restoring an old
-// backup of the database it would delete the PDFs of all newer books.
-func deleteStrayUploads(ctx context.Context, d *app.Deps, now time.Time) error {
+// Do not do this with the PDFs of books: after restoring an old backup of the
+// database it would delete those of all newer books. completeUpload does not
+// lose track of them. A cover can be made again from the PDF.
+func deleteStrays(ctx context.Context, d *app.Deps, now time.Time, kind strayObjects) error {
 	var errs []error
 	deleted := 0
-	for object, err := range d.Storage.List(ctx, storage.UploadsPrefix) {
+	for object, err := range d.Storage.List(ctx, kind.prefix) {
 		if err != nil {
 			errs = append(errs, err)
 			break
@@ -108,13 +123,13 @@ func deleteStrayUploads(ctx context.Context, d *app.Deps, now time.Time) error {
 		if now.Sub(object.LastModified) < uploadLifetime {
 			continue
 		}
-		id := strings.TrimSuffix(strings.TrimPrefix(object.Key, storage.UploadsPrefix), path.Ext(object.Key))
-		var active bool
-		if err := d.DB.Read().QueryRowContext(context.WithoutCancel(ctx), "SELECT EXISTS (SELECT 1 FROM uploads WHERE id = ?)", id).Scan(&active); err != nil {
+		id := strings.TrimSuffix(strings.TrimPrefix(object.Key, kind.prefix), path.Ext(object.Key))
+		var used bool
+		if err := d.DB.Read().QueryRowContext(context.WithoutCancel(ctx), kind.inUse, object.Key, id).Scan(&used); err != nil {
 			errs = append(errs, err)
 			break
 		}
-		if active {
+		if used {
 			continue
 		}
 		if err := d.Storage.Delete(ctx, object.Key); err != nil {
@@ -124,7 +139,7 @@ func deleteStrayUploads(ctx context.Context, d *app.Deps, now time.Time) error {
 		deleted++
 	}
 	if deleted > 0 {
-		d.Logger.InfoContext(ctx, "stray uploads deleted", "count", deleted)
+		d.Logger.InfoContext(ctx, "stray objects deleted", "prefix", kind.prefix, "count", deleted)
 	}
 	return errors.Join(errs...)
 }

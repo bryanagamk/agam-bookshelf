@@ -104,27 +104,34 @@ const (
 func (h *handlers) purge(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), purgeTimeout)
 	defer cancel()
+	h.purgeWithin(ctx)
+}
+
+// purgeWithin is purge with the time limit of ctx.
+func (h *handlers) purgeWithin(ctx context.Context) {
 	if err := Purge(ctx, h.Deps); err != nil {
 		h.Logger.ErrorContext(ctx, "objects could not be deleted, they are tried again later", "err", err)
 	}
 }
 
 // Purge deletes the objects recorded by DeleteLater, latest first, including
-// those left by earlier failures. It may be called at any time. Cancelling ctx
-// interrupts requests to the storage, but not the short database queries.
-func Purge(ctx context.Context, d *app.Deps) error {
+// those left by earlier failures. It may be called at any time.
+func Purge(ctx context.Context, d *app.Deps) error { return purge(ctx, ctx, d) }
+
+// purge is Purge with a separate context for the database.
+func purge(ctx, dbCtx context.Context, d *app.Deps) error {
 	for {
-		keys, err := pendingDeletions(context.WithoutCancel(ctx), d.DB)
+		keys, err := pendingDeletions(dbCtx, d.DB)
 		if err != nil {
 			return err
 		}
-		if err := purgeKeys(ctx, d, keys); err != nil || len(keys) < purgeBatch {
+		if err := purgeKeys(ctx, dbCtx, d, keys); err != nil || len(keys) < purgeBatch {
 			return err
 		}
 	}
 }
 
-func purgeKeys(ctx context.Context, d *app.Deps, keys []string) error {
+func purgeKeys(ctx, dbCtx context.Context, d *app.Deps, keys []string) error {
 	var errs []error
 	for _, key := range keys {
 		if ctx.Err() != nil {
@@ -137,9 +144,8 @@ func purgeKeys(ctx context.Context, d *app.Deps, keys []string) error {
 			err = nil
 		}
 		if err == nil {
-			ctx := context.WithoutCancel(ctx)
-			err = d.DB.Write(ctx, func(tx *sql.Tx) error {
-				_, err := tx.ExecContext(ctx, "DELETE FROM storage_deletions WHERE key = ?", key)
+			err = d.DB.Write(dbCtx, func(tx *sql.Tx) error {
+				_, err := tx.ExecContext(dbCtx, "DELETE FROM storage_deletions WHERE key = ?", key)
 				return err
 			})
 		}
