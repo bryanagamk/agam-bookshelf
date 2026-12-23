@@ -333,7 +333,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-016 · API upload PDF (presigned)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** L · **Depends on** AB-005, AB-006, AB-015 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** L · **Depends on** AB-005, AB-006, AB-015 · **Status** `In Review` |
 | **Deskripsi** | `POST /api/uploads` (validasi nama, ukuran ≤ `MAX_UPLOAD_MB`) → presigned PUT. Client mengunggah PDF + cover JPEG. `POST /api/uploads/{id}/complete` → server stream dari R2: cek magic bytes `%PDF-`, tolak PDF ber-*user password* (422 `password_protected`), hitung SHA-256; jika duplikat → respons `status: "skipped_duplicate"` + `existing_book_id` dan objek R2 dihapus; selain itu ekstrak metadata (AB-006) dan buat record buku + FTS. Bersihkan objek yatim jika gagal atau tidak di-complete dalam 24 jam. |
 | **DoD** | • Upload end-to-end berhasil di MinIO.<br>• RAM server < 80 MB saat memproses PDF 200 MB.<br>• File non-PDF dan PDF ber-*user password* ditolak dengan pesan jelas.<br>• Duplikat mengembalikan `skipped_duplicate` + id buku yang sudah ada, tanpa membuat record baru.<br>• Rate limit 30 request/menit per user.<br>• Job pembersihan objek yatim berjalan dan dites. |
 
@@ -347,7 +347,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-018 · Download & akses cover
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-005, AB-015 · **Status** `To Do` |
+| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-005, AB-015 · **Status** `In Progress` |
 | **Deskripsi** | `GET /api/books/{id}/file` → cek auth → 302 ke presigned GET (TTL 15 menit, `Content-Disposition` dengan nama file rapi; mode `inline` untuk reader dan `attachment` untuk download). `GET /api/books/{id}/cover` dengan `Cache-Control`. |
 | **DoD** | • pdf.js bisa membaca via Range.<br>• Request tanpa login → 401.<br>• Nama file download aman (tanpa karakter ilegal). |
 
@@ -541,9 +541,9 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | In Review |
 | AB-014 | API manajemen user | OPS | 2 | S | 013 | In Progress |
 | AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | In Review |
-| AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | In Progress |
+| AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | In Review |
 | AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | Done |
-| AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | To Do |
+| AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | In Progress |
 | AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Review |
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | In Review |
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | In Progress |
@@ -687,7 +687,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-015 (dari AB-020) | Indeks `shelf_books(book_id)` sudah dibuat di migrasi `0200`: jangan dibuat lagi. |
 | AB-016 (dari AB-015) | Job pembersihan memanggil `book.Purge(ctx, deps)`, juga saat server start: sekarang objek yang gagal dihapus hanya dicoba lagi pada hapus buku atau ganti cover berikutnya. Pakai ulang `book.DeleteLater` dan `book.CheckCover`. Tambahkan `TestHostileJSON` (`./internal/enrich`) ke langkah CI tanpa `-race`, mengikuti bentuk langkah itu dari AB-012. |
 | Kontrak (dari AB-015, review AB-020) | Menunggu persetujuan pemilik: arti `query` pada respons `enrichBook`, 415 cover untuk JPEG rusak atau lebih dari 1,5 juta piksel, dan 422 bila `series_index` diisi tanpa seri. Juga 413 dan 415 pada endpoint shelves. |
-| Saat merge AB-015 | Tambahkan tabel `storage_deletions` ke skema di `docs/prd.md`. |
+| Saat merge AB-015, AB-016 | Tambahkan tabel `storage_deletions` (AB-015) dan `uploads` (AB-016) ke skema di `docs/prd.md`. |
 | AB-014, AB-015 (dari AB-020) | Aturan teks satu baris (NFC, tanpa karakter kontrol, tidak boleh hanya karakter tak terlihat) kini ada di `shelf` dan `book` dengan sedikit beda: `cleanLine` di AB-015 masih menerima nama yang hanya berisi zero-width. Satukan di package kecil bersama setelah AB-014, 015, dan 020 masuk `master`. Tangani juga `\u3164`, `\u2800`, nama berakhiran zero-width, dan `\u202e`, yang masih diterima `shelf`. |
 | AB-039 (dari review AB-012) | Atur draining time Railway minimal 30 detik: stop terukur 21,4 detik saat bucket tidak terjangkau. Jangan pasang lifecycle rule R2 pada bucket backup; file yang hilang membuat backup tidak bisa dipulihkan. |
 | Kontrak (dari review AB-015) | Menunggu persetujuan pemilik: `replaceBookCover` belum mencantumkan 400, `updateBook` belum mencantumkan 413/415, 422 `enrichBook` juga bisa `validation_failed`, dan `docs/api-conventions.md` §3 menyebut 415 hanya untuk Content-Type. AB-028 perlu tahu nomor seri wajib disertai seri. |
@@ -695,3 +695,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-022 (dari review AB-013) | Rapikan komentar "Wrong passwords are not counted" di `ChangePassword`, dan tulis di doc comment `httpx.DecodeJSON` bahwa `null` untuk `time.Time` biasa lolos (pakai `*time.Time`). |
 | AB-026, semua halaman buku (dari AB-025) | Pakai `BookCover` dan `BackLink`, dengan `state={fromApp}` pada tautan ke halaman yang punya `BackLink`. Tautkan penulis, tag, dan seri ke `/?author=`, `/?tag=`, `/?series=`. Data contoh: `/?mock_books=biasa\|kosong\|satu\|banyak\|gagal`. |
 | AB-031 (dari AB-025) | Invalidate `['books']` setelah progres tersinkron. `sendBeacon` harus memanggil `confirmSession` sendiri. |
+| AB-027 (dari AB-016) | `completeUpload` memproses satu file pada satu waktu (maksimal 10 menit per file): beri timeout klien yang longgar. 409 `upload_incomplete` → panggil `completeUpload` lagi. Bila koneksi putus setelah buku tersimpan, `completeUpload` ulang menjawab 404; mengunggah ulang aman dan menghasilkan `skipped_duplicate`. |
+| AB-037 (dari AB-016) | `rateLimiter` di `internal/book/ratelimit.go` bisa dipindah ke package bersama untuk import anotasi. |
+| AB-039 (dari AB-016) | Container butuh ruang `/tmp` sebesar `MAX_UPLOAD_MB`. Atur CORS bucket R2 dan uji upload dari browser. Memori untuk PDF di atas ±10.000 halaman bisa melewati 80 MB. |
+| Kontrak (dari AB-016) | Menunggu persetujuan pemilik (hanya penjelasan): arti `CoverStatus.invalid`, 409 `upload_incomplete` bila PDF diunggah ulang saat diproses, dan `pdf_too_complex` setelah 3 kali gagal karena batas waktu atau memori. |
