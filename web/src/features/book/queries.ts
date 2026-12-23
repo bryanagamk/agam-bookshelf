@@ -20,6 +20,7 @@ export const bookQuery = (id: number) =>
     queryFn: ({ signal }) => unwrap(api.GET('/api/books/{bookId}', { ...path(id), signal })),
     // Tanpa koneksi harus berakhir dengan pesan, bukan menunggu terus.
     networkMode: 'always',
+    refetchOnReconnect: true,
   })
 
 export const deleteImpactQuery = (id: number) =>
@@ -100,5 +101,6 @@ export function useDeleteBook(bookId: number) {
     // Detailnya masih tampil sampai pindah halaman; jangan dimuat ulang menjadi 404.
     void client.invalidateQueries({ queryKey: ['books', bookId], refetchType: 'none' })
     void refreshLists(client)
+    void client.invalidateQueries({ queryKey: ['shelves'] })
   }
 }

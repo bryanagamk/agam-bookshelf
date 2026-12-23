@@ -1,6 +1,9 @@
 import { delay, http, HttpResponse } from 'msw'
 import type { Book } from '@/features/book/book'
 import type { BookDetail } from '@/features/book/queries'
+import type { Shelf } from '@/features/shelves/queries'
+
+type MockShelf = Pick<Shelf, 'id' | 'name' | 'is_public'> & { mine: boolean; books: Set<number> }
 
 const SCENARIO_KEY = 'agam.mock.books'
 const SCENARIOS = ['biasa', 'kosong', 'satu', 'banyak', 'gagal'] as const
@@ -118,7 +121,7 @@ const LONG_DESCRIPTION = Array.from(
 ).join('\n\n')
 
 /** Buku 2 berdeskripsi sangat panjang; buku 3 hampir tanpa metadata. */
-function detail(item: Book): BookDetail {
+function detail(item: Book, my_shelf_ids: number[] = []): BookDetail {
   const bare = item.id === 3
   const marked = item.progress ? item.id : 0
   return {
@@ -133,7 +136,7 @@ function detail(item: Book): BookDetail {
     file_size_bytes: item.page_count * 31_000,
     file_sha256: String(item.id).padStart(64, '0'),
     my_annotation_counts: { bookmarks: marked, highlights: marked * 3, notes: marked },
-    my_shelf_ids: [],
+    my_shelf_ids,
   }
 }
 
@@ -211,11 +214,121 @@ export function catalogHandlers() {
       { status: 404 },
     )
 
+  const shelves: MockShelf[] = [
+    { id: 1, name: 'Bacaan malam', is_public: false, mine: true, books: new Set([1, 4, 11, 22]) },
+    { id: 2, name: 'Untuk Kakak', is_public: true, mine: true, books: new Set() },
+    { id: 3, name: 'Sastra pesisir', is_public: true, mine: false, books: new Set([6, 12, 18]) },
+  ]
+  let nextShelf = 4
+  const shown = ({ id, name, is_public, mine, books: inside }: MockShelf): Shelf => ({
+    id,
+    name,
+    is_public,
+    is_owner: mine,
+    owner: mine ? { id: 2, display_name: 'Budi' } : { id: 3, display_name: 'Siti Rahma' },
+    book_count: inside.size,
+  })
+  const findShelf = (id: unknown) => shelves.find((item) => item.id === Number(id))
+  const isTaken = (name: string | undefined, id?: number) =>
+    shelves.some((item) => item.mine && item.name === name && item.id !== id)
+  const duplicate = () =>
+    HttpResponse.json(
+      { error: { code: 'duplicate', message: 'Anda sudah punya rak dengan nama ini.' } },
+      { status: 409 },
+    )
+
+  /** Menjawab `listBooks`, juga untuk isi satu rak. */
+  async function list(request: Request, from: Book[]) {
+    await delay(250)
+    const search = new URL(request.url).searchParams
+    const terms = (search.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+    const sort = search.get('sort')
+    const items = from.filter((item) => {
+      const words = [item.title, ...item.authors, ...item.tags, item.series ?? '']
+        .join(' ')
+        .toLowerCase()
+        .split(/[^\p{L}\p{N}]+/u)
+      return (
+        terms.every((term) => words.some((word) => word.startsWith(term))) &&
+        (!search.get('tag') || item.tags.includes(search.get('tag')!)) &&
+        (!search.get('author') || item.authors.includes(search.get('author')!)) &&
+        (!search.get('series') || item.series === search.get('series'))
+      )
+    })
+    items.sort(byCreated)
+    if (sort === 'title') items.sort((a, b) => a.title.localeCompare(b.title, 'id'))
+    if (sort === 'last_read') items.sort((a, b) => readAt(b).localeCompare(readAt(a)))
+    const start = Number(search.get('cursor') ?? 0)
+    if (start > 0 && failures > 0) {
+      failures -= 1
+      return failure()
+    }
+    const end = start + Number(search.get('limit') ?? 24)
+    return HttpResponse.json({
+      items: items.slice(start, end),
+      next_cursor: end < items.length ? String(end) : null,
+    })
+  }
+
   return [
+    http.get('*/api/shelves', () => HttpResponse.json({ items: shelves.map(shown) })),
+    http.post('*/api/shelves', async ({ request }) => {
+      const body = (await request.json()) as { name: string; is_public?: boolean }
+      if (isTaken(body.name)) return duplicate()
+      const shelf = {
+        id: nextShelf++,
+        is_public: false,
+        ...body,
+        mine: true,
+        books: new Set<number>(),
+      }
+      shelves.push(shelf)
+      return HttpResponse.json(shown(shelf), { status: 201 })
+    }),
+    http.patch('*/api/shelves/:shelfId', async ({ params, request }) => {
+      const shelf = findShelf(params.shelfId)
+      if (!shelf) return missing()
+      const change = (await request.json()) as { name?: string; is_public?: boolean }
+      if (isTaken(change.name, shelf.id)) return duplicate()
+      return HttpResponse.json(shown(Object.assign(shelf, change)))
+    }),
+    http.delete('*/api/shelves/:shelfId', ({ params }) => {
+      const shelf = findShelf(params.shelfId)
+      if (!shelf) return missing()
+      shelves.splice(shelves.indexOf(shelf), 1)
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.get('*/api/shelves/:shelfId/books', ({ params, request }) => {
+      const shelf = findShelf(params.shelfId)
+      if (!shelf) return missing()
+      return list(
+        request,
+        books.filter(({ id }) => shelf.books.has(id)),
+      )
+    }),
+    http.post('*/api/shelves/:shelfId/books/:bookId', ({ params }) => {
+      const shelf = findShelf(params.shelfId)
+      if (!shelf || !find(params.bookId)) return missing()
+      shelf.books.add(Number(params.bookId))
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.delete('*/api/shelves/:shelfId/books/:bookId', ({ params }) => {
+      const shelf = findShelf(params.shelfId)
+      if (!shelf) return missing()
+      shelf.books.delete(Number(params.bookId))
+      return new HttpResponse(null, { status: 204 })
+    }),
     http.get('*/api/books/:bookId', ({ params }) => {
       if (!/^\d+$/.test(String(params.bookId))) return
       const item = find(params.bookId)
-      return item ? HttpResponse.json(detail(item)) : missing()
+      if (!item) return missing()
+      const inside = shelves.filter(({ mine, books }) => mine && books.has(item.id))
+      return HttpResponse.json(
+        detail(
+          item,
+          inside.map(({ id }) => id),
+        ),
+      )
     }),
     http.put('*/api/books/:bookId/progress', async ({ params, request }) => {
       const item = find(params.bookId)
@@ -268,37 +381,7 @@ export function catalogHandlers() {
         headers: { 'Content-Type': 'image/svg+xml' },
       })
     }),
-    http.get('*/api/books', async ({ request }) => {
-      await delay(250)
-      const search = new URL(request.url).searchParams
-      const terms = (search.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
-      const sort = search.get('sort')
-      const items = books.filter((item) => {
-        const words = [item.title, ...item.authors, ...item.tags, item.series ?? '']
-          .join(' ')
-          .toLowerCase()
-          .split(/[^\p{L}\p{N}]+/u)
-        return (
-          terms.every((term) => words.some((word) => word.startsWith(term))) &&
-          (!search.get('tag') || item.tags.includes(search.get('tag')!)) &&
-          (!search.get('author') || item.authors.includes(search.get('author')!)) &&
-          (!search.get('series') || item.series === search.get('series'))
-        )
-      })
-      items.sort(byCreated)
-      if (sort === 'title') items.sort((a, b) => a.title.localeCompare(b.title, 'id'))
-      if (sort === 'last_read') items.sort((a, b) => readAt(b).localeCompare(readAt(a)))
-      const start = Number(search.get('cursor') ?? 0)
-      if (start > 0 && failures > 0) {
-        failures -= 1
-        return failure()
-      }
-      const end = start + Number(search.get('limit') ?? 24)
-      return HttpResponse.json({
-        items: items.slice(start, end),
-        next_cursor: end < items.length ? String(end) : null,
-      })
-    }),
+    http.get('*/api/books', ({ request }) => list(request, books)),
     http.get(
       '*/api/tags',
       names((item) => item.tags),

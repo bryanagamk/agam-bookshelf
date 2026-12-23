@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookX, CloudAlert } from 'lucide-react'
+import { BookX, CloudAlert, FolderPlus } from 'lucide-react'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useLocation, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
 import { BookCover } from '@/components/BookCover'
@@ -10,8 +10,12 @@ import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
+import { ShelfMenu } from '@/features/shelves/ShelfMenu'
+import { openedFrom, originOf } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
+import { bookPath } from './book'
 import { bookQuery, type BookDetail } from './queries'
 import { DownloadButton, ReadButton, RestartButton, StatusControl } from './ReadingControls'
 
@@ -84,14 +88,28 @@ function Detail({ book }: { book: BookDetail }) {
           )}
           <div className="mx-auto mt-6 grid max-w-sm gap-4 md:mx-0">
             <StatusControl book={book} />
-            <div className="flex gap-2">
+            {/* Tombol kecilnya pindah bersama ke baris berikut bila tulisan tombol utama tidak muat. */}
+            <div className="flex flex-wrap justify-center gap-2">
               <ReadButton book={book} />
-              <DownloadButton book={book} />
-              {isAdmin && (
-                <Suspense fallback={<Skeleton className="size-12 rounded-full dense:size-11" />}>
-                  <AdminMenu book={book} />
-                </Suspense>
-              )}
+              <div className="flex gap-2">
+                <ShelfMenu book={book}>
+                  <Button
+                    variant="secondary"
+                    size="icon"
+                    className="size-12 rounded-full dense:size-11"
+                    aria-label="Simpan ke rak"
+                    title="Simpan ke rak"
+                  >
+                    <FolderPlus aria-hidden className="size-5" />
+                  </Button>
+                </ShelfMenu>
+                <DownloadButton book={book} />
+                {isAdmin && (
+                  <Suspense fallback={<Skeleton className="size-12 rounded-full dense:size-11" />}>
+                    <AdminMenu book={book} />
+                  </Suspense>
+                )}
+              </div>
             </div>
             <RestartButton book={book} />
           </div>
@@ -104,11 +122,19 @@ function Detail({ book }: { book: BookDetail }) {
   )
 }
 
-const Back = () => (
-  <div className="mb-4 md:mb-6">
-    <BackLink to="/">Katalog</BackLink>
-  </div>
-)
+/** Ke rak tempat buku ini dibuka, selama raknya masih terlihat oleh akun ini. */
+function Back() {
+  const from = originOf(useLocation().state)
+  const { data, isPending } = useQuery({ ...shelvesQuery, enabled: from !== undefined })
+  // Sebelum daftar raknya ada, belum diketahui ke mana tombol ini menuju.
+  const isUnknown = from !== undefined && isPending
+  const shelf = data?.find(({ id }) => shelfPath(id) === from)
+  return (
+    <div className={cn('mb-4 md:mb-6', isUnknown && 'invisible')}>
+      <BackLink to={shelf ? shelfPath(shelf.id) : '/'}>{shelf?.name ?? 'Katalog'}</BackLink>
+    </div>
+  )
+}
 
 const catalogPath = (filter: 'author' | 'tag' | 'series', value: string) =>
   `/?${new URLSearchParams({ [filter]: value }).toString()}`
@@ -180,6 +206,7 @@ const megabytes = new Intl.NumberFormat('id', { maximumFractionDigits: 1 })
 
 /** Hanya yang diketahui; tidak ada baris kosong. */
 function Facts({ book }: { book: BookDetail }) {
+  const shelves = useQuery(shelvesQuery).data?.filter(({ id }) => book.my_shelf_ids.includes(id))
   const { bookmarks, highlights, notes } = book.my_annotation_counts
   const marks = [
     highlights > 0 && `${highlights} highlight`,
@@ -210,6 +237,24 @@ function Facts({ book }: { book: BookDetail }) {
     ['ISBN', book.isbn],
     ['Ukuran PDF', `${megabytes.format(Math.max(0.1, book.file_size_bytes / 1024 / 1024))} MB`],
     ['Yang Anda tandai', marks.join(', ')],
+    [
+      'Di rak',
+      shelves && shelves.length > 0 && (
+        <ul className="flex flex-wrap gap-x-5">
+          {shelves.map((shelf) => (
+            <li key={shelf.id} className="min-w-0">
+              <Link
+                to={shelfPath(shelf.id)}
+                state={openedFrom(bookPath(book.id))}
+                className={cn(LINK, 'relative after:absolute after:-inset-x-2 after:-inset-y-3.5')}
+              >
+                {shelf.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ),
+    ],
   ]
   return (
     <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-4 text-sm max-md:text-left">
