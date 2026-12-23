@@ -281,6 +281,21 @@ describe('account switched outside this tab', () => {
     await heading('Masuk')
   })
 
+  it('says so when "Keluar" is refused because the account changed', async () => {
+    const { switchTo } = sharedCookie('admin')
+    const logout = vi.fn(() => new HttpResponse(null, { status: 204 }))
+    server.use(http.post('*/api/auth/logout', logout))
+    await renderApp('/shelves')
+    const menu = await account('Admin')
+    switchTo('budi', { frozen: true })
+    await userEvent.click(menu)
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Keluar' }))
+    const message = /^Belum keluar\. Akun di browser ini sudah berganti/
+    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0)
+    await account('Budi')
+    expect(logout).not.toHaveBeenCalled()
+  })
+
   it('tells other tabs about its own login and logout', async () => {
     await renderApp('/shelves')
     await userEvent.click(await account('Budi'))

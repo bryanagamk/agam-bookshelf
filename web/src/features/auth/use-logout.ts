@@ -18,8 +18,8 @@ export function useLogout() {
       queryClient.clear()
     },
     onError: (error) => {
-      // Akun sudah berganti di tab lain; tab ini sedang memuat ulang identitasnya.
-      if (error instanceof ApiError && error.code === 'session_changed') return
+      // Sesi sudah berakhir: pengguna sedang diarahkan ke halaman login.
+      if (error instanceof ApiError && error.code === 'unauthorized') return
       toast.error(`Belum keluar. ${errorMessage(error)}`)
     },
   })
