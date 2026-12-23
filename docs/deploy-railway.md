@@ -232,8 +232,7 @@ Lima kali salah kata sandi mengunci login dari alamat IP itu selama 15 menit.
 
 ## 6. Daftar uji setelah deploy
 
-Kerjakan **sebelum** mengunggah buku sungguhan dalam jumlah banyak. Butir 3, 6, dan 7 memakai halaman yang baru lengkap
-setelah Wave 2 selesai.
+Kerjakan **sebelum** mengunggah buku sungguhan dalam jumlah banyak.
 
 - [ ] **1. Sehat.** `/healthz` memuat `"status":"ok"`. Bagian `version` seharusnya berisi kode commit yang di-deploy
   **[belum dicek]**.
@@ -241,15 +240,20 @@ setelah Wave 2 selesai.
 - [ ] **3. Unggah PDF dari ponsel.** **Kelola** → **Unggah buku** → **Pilih PDF**. Buku muncul di **Katalog**, dan di
   bucket buku ada berkas di folder `books/`.
 - [ ] **4. Sampul.** Sampul terlihat di katalog, dan ada berkas di folder `covers/`.
-- [ ] **5. Baca.** Tekan **Mulai membaca**, pindah beberapa halaman, tutup, buka lagi. Buku terbuka di halaman terakhir.
-- [ ] **6. Cari info dengan ISBN.** Halaman buku → **Kelola buku** → **Edit buku**. Isi ISBN, misalnya `9780134494166`,
-  lalu **Cari info buku**. Pilih hasilnya dan **Simpan**.
-- [ ] **7. Cari info dengan judul dan penulis.** Di dialog yang sama, isi misalnya `Laskar Pelangi` dan `Andrea Hirata`.
+- [ ] **5. Baca.** Tekan **Mulai membaca**, pindah beberapa halaman, tutup, buka lagi. Buku terbuka di halaman terakhir,
+  dan tombolnya menjadi **Lanjutkan · hlm. N**.
+- [ ] **6. Cari info dengan ISBN.** Halaman buku → tombol **⋯** (Kelola buku) → **Edit buku**. Isi ISBN, misalnya
+  `9780134494166`, lalu **Cari info buku**. Pilih hasilnya, centang isian yang mau dipakai, tekan **Pakai … isian**,
+  lalu **Simpan** di formulir. Yang sudah tercentang hanya isian yang masih kosong.
+- [ ] **7. Cari info dengan judul dan penulis.** Buka lagi **Cari info buku**, isi misalnya `Laskar Pelangi` dan
+  `Andrea Hirata`, lalu tekan **Cari**.
   Tiap hasil menyebut sumbernya. Hasil dari Open Library **tidak** membuktikan key Google benar; ujinya ada di
   [§2](#2-google-books-opsional).
-- [ ] **8. Unduh.** Tombol **Unduh PDF**. Berkasnya terbuka dan bernama sesuai judul buku.
-- [ ] **9. Backup muncul di R2.** Di bucket **backup** ada folder `db/` berisi berkas. Cari `level=ERROR` di log Railway:
-  tidak boleh ada. Penjelasannya di [runbook §2](runbook.md#2-memantau-backup).
+- [ ] **8. Unduh.** Tombol ikon panah ke bawah (Unduh PDF) di sebelah tombol baca. Berkasnya terbuka dan bernama sesuai judul buku.
+- [ ] **9. Backup muncul di R2.** Di bucket **backup** ada folder `db/` berisi berkas. Cari `level=ERROR` di log Railway
+  (baris dari Litestream): tidak boleh ada. Log aplikasi memakai bentuk lain, `"level":"ERROR"`; satu baris dengan
+  `"path":"/api/books"` tanpa `catalog query failed` hanya berarti pengguna pindah halaman saat katalog dimuat.
+  Penjelasannya di [runbook §2](runbook.md#2-memantau-backup).
 - [ ] **10. Redeploy.** Tekan **Redeploy**. Setelah hidup lagi, buku dan posisi baca masih ada, dan log **tidak** memuat
   `NEW EMPTY database`.
 - [ ] **11. Uji restore A**, di bawah.
