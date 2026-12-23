@@ -107,6 +107,8 @@ Mesinnya di `src/features/annotations/engine`; coba di `/dev/highlight` (hanya d
 - `HighlightLayer` menggambar lewat `renderPageOverlay`. Ia tidak menangkap pointer, supaya teks di
   bawahnya tetap bisa diseleksi. Ketukan dicari dengan `onPageTap` + `highlightAt`.
 - Baris dalam `quote` disambung dengan spasi. Kata yang terpenggal di ujung baris tidak disatukan.
+- Judul dengan jarak antarhuruf yang lebar bisa menghasilkan `quote` seperti "h u r u f": pdf.js
+  membaca jarak itu sebagai spasi, jadi setiap huruf juga dihitung sebagai satu kata.
 
 ## Pratinjau desain
 

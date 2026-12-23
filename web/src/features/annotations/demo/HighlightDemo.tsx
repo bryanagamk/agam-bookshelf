@@ -86,6 +86,7 @@ function HighlightReader(props: HighlightReaderProps) {
 
   const onHighlight = () => {
     const created = take().map((draft) => ({ ...draft, id: nextId(), color }))
+    if (created.length === 0) return // keep the selection, so that the user can try again
     setHighlights((old) => [...old, ...created])
     setActiveId(null)
     clear()

@@ -42,6 +42,11 @@ export function measureRects({ layer, runs }: PageText, { start, end }: CharRang
 
 /** Further than this many line heights from where the text layer has a word is another word. */
 const MAX_SHIFT = 1
+/**
+ * Another font makes a word wider or narrower by a share of its width, plus a bit for its first and
+ * last letter (in line heights). A word that differs more than that is another one.
+ */
+const MAX_WIDTH_CHANGE = { share: 0.12, size: 0.3 }
 /** Room around the ink, in line heights: glyphs do not start exactly where their ink does. */
 const PADDING = 0.03
 
@@ -71,28 +76,38 @@ function fitToInk(
   const height = Math.ceil((run.bottom - run.top) * scale)
   if (width < 1 || height < 1) return
 
-  const words = [...node.data.matchAll(/\S+/g)].map((match) => ({
-    start: match.index,
-    end: match.index + match[0].length,
-  }))
+  const [low, high] = vertical ? (['top', 'bottom'] as const) : (['left', 'right'] as const)
+  const words = [...node.data.matchAll(/\S+/g)].map((match) => {
+    const [start, end] = [match.index, match.index + match[0].length]
+    const layout = edgesOf(node, start, end)[0] ?? run
+    return { start, end, from: layout[low], to: layout[high] }
+  })
   const pixels = context.getImageData(x, y, width, height)
-  const painted = splitWords(inkProfile(pixels, vertical), words.length)
-  if (!painted) return
-  if (angle >= 180) painted.reverse() // read from right to left or from bottom to top
+  const stretches = splitWords(inkProfile(pixels, vertical), words.length)
+  if (!stretches) return
+  if (angle >= 180) stretches.reverse() // read from right to left or from bottom to top
   const origin = vertical ? page.top + y / scale : page.left + x / scale
+  const painted = stretches.map(([start, end]) => ({
+    from: origin + start / scale - PADDING * size,
+    to: origin + end / scale + PADDING * size,
+  }))
+  // One gap taken for a space by mistake shifts the words after it as well.
+  const isOtherWord = words.some(({ from, to }, index) => {
+    const change = painted[index].to - painted[index].from - (to - from)
+    return Math.abs(change) > MAX_WIDTH_CHANGE.share * (to - from) + MAX_WIDTH_CHANGE.size * size
+  })
+  if (isOtherWord) return
 
   /** Moves a position in the word that holds character `at` along with that word. */
   const shift = (position: number, at: number): number => {
     const index = words.findIndex((word) => word.start <= at && at < word.end)
-    const layout = index < 0 ? undefined : edgesOf(node, words[index].start, words[index].end)[0]
-    if (!layout) return position
-    const [a, b] = vertical ? [layout.top, layout.bottom] : [layout.left, layout.right]
-    const inkStart = origin + painted[index][0] / scale - PADDING * size
-    const inkEnd = origin + painted[index][1] / scale + PADDING * size
-    if (Math.max(Math.abs(inkStart - a), Math.abs(inkEnd - b)) > MAX_SHIFT * size) return position
-    return inkStart + ((position - a) / (b - a)) * (inkEnd - inkStart)
+    if (index < 0) return position
+    const [layout, ink] = [words[index], painted[index]]
+    const moved = Math.max(Math.abs(ink.from - layout.from), Math.abs(ink.to - layout.to))
+    if (moved > MAX_SHIFT * size) return position
+    const ratio = (position - layout.from) / (layout.to - layout.from)
+    return ink.from + ratio * (ink.to - ink.from)
   }
-  const [low, high] = vertical ? (['top', 'bottom'] as const) : (['left', 'right'] as const)
   const [first, last] = angle >= 180 ? [high, low] : [low, high]
   if (from > 0) box[first] = shift(box[first], from)
   if (to < node.length) box[last] = shift(box[last], to - 1)

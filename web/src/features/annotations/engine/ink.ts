@@ -22,18 +22,61 @@ export function inkProfile(
       paper = i
     }
   }
-  const profile = new Array<boolean>(vertical ? height : width).fill(false)
+  const ink = new Uint8Array(width * height)
   for (let i = 0; i < data.length; i += 4) {
     if (
       Math.abs(data[i] - data[paper]) > INK_CONTRAST ||
       Math.abs(data[i + 1] - data[paper + 1]) > INK_CONTRAST ||
       Math.abs(data[i + 2] - data[paper + 2]) > INK_CONTRAST
     ) {
-      const pixel = i / 4
-      profile[vertical ? Math.floor(pixel / width) : pixel % width] = true
+      ink[i / 4] = 1
     }
   }
+  eraseNeighbours(ink, width, height, vertical)
+  const profile = new Array<boolean>(vertical ? height : width).fill(false)
+  ink.forEach((painted, pixel) => {
+    if (painted) profile[vertical ? Math.floor(pixel / width) : pixel % width] = true
+  })
   return profile
+}
+
+/** The part of a line, across it, that every letter reaches into. */
+const MIDDLE = [0.35, 0.9]
+
+/**
+ * Where lines are set tight, the tails and tips of the lines above and below reach into this one.
+ * Erases every shape that is cut off by the edge and does not reach the middle of the line.
+ */
+function eraseNeighbours(ink: Uint8Array, width: number, height: number, vertical: boolean): void {
+  const thickness = vertical ? width : height
+  const isMiddle = (pixel: number) => {
+    const at = ((vertical ? pixel % width : Math.floor(pixel / width)) + 0.5) / thickness
+    return at > MIDDLE[0] && at < MIDDLE[1]
+  }
+  const seen = new Uint8Array(ink.length)
+  const eraseShapeAt = (start: number) => {
+    if (!ink[start] || seen[start]) return
+    seen[start] = 1
+    const shape = [start]
+    let own = false
+    for (const pixel of shape) {
+      own ||= isMiddle(pixel)
+      const column = pixel % width
+      for (let next = Math.max(0, column - 1); next <= Math.min(width - 1, column + 1); next++) {
+        for (let row = -1; row <= 1; row++) {
+          const neighbour = pixel - column + next + row * width
+          if (!ink[neighbour] || seen[neighbour]) continue // also outside of the image
+          seen[neighbour] = 1
+          shape.push(neighbour)
+        }
+      }
+    }
+    if (!own) for (const pixel of shape) ink[pixel] = 0
+  }
+  for (let i = 0; i < (vertical ? height : width); i++) {
+    eraseShapeAt(vertical ? i * width : i)
+    eraseShapeAt(vertical ? i * width + width - 1 : (height - 1) * width + i)
+  }
 }
 
 /**
