@@ -68,8 +68,7 @@ func (c *Client) searchGoogleBooks(ctx context.Context, s *search) ([]Candidate,
 	}
 	found, err = c.queryGoogleBooks(ctx, queries[1], s.isbn, true)
 	if err != nil {
-		// Google did answer the first query.
-		return nil, []error{fmt.Errorf("plain text query: %w", err)}, nil
+		return nil, nil, fmt.Errorf("plain text query: %w", err)
 	}
 	return found, nil, nil
 }

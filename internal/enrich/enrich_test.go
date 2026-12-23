@@ -276,6 +276,7 @@ func TestOpenLibraryNothingFound(t *testing.T) {
 		{Query{Title: "Go: Panduan Lengkap"}, 1}, // not all books with "Go" in the title
 		{Query{Title: "Andrea Hirata - Laskar Pelangi"}, 1},
 		{Query{Title: "Andrea Hirata—Laskar Pelangi"}, 1},
+		{Query{Title: "Andrea Hirata - Laskar Pelangi", Author: "-"}, 1}, // no author either
 		{Query{Title: "Laskar Pelangi (!)"}, 1}, // the same words
 		{Query{Title: "Laskar Pelangi", Author: "?"}, 1},
 		{Query{Title: "Perang 1945–1949", Author: "A"}, 2},
@@ -294,21 +295,46 @@ func TestOpenLibraryNothingFound(t *testing.T) {
 	}
 }
 
-// Open Library answered, so this is no failure.
-func TestOpenLibrarySimplifiedSearchFails(t *testing.T) {
-	first := true
-	ol := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
-		if first {
-			first = false
-			reply(200, olEmpty)(w, r)
-			return
+// A provider whose second search fails counts as failed: "not found" could be wrong.
+func TestSecondSearchFails(t *testing.T) {
+	firstEmpty := func(empty string) http.HandlerFunc {
+		first := true
+		return func(w http.ResponseWriter, r *http.Request) {
+			if first {
+				first = false
+				reply(200, empty)(w, r)
+				return
+			}
+			reply(500, "")(w, r)
 		}
-		reply(500, "")(w, r)
-	})
-	c := Client{OpenLibraryURL: ol.URL}
-	res, err := c.Search(context.Background(), Query{Title: "Sapiens: A Brief History", Author: "Harari"})
-	if err != nil || len(res.Candidates) != 0 || len(res.Warnings) != 1 || len(ol.requests()) != 2 {
-		t.Errorf("%d candidates, warnings %v, %d requests, err %v", len(res.Candidates), res.Warnings, len(ol.requests()), err)
+	}
+	for name, tt := range map[string]struct {
+		key     config.Secret
+		gb      http.HandlerFunc
+		wantErr error
+		want    int // candidates
+		gbCalls int
+	}{
+		"no key":              {"", reply(200, gbOne), ErrUnavailable, 0, 0},
+		"Google fails":        {"secret-key", reply(500, ""), ErrUnavailable, 0, 1},
+		"Google fails second": {"secret-key", firstEmpty(gbEmpty), ErrUnavailable, 0, 2},
+		"Google finds none":   {"secret-key", reply(200, gbEmpty), nil, 0, 2},
+		"Google finds it":     {"secret-key", reply(200, gbOne), nil, 1, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ol, gb := newProvider(t, firstEmpty(olEmpty)), newProvider(t, tt.gb)
+			c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: tt.key}
+			res, err := c.Search(context.Background(), Query{Title: "Sapiens: A Brief History", Author: "Harari"})
+			if !errors.Is(err, tt.wantErr) || len(res.Candidates) != tt.want {
+				t.Errorf("%d candidates, err %v; want %d, %v", len(res.Candidates), err, tt.want, tt.wantErr)
+			}
+			if err == nil && len(res.Warnings) != 1 {
+				t.Errorf("warnings %v, want one", res.Warnings)
+			}
+			if o, g := len(ol.requests()), len(gb.requests()); o != 2 || g != tt.gbCalls {
+				t.Errorf("%d requests to Open Library, %d to Google; want 2, %d", o, g, tt.gbCalls)
+			}
+		})
 	}
 }
 
@@ -388,8 +414,15 @@ func TestSimplifiedSearchTimeout(t *testing.T) {
 		if took := time.Since(start); took > 5*time.Second {
 			t.Errorf("key %v: took %s", key != "", took)
 		}
-		if err != nil || len(res.Warnings) != 1 || !errors.Is(res.Warnings[0], context.DeadlineExceeded) || len(ol.requests()) != 2 {
-			t.Errorf("key %v: warnings %v, %d requests, err %v", key != "", res.Warnings, len(ol.requests()), err)
+		if len(ol.requests()) != 2 {
+			t.Errorf("key %v: %d requests to Open Library, want 2", key != "", len(ol.requests()))
+		}
+		if key == "" {
+			if !errors.Is(err, ErrUnavailable) || !errors.Is(err, context.DeadlineExceeded) {
+				t.Errorf("no key: err %v", err)
+			}
+		} else if err != nil || len(res.Warnings) != 1 || !errors.Is(res.Warnings[0], context.DeadlineExceeded) {
+			t.Errorf("warnings %v, err %v", res.Warnings, err)
 		}
 		if got := len(res.Candidates); got != len(gb.requests()) || (got == 1) != (key != "") {
 			t.Errorf("key %v: %d candidates, %d requests to Google", key != "", got, len(gb.requests()))

@@ -332,7 +332,8 @@ book-enrich:
       addition such as "(2nd edition)", and then without the author; that last search only returns
       books whose author Open Library does not know. `query` is the search that found the candidates.
       With neither a valid ISBN nor a usable title → `422 missing_query`, and no provider is asked.
-      An empty `candidates` list is a normal 200; `502` only when every active provider failed. Never writes to the DB.
+      An empty `candidates` list is a normal 200; `502` only when every active provider failed. A
+      provider whose repeated search failed counts as failed. Never writes to the DB.
     x-required-role: admin
     parameters:
       - name: isbn

@@ -83,8 +83,8 @@ func (c *Client) searchOpenLibrary(ctx context.Context, s *search) ([]Candidate,
 	for i, attempt := range s.openLibraryAttempts() {
 		found, warnings, err := c.queryOpenLibrary(ctx, attempt)
 		if err != nil && i > 0 {
-			// Open Library did answer the first query.
-			return nil, []error{fmt.Errorf("simplified query: %w", err)}, nil
+			// "Not found" would be wrong: the book may be there.
+			return nil, nil, fmt.Errorf("simplified query: %w", err)
 		}
 		if err != nil || len(selectCandidates(found)) > 0 {
 			*s = attempt.search

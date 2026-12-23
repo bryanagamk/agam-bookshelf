@@ -192,7 +192,7 @@ var (
 // that is not split.
 func mainTitle(title, author string) string {
 	start := subtitleStart
-	if author != "" {
+	if searchWords(author) != "" {
 		start = dashOrSubtitle
 	}
 	at := start.FindStringIndex(title)
