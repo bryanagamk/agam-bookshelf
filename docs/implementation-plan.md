@@ -333,7 +333,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-016 · API upload PDF (presigned)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** L · **Depends on** AB-005, AB-006, AB-015 · **Status** `In Review` |
+| **Track** | BE-2 · **Estimasi** L · **Depends on** AB-005, AB-006, AB-015 · **Status** `Done` |
 | **Deskripsi** | `POST /api/uploads` (validasi nama, ukuran ≤ `MAX_UPLOAD_MB`) → presigned PUT. Client mengunggah PDF + cover JPEG. `POST /api/uploads/{id}/complete` → server stream dari R2: cek magic bytes `%PDF-`, tolak PDF ber-*user password* (422 `password_protected`), hitung SHA-256; jika duplikat → respons `status: "skipped_duplicate"` + `existing_book_id` dan objek R2 dihapus; selain itu ekstrak metadata (AB-006) dan buat record buku + FTS. Bersihkan objek yatim jika gagal atau tidak di-complete dalam 24 jam. |
 | **DoD** | • Upload end-to-end berhasil di MinIO.<br>• RAM server < 80 MB saat memproses PDF 200 MB.<br>• File non-PDF dan PDF ber-*user password* ditolak dengan pesan jelas.<br>• Duplikat mengembalikan `skipped_duplicate` + id buku yang sudah ada, tanpa membuat record baru.<br>• Rate limit 30 request/menit per user.<br>• Job pembersihan objek yatim berjalan dan dites. |
 
@@ -541,7 +541,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | Done |
 | AB-014 | API manajemen user | OPS | 2 | S | 013 | In Review |
 | AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | Done |
-| AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | In Review |
+| AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | Done |
 | AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | Done |
 | AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | In Review |
 | AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | Done |
@@ -687,7 +687,6 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-015 (dari AB-020) | Indeks `shelf_books(book_id)` sudah dibuat di migrasi `0200`: jangan dibuat lagi. |
 | AB-016 (dari AB-015) | Job pembersihan memanggil `book.Purge(ctx, deps)`, juga saat server start: sekarang objek yang gagal dihapus hanya dicoba lagi pada hapus buku atau ganti cover berikutnya. Pakai ulang `book.DeleteLater` dan `book.CheckCover`. Tambahkan `TestHostileJSON` (`./internal/enrich`) ke langkah CI tanpa `-race`, mengikuti bentuk langkah itu dari AB-012. |
 | Kontrak (dari AB-015, review AB-020) | Disetujui pemilik 2026-12-23, dikerjakan di branch `contract-wave2`: arti `query` pada respons `enrichBook`, 415 cover untuk JPEG rusak atau lebih dari 1,5 juta piksel, dan 422 bila `series_index` diisi tanpa seri. Juga 413 dan 415 pada endpoint shelves dan annotations. |
-| Saat merge AB-016 | Tambahkan tabel `uploads` ke skema di `docs/prd.md`. |
 | AB-014, AB-015 (dari AB-020) | Aturan teks satu baris (NFC, tanpa karakter kontrol, tidak boleh hanya karakter tak terlihat) kini ada di `shelf` dan `book` dengan sedikit beda: `cleanLine` di AB-015 masih menerima nama yang hanya berisi zero-width. Satukan di package kecil bersama setelah AB-014, 015, dan 020 masuk `master`. Tangani juga `\u3164`, `\u2800`, nama berakhiran zero-width, dan `\u202e`, yang masih diterima `shelf`. |
 | AB-039 (dari review AB-012) | Atur draining time Railway minimal 30 detik: stop terukur 21,4 detik saat bucket tidak terjangkau. Jangan pasang lifecycle rule R2 pada bucket backup; file yang hilang membuat backup tidak bisa dipulihkan. |
 | Kontrak (dari review AB-015) | Disetujui pemilik 2026-12-23, dikerjakan di branch `contract-wave2`: `replaceBookCover` belum mencantumkan 400, `updateBook` belum mencantumkan 413/415, 422 `enrichBook` juga bisa `validation_failed`, dan `docs/api-conventions.md` §3 menyebut 415 hanya untuk Content-Type. AB-028 perlu tahu nomor seri wajib disertai seri. |
@@ -716,3 +715,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-028 (dari AB-026) | Dialog hapus buku sudah dibuat di AB-026: jangan dibuat lagi. |
 | AB-038 (dari AB-031, AB-018) | Pasang Playwright sebagai dependensi dan jalankan `e2e/reader/` di CI dengan route berkas asli. Untuk uji unduhan, set `LC_ALL=C.UTF-8`: tanpa itu Chromium di Linux menamai berkas non-ASCII `download`. |
 | UI admin (dari AB-014) | Setelah admin me-reset kata sandinya sendiri, permintaan berikutnya 401: arahkan ke login. |
+| AB-037 (dari review AB-014) | Permintaan admin yang sudah antre tetap berjalan setelah sesinya dicabut: periksa juga sesi di dalam transaksi tulis. Uji hapus user bersamaan dengan `completeUpload`. |
+| Aturan teks satu baris (dari review AB-014) | Saat disatukan, tolak juga `\u2028` dan `\u2029`. |

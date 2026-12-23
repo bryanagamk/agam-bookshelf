@@ -258,6 +258,20 @@ CREATE TABLE storage_deletions (
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- ===== Sesi upload =====
+CREATE TABLE uploads (
+  id TEXT PRIMARY KEY,                     -- UUID
+  -- NULL if the user was deleted: the objects still have to be cleaned up.
+  user_id INTEGER REFERENCES users(id) ON DELETE SET NULL,
+  filename TEXT NOT NULL,
+  has_cover INTEGER NOT NULL,              -- a cover was announced
+  attempts INTEGER NOT NULL DEFAULT 0,     -- extractions that hit a resource limit or killed the server
+  expires_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+CREATE INDEX uploads_expires_at ON uploads(expires_at);
+CREATE INDEX uploads_user_id ON uploads(user_id);
+
 -- ===== Full-Text Search (external content) =====
 -- Disinkronkan oleh service layer dalam transaksi yang sama dengan penulisan tabel sumber.
 CREATE VIRTUAL TABLE books_fts USING fts5(
