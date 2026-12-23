@@ -1,5 +1,5 @@
 import createClient, { type Middleware } from 'openapi-fetch'
-import { ApiError, isErrorEnvelope, toApiError } from './errors'
+import { ApiError, isErrorEnvelope, networkError, toApiError } from './errors'
 import type { paths } from './schema'
 
 let onUnauthorized: (() => void) | null = null
@@ -14,7 +14,7 @@ export function beginSession(): void {
   session += 1
 }
 
-/** Dijalankan sebelum setiap request yang mengubah data; `false` membatalkannya. */
+/** Dijalankan sebelum setiap request yang mengubah data; `false` atau error membatalkannya. */
 export function setSessionCheck(check: () => Promise<boolean>): () => void {
   confirmSession = check
   return () => {
@@ -64,11 +64,7 @@ const errorMiddleware: Middleware = {
   onError({ error }) {
     // Pembatalan (unmount, query diganti) bukan kegagalan jaringan.
     if (error instanceof Error && error.name === 'AbortError') return
-    return new ApiError({
-      status: 0,
-      code: 'network_error',
-      message: 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
-    })
+    return networkError()
   },
 }
 

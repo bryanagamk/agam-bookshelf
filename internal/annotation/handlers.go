@@ -25,15 +25,23 @@ const maxBody = 256 << 10
 
 type handlers struct {
 	*app.Deps
-	now func() time.Time
+	now  func() time.Time
+	view func(context.Context, func(db.Queryer) error) error // DB.View; tests intervene between the queries
+}
+
+func newHandlers(d *app.Deps, now func() time.Time) handlers {
+	return handlers{d, now, func(ctx context.Context, fn func(db.Queryer) error) error {
+		return d.DB.View(ctx, func(tx *sql.Tx) error { return fn(tx) })
+	}}
 }
 
 // Register adds the routes of this package below /api.
-func Register(r chi.Router, d *app.Deps) { register(r, handlers{d, time.Now}) }
+func Register(r chi.Router, d *app.Deps) { register(r, newHandlers(d, time.Now)) }
 
 func register(r chi.Router, h handlers) {
 	r = r.With(auth.RequireRole(auth.RoleReader))
 	r.Get("/books/{bookId}/annotations", h.bookAnnotations)
+	r.Get("/books/{bookId}/annotations/public", h.publicAnnotations)
 
 	r.Post("/bookmarks", h.createBookmark)
 	r.Get("/bookmarks/{bookmarkId}", h.getBookmark)
@@ -52,11 +60,23 @@ func register(r chi.Router, h handlers) {
 }
 
 func (h handlers) bookAnnotations(w http.ResponseWriter, r *http.Request) {
+	serveBook(h, w, r, loadBook)
+}
+
+func (h handlers) publicAnnotations(w http.ResponseWriter, r *http.Request) {
+	serveBook(h, w, r, loadPublic)
+}
+
+// serveBook answers with what load returns for the user and the book in the
+// path. load sees one snapshot of the database.
+func serveBook[T any](h handlers, w http.ResponseWriter, r *http.Request,
+	load func(ctx context.Context, q db.Queryer, userID, bookID int64) (T, error),
+) {
 	id, err := pathID(r, "bookId")
-	var a bookAnnotations
+	var a T
 	if err == nil {
-		err = h.DB.View(r.Context(), func(tx *sql.Tx) error {
-			a, err = loadBook(r.Context(), tx, userID(r), id)
+		err = h.view(r.Context(), func(q db.Queryer) error {
+			a, err = load(r.Context(), q, userID(r), id)
 			return err
 		})
 	}
@@ -230,12 +250,18 @@ func (h handlers) updateHighlight(w http.ResponseWriter, r *http.Request) {
 
 func (h handlers) deleteHighlight(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "highlightId")
-	err = h.write(r, err, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := ownHighlight(ctx, tx, userID(r), id); err != nil {
+	var hl Highlight
+	err = h.write(r, err, func(ctx context.Context, tx *sql.Tx) (err error) {
+		u, _ := auth.CurrentUser(ctx)
+		hl, err = ownHighlight(ctx, tx, u.ID, id)
+		if err = orModerate(u, err); err != nil {
 			return err
 		}
 		return db.DeleteHighlight(ctx, tx, id)
 	})
+	if err == nil {
+		h.audit(r, "delete_highlight", hl.UserID, hl.BookID, id)
+	}
 	h.respond(w, r, http.StatusNoContent, nil, err)
 }
 
@@ -355,12 +381,18 @@ func (h handlers) updateNote(w http.ResponseWriter, r *http.Request) {
 
 func (h handlers) deleteNote(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "noteId")
-	err = h.write(r, err, func(ctx context.Context, tx *sql.Tx) error {
-		if _, err := ownNote(ctx, tx, userID(r), id); err != nil {
+	var n Note
+	err = h.write(r, err, func(ctx context.Context, tx *sql.Tx) (err error) {
+		u, _ := auth.CurrentUser(ctx)
+		n, err = ownNote(ctx, tx, u.ID, id)
+		if err = orModerate(u, err); err != nil {
 			return err
 		}
 		return db.DeleteNote(ctx, tx, id)
 	})
+	if err == nil {
+		h.audit(r, "delete_note", n.UserID, n.BookID, id)
+	}
 	h.respond(w, r, http.StatusNoContent, nil, err)
 }
 

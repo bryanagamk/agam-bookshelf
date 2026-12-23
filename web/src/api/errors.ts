@@ -5,6 +5,13 @@ export type ApiErrorCode = components['schemas']['ErrorCode']
 /** Kode tambahan di sisi client untuk kegagalan yang tidak punya envelope error dari server. */
 export type ClientErrorCode = 'network_error' | 'session_changed' | 'unknown_error'
 
+export const networkError = () =>
+  new ApiError({
+    status: 0,
+    code: 'network_error',
+    message: 'Tidak dapat terhubung ke server. Periksa koneksi internet Anda.',
+  })
+
 /** Tunggu yang lebih lama dari ini bukan nilai yang masuk akal. */
 const MAX_RETRY_AFTER_SECONDS = 24 * 60 * 60
 

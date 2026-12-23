@@ -87,5 +87,8 @@ export default defineConfig({
     environment: 'jsdom',
     include: ['{src,scripts}/**/*.test.{ts,tsx}'],
     setupFiles: ['src/test-setup.ts'],
+    // Untuk mesin yang sibuk, bukan batas kinerja. Lebih lama dari `asyncUtilTimeout` di test-setup.ts,
+    // supaya kegagalan menyebut elemen yang ditunggu.
+    testTimeout: 30_000,
   },
 })

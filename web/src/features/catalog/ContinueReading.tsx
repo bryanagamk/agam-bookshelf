@@ -1,0 +1,88 @@
+import { Link } from 'react-router'
+import { BookCover } from '@/components/BookCover'
+import { Progress } from '@/components/ui/progress'
+import { Skeleton } from '@/components/ui/skeleton'
+import { readerPath, shownPercent, type Book } from '@/features/book/book'
+import { cn } from '@/lib/utils'
+
+/** Buku terakhir yang menonjol, lalu paling banyak dua lagi. Semuanya langsung membuka reader. */
+export function ContinueReading({ books }: { books: Book[] }) {
+  const [current, ...others] = books
+  if (!current) return null
+  return (
+    <section aria-labelledby="lanjutkan" className="mb-9 md:mb-12">
+      <h2 id="lanjutkan" className="mb-4 text-xl font-bold tracking-tight">
+        Lanjutkan membaca
+      </h2>
+      <div className="grid gap-x-10 gap-y-5 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <Link
+          to={readerPath(current.id)}
+          className="group flex items-center gap-5 rounded-lg outline-offset-8"
+        >
+          <BookCover book={current} eager className="w-28 shrink-0 md:w-36" />
+          <span className="min-w-0 flex-1">
+            <span className="line-clamp-3 text-lg leading-snug font-semibold break-words group-hover:underline md:text-2xl">
+              {current.title}
+            </span>
+            <span className="mt-1 line-clamp-1 break-all text-muted-foreground">
+              {current.authors.join(', ')}
+            </span>
+            <ReadingProgress book={current} className="mt-5" />
+            {current.progress && (
+              <span className="mt-1.5 block text-sm text-muted-foreground">
+                Halaman {current.progress.page} dari {current.page_count}
+              </span>
+            )}
+          </span>
+        </Link>
+        {others.length > 0 && (
+          <ul className="grid content-center gap-4 sm:grid-cols-2 md:grid-cols-1">
+            {others.map((book) => (
+              <li key={book.id} className="min-w-0">
+                <Link
+                  to={readerPath(book.id)}
+                  className="group flex items-center gap-4 rounded-lg outline-offset-4"
+                >
+                  <BookCover book={book} eager className="w-12 shrink-0 rounded-sm" />
+                  <span className="min-w-0 flex-1">
+                    <span className="line-clamp-1 font-medium break-all group-hover:underline">
+                      {book.title}
+                    </span>
+                    <ReadingProgress book={book} className="mt-2" />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+    </section>
+  )
+}
+
+function ReadingProgress({ book, className }: { book: Book; className?: string }) {
+  if (!book.progress) return null
+  const percent = shownPercent(book.progress)
+  return (
+    <span className={cn('flex items-center gap-3 text-sm', className)}>
+      <Progress value={percent} aria-label="Progres baca" className="h-1 max-w-72" />
+      <span className="font-medium tabular-nums">{percent}%</span>
+    </span>
+  )
+}
+
+export function ContinueReadingSkeleton() {
+  return (
+    <div className="mb-9 md:mb-12">
+      <Skeleton className="mb-4 h-7 w-52" />
+      <div className="flex items-center gap-5">
+        <Skeleton className="aspect-2/3 w-28 rounded-md md:w-36" />
+        <div className="flex-1">
+          <Skeleton className="h-5 w-4/5 max-w-80" />
+          <Skeleton className="mt-3 h-4 w-2/5 max-w-40" />
+          <Skeleton className="mt-6 h-1 w-full max-w-72" />
+        </div>
+      </div>
+    </div>
+  )
+}
