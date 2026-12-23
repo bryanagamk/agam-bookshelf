@@ -743,3 +743,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-037 (dari AB-028) | CSP perlu `img-src blob:` untuk pratinjau sampul yang baru dipilih. |
 | AB-038 (dari AB-028) | Buku yang dibuka dari daftar unggahan menampilkan "‹ Katalog", padahal kembali ke halaman unggah. Toast "Progres belum tersimpan" (`features/book/queries.ts`) dan "Belum keluar" (`use-logout.ts`) belum mengabaikan `session_changed`. |
 | AB-038 (dari review AB-034) | Highlight di halaman tanpa teks (hanya mungkin lewat import) tidak digambar; yang tampil hanya pesan "Tanpa teks, tidak bisa di-highlight". Pertimbangkan tetap menggambar kotaknya. |
+| AB-038, perlu `contract-change` (dari review AB-035) | Pemilih buku di Semua Anotasi memuat juga buku tanpa anotasi, karena API buku belum punya filter itu. |
+| AB-038 (dari review AB-035) | Kembali dari reader memuat ulang semua halaman hasil yang sudah terbuka (15 permintaan untuk 750 baris). Judul tanpa huruf Latin atau angka diekspor sebagai `anotasi.md`, jadi beberapa buku bisa bernama file sama. |
