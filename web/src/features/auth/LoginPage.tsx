@@ -48,6 +48,7 @@ export function Component() {
   }, [enter])
 
   const login = useMutation({
+    gcTime: 0, // kata sandinya tidak boleh tertinggal di cache
     mutationFn: (body: { email: string; password: string }) =>
       unwrap(api.POST('/api/auth/login', { body })),
     onSuccess: ({ user }) => {
@@ -87,7 +88,7 @@ export function Component() {
     login.mutate({ email, password })
   }
 
-  const expired = (location.state as LoginState | null)?.expired
+  const { expired, passwordChanged } = (location.state as LoginState | null) ?? {}
   return (
     <main
       id="main"
@@ -100,9 +101,11 @@ export function Component() {
           Agam Bookshelf
         </p>
         <h1 className="mt-8 text-2xl font-bold tracking-tight md:text-3xl">Masuk</h1>
-        {expired && (
+        {(expired || passwordChanged) && (
           <p className="mt-1.5 text-muted-foreground">
-            Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.
+            {passwordChanged
+              ? 'Kata sandi diganti. Masuk dengan kata sandi baru.'
+              : 'Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.'}
           </p>
         )}
 

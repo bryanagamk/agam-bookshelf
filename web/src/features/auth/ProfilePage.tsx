@@ -140,6 +140,7 @@ function PasswordForm({ user }: { user: User }) {
   }
 
   const change = useMutation({
+    gcTime: 0, // kata sandinya tidak boleh tertinggal di cache
     mutationFn: (body: { current_password: string; new_password: string }) =>
       unwrap(api.PATCH('/api/auth/me/password', { body })),
     onSuccess: async () => {
