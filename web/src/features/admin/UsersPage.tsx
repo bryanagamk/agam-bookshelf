@@ -1,12 +1,11 @@
-import { useInfiniteQuery, useIsMutating } from '@tanstack/react-query'
+import { useInfiniteQuery } from '@tanstack/react-query'
 import { Ellipsis, KeyRound, Pencil, Trash2, UserPlus } from 'lucide-react'
-import { useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { errorMessage } from '@/api/errors'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Button } from '@/components/ui/button'
-import { Dialog, DialogContent } from '@/components/ui/dialog'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -25,11 +24,12 @@ import {
 import { useCurrentUser, type User } from '@/features/auth/current-user'
 import { initials } from '@/lib/initials'
 import { useLoadMore } from '@/lib/use-load-more'
-import { CreateUserForm, DeleteUserDialog, EditUserForm, ResetPasswordForm } from './UserDialogs'
-import { savingUser, usersQuery } from './user-queries'
+import type { UserAction, UserTask } from './UserDialog'
+import { usersQuery } from './user-queries'
 
-type Action = 'edit' | 'reset' | 'delete'
-type Task = { type: 'create' } | { type: Action; user: User }
+/** Tidak dibutuhkan untuk tampilan pertama, jadi dimuat setelahnya. */
+const loadDialog = () => import('./UserDialog')
+const UserDialog = lazy(loadDialog)
 
 const ROLE = { admin: 'Admin', reader: 'Pembaca' }
 const date = new Intl.DateTimeFormat('id', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -37,11 +37,13 @@ const date = new Intl.DateTimeFormat('id', { day: 'numeric', month: 'short', yea
 export function Component() {
   const me = useCurrentUser().data
   // Isinya dipertahankan selama animasi menutup.
-  const [task, setTask] = useState<Task>({ type: 'create' })
+  const [task, setTask] = useState<UserTask | null>(null)
   const [open, setOpen] = useState(false)
-  const saving = useIsMutating({ mutationKey: savingUser }) > 0
-  const close = () => setOpen(false)
-  function start(next: Task) {
+  useEffect(() => {
+    // Gagal di sini tidak apa-apa: dicoba lagi saat dibuka.
+    loadDialog().catch(() => {})
+  }, [])
+  function start(next: UserTask) {
     setTask(next)
     setOpen(true)
   }
@@ -58,22 +60,10 @@ export function Component() {
         }
       />
       <UserList myId={me?.id} onAction={(type, user) => start({ type, user })} />
-      {task.type === 'delete' ? (
-        <DeleteUserDialog key={task.user.id} user={task.user} open={open} onClose={close} />
-      ) : (
-        <Dialog open={open} onOpenChange={setOpen}>
-          <DialogContent
-            dismissible={!saving}
-            // Klik di luar tidak boleh membuang isian atau kata sandi yang belum disalin.
-            onInteractOutside={(event) => event.preventDefault()}
-          >
-            {task.type === 'create' && <CreateUserForm onClose={close} />}
-            {task.type === 'edit' && (
-              <EditUserForm user={task.user} isMe={task.user.id === me?.id} onClose={close} />
-            )}
-            {task.type === 'reset' && <ResetPasswordForm user={task.user} onClose={close} />}
-          </DialogContent>
-        </Dialog>
+      {task && (
+        <Suspense>
+          <UserDialog task={task} myId={me?.id} open={open} onOpenChange={setOpen} />
+        </Suspense>
       )}
     </>
   )
@@ -84,7 +74,7 @@ function UserList({
   onAction,
 }: {
   myId?: number
-  onAction: (type: Action, user: User) => void
+  onAction: (type: UserAction, user: User) => void
 }) {
   const query = useInfiniteQuery(usersQuery)
   const { data, error, isFetching, hasNextPage } = query
@@ -157,7 +147,7 @@ function UserRow({
 }: {
   user: User
   isMe: boolean
-  onAction: (type: Action, user: User) => void
+  onAction: (type: UserAction, user: User) => void
 }) {
   return (
     <TableRow className="hover:bg-transparent">

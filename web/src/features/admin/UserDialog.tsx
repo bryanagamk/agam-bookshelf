@@ -1,3 +1,4 @@
+import { useIsMutating } from '@tanstack/react-query'
 import { Check, Copy, RefreshCw } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } from 'react'
 import { ApiError, errorMessage } from '@/api/errors'
@@ -7,7 +8,9 @@ import { TextField } from '@/components/TextField'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import {
+  Dialog,
   DialogBody,
+  DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
@@ -22,7 +25,49 @@ import {
 } from '@/features/auth/account-fields'
 import type { User } from '@/features/auth/current-user'
 import { temporaryPassword } from './temporary-password'
-import { useCreateUser, useDeleteUser, useResetPassword, useUpdateUser } from './user-queries'
+import {
+  savingUser,
+  useCreateUser,
+  useDeleteUser,
+  useResetPassword,
+  useUpdateUser,
+} from './user-queries'
+
+export type UserAction = 'edit' | 'reset' | 'delete'
+export type UserTask = { type: 'create' } | { type: UserAction; user: User }
+
+export default function UserDialog({
+  task,
+  myId,
+  open,
+  onOpenChange,
+}: {
+  task: UserTask
+  myId?: number
+  open: boolean
+  onOpenChange: (open: boolean) => void
+}) {
+  const saving = useIsMutating({ mutationKey: savingUser }) > 0
+  const close = () => onOpenChange(false)
+  if (task.type === 'delete') {
+    return <DeleteUserDialog key={task.user.id} user={task.user} open={open} onClose={close} />
+  }
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent
+        dismissible={!saving}
+        // Klik di luar tidak boleh membuang isian atau kata sandi yang belum disalin.
+        onInteractOutside={(event) => event.preventDefault()}
+      >
+        {task.type === 'create' && <CreateUserForm onClose={close} />}
+        {task.type === 'edit' && (
+          <EditUserForm user={task.user} isMe={task.user.id === myId} onClose={close} />
+        )}
+        {task.type === 'reset' && <ResetPasswordForm user={task.user} onClose={close} />}
+      </DialogContent>
+    </Dialog>
+  )
+}
 
 type Fields = Partial<Record<'email' | 'display_name' | 'role' | 'password', string>>
 
@@ -100,7 +145,7 @@ function passwordProblem(password: string): string | undefined {
 const problems = (fields: Fields): Fields =>
   Object.fromEntries(Object.entries(fields).filter(([, problem]) => problem))
 
-export function CreateUserForm({ onClose }: { onClose: () => void }) {
+function CreateUserForm({ onClose }: { onClose: () => void }) {
   const create = useCreateUser()
   const [errors, setErrors] = useState<Fields>({})
   const [created, setCreated] = useState<Credentials | null>(null)
@@ -175,15 +220,7 @@ export function CreateUserForm({ onClose }: { onClose: () => void }) {
   )
 }
 
-export function EditUserForm({
-  user,
-  isMe,
-  onClose,
-}: {
-  user: User
-  isMe: boolean
-  onClose: () => void
-}) {
+function EditUserForm({ user, isMe, onClose }: { user: User; isMe: boolean; onClose: () => void }) {
   const update = useUpdateUser(user.id)
   const [errors, setErrors] = useState<Fields>({})
   const [role, setRole] = useState(user.role)
@@ -252,7 +289,7 @@ export function EditUserForm({
   )
 }
 
-export function ResetPasswordForm({ user, onClose }: { user: User; onClose: () => void }) {
+function ResetPasswordForm({ user, onClose }: { user: User; onClose: () => void }) {
   const reset = useResetPassword(user.id)
   const [errors, setErrors] = useState<Fields>({})
   const [done, setDone] = useState<Credentials | null>(null)
@@ -423,7 +460,7 @@ function CredentialsStep({
   )
 }
 
-export function DeleteUserDialog({
+function DeleteUserDialog({
   user,
   open,
   onClose,
