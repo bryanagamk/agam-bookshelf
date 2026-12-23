@@ -3,6 +3,7 @@ package server
 import (
 	"github.com/go-chi/chi/v5"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/annotation"
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/book"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
@@ -27,11 +28,10 @@ import (
 // ---------------------------------------------------------------------------
 
 // registerAPIRoutes registers JSON API routes. The router passed in is already
-// mounted at /api, so packages register RELATIVE paths, e.g. book.Register
 // adds "/books" which is served at "/api/books". Unknown /api/* paths return a
 // JSON 404 (see server.go).
 func registerAPIRoutes(api chi.Router, d *app.Deps) {
-	// e.g. annotation.Register(api, d)
+	annotation.Register(api, d)
 	book.Register(api, d)
 	catalog.Register(api, d)
 	progress.Register(api, d)
