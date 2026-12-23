@@ -261,6 +261,8 @@ func TestFallback(t *testing.T) {
 		"empty":                {reply(200, olEmpty), reply(200, gbOne), "From Google", nil, 0, 1},
 		"error":                {reply(503, ""), reply(200, gbOne), "From Google", nil, 1, 1},
 		"not JSON":             {reply(200, "<html>"), reply(200, gbOne), "From Google", nil, 1, 1},
+		"docs is no list":      {reply(200, `{"docs":{"key":"/works/OL1W"}}`), reply(200, gbOne), "From Google", nil, 1, 1},
+		"docs is null":         {reply(200, `{"docs":null}`), reply(200, gbOne), "From Google", nil, 1, 1},
 		"other JSON":           {reply(200, `{"error":"x"}`), reply(200, gbOne), "From Google", nil, 1, 1},
 		"timeout":              {hang, reply(200, gbOne), "From Google", nil, 1, 1},
 		"only useless results": {reply(200, `{"docs":[{"key":"/works/OL1W"}]}`), reply(200, gbOne), "From Google", nil, 0, 1},
@@ -486,6 +488,50 @@ func TestQueryEscaping(t *testing.T) {
 	}
 }
 
+// Words that no provider can find would make every search fail.
+func TestWordsWithoutLetters(t *testing.T) {
+	p := newProvider(t, reply(500, ""))
+	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL, GoogleAPIKey: "secret-key"}
+	_, _ = c.Search(context.Background(), Query{Title: "Bumi — Manusia … # 2 日本", Author: "– Pram ."})
+	reqs := p.requests()
+	if len(reqs) != 2 {
+		t.Fatalf("%d requests, want 2", len(reqs))
+	}
+	if q := reqs[0].URL.Query(); q.Get("title") != "Bumi Manusia 2 日本" || q.Get("author") != "Pram" {
+		t.Errorf("Open Library: %v", q)
+	}
+	if q := reqs[1].URL.Query().Get("q"); q != "intitle:Bumi intitle:Manusia intitle:2 intitle:日本 inauthor:Pram" {
+		t.Errorf("Google: %s", q)
+	}
+	if _, err := c.Search(context.Background(), Query{Title: "— … #"}); !errors.Is(err, ErrNoQuery) {
+		t.Errorf("title without words: %v", err)
+	}
+}
+
+func TestMagazinesAreDropped(t *testing.T) {
+	ol := newProvider(t, reply(200, olEmpty))
+	gb := newProvider(t, reply(200, `{"totalItems":3,"items":[
+		{"id":"a","volumeInfo":{"title":"Tempo","printType":"MAGAZINE"}},
+		{"id":"b","volumeInfo":{"title":"Tempo","printType":"magazine"}},
+		{"id":"c","volumeInfo":{"title":"Tempo","printType":"BOOK"}}]}`))
+	c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
+	res, err := c.Search(context.Background(), Query{Title: "Tempo"})
+	if err != nil || len(res.Candidates) != 1 || res.Candidates[0].SourceID != "c" {
+		t.Errorf("got %+v, %v", res.Candidates, err)
+	}
+}
+
+// Some editions list a placeholder before the real publisher.
+func TestFirstUsablePublisher(t *testing.T) {
+	p := newProvider(t, reply(200, `{"docs":[{"key":"/works/OL1W","title":"x","editions":{"docs":[
+		{"key":"/books/OL1M","publisher":["[s.n.]","  ","Balai Pustaka","Lain"]}]}}]}`))
+	c := Client{OpenLibraryURL: p.URL}
+	res, err := c.Search(context.Background(), Query{Title: "x"})
+	if err != nil || len(res.Candidates) != 1 || value(res.Candidates[0].Publisher) != "Balai Pustaka" {
+		t.Errorf("got %+v, %v", res.Candidates, err)
+	}
+}
+
 // A redirect to another host must not be followed, not even to look.
 func TestRedirectToOtherHost(t *testing.T) {
 	other := newProvider(t, reply(200, olOne))
@@ -581,7 +627,9 @@ func TestGooglePlainTextQuery(t *testing.T) {
 }
 
 // Many tiny values must not take a multiple of the response in memory, nor time
-// beyond the limit, which decoding does not check.
+// beyond the limit, which decoding does not check. The time limit applies only
+// without the race detector, which makes decoding up to ten times slower and with
+// a busy machine exceeded it. The slowest case takes 0.2 s.
 func TestHostileJSON(t *testing.T) {
 	fill := func(before, item, after string) string {
 		n := (maxResponse - len(before) - len(after)) / len(item)
@@ -608,8 +656,11 @@ func TestHostileJSON(t *testing.T) {
 			runtime.ReadMemStats(&after)
 			mb := (after.TotalAlloc - before.TotalAlloc) >> 20
 			t.Logf("%d MB allocated in total, %v", mb, d)
-			if mb > 40 || d > 3*time.Second {
-				t.Errorf("%d MB allocated in total, %v", mb, d)
+			if mb > 40 {
+				t.Errorf("%d MB allocated in total", mb)
+			}
+			if !raceEnabled && d > openLibraryTimeout {
+				t.Errorf("took %v", d)
 			}
 		})
 	}
