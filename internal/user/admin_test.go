@@ -210,6 +210,8 @@ func TestValidation(t *testing.T) {
 		{create, `{"email":"dewi@example.com\u202e","password":"12345678"}`, "email"},
 		{create, `{"email":"de\u3164wi@example.com","password":"12345678"}`, "email"},
 		{create, `{"email":"de\u034fwi@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"de\u17b4wi@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"de\u17b5wi@example.com","password":"12345678"}`, "email"},
 		{create, `{"email":"dewi\ufe0f@example.com","password":"12345678"}`, "email"},
 		{create, `{"email":"de\u0085wi@example.com","password":"12345678"}`, "email"},
 		{create, `{"email":"dewi@example.com","password":"12345678","role":"owner"}`, "role"},

@@ -61,7 +61,8 @@ func isEmail(email string) bool {
 // that look the same would be two accounts.
 func validEmail(email string) bool {
 	return isEmail(email) && !strings.ContainsFunc(email, func(r rune) bool {
-		return unicode.In(r, unicode.Z, unicode.Cc, unicode.Cf, unicode.Variation_Selector) || textline.Blank(r)
+		return unicode.In(r, unicode.Z, unicode.Cc, unicode.Cf, unicode.Variation_Selector) || textline.Blank(r) ||
+			r == '\u17b4' || r == '\u17b5' // Khmer vowels that are not shown
 	})
 }
 
