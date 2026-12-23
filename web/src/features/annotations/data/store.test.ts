@@ -683,6 +683,36 @@ describe('undoing a deletion', () => {
     expect(drafts(first.store)).toEqual([])
   })
 
+  it.each(['one tab', 'two tabs'])(
+    'does not make a second page note when the answer got lost: %s',
+    async (tabs) => {
+      const { store, view } = await open()
+      await store.saveNote({ kind: 'page', page: 4 }, 'isi', false)
+      const next = tabs === 'one tab' ? store : (await open()).store
+      store.removePageNote(view().pageNotes[0].id)
+      await settle()
+      server.use(
+        http.post(
+          '*/api/notes',
+          async ({ request }) => {
+            const { body, page } = (await request.json()) as { body: string; page: number }
+            backend.addNote(null, body, page)
+            return HttpResponse.json({}, { status: 502 })
+          },
+          { once: true },
+        ),
+      )
+      lastNotice().action!.run()
+      await settle()
+      expect(backend.data.page_notes).toHaveLength(1)
+      next.drafts.get('') // reads the disk, as the event of the browser makes it do
+      expect(drafts(next)).toHaveLength(1)
+      await next.retryUnsaved(true)
+      expect(backend.data.page_notes).toMatchObject([{ body: 'isi' }])
+      expect(drafts(next)).toEqual([])
+    },
+  )
+
   it('does not make a second page note', async () => {
     const { store, view } = await open()
     await store.saveNote({ kind: 'page', page: 4 }, 'isi', false)

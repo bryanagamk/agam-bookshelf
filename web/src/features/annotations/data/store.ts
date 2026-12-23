@@ -905,8 +905,8 @@ export class AnnotationStore {
       this.#noteIds.set(name, note.id)
       this.#forgetAttempt(name, { note_id: note.id })
     }
-    if (id !== undefined) {
-      const noteId = id
+    /** Undefined when there is no such note: deleted on another device, but the text is still wanted. */
+    const change = async (noteId: number) => {
       let note: Note | undefined
       try {
         await this.#settle(
@@ -921,7 +921,15 @@ export class AnnotationStore {
         if (error instanceof Unsettled && old && old.is_public !== is_public)
           this.#setDoubt(`n${noteId}`, true)
         if (!hasStatus(error, 404)) throw error
-        // Deleted on another device; the text is still wanted.
+      }
+      return note
+    }
+    if (id !== undefined) {
+      let note = await change(id)
+      if (!note && draft?.attempt) {
+        // It was written anew before, but the answer got lost.
+        const arrived = findArrived(await this.#fetch(), page, draft.attempt)
+        if (arrived) note = await change(arrived.id)
       }
       if (note) return store(note)
     }
