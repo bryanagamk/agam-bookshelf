@@ -15,6 +15,16 @@ LITESTREAM_CONFIG_FILE=/etc/litestream.yml
 log() { echo "entrypoint: $*" >&2; }
 die() { log "ERROR: $*"; exit 1; }
 
+# This shell is PID 1 until the last line, and the kernel drops SIGTERM for a
+# PID 1 without a handler: `docker stop` would hang until SIGKILL. The shell
+# only runs the handler between commands, or during `wait`.
+stop() {
+	log "stopped by a signal before the server was started"
+	[ -z "${restore_pid:-}" ] || kill "$restore_pid" 2>/dev/null || true
+	exit 143
+}
+trap stop TERM INT
+
 if [ "$(id -u)" = 0 ]; then
 	# Railway (and `docker run -v` with an existing volume) mounts /data owned by
 	# root. Only touch what has the wrong owner; -h never follows symlinks.
@@ -42,12 +52,24 @@ missing=
 [ -n "${R2_SECRET_ACCESS_KEY:-}" ] || missing="$missing R2_SECRET_ACCESS_KEY"
 [ -z "$missing" ] || die "database backup is not configured, refusing to start; missing:$missing"
 
-if [ ! -e "$DB_PATH" ]; then
+# -s: an empty file is not a database either, e.g. left by a full volume.
+if [ ! -s "$DB_PATH" ]; then
 	log "no database at $DB_PATH, restoring from the replica if there is one"
 	# Exits 0 when the replica is empty (first deploy). Any other failure must stop
 	# the container: starting with a new empty database would hide the real backup.
-	litestream restore -if-replica-exists -config "$LITESTREAM_CONFIG_FILE" "$DB_PATH" \
-		|| die "restore failed; not starting with an empty database"
+	# Litestream writes to $DB_PATH.tmp and renames it when it is complete and has
+	# passed the check, so an interrupted restore starts over next time.
+	litestream restore -if-replica-exists -integrity-check quick \
+		-config "$LITESTREAM_CONFIG_FILE" "$DB_PATH" &
+	restore_pid=$!
+	wait "$restore_pid" || die "restore failed; not starting with an empty database (see docs/runbook.md)"
+	restore_pid=
+	if [ -s "$DB_PATH" ]; then
+		log "database restored from the replica"
+	else
+		# Right for a new installation only. The same happens with the wrong bucket.
+		log "WARNING: bucket $LITESTREAM_BUCKET has no backup, starting with a NEW EMPTY database"
+	fi
 fi
 
 log "database backup is on (bucket: $LITESTREAM_BUCKET)"

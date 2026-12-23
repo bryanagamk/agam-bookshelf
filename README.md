@@ -12,6 +12,7 @@ Production: <https://book.agamtech.id> (Railway).
 
 - Product requirements: [`docs/prd.md`](docs/prd.md)
 - Implementation plan & tickets: [`docs/implementation-plan.md`](docs/implementation-plan.md)
+- Operations (backup, restore, database incidents): [`docs/runbook.md`](docs/runbook.md)
 - How agents/contributors work in this repo: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 ## Repository layout
@@ -27,7 +28,7 @@ web/                 Vite + React + TypeScript + Tailwind SPA
   web/embed.go       go:embed of the built SPA (web/dist/app) with placeholder fallback
 scripts/gen-testdata generator for the PDF fixtures
 testdata/pdf/        PDF fixtures (see testdata/pdf/README.md)
-docs/                PRD & implementation plan
+docs/                PRD, implementation plan, runbook
 ```
 
 ## Prerequisites
@@ -85,9 +86,23 @@ placeholder.
 | `make test` | `go test ./...` + `pnpm test` (Vitest) |
 | `make lint` | `go vet`, `golangci-lint`, `pnpm lint` (ESLint), `pnpm typecheck` (tsc) |
 | `make gen` | Code generation from the OpenAPI contract (`pnpm gen:api`, AB-002) |
+| `make docker-build` | Build the production image (`IMAGE`, default `agam-bookshelf:local`) |
+| `make docker-check` | Test that image: size < 50 MB compressed, container smoke test, backup and restore |
 | `make testdata` | Regenerate the PDF fixtures in `testdata/pdf/` |
 | `make deps` | Install Go and web dependencies |
 | `make clean` | Remove `bin/` and `web/dist/app` |
+
+## Production image
+
+`make docker-build` builds the image that Railway runs: the server as a child of
+Litestream, which replicates the database to R2. `make docker-check` needs only
+Docker, Python 3 and curl; it starts its own S3 server and removes everything
+afterwards. On an empty volume the container restores the database from the
+backup, and it refuses to start when the backup cannot be read. See
+[`docs/runbook.md`](docs/runbook.md).
+
+Set `GOMEMLIMIT=200MiB` on the Railway service: a soft limit for the Go heap,
+read by the Go runtime of both processes.
 
 ## How the SPA is embedded
 

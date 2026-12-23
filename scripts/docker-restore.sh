@@ -1,0 +1,152 @@
+#!/usr/bin/env bash
+# Backup and restore test for the production image. Usage: docker-restore.sh IMAGE
+#
+# Writes data next to the running server, destroys the container and its volume,
+# and checks that a new container gets everything back from the S3 server. Also
+# the cases in which a restore must not end in an empty database.
+# MINIO_BIN=/path/to/static/minio uses MinIO instead of the default S3 server.
+set -euo pipefail
+
+image=${1:?usage: $0 IMAGE}
+id=ab-012-restore-$$
+# shellcheck source-path=SCRIPTDIR source=docker-lib.sh
+. "$(dirname "$0")/docker-lib.sh"
+
+# The production image has no SQLite tool. Python's has FTS5 (3.13-alpine).
+sqlite_image=python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
+
+cat >"$tmp/data.py" <<'PY'
+"""data.py write N: add N books, highlights and notes. data.py check: verify the
+database and print a fingerprint of everything in it."""
+import hashlib, sqlite3, sys
+
+# mode=rw: never create a database that the restore should have created.
+c = sqlite3.connect("file:/data/library.db?mode=rw", uri=True, timeout=20, isolation_level=None)
+c.execute("PRAGMA foreign_keys=ON")
+one = lambda q, *a: c.execute(q, a).fetchone()[0]
+FTS = {"books": "title, description, authors_text, tags_text, series", "highlights": "quote", "notes": "body"}
+
+if sys.argv[1] == "write":
+    c.execute("INSERT OR IGNORE INTO users (id, email, password_hash) VALUES (1, 'reader@example.com', 'x')")
+    first = one("SELECT coalesce(max(id), 0) + 1 FROM books")
+    for i in range(first, first + int(sys.argv[2])):
+        c.execute("BEGIN IMMEDIATE")
+        c.execute("INSERT INTO books (id, title, description, storage_key, file_size_bytes, file_sha256, page_count)"
+                  " VALUES (?, ?, ?, 'k', 1, ?, 9)", (i, f"Laskar Pelangi {i}", "isi buku " * 40, f"sha-{i}"))
+        c.execute("INSERT INTO highlights (id, user_id, book_id, page, quote, rects) VALUES (?, 1, ?, 1, ?, '[]')",
+                  (i, i, f"kutipan {i}"))
+        c.execute("INSERT INTO notes (id, user_id, book_id, highlight_id, page, body) VALUES (?, 1, ?, ?, 1, ?)",
+                  (i, i, i, f"catatan {i}"))
+        for t, cols in FTS.items():
+            c.execute(f"INSERT INTO {t}_fts (rowid, {cols}) SELECT id, {cols} FROM {t} WHERE id = ?", (i,))
+        c.execute("COMMIT")
+else:
+    assert c.execute("PRAGMA integrity_check").fetchall() == [("ok",)], "integrity_check"
+    assert not c.execute("PRAGMA foreign_key_check").fetchall(), "foreign_key_check"
+    n = one("SELECT count(*) FROM books")
+    for t, word in {"books": "pelangi", "highlights": "kutipan", "notes": "catatan"}.items():
+        # rank 1 compares the index with the text in the table.
+        c.execute(f"INSERT INTO {t}_fts ({t}_fts, rank) VALUES ('integrity-check', 1)")
+        assert one(f"SELECT count(*) FROM {t}_fts WHERE {t}_fts MATCH ?", word) == n, f"search in {t}"
+    h = hashlib.sha256()
+    for (t,) in c.execute("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").fetchall():
+        # The index is checked above. Litestream writes to its own tables at each start.
+        if "_fts" in t or t.startswith("_litestream_"):
+            continue
+        h.update(t.encode())
+        for row in c.execute(f'SELECT * FROM "{t}" ORDER BY rowid'):
+            h.update(repr(row).encode())
+    print(f"{n} books, {h.hexdigest()}")
+PY
+chmod 644 "$tmp/data.py"
+# data ARGS...: run data.py on the volume in $mount.
+data() {
+	docker run --rm --network none --mount "$mount" -v "$tmp/data.py:/data.py:ro" "$sqlite_image" python3 /data.py "$@"
+}
+# app NAME [docker run args...]: the real server on the volume in $mount.
+app() {
+	name=$1; shift
+	start "$name" --network "$id" -p 127.0.0.1::8080 --mount "$mount" "${env_full[@]}" "$@" "$image"
+}
+# destroy CONTAINER: remove it and the volume $v, like losing the machine.
+destroy() {
+	docker rm -f "$1" >/dev/null
+	docker volume rm "$v" >/dev/null
+}
+# same_data WHAT: the database in $mount must equal $want.
+same_data() {
+	got=$(data check) || fail "$1: the restored database is damaged"
+	[ "$got" = "$want" ] || fail "$1: data differs: want $want, got $got"
+}
+no_database() {
+	files=$(docker run --rm --mount "$mount" --entrypoint /bin/ls "$image" -A /data)
+	! grep -qx library.db <<<"$files" || fail "$1: left a database behind: $files"
+}
+
+start_s3 smoke-db
+
+# --- 1. empty replica: a new installation starts ---
+new_volume first
+app first
+wait_healthy "$c"
+has_log "$c" "NEW EMPTY database" || fail "no warning about the empty replica"
+pass "empty replica: a new installation starts, with a warning"
+
+# --- 2. clean stop, container and volume gone ---
+data write 200
+want=$(data check)
+stop_cleanly "$c"
+[ "$code" = 0 ] || fail "exit code $code after SIGTERM"
+destroy "$c"
+new_volume second
+app second
+wait_healthy "$c"
+has_log "$c" "database restored from the replica" || fail "nothing was restored"
+same_data "after a clean stop"
+pass "clean stop, container and volume destroyed: everything is back ($want)"
+
+# --- 3. the restored database is replicated too; no clean stop this time ---
+data write 200
+want=$(data check)
+sleep 5 # docs/runbook.md: up to about 2 s of writes are lost
+docker kill "$c" >/dev/null
+destroy "$c"
+new_volume third
+app third
+wait_healthy "$c"
+same_data "after SIGKILL"
+pass "SIGKILL 5 s after the last write, all destroyed: everything is back ($want)"
+stop_cleanly "$c"
+
+# --- 4. an empty database file does not hide the backup ---
+new_volume zero
+docker run --rm --mount "$mount" --entrypoint /bin/touch "$image" /data/library.db
+app zero
+wait_healthy "$c"
+same_data "empty file"
+pass "empty library.db on the volume: replaced by the backup"
+stop_cleanly "$c"
+
+# --- 5. empty volume and nothing answers at the endpoint ---
+new_volume unreachable
+app unreachable -e LITESTREAM_ENDPOINT=http://s3:1
+exits_with_error "$c" "not starting with an empty database"
+no_database "unreachable endpoint"
+pass "endpoint unreachable: refuses to start, no database created"
+
+# --- 6. SIGTERM during the first restore, then a normal start ---
+new_volume sigterm
+docker pause "$s3" >/dev/null
+app sigterm
+wait_log "$c" "restoring from the replica"
+sleep 1
+stop_cleanly "$c"
+[ "$code" = 143 ] || fail "exit code $code after SIGTERM during the restore, expected 143"
+no_database "SIGTERM during the restore"
+docker unpause "$s3" >/dev/null
+docker start "$c" >/dev/null
+wait_healthy "$c"
+same_data "start after an interrupted restore"
+pass "SIGTERM during the restore: stops at once, the next start restores everything"
+
+echo "PASS: $image"
