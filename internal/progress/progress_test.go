@@ -230,6 +230,7 @@ func TestInvalid(t *testing.T) {
 		`{"page":1,"status":"reading"` + ts:                    `"percentage"`,
 		`{"page":1.5,"percentage":1` + ts:                      `"page"`,
 		`{"status":"done"` + ts:                                `"status"`,
+		`{"status":"reading","page":null` + ts:                 `"page"`,
 		`{"status":"reading","x":1` + ts:                       `"x"`,
 		`{"client_updated_at":"2026-12-22T10:00:00Z"}`:         `"page"`,
 		`{"status":"reading"}`:                                 `"client_updated_at"`,
