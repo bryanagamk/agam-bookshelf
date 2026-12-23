@@ -1,12 +1,14 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act as reactAct, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
-import { MemoryRouter } from 'react-router'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { Toaster } from '@/components/Toaster'
 import { toast } from '@/components/toast'
+import { Component as LoginPage } from '@/features/auth/LoginPage'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { server } from '@/mocks/node'
 import { temporaryPassword } from './temporary-password'
@@ -65,19 +67,25 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
-function open() {
+function open(me = users[0]) {
   const client = createQueryClient()
   client.setDefaultOptions({ queries: { retry: false } })
-  client.setQueryData(currentUserQuery.queryKey, users[0])
+  client.setQueryData(currentUserQuery.queryKey, me)
+  const router = createMemoryRouter(
+    [
+      { path: '/admin/users', element: <UsersPage /> },
+      { path: '/login', element: <LoginPage /> },
+      { path: '/', element: <h1>Katalog</h1> },
+    ],
+    { initialEntries: ['/', '/admin/users'] },
+  )
   render(
     <QueryClientProvider client={client}>
-      <MemoryRouter>
-        <UsersPage />
-      </MemoryRouter>
+      <RouterProvider router={router} />
       <Toaster />
     </QueryClientProvider>,
   )
-  return client
+  return { client, router }
 }
 const click = async (role: string, name: string | RegExp) =>
   userEvent.click(await screen.findByRole(role, { name }))
@@ -88,13 +96,39 @@ async function act(name: string, action: string) {
 }
 
 describe('list', () => {
-  it('shows role, own account, and temporary passwords', async () => {
-    users.push(person(3, 'Siti', { password_change_suggested: true }))
+  it('puts the own account and admins first, then sorts by name', async () => {
+    users = [
+      person(4, 'Zaki', { role: 'admin' }),
+      person(5, 'Siti', { password_change_suggested: true }),
+      ...users.toReversed(),
+    ]
+    users.sort((a, b) => b.id - a.id)
+    const me = users.find(({ id }) => id === 1)!
+    open(me)
+    const list = await screen.findByRole('list', { name: 'Pengguna' })
+    const rows = within(list).getAllByRole('listitem')
+    expect(rows.map((row) => row.querySelector('p span')?.textContent)).toEqual([
+      'Agam',
+      'Zaki',
+      'Budi',
+      'Siti',
+    ])
+    expect(rows[0]!.textContent).toMatch(/Anda.*Admin.*agam@example\.com/)
+    expect(rows[3]!.textContent).toContain('Sandi sementara')
+    expect(rows[2]!.textContent).not.toMatch(/Admin|Pembaca|Sandi/)
+  })
+
+  it('loads every page', async () => {
+    server.use(
+      http.get('*/api/users', ({ request }) =>
+        new URL(request.url).searchParams.get('cursor') === 'c2'
+          ? HttpResponse.json({ items: [person(9, 'Rara')], next_cursor: null })
+          : HttpResponse.json({ items: users, next_cursor: 'c2' }),
+      ),
+    )
     open()
-    const row = (await screen.findByText('Siti')).closest('tr')!
-    expect(within(row).getByText('Masih memakai kata sandi sementara')).toBeTruthy()
-    expect(within(row).getAllByText('Pembaca').length).toBeTruthy()
-    expect(screen.getByText('(Anda)').closest('tr')!.textContent).toContain('agam@example.com')
+    await screen.findByText('Rara')
+    expect(screen.getByText('Budi')).toBeTruthy()
   })
 
   it('offers a retry when loading fails', async () => {
@@ -131,7 +165,72 @@ describe('create', () => {
     expect(await navigator.clipboard.readText()).toContain(`Kata sandi: ${password}`)
     await click('button', 'Selesai')
     await waitFor(() => expect(screen.queryByText(password)).toBeNull())
-    await screen.findByText('Dewi')
+    // Barisnya dituju, supaya akun baru tidak perlu dicari.
+    const menu = await screen.findByRole('button', { name: 'Tindakan untuk Dewi' })
+    await waitFor(() => expect(document.activeElement).toBe(menu))
+  })
+
+  async function createDewi() {
+    await click('button', 'Tambah pengguna')
+    await userEvent.type(await field('Email'), 'dewi@example.com')
+    await click('button', 'Buat akun')
+    await screen.findByRole('heading', { name: 'Akun dibuat' })
+  }
+  const WARNING = /belum disalin atau dibagikan/
+
+  it('does not lose an uncopied password to the back button or Escape', async () => {
+    const { router } = open()
+    await createDewi()
+    await reactAct(() => router.navigate(-1))
+    await screen.findByText(WARNING)
+    expect(router.state.location.pathname).toBe('/admin/users')
+    expect(screen.getByRole('heading', { name: 'Akun dibuat' })).toBeTruthy()
+    await click('button', 'Tutup saja')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    await reactAct(() => router.navigate(-1))
+    expect(router.state.location.pathname).toBe('/')
+  })
+
+  it.each(['Escape', 'Tutup', 'Selesai'])('warns once before closing with %s', async (how) => {
+    open()
+    await createDewi()
+    if (how === 'Escape') await userEvent.keyboard('{Escape}')
+    else await click('button', how)
+    await screen.findByText(WARNING)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+  })
+
+  it('shares where the browser can, and does not count a cancelled share', async () => {
+    const share = vi.fn().mockRejectedValueOnce(new DOMException('', 'AbortError'))
+    vi.stubGlobal('navigator', Object.assign(Object.create(navigator), { share }))
+    open()
+    await createDewi()
+    await click('button', 'Bagikan')
+    await userEvent.keyboard('{Escape}')
+    await screen.findByText(WARNING)
+    await click('button', 'Bagikan')
+    await waitFor(() => expect(screen.queryByText(WARNING)).toBeNull())
+    expect(share.mock.calls[1]![0].text).toMatch(/http.*\nEmail: dewi@example\.com\nKata sandi: /)
+    vi.unstubAllGlobals()
+  })
+
+  it('explains an email that only the server refuses', async () => {
+    const details = { fields: { email: 'harus berupa alamat email' } }
+    server.use(http.post('*/api/users', () => failure(422, 'validation_failed', details)))
+    open()
+    await click('button', 'Tambah pengguna')
+    await userEvent.type(await field('Email'), 'dewi@contoh')
+    await click('button', 'Buat akun')
+    await screen.findByText('Tulis email lengkap, mis. nama@contoh.com.')
+  })
+
+  it('keeps no password in the cache', async () => {
+    const { client } = open()
+    await createDewi()
+    await click('button', 'Selesai')
+    await click('button', 'Tutup saja')
+    await waitFor(() => expect(client.getMutationCache().getAll()).toHaveLength(0))
   })
 
   it('checks the fields before sending', async () => {
@@ -187,7 +286,7 @@ describe('edit', () => {
   })
 
   it('updates the own name everywhere', async () => {
-    const client = open()
+    const { client } = open()
     await act('Agam', 'Ubah nama atau peran')
     const name = await field('Nama tampilan')
     await userEvent.clear(name)
@@ -222,21 +321,16 @@ it('resets a password and shows the new one', async () => {
   expect(screen.getByText(password)).toBeTruthy()
 })
 
-it('checks the session after resetting the own password', async () => {
-  let checks = 0
-  open()
+it('leads to the login page after resetting the own password', async () => {
+  const { client, router } = open()
   await act('Agam', 'Atur ulang kata sandi')
-  server.use(
-    http.get('*/api/auth/me', () => {
-      checks += 1
-      return failure(401, 'unauthorized')
-    }),
-  )
+  server.use(http.get('*/api/auth/me', () => failure(401, 'unauthorized')))
   await userEvent.type(await screen.findByLabelText('Kata sandi baru'), 'pilihan-sendiri')
   await click('button', 'Ganti kata sandi')
-  await waitFor(() => expect(checks).toBe(1))
+  await screen.findByText('Kata sandi diganti. Masuk dengan kata sandi baru.')
   expect(sent).toEqual([['1', { new_password: 'pilihan-sendiri' }]])
-  expect(screen.queryByText('pilihan-sendiri')).toBeNull()
+  expect(router.state.location.search).toBe('?next=%2Fadmin%2Fusers')
+  expect(client.getQueryData(currentUserQuery.queryKey)).toBeUndefined()
 })
 
 describe('delete', () => {

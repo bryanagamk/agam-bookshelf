@@ -1,10 +1,11 @@
-import { useInfiniteQuery } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { Ellipsis, KeyRound, Pencil, Trash2, UserPlus } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '@/api/errors'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
+import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
@@ -13,17 +14,9 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from '@/components/ui/table'
 import { useCurrentUser, type User } from '@/features/auth/current-user'
 import { initials } from '@/lib/initials'
-import { useLoadMore } from '@/lib/use-load-more'
+import { cn } from '@/lib/utils'
 import type { UserAction, UserTask } from './UserDialog'
 import { usersQuery } from './user-queries'
 
@@ -31,20 +24,34 @@ import { usersQuery } from './user-queries'
 const loadDialog = () => import('./UserDialog')
 const UserDialog = lazy(loadDialog)
 
-const ROLE = { admin: 'Admin', reader: 'Pembaca' }
 const date = new Intl.DateTimeFormat('id', { day: 'numeric', month: 'short', year: 'numeric' })
+const HIGHLIGHT_MS = 2500
+
+/** Anda, admin lain, lalu yang lain; masing-masing menurut nama. */
+const inOrder = (users: User[], myId?: number) => {
+  const rank = (user: User) => (user.id === myId ? 0 : user.role === 'admin' ? 1 : 2)
+  return users.toSorted(
+    (a, b) => rank(a) - rank(b) || a.display_name.localeCompare(b.display_name, 'id'),
+  )
+}
 
 export function Component() {
   const me = useCurrentUser().data
   // Isinya dipertahankan selama animasi menutup.
-  const [task, setTask] = useState<UserTask | null>(null)
+  const [task, setTask] = useState<{ number: number; value: UserTask } | null>(null)
   const [open, setOpen] = useState(false)
+  const [shown, setShown] = useState<number | null>(null)
   useEffect(() => {
     // Gagal di sini tidak apa-apa: dicoba lagi saat dibuka.
     loadDialog().catch(() => {})
   }, [])
-  function start(next: UserTask) {
-    setTask(next)
+  useEffect(() => {
+    if (shown === null) return
+    const timer = setTimeout(() => setShown(null), HIGHLIGHT_MS)
+    return () => clearTimeout(timer)
+  }, [shown])
+  function start(value: UserTask) {
+    setTask((old) => ({ number: (old?.number ?? 0) + 1, value }))
     setOpen(true)
   }
 
@@ -59,10 +66,17 @@ export function Component() {
           </Button>
         }
       />
-      <UserList myId={me?.id} onAction={(type, user) => start({ type, user })} />
+      <UserList myId={me?.id} shown={shown} onAction={(type, user) => start({ type, user })} />
       {task && (
         <Suspense>
-          <UserDialog task={task} myId={me?.id} open={open} onOpenChange={setOpen} />
+          <UserDialog
+            key={task.number}
+            task={task.value}
+            myId={me?.id}
+            open={open}
+            onOpenChange={setOpen}
+            onShow={setShown}
+          />
         </Suspense>
       )}
     </>
@@ -71,70 +85,55 @@ export function Component() {
 
 function UserList({
   myId,
+  shown,
   onAction,
 }: {
   myId?: number
+  shown: number | null
   onAction: (type: UserAction, user: User) => void
 }) {
-  const query = useInfiniteQuery(usersQuery)
-  const { data, error, isFetching, hasNextPage } = query
-  const sentinel = useLoadMore(
-    hasNextPage && !isFetching && !error,
-    () => void query.fetchNextPage(),
-  )
-  const users = data?.pages.flatMap((page) => page.items) ?? []
-
+  const { data: users, error, isFetching, refetch } = useQuery(usersQuery)
   return (
     <>
-      {users.length > 0 && (
-        <Table className="table-fixed">
-          <TableHeader>
-            <TableRow className="hover:bg-transparent">
-              <TableHead className="pl-0">Nama</TableHead>
-              <TableHead className="w-32 max-md:hidden">Peran</TableHead>
-              <TableHead className="w-40 max-md:hidden">Bergabung</TableHead>
-              <TableHead className="w-14 pr-0">
-                <span className="sr-only">Tindakan</span>
-              </TableHead>
-            </TableRow>
-          </TableHeader>
-          <TableBody>
-            {users.map((user) => (
-              <UserRow key={user.id} user={user} isMe={user.id === myId} onAction={onAction} />
+      {users ? (
+        <ul aria-label="Pengguna" className="divide-y border-y">
+          {inOrder(users, myId).map((user) => (
+            <UserRow
+              key={user.id}
+              user={user}
+              isMe={user.id === myId}
+              isShown={user.id === shown}
+              onAction={onAction}
+            />
+          ))}
+        </ul>
+      ) : (
+        !error && (
+          <SkeletonGroup label="Memuat pengguna…" className="divide-y border-y">
+            {[0, 1, 2].map((index) => (
+              <div key={index} className="flex h-16 items-center gap-3">
+                <Skeleton className="size-10 rounded-full" />
+                <div>
+                  <Skeleton className="h-4 w-32" />
+                  <Skeleton className="mt-2 h-3 w-44" />
+                </div>
+              </div>
             ))}
-          </TableBody>
-        </Table>
+          </SkeletonGroup>
+        )
       )}
-      {error ? (
+      {error && (
         <div className="mt-6 grid justify-items-start gap-3 text-sm">
           <p role="alert">Daftar pengguna gagal dimuat. {errorMessage(error)}</p>
           <Button
             variant="secondary"
             className="rounded-full"
             loading={isFetching}
-            onClick={() =>
-              void (query.isFetchNextPageError ? query.fetchNextPage() : query.refetch())
-            }
+            onClick={() => void refetch()}
           >
             Coba lagi
           </Button>
         </div>
-      ) : (
-        (!data || hasNextPage) && (
-          <div ref={sentinel}>
-            <SkeletonGroup label="Memuat pengguna…" className="divide-y">
-              {[0, 1, 2].map((index) => (
-                <div key={index} className="flex items-center gap-3 py-3">
-                  <Skeleton className="size-10 rounded-full" />
-                  <div>
-                    <Skeleton className="h-4 w-32" />
-                    <Skeleton className="mt-2 h-3 w-44" />
-                  </div>
-                </div>
-              ))}
-            </SkeletonGroup>
-          </div>
-        )
       )}
     </>
   )
@@ -143,66 +142,82 @@ function UserList({
 function UserRow({
   user,
   isMe,
+  isShown,
   onAction,
 }: {
   user: User
   isMe: boolean
+  /** Baru dibuat: gulir ke sini dan sorot sebentar. */
+  isShown: boolean
   onAction: (type: UserAction, user: User) => void
 }) {
+  const row = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    if (!isShown) return
+    row.current?.scrollIntoView({ block: 'center' })
+    row.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [isShown])
   return (
-    <TableRow className="hover:bg-transparent">
-      <TableCell className="pl-0 whitespace-normal">
-        <div className="flex items-center gap-3">
-          <Avatar size="lg">
-            <AvatarFallback aria-hidden>{initials(user.display_name)}</AvatarFallback>
-          </Avatar>
-          <div className="min-w-0">
-            <p className="font-semibold break-words">
-              {user.display_name}
-              {isMe && <span className="font-normal text-muted-foreground"> (Anda)</span>}
-            </p>
-            <p className="break-all text-muted-foreground">{user.email}</p>
-            <p className="text-muted-foreground md:hidden">{ROLE[user.role]}</p>
-            {user.password_change_suggested && (
-              <p className="text-muted-foreground">Masih memakai kata sandi sementara</p>
-            )}
-          </div>
-        </div>
-      </TableCell>
-      <TableCell className="max-md:hidden">{ROLE[user.role]}</TableCell>
-      <TableCell className="text-muted-foreground max-md:hidden">
-        {date.format(new Date(user.created_at))}
-      </TableCell>
-      <TableCell className="pr-0 text-right">
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="rounded-full"
-              aria-label={`Tindakan untuk ${user.display_name}`}
-            >
-              <Ellipsis aria-hidden />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="min-w-52">
-            <DropdownMenuItem onSelect={() => onAction('edit', user)}>
-              <Pencil aria-hidden />
-              Ubah nama atau peran
+    <li
+      ref={row}
+      className={cn(
+        'flex min-h-16 items-center gap-3 py-1.5 transition-colors duration-700',
+        isShown && 'bg-primary-soft duration-0',
+      )}
+    >
+      <Avatar size="lg">
+        <AvatarFallback aria-hidden>{initials(user.display_name)}</AvatarFallback>
+      </Avatar>
+      <div className="min-w-0 flex-1 text-sm">
+        <p className="flex items-center gap-2">
+          <span className="truncate text-base font-semibold md:text-sm" title={user.display_name}>
+            {user.display_name}
+          </span>
+          {isMe && <span className="shrink-0 text-muted-foreground">Anda</span>}
+          {user.role === 'admin' && <Badge variant="secondary">Admin</Badge>}
+        </p>
+        <p className="text-muted-foreground md:flex md:gap-2">
+          <span className="block truncate" title={user.email}>
+            {user.email}
+          </span>
+          {user.password_change_suggested && (
+            <span className="block shrink-0 text-xs md:text-sm md:before:mr-2 md:before:content-['·']">
+              Sandi sementara
+            </span>
+          )}
+        </p>
+      </div>
+      <p className="shrink-0 text-sm text-muted-foreground max-md:hidden">
+        Bergabung {date.format(new Date(user.created_at))}
+      </p>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="rounded-full"
+            aria-label={`Tindakan untuk ${user.display_name}`}
+          >
+            <Ellipsis aria-hidden />
+          </Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-52">
+          <DropdownMenuItem onSelect={() => onAction('edit', user)}>
+            <Pencil aria-hidden />
+            Ubah nama atau peran
+          </DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => onAction('reset', user)}>
+            <KeyRound aria-hidden />
+            Atur ulang kata sandi
+          </DropdownMenuItem>
+          {!isMe && (
+            <DropdownMenuItem variant="destructive" onSelect={() => onAction('delete', user)}>
+              <Trash2 aria-hidden />
+              Hapus pengguna…
             </DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => onAction('reset', user)}>
-              <KeyRound aria-hidden />
-              Atur ulang kata sandi
-            </DropdownMenuItem>
-            {!isMe && (
-              <DropdownMenuItem variant="destructive" onSelect={() => onAction('delete', user)}>
-                <Trash2 aria-hidden />
-                Hapus pengguna…
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </TableCell>
-    </TableRow>
+          )}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </li>
   )
 }

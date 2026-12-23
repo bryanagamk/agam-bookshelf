@@ -1,9 +1,4 @@
-import {
-  infiniteQueryOptions,
-  useMutation,
-  useQueryClient,
-  type InfiniteData,
-} from '@tanstack/react-query'
+import { queryOptions, useMutation, useQueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import type { components } from '@/api/schema'
@@ -11,7 +6,6 @@ import { toast } from '@/components/toast'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { useSetUser } from '@/features/auth/use-set-user'
 
-type UserPage = components['schemas']['UserPage']
 type UserCreate = components['schemas']['UserCreate']
 type UserUpdate = components['schemas']['UserUpdate']
 
@@ -20,12 +14,20 @@ export const savingUser = ['users', 'save']
 
 const path = (userId: number) => ({ params: { path: { userId } } })
 
-export const usersQuery = infiniteQueryOptions({
+/** Semua halaman sekaligus, karena urutan tampilnya tidak sama dengan urutan server. */
+export const usersQuery = queryOptions({
   queryKey: ['users'],
-  queryFn: ({ pageParam, signal }) =>
-    unwrap(api.GET('/api/users', { params: { query: { limit: 100, cursor: pageParam } }, signal })),
-  initialPageParam: undefined as string | undefined,
-  getNextPageParam: (page) => page.next_cursor ?? undefined,
+  queryFn: async ({ signal }) => {
+    const users: User[] = []
+    let cursor: string | undefined
+    do {
+      const query = { limit: 100, cursor }
+      const page = await unwrap(api.GET('/api/users', { params: { query }, signal }))
+      users.push(...page.items)
+      cursor = page.next_cursor ?? undefined
+    } while (cursor)
+    return users
+  },
   networkMode: 'always',
 })
 
@@ -45,6 +47,8 @@ export function useCreateUser() {
   return useMutation({
     mutationKey: savingUser,
     networkMode: 'always',
+    // Kata sandinya tidak boleh tertinggal di cache.
+    gcTime: 0,
     mutationFn: (body: UserCreate) => unwrap(api.POST('/api/users', { body })),
     onSuccess: () => void client.invalidateQueries({ queryKey: usersQuery.queryKey }),
     onError: useOnError(),
@@ -63,16 +67,8 @@ export function useUpdateUser(id: number) {
       // Di sini, bukan di dialog: admin yang melepas perannya sendiri langsung keluar dari halaman.
       toast.success('Perubahan disimpan')
       await client.cancelQueries({ queryKey: usersQuery.queryKey })
-      client.setQueryData(
-        usersQuery.queryKey,
-        (old: InfiniteData<UserPage, string | undefined> | undefined) =>
-          old && {
-            ...old,
-            pages: old.pages.map((page) => ({
-              ...page,
-              items: page.items.map((user) => (user.id === id ? updated : user)),
-            })),
-          },
+      client.setQueryData(usersQuery.queryKey, (old) =>
+        old?.map((user) => (user.id === id ? updated : user)),
       )
       // Nama dan menu sendiri ikut berubah.
       if (client.getQueryData(currentUserQuery.queryKey)?.id === id) await setMe(() => updated)
@@ -86,14 +82,16 @@ export function useResetPassword(id: number) {
   return useMutation({
     mutationKey: savingUser,
     networkMode: 'always',
+    // Kata sandinya tidak boleh tertinggal di cache.
+    gcTime: 0,
     mutationFn: (new_password: string) =>
       unwrap(
         api.POST('/api/users/{userId}/reset-password', { ...path(id), body: { new_password } }),
       ),
     onSuccess: () => {
-      // Semua sesinya dicabut. Bila itu akun sendiri, `getMe` dijawab 401 dan membuka halaman login.
+      // Untuk akun sendiri sesinya sudah dicabut; dialognya membuka halaman login.
       const isMe = client.getQueryData(currentUserQuery.queryKey)?.id === id
-      void client.invalidateQueries({ queryKey: (isMe ? currentUserQuery : usersQuery).queryKey })
+      if (!isMe) void client.invalidateQueries({ queryKey: usersQuery.queryKey })
     },
     onError: useOnError(),
   })
