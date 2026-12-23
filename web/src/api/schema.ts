@@ -791,8 +791,8 @@ export interface paths {
          * Search my highlights & notes across books ("Semua Anotasi")
          * @description Lists the caller's highlights (with their note) and page notes across all books (AB-023,
          *     AB-035). `q` runs FTS5 over highlight quotes **and** note bodies (a highlight matches when
-         *     its quote or its note matches). Ordering: `bm25` rank when `q` is present, otherwise
-         *     `created_at` descending. `color` only matches highlights (page notes are excluded when
+         *     its quote or its note matches). A `q` with nothing but punctuation matches nothing.
+         *     Ordering: by relevance when `q` is present, otherwise `created_at` descending. `color` only matches highlights (page notes are excluded when
          *     `color` is set). `type=note` returns every note: page notes plus highlights that have a note.
          *     Bookmarks are not included.
          */
@@ -1028,7 +1028,7 @@ export interface components {
         };
         /**
          * Format: email
-         * @description Stored and compared lower-cased.
+         * @description Stored and compared lower-cased and in Unicode normalisation form NFC.
          */
         Email: string;
         LoginRequest: {
@@ -1654,7 +1654,12 @@ export interface components {
                 skipped: number;
                 failed: number;
             };
-            /** @description One entry per `agam:*` comment, in file order. */
+            /**
+             * @description One entry per `agam:*` comment, in file order. The list is limited to the first 1 000
+             *     `failed` items and the first 20 000 other items (`added` and `skipped` together); further
+             *     items are left out, but always counted in `summary`. The list was cut off if
+             *     `summary.total` is greater than the number of `items`.
+             */
             items: components["schemas"]["ImportItem"][];
         };
         BookmarkCreate: {

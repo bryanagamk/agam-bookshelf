@@ -94,8 +94,8 @@ annotations:
     description: |
       Lists the caller's highlights (with their note) and page notes across all books (AB-023,
       AB-035). `q` runs FTS5 over highlight quotes **and** note bodies (a highlight matches when
-      its quote or its note matches). Ordering: `bm25` rank when `q` is present, otherwise
-      `created_at` descending. `color` only matches highlights (page notes are excluded when
+      its quote or its note matches). A `q` with nothing but punctuation matches nothing.
+      Ordering: by relevance when `q` is present, otherwise `created_at` descending. `color` only matches highlights (page notes are excluded when
       `color` is set). `type=note` returns every note: page notes plus highlights that have a note.
       Bookmarks are not included.
     parameters:
