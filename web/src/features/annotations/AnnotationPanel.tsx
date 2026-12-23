@@ -56,7 +56,7 @@ export function AnnotationPanel(props: AnnotationPanelProps) {
   const unsaved = annotations.highlights.filter((highlight) => highlight.unsaved).length
   return (
     <Tabs defaultValue="highlight" className="min-h-0 flex-1 gap-2">
-      <TabsList className="mx-5 w-auto shrink-0">
+      <TabsList className="mx-5 w-auto shrink-0 dense:mx-2.5 dense:*:px-1.5 dense:*:text-[0.8125rem]">
         <TabsTrigger value="highlight">Highlight & Catatan</TabsTrigger>
         <TabsTrigger value="bookmark">Bookmark</TabsTrigger>
         <TabsTrigger value="public">Publik</TabsTrigger>

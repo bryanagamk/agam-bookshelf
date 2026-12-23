@@ -149,7 +149,7 @@ function ownerBadges(onPage: readonly PageHighlight[]) {
 
 /** The slots are light, to be read through; a thin line needs more contrast on light paper. */
 const lineColor = (color: HighlightColor, dark: boolean) =>
-  dark ? `var(--highlight-${color})` : `color-mix(in oklab, var(--highlight-${color}) 62%, black)`
+  dark ? `var(--highlight-${color})` : `color-mix(in oklab, var(--highlight-${color}) 72%, black)`
 
 /** At the end of the last line, where a footnote would be. */
 function noteCorner(boxes: ReturnType<typeof boxStyle>[]) {

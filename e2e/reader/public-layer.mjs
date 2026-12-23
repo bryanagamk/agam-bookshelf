@@ -10,6 +10,15 @@ const [admin, reader] = [process.env.ADMIN, process.env.USER_B].map((user = '') 
   return { email: user.slice(0, colon), password: user.slice(colon + 1) }
 })
 
+const tabsFit = () => {
+  const list = document.querySelector('[role=tablist]')
+  const { left, right } = list.getBoundingClientRect()
+  return [...list.children].every((tab) => {
+    const box = tab.getBoundingClientRect()
+    return box.left >= left && box.right <= right && tab.scrollWidth <= tab.clientWidth + 1
+  })
+}
+
 await run(async (browser) => {
   const device = async (user, viewport, options = {}) => {
     const context = await browser.newContext({ viewport, ...options })
@@ -54,16 +63,12 @@ await run(async (browser) => {
   a.on('request', (request) => requests.push(request.url()))
   await send(a, 'POST', '/api/highlights', { ...marked, color: 'yellow' })
   await read(a)
-  const shared = a.getByRole('button', { name: /^Highlight dari/ })
+  const shared = a.locator('[data-annotation^=public]') // also behind the sheet
   const isOff = () => !requests.some((url) => url.endsWith('/annotations/public'))
   check('off at first, and not loaded', (await shared.count()) === 0 && isOff())
   await a.getByRole('button', { name: 'Anotasi' }).click()
   await a.getByRole('tab', { name: 'Publik' }).click()
-  const tabs = await a.evaluate(() => {
-    const list = document.querySelector('[role=tablist]')
-    return [...list.children].every((tab) => tab.scrollWidth <= tab.clientWidth + 1)
-  })
-  check('three tabs fit on 360 px', tabs)
+  check('three tabs fit on 360 px', await a.evaluate(tabsFit))
   await a.getByRole('switch').click()
   await shared.waitFor()
   check('what is private stays out', (await a.getByText('rahasia').count()) === 0)
@@ -94,6 +99,11 @@ await run(async (browser) => {
   await sleep(500)
   const focused = await a.evaluate(() => document.activeElement.tagName)
   check('the focus is not lost', focused !== 'BODY', focused)
+  const place = () => a.locator('.agam-scroller').evaluate((pages) => pages.scrollTop)
+  const before = await place()
+  await a.keyboard.press('ArrowRight')
+  await sleep(600)
+  check('and the arrow keys still turn the page', (await place()) > before)
   const left = (await send(b, 'GET', `/api/books/${book}/annotations`)).data
   check(
     'only that one is gone for its owner',
@@ -107,6 +117,7 @@ await run(async (browser) => {
   check('the choice of one user is not that of another', (await b.getByRole('button', { name: /^Highlight dari/ }).count()) === 0)
   await b.getByRole('button', { name: 'Anotasi' }).click()
   await b.getByRole('tab', { name: 'Publik' }).click()
+  check('and in the panel of wide screens', await b.evaluate(tabsFit))
   await b.getByRole('switch').click()
   const theirs = b.getByRole('button', { name: /^Highlight dari/ })
   await theirs.waitFor()
