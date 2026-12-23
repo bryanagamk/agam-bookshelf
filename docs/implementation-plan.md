@@ -407,7 +407,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-026 · UI detail buku
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Cover, metadata, deskripsi, jumlah halaman, tombol Baca/Lanjutkan, Download, ubah status baca manual, tambah ke shelf, jumlah anotasi saya + tombol Export/Import anotasi. |
 | **DoD** | • Aksi admin (edit/hapus) hanya terlihat oleh admin.<br>• Tombol Lanjutkan membuka halaman terakhir. |
 
@@ -551,7 +551,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | In Review |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | Done |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | Done |
-| AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Review |
+| AB-026 | UI detail buku | FE-1 | 2 | S | 010 | Done |
 | AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | In Review |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Progress |
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | In Review |
