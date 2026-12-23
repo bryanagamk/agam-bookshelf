@@ -1,5 +1,5 @@
-// Package user serves the login and profile endpoints (/api/auth/...) and
-// creates users. Passwords and sessions are handled by internal/auth.
+// Package user serves the login and profile endpoints (/api/auth/...) and the
+// management of users by admins (/api/users/...). Passwords and sessions are handled by internal/auth.
 package user
 
 import (
@@ -35,13 +35,17 @@ type User struct {
 	CreatedAt               time.Time `json:"created_at"`
 }
 
+// selectUser selects the columns that scan reads.
+const selectUser = "SELECT id, email, display_name, role, password_change_suggested, created_at FROM users"
+
+func scan(row interface{ Scan(dest ...any) error }) (u User, err error) {
+	err = row.Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.PasswordChangeSuggested, &u.CreatedAt)
+	return u, err
+}
+
 // get returns sql.ErrNoRows if there is no such user.
 func get(ctx context.Context, q db.Queryer, id int64) (User, error) {
-	var u User
-	err := q.QueryRowContext(ctx, `SELECT id, email, display_name, role, password_change_suggested, created_at
-		FROM users WHERE id = ?`, id).
-		Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.PasswordChangeSuggested, &u.CreatedAt)
-	return u, err
+	return scan(q.QueryRowContext(ctx, selectUser+" WHERE id = ?", id))
 }
 
 // normalizeEmail returns the form in which emails are stored and compared.
