@@ -30,6 +30,8 @@ export function returnPath(search: string): string {
 /** State riwayat di `/login`: user tadi masuk lalu sesinya habis, bukan baru datang. */
 export interface LoginState {
   expired?: boolean
+  /** User baru saja mengganti kata sandinya sendiri, yang mencabut semua sesinya. */
+  passwordChanged?: boolean
 }
 
 /**
