@@ -1,5 +1,6 @@
 import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, beginSession, unwrap } from '@/api/client'
+import { ApiError, networkError } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { toast } from '@/components/toast'
 import { readSessionMarker, writeSessionMarker } from './session-marker'
@@ -26,11 +27,17 @@ export const currentUserQuery = queryOptions({
   refetchOnWindowFocus: 'always',
 })
 
+/** Notifikasi bisa menyebut data akun lama, mis. nama rak privat. */
+function leaveSession(): void {
+  beginSession()
+  toast.dismiss()
+}
+
 /** Akun di balik cookie sudah berbeda: tidak ada data atau respons user lama yang boleh tersisa. */
 function adoptUser(client: QueryClient, user: User): void {
   const old = client.getQueryData<User>(queryKey)
   if (old && old.id !== user.id) {
-    beginSession()
+    leaveSession()
     client.removeQueries({ predicate: (query) => query.queryKey[0] !== queryKey[0] })
     toast.info(`Sekarang masuk sebagai ${user.display_name}`)
   }
@@ -39,7 +46,7 @@ function adoptUser(client: QueryClient, user: User): void {
 
 /** Panggil setelah login berhasil, sebelum pindah halaman. Tidak ada sisa data user sebelumnya. */
 export function startSession(client: QueryClient, user: User): void {
-  beginSession()
+  leaveSession()
   client.clear()
   client.setQueryData(queryKey, user)
   writeSessionMarker(user.id)
@@ -47,7 +54,7 @@ export function startSession(client: QueryClient, user: User): void {
 
 /** Panggil setelah logout berhasil. Cache dibuang pemanggilnya setelah meninggalkan halaman. */
 export function endSession(): void {
-  beginSession()
+  leaveSession()
   writeSessionMarker(null)
 }
 
@@ -60,15 +67,36 @@ function matchesMarker(client: QueryClient): boolean {
 
 /** Memuat ulang identitas bila tab lain sudah berganti akun. 401 mengarah ke login seperti biasa. */
 export function recheckSession(client: QueryClient): void {
-  if (!matchesMarker(client)) void client.invalidateQueries({ queryKey })
+  // Penanda hilang: tab lain berganti akun tetapi tidak bisa menyimpannya.
+  if (readSessionMarker() === null || !matchesMarker(client))
+    void client.invalidateQueries({ queryKey })
+}
+
+const CONFIRM_TIMEOUT_MS = 10_000
+
+/** Gagal bila server tidak menjawab: tanpa jawabannya, tulisan bisa masuk ke akun orang lain. */
+async function askServer(client: QueryClient): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(networkError()), CONFIRM_TIMEOUT_MS)
+  })
+  try {
+    await Promise.race([client.fetchQuery({ ...currentUserQuery, staleTime: 0 }), timeout])
+  } catch (error) {
+    // Request yang macet tidak boleh ditunggu lagi oleh percobaan berikutnya.
+    void client.cancelQueries({ queryKey })
+    throw error instanceof ApiError ? error : networkError()
+  } finally {
+    clearTimeout(timer)
+  }
 }
 
 /** Dijalankan API client sebelum setiap permintaan yang mengubah data. */
 export async function confirmSession(client: QueryClient): Promise<boolean> {
   const before = client.getQueryData<User>(queryKey)
-  // Sedang dicek (tab baru terlihat lagi) atau penandanya tidak bisa dibaca: tunggu jawaban server.
+  // Sedang dicek (tab baru terlihat lagi) atau penandanya tidak ada: hanya server yang tahu.
   if (before && (client.isFetching({ queryKey }) > 0 || readSessionMarker() === null))
-    await client.fetchQuery({ ...currentUserQuery, staleTime: 0 }).catch(() => {})
+    await askServer(client)
   const now = client.getQueryData<User>(queryKey)
   if (before?.id === now?.id && matchesMarker(client)) return true
   recheckSession(client)

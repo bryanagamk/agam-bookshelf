@@ -6,6 +6,8 @@ import (
 	"strings"
 	"testing"
 	"unicode/utf8"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/textline"
 )
 
 func TestNormalizeISBN(t *testing.T) {
@@ -129,5 +131,30 @@ func TestClean(t *testing.T) {
 	}
 	if got := cleanNames(names); len(got) != maxAuthors || got[0] != "A" || got[1] != "x" {
 		t.Errorf("cleanNames: %q", got)
+	}
+}
+
+// Whatever a provider sends, the user can save it.
+func TestCleanLineCanBeSaved(t *testing.T) {
+	const malayalam = "\u0d05\u0d35\u0d28\u0d4d\u200d"
+	for in, want := range map[string]string{
+		"Laskar\u3164Pelangi":               "Laskar Pelangi",
+		"Las\u034fkar\u2800Pelangi\u115f":   "Laskar Pelangi",
+		"\u202aLaskar\u2028Pelangi\u202c":   "Laskar Pelangi",
+		"\ufeffLaskar Pelangi\u200d":        "Laskar Pelangi",
+		malayalam:                           malayalam,
+		"\u200d":                            "",
+		"\u0301":                            "",
+		"\u3164\u2800":                      "",
+		strings.Repeat("\u0958", 20):        strings.Repeat("\u0915\u093c", 10), // longer in NFC
+		strings.Repeat("a", 19) + "\u200db": strings.Repeat("a", 19),
+	} {
+		got := cleanLine(in, 20)
+		if got != want {
+			t.Errorf("%+q: %+q, want %+q", in, got, want)
+		}
+		if saved := got; got != "" && (textline.Clean(&saved, 1, 20) != "" || saved != got) {
+			t.Errorf("%+q: %+q cannot be saved as it is", in, got)
+		}
 	}
 }

@@ -53,7 +53,7 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 
 | HTTP | `code` | When | `details` |
 | :---: | :--- | :--- | :--- |
-| 400 | `bad_request` | Unparsable JSON, wrong param type, malformed/mismatched `cursor`. | — |
+| 400 | `bad_request` | Unparsable JSON, wrong param type, malformed/mismatched `cursor`, cover body that did not arrive completely (`replaceBookCover`). | — |
 | 401 | `unauthorized` | No/expired/revoked session. **FE interceptor redirects to login only on this code.** | — |
 | 401 | `invalid_credentials` | `login`: wrong email or password. | — |
 | 403 | `forbidden` | Missing role (`x-required-role: admin`), or not the owner (e.g. editing another user's public highlight, modifying another user's public shelf). | — |
@@ -61,13 +61,13 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 | 404 | `not_found` | Missing resource **or not visible to the caller** (others' private annotations/shelves). Never leaks existence. Also expired/consumed upload sessions. | — |
 | 409 | `duplicate` | Unique constraint: user email, shelf name per owner, second note on a highlight. | `{field, existing_note_id?}` |
 | 409 | `last_admin` | Deleting/demoting the last admin. | — |
-| 409 | `upload_incomplete` | `completeUpload` before the PDF object exists in R2. | — |
+| 409 | `upload_incomplete` | `completeUpload` before the PDF object exists in R2, or the PDF was uploaded again while it was being processed. Retryable: call `completeUpload` again. | — |
 | 413 | `payload_too_large` | Upload > `MAX_UPLOAD_MB`, cover > 2 MB, import > 5 MB, JSON body > limit. | `{max_bytes}` |
-| 415 | `unsupported_media_type` | Wrong `Content-Type`. | — |
+| 415 | `unsupported_media_type` | Wrong `Content-Type` (JSON bodies need `application/json`). `replaceBookCover`: also content that is not an intact JPEG or has more than 1.5 million pixels. | — |
 | 422 | `validation_failed` | Schema/semantic validation (ranges, enums, lengths, `page > page_count`, rect off-page, unsafe note content, wrong current password). | `{fields: {<field>: <message>}, reason_code?}` — `reason_code` (`invalid_rects`, `unsafe_content`) reuses the import vocabulary where applicable |
 | 422 | `password_protected` | `completeUpload`: PDF needs a *user* password (owner-password-only PDFs are accepted). | — |
 | 422 | `invalid_pdf` | `completeUpload`: magic bytes not `%PDF-` or unreadable PDF. | — |
-| 422 | `pdf_too_complex` | `completeUpload`: more objects or pages than the server can process. Permanent, unlike a `5xx`. | — |
+| 422 | `pdf_too_complex` | `completeUpload`: more objects or pages than the server can process, or 3 attempts ran into the time or memory limit (the earlier ones answer `5xx`). Permanent, unlike a `5xx`. | — |
 | 422 | `missing_query` | `enrichBook`: neither a valid ISBN nor a usable title to search for. | — |
 | 422 | `sha_mismatch` | `importAnnotations`: no book in the collection has the file's `book_sha256`. | `{book_sha256}` |
 | 422 | `unsupported_format_version` | `importAnnotations`: `agam_annotations` ≠ 1. | `{found, supported: [1]}` |
@@ -130,7 +130,8 @@ Declared on operations as `x-rate-limit: {bucket, limit, window_seconds, key}` a
 
 | Bucket | Operations | Limit |
 | :--- | :--- | :--- |
-| `login_failures` | `login` | 5 **failed** attempts per client IP → IP locked 15 min (all attempts get `429` while locked). |
+| `login_failures` | `login` | 5 **failed** attempts per client IP (IPv6: per /64 network) → locked 15 min (all attempts get `429` while locked). |
+| `password_change_failures` | `changeMyPassword` | 5 **wrong current passwords** per user, over all sessions → password change locked 15 min (valid requests get `429` while locked). The user stays logged in and `login` is not locked. A successful change resets the count. |
 | `uploads` | `createUpload`, `completeUpload` (shared bucket) | 30 requests / minute / user. Each file costs **2 requests** (init + complete) → ≈ 15 files/min. AB-027 must honour `Retry-After` on `429` (pause the queue and resume) rather than failing files. |
 | `import` | `importAnnotations` (dry-run and real) | 30 requests / minute / user. |
 
@@ -138,7 +139,8 @@ Declared on operations as `x-rate-limit: {bucket, limit, window_seconds, key}` a
 appended by the trusted Railway edge proxy. Never use the left-most entry (client-controlled, trivially
 spoofed). If the header is absent (local dev), fall back to the TCP peer address. **AB-013 must include a
 test** proving that a client sending a forged `X-Forwarded-For: 1.2.3.4, …` prefix still hits the same
-lock bucket (i.e. spoofing cannot bypass the 5-failure lock).
+lock bucket (i.e. spoofing cannot bypass the 5-failure lock). IPv6 addresses are counted by their /64
+network: one client usually has a whole /64 and could otherwise use a new address for every guess.
 
 ## 7. Domain rules encoded in the contract
 
@@ -150,24 +152,28 @@ lock bucket (i.e. spoofing cannot bypass the 5-failure lock).
 | `percentage` 0–100; `status` ∈ `unread, reading, finished` | `Percentage`, `ReadingStatus` |
 | Progress write = `client_updated_at` + (`page` & `percentage`) and/or `status`; omitted fields keep stored values. Status auto-derivation (≥ 99 % → `finished`, > 0 → `reading`), manual override when `status` is sent, `finished` never auto-downgraded | `ProgressUpdate` |
 | "Never opened": `Book.progress = null`; `getProgress` → `200` default object `{page: 1, percentage: 0, status: unread, client_updated_at: null, updated_at: null}` (same shape as a stored row) | `ReadingProgress` |
-| Progress last-write-wins on `client_updated_at`; stale write → `200 applied:false` | `putProgress` |
+| Progress last-write-wins on `client_updated_at`; stale write → `200 applied:false`. A `client_updated_at` more than 1 minute ahead of the server clock is replaced by the server time; up to 1 minute ahead it is used as sent | `putProgress` |
 | Note body 1–10 000 chars; max one note per highlight (`409 duplicate`); highlight notes inherit visibility | `NoteBody`, `NoteCreate` |
 | Note body link rule: Markdown link/image destinations must start with `http:`, `https:`, `mailto:` or `#` — schemeless/relative links and other schemes (`javascript:`, `data:` …) → `422 validation_failed`, `details.reason_code: unsafe_content`. Raw `<` text is allowed in API notes (the exporter escapes it); the raw-HTML check is import-only. Guarantees every creatable note can be exported and re-imported. | `NoteBody` |
 | Annotation search `type` filter: `highlight`, `note` (= any note: page notes + highlights with a note), `page_note`; result items are `highlight` or `page_note` | `AnnotationTypeFilter` |
 | Bookmarks: one per (user, book, page); `createBookmark` is an idempotent upsert (`201` new / `200` existing); toggle = create/delete; always private | `createBookmark` |
 | `display_name` 1–50 chars after trim; default = email local part truncated to 50 chars; editable by the user (`updateMe`) and admins (`updateUser`) | `DisplayName` |
 | Upload duplicates (same SHA-256) → `200 status: skipped_duplicate` + `existing_book_id`, nothing created | `UploadResult` |
-| User-password PDFs → `422 password_protected`; too many objects or pages → `422 pdf_too_complex` | `completeUpload` |
-| Fetch Info: Open Library, then Google Books only if the server has `GOOGLE_BOOKS_API_KEY`; 5 s in total. `title` or `author` without `isbn` ignores the book's ISBN; an invalid `isbn` counts as none. A missing key is not an error and not visible in the response | `enrichBook` |
+| User-password PDFs → `422 password_protected`; too many objects or pages, or 3 attempts out of time or memory → `422 pdf_too_complex` | `completeUpload` |
+| Fetch Info: Open Library, then Google Books only if the server has `GOOGLE_BOOKS_API_KEY`; 5 s in total. `title` or `author` without `isbn` ignores the book's ISBN; an invalid `isbn` counts as none. `query` in the response: `isbn` not `null` = only the ISBN was searched; `null` = `title` and `author` were. If Open Library finds nothing, it is asked again without subtitle, then without author (only books whose author it does not know); `query` is the search that found the candidates. A missing key is not an error and not visible in the response | `enrichBook` |
 | `password_change_suggested` on `User`: on after an admin creates the user or resets **another** user's password, off after users set their own password (`changeMyPassword`, or an admin resetting their own); `false` for the bootstrap admin. Advice only, never enforced | `User` |
+| `series_index` needs a series: a number for a book without one → `422 validation_failed`; removing the series clears it | `BookUpdate` |
+| Cover problems never fail an upload: > 2 MB, not an intact JPEG or more than 1.5 million pixels → `cover_status: invalid`, book without cover | `CoverStatus` |
 | Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
 
 ## 8. Files, covers & caching
 
 * `GET /api/books/{id}/file?disposition=inline|attachment` → `302` to a presigned R2 GET (TTL 15 min),
-  `Cache-Control: no-store`. pdf.js Range requests go directly to R2 (R2 CORS must allow
+  `Cache-Control: no-store`. The download name in `Content-Disposition` is an ASCII `filename`, plus
+  `filename*=UTF-8''…` (RFC 8187) with the real name if that is not ASCII or contains `%`. pdf.js Range requests go directly to R2 (R2 CORS must allow
   `https://book.agamtech.id`, `Range` header, and expose `Content-Range`, `Accept-Ranges`, `Content-Length`).
-* `GET /api/books/{id}/cover` → `302` to presigned GET, `Cache-Control: private, max-age=600`.
+* `GET /api/books/{id}/cover` → `302` to presigned GET, `Cache-Control: private, max-age=600` **only if** `v`
+  is the version of the current cover; with an outdated or missing `v` it is `no-store`.
   `Book.cover_url` is a same-origin URL with a version token (`?v=…`) that changes when the cover
   changes; `null` = no cover.
 * Upload: `createUpload` returns presigned PUT URLs; the client must send exactly the returned

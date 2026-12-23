@@ -81,10 +81,19 @@ jobs:
         run: go test -race -coverprofile=coverage.out ./...
 
       # The race detector multiplies memory and time, so the run above has a looser
-      # limit for PDF parsing, and none for the time of decoding an annotation
-      # file. This one has the real ones. -p 1: nothing else runs meanwhile.
+      # limit for PDF parsing and for loading annotations, and none for the time of
+      # decoding an annotation file or a Fetch Info response. This one has the real
+      # ones. -p 1: nothing else runs meanwhile.
       - name: memory and time limits (without -race)
-        run: go test -count=1 -p 1 -run '^(TestMemoryBigFiles|TestHostileInputIsCheap)$' -v ./internal/pdfmeta ./internal/annotation/mdcodec
+        # `go test -run` also succeeds when no test has that name (any more) or
+        # when it was skipped, so look for the result of each one.
+        shell: bash # with pipefail
+        run: |
+          go test -count=1 -p 1 -run '^(TestMemoryBigFiles|TestHostileInputIsCheap|TestHostileJSON|TestLoadIsFast)$' -v \
+            ./internal/pdfmeta ./internal/annotation/... ./internal/enrich | tee "$RUNNER_TEMP/limits.log"
+          for t in TestMemoryBigFiles TestHostileInputIsCheap TestHostileJSON TestLoadIsFast; do
+            grep -q "^--- PASS: $t " "$RUNNER_TEMP/limits.log" || { echo "::error::$t did not run"; exit 1; }
+          done
 
       - name: go test (dev tag)
         run: go test -race -tags dev ./cmd/... ./internal/...
@@ -146,7 +155,7 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: shellcheck
-        run: shellcheck entrypoint.sh scripts/docker-size.sh scripts/docker-smoke.sh
+        run: shellcheck -x entrypoint.sh scripts/docker-size.sh scripts/docker-lib.sh scripts/docker-smoke.sh scripts/docker-restore.sh
 
       - name: build image
         run: make docker-build IMAGE=agam-bookshelf:ci
@@ -156,3 +165,6 @@ jobs:
 
       - name: container smoke test
         run: scripts/docker-smoke.sh agam-bookshelf:ci
+
+      - name: backup and restore test
+        run: scripts/docker-restore.sh agam-bookshelf:ci

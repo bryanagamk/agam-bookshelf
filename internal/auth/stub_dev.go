@@ -12,6 +12,10 @@ import (
 
 const devUserHeader = "X-Dev-User"
 
+// relaxCookie makes the cookie work on http://localhost, where Safari drops
+// Secure cookies.
+func relaxCookie(c *http.Cookie) { c.Secure = false } //nolint:gosec // G124: dev builds listen on localhost only
+
 // DevStub returns a middleware that trusts the header
 // `X-Dev-User: <id>:<role>`, e.g. `1:admin`. Without the header the request
 // stays unauthenticated; a malformed header is a 400.

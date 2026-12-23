@@ -1,0 +1,135 @@
+import type { QueryClient } from '@tanstack/react-query'
+import { api, unwrap } from '@/api/client'
+import { toast } from '@/components/toast'
+import { currentUserQuery } from '@/features/auth/current-user'
+import { put } from './put'
+import { disconnectedError, NOT_ADMIN } from './upload-error'
+import { isActive, UploadQueue, type UploadItem } from './upload-queue'
+
+/** Server memproses satu berkas pada satu waktu, paling lama 10 menit; admin lain bisa mengantre. */
+const COMPLETE_TIMEOUT_MS = 20 * 60_000
+
+let current: { userId: number; queue: UploadQueue; close: () => void } | null = null
+/** Halaman unggah sedang tampil, jadi hasilnya tidak perlu diberitahukan lagi. */
+let watched = false
+
+export function setQueueWatched(value: boolean): void {
+  watched = value
+}
+
+/** Satu antrean per admin, yang tetap ada saat halamannya ditinggalkan. */
+export function openQueue(client: QueryClient, userId: number): UploadQueue {
+  if (current?.userId === userId) return current.queue
+  closeQueue()
+
+  let told = false
+  const tellNotAdmin = () => {
+    if (!told && !watched) toast.error(NOT_ADMIN)
+    told = true
+  }
+  const queue = new UploadQueue({
+    renderCover: async (file, signal) => {
+      // Dimuat saat dipakai, supaya halamannya tetap ringan.
+      const { renderCover } = await import('./cover').catch(() => {
+        throw disconnectedError()
+      })
+      return renderCover(file, signal)
+    },
+    put,
+    createUpload: (body, signal) => unwrap(api.POST('/api/uploads', { body, signal })),
+    completeUpload: (uploadId) =>
+      unwrap(
+        api.POST('/api/uploads/{uploadId}/complete', {
+          params: { path: { uploadId } },
+          signal: AbortSignal.timeout(COMPLETE_TIMEOUT_MS),
+        }),
+      ),
+    isCurrentUser: () => client.getQueryData(currentUserQuery.queryKey)?.id === userId,
+    onForbidden: () => {
+      tellNotAdmin()
+      void client.invalidateQueries({ queryKey: currentUserQuery.queryKey })
+    },
+    onCreated: () => void client.invalidateQueries({ queryKey: ['books'] }),
+  })
+  const stopGuarding = guardWhileBusy(queue)
+  // Sesi habis lalu masuk lagi: orang yang sama melanjutkan, orang lain tidak boleh melihatnya.
+  const stopWatching = client.getQueryCache().subscribe((event) => {
+    if (event.type !== 'updated' || event.action.type !== 'success') return
+    if (event.query.queryHash !== JSON.stringify(currentUserQuery.queryKey)) return
+    const user = client.getQueryData(currentUserQuery.queryKey)
+    if (user?.id === userId && user.role === 'admin') queue.resume()
+    else {
+      if (user?.id === userId && queue.getSnapshot().items.some(isActive)) tellNotAdmin()
+      closeQueue()
+    }
+  })
+  const close = () => {
+    stopWatching()
+    stopGuarding()
+    queue.dispose()
+  }
+  current = { userId, queue, close }
+  return queue
+}
+
+export function closeQueue(): void {
+  current?.close()
+  current = null
+}
+
+/** Selama masih ada yang berjalan: tab tidak tertutup tanpa peringatan, dan layar tidak terkunci. */
+function guardWhileBusy(queue: UploadQueue): () => void {
+  let busy = false
+  let lock: WakeLockSentinel | null = null
+
+  const warn = (event: BeforeUnloadEvent) => {
+    // Sudah keluar: tidak ada yang sedang berjalan sampai masuk lagi.
+    if (queue.getSnapshot().hold?.reason !== 'session') event.preventDefault()
+  }
+  const keepAwake = async () => {
+    if (!busy || lock || document.visibilityState !== 'visible') return
+    try {
+      const next = await navigator.wakeLock.request('screen')
+      if (!busy || lock) return void next.release()
+      lock = next
+      // Browser melepasnya sendiri saat tab disembunyikan.
+      next.addEventListener('release', () => {
+        if (lock === next) lock = null
+      })
+    } catch {
+      // Tidak didukung atau baterai lemah.
+    }
+  }
+  const setBusy = (next: boolean) => {
+    if (next === busy) return
+    busy = next
+    if (busy) {
+      window.addEventListener('beforeunload', warn)
+      document.addEventListener('visibilitychange', keepAwake)
+      void keepAwake()
+    } else {
+      window.removeEventListener('beforeunload', warn)
+      document.removeEventListener('visibilitychange', keepAwake)
+      void lock?.release().catch(() => {})
+    }
+  }
+  const stop = queue.subscribe(() => {
+    const { items } = queue.getSnapshot()
+    const wasBusy = busy
+    setBusy(items.some(isActive))
+    if (wasBusy && !busy && !watched) announce(items)
+  })
+  return () => {
+    stop()
+    setBusy(false)
+  }
+}
+
+function announce(items: readonly UploadItem[]): void {
+  // Sudah diberitahukan tersendiri.
+  if (items.some(({ state }) => state.step === 'failed' && state.message === NOT_ADMIN)) return
+  const failed = items.filter(({ state }) => state.step === 'failed').length
+  const added = items.filter(({ state }) => state.step === 'done' && !state.duplicate).length
+  if (failed > 0) toast.error(`${failed} PDF gagal diunggah. Lihat di halaman Unggah buku.`)
+  else if (added > 0) toast.success(`Unggahan selesai: ${added} buku ditambahkan.`)
+}

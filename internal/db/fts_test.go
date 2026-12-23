@@ -287,3 +287,36 @@ func TestPlainDeleteCorruptsIndex(t *testing.T) {
 		}
 	}
 }
+
+func TestFTSInsertAll(t *testing.T) {
+	d := dbtest.New(t)
+	seed(t, d)
+	insert := func(tx *sql.Tx, ids ...int64) {
+		t.Helper()
+		for _, id := range ids {
+			if _, err := tx.ExecContext(ctx, "INSERT INTO notes (id, user_id, book_id, page, body) VALUES (?, 1, 1, 1, 'massal')", id); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	for name, ids := range map[string][]int64{
+		"already indexed": {101, 1}, "listed twice": {101, 101}, "missing": {101, 999},
+	} {
+		err := d.Write(ctx, func(tx *sql.Tx) error {
+			insert(tx, 101)
+			return db.NotesFTS.InsertAll(ctx, tx, ids)
+		})
+		if err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+	dbtest.CheckFTS(t, d)
+	write(t, d, func(tx *sql.Tx) error {
+		insert(tx, 101, 102, 103)
+		return errors.Join(db.NotesFTS.InsertAll(ctx, tx, nil), db.NotesFTS.InsertAll(ctx, tx, []int64{103, 101}), db.NotesFTS.Insert(ctx, tx, 102))
+	})
+	wantIDs(t, d, "notes_fts", "massal", 101, 102, 103)
+	write(t, d, func(tx *sql.Tx) error { return db.DeleteNote(ctx, tx, 103) })
+	wantIDs(t, d, "notes_fts", "massal", 101, 102)
+	dbtest.CheckFTS(t, d)
+}

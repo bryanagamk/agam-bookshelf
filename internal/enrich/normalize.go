@@ -12,6 +12,9 @@ import (
 	"unicode/utf8"
 
 	"golang.org/x/text/language"
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/textline"
 )
 
 // Limits of BookUpdate in api/components/schemas/books.yaml.
@@ -185,7 +188,8 @@ func normalizeISBNs(list []string) []string {
 	return valid
 }
 
-// cleanLine makes s a single line without control and invisible characters.
+// cleanLine makes s a single line without control and invisible characters. The
+// result is empty or passes textline.Clean, so that it can be saved.
 func cleanLine(s string, maxRunes int) string {
 	s = strings.Map(func(r rune) rune {
 		switch {
@@ -195,8 +199,13 @@ func cleanLine(s string, maxRunes int) string {
 			return -1
 		}
 		return r
-	}, strings.ToValidUTF8(s, ""))
-	return truncate(strings.Join(strings.Fields(s), " "), maxRunes)
+	}, textline.Repair(strings.ToValidUTF8(s, "")))
+	// NFC can make a text longer.
+	s = truncate(norm.NFC.String(strings.Join(strings.Fields(s), " ")), maxRunes)
+	if textline.Clean(&s, 1, maxRunes) != "" {
+		return "" // such as a single accent
+	}
+	return s
 }
 
 func truncate(s string, maxRunes int) string {

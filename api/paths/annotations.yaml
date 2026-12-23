@@ -94,8 +94,8 @@ annotations:
     description: |
       Lists the caller's highlights (with their note) and page notes across all books (AB-023,
       AB-035). `q` runs FTS5 over highlight quotes **and** note bodies (a highlight matches when
-      its quote or its note matches). Ordering: `bm25` rank when `q` is present, otherwise
-      `created_at` descending. `color` only matches highlights (page notes are excluded when
+      its quote or its note matches). A `q` with nothing but punctuation matches nothing.
+      Ordering: by relevance when `q` is present, otherwise `created_at` descending. `color` only matches highlights (page notes are excluded when
       `color` is set). `type=note` returns every note: page notes plus highlights that have a note.
       Bookmarks are not included.
     parameters:
@@ -284,6 +284,10 @@ bookmarks:
         $ref: ../components/responses.yaml#/Forbidden
       '404':
         $ref: ../components/responses.yaml#/NotFound
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed
 
@@ -338,6 +342,10 @@ bookmark:
         $ref: ../components/responses.yaml#/Forbidden
       '404':
         $ref: ../components/responses.yaml#/NotFound
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed
   delete:
@@ -393,6 +401,10 @@ highlights:
         $ref: ../components/responses.yaml#/Forbidden
       '404':
         $ref: ../components/responses.yaml#/NotFound
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         description: Validation failed (page range, colour, rects incl. off-page rects).
         content:
@@ -456,6 +468,10 @@ highlight:
         $ref: ../components/responses.yaml#/Forbidden
       '404':
         $ref: ../components/responses.yaml#/NotFound
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed
   delete:
@@ -527,6 +543,10 @@ notes:
             examples:
               duplicate:
                 $ref: ../components/examples/annotations.yaml#/ErrorNoteDuplicate
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         description: Validation failed (length, page, visibility rules, unsafe content).
         content:
@@ -590,6 +610,10 @@ note:
         $ref: ../components/responses.yaml#/Forbidden
       '404':
         $ref: ../components/responses.yaml#/NotFound
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         description: Validation failed (length, page, visibility rules, unsafe content).
         content:

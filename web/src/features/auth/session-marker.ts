@@ -1,11 +1,15 @@
 const STORAGE_KEY = 'agam.session'
 
+/** Penanda yang tersimpan sudah usang dan tidak bisa diganti maupun dihapus. */
+let unusable = false
+
 /**
  * Siapa yang terakhir masuk di browser ini: id user, atau '' setelah keluar. Cookie sesi dipakai
  * bersama semua tab, jadi tab yang user-nya berbeda dari penanda ini sudah usang. Disimpan (bukan
  * hanya disiarkan), supaya tab yang dibekukan saat pergantian tetap mengetahuinya. `null` = tidak tahu.
  */
 export function readSessionMarker(): string | null {
+  if (unusable) return null
   try {
     return localStorage.getItem(STORAGE_KEY)
   } catch {
@@ -16,8 +20,16 @@ export function readSessionMarker(): string | null {
 export function writeSessionMarker(userId: number | null): void {
   try {
     localStorage.setItem(STORAGE_KEY, String(userId ?? ''))
+    unusable = false
   } catch {
-    // Penyimpanan diblokir: pergantian akun baru ketahuan saat tab terlihat lagi (getMe diulang).
+    // Penyimpanan penuh atau diblokir. Penanda lama akan menolak semua tulisan, jadi harus hilang;
+    // tanpa penanda, identitas ditanyakan ke server sebelum setiap tulisan.
+    try {
+      localStorage.removeItem(STORAGE_KEY)
+      unusable = false
+    } catch {
+      unusable = true
+    }
   }
 }
 

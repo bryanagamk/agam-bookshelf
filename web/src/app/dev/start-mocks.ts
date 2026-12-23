@@ -2,6 +2,7 @@ import { http, HttpResponse, type JsonBodyType } from 'msw'
 import type { User } from '@/features/auth/current-user'
 import { worker } from '@/mocks/browser'
 import { mockOperations } from '@/mocks/handlers.generated'
+import { catalogHandlers } from './mock-catalog'
 
 /** JSON user yang sedang masuk, atau `keluar`. Kosong berarti Budi. */
 const USER_KEY = 'agam.mock.user'
@@ -42,8 +43,55 @@ export async function startMocks(): Promise<void> {
   if (wanted === LOGGED_OUT) sessionStorage.setItem(USER_KEY, LOGGED_OUT)
   else if (wanted && users[wanted]) setUser(users[wanted])
 
+  // Kelola pengguna: perubahannya bertahan sampai halaman dimuat ulang.
+  let members = Object.values(users).map((user) => ({ ...user }))
+  const member = (id: unknown) => members.find((user) => user.id === Number(id))
+  const isLastAdmin = (user: User) =>
+    user.role === 'admin' && members.filter(({ role }) => role === 'admin').length === 1
+
   let failures = 0
   worker.use(
+    ...catalogHandlers(),
+    http.get('*/api/users', () =>
+      HttpResponse.json({ items: [...members].sort((a, b) => a.id - b.id), next_cursor: null }),
+    ),
+    http.post('*/api/users', async ({ request }) => {
+      const body = (await request.json()) as Partial<User> & { email: string }
+      const email = body.email.toLowerCase()
+      if (members.some((user) => user.email === email)) return error('createUser', 409)
+      const user: User = {
+        email,
+        role: body.role ?? 'reader',
+        display_name: body.display_name ?? email.split('@')[0]!,
+        id: Math.max(...members.map(({ id }) => id)) + 1,
+        password_change_suggested: true,
+        created_at: new Date().toISOString(),
+      }
+      members.push(user)
+      return HttpResponse.json(user, { status: 201 })
+    }),
+    http.patch('*/api/users/:userId', async ({ params, request }) => {
+      const user = member(params.userId)
+      if (!user) return error('updateUser', 404)
+      const change = (await request.json()) as Partial<User>
+      if (change.role === 'reader' && isLastAdmin(user)) return error('updateUser', 409)
+      Object.assign(user, change)
+      if (user.id === currentUser()?.id) setUser(user)
+      return HttpResponse.json(user)
+    }),
+    http.post('*/api/users/:userId/reset-password', ({ params }) => {
+      const user = member(params.userId)
+      if (!user) return error('resetUserPassword', 404)
+      user.password_change_suggested = true
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.delete('*/api/users/:userId', ({ params }) => {
+      const user = member(params.userId)
+      if (!user) return error('deleteUser', 404)
+      if (isLastAdmin(user)) return error('deleteUser', 409)
+      members = members.filter((other) => other !== user)
+      return new HttpResponse(null, { status: 204 })
+    }),
     http.get('*/api/auth/me', () => {
       const user = currentUser()
       return user ? HttpResponse.json(user) : error('getMe', 401)

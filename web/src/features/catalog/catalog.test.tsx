@@ -1,0 +1,437 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { createMemoryRouter } from 'react-router'
+import { RouterProvider } from 'react-router/dom'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createQueryClient } from '@/app/query-client'
+import { BookCover } from '@/components/BookCover'
+import { currentUserQuery, type User } from '@/features/auth/current-user'
+import { shownPercent, type Book } from '@/features/book/book'
+import { server } from '@/mocks/node'
+import { readParams, writeParams } from './catalog-params'
+import { Component as CatalogPage } from './CatalogPage'
+
+function book(id: number, change: Partial<Book> = {}): Book {
+  return {
+    id,
+    title: `Buku ${id}`,
+    authors: ['Ratna Wulandari'],
+    tags: [],
+    series: null,
+    series_index: null,
+    language: 'id',
+    published_year: 2020,
+    page_count: 200,
+    cover_url: `/api/books/${id}/cover?v=1`,
+    progress: null,
+    created_at: '2026-12-01T00:00:00Z',
+    updated_at: '2026-12-01T00:00:00Z',
+    ...change,
+  }
+}
+const progress = (percentage: number, status: 'reading' | 'finished' = 'reading') => ({
+  book_id: 1,
+  page: 84,
+  percentage,
+  status,
+  client_updated_at: '2026-12-01T00:00:00Z',
+  updated_at: '2026-12-01T00:00:00Z',
+})
+const error = (status: number, code: string) =>
+  HttpResponse.json({ error: { code, message: `Pesan ${code}` } }, { status })
+
+/** Request daftar buku yang diterima server, sebagai query string. */
+let requests: string[] = []
+let reachEnd: () => void = () => {}
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+beforeEach(() => {
+  requests = []
+  localStorage.clear()
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      constructor(callback: (entries: { isIntersecting: boolean }[]) => void) {
+        reachEnd = () => callback([{ isIntersecting: true }])
+      }
+      observe() {}
+      disconnect() {
+        reachEnd = () => {}
+      }
+    },
+  )
+  serve(() => page([book(1), book(2)]))
+  server.use(http.get('*/api/books/continue-reading', () => HttpResponse.json({ items: [] })))
+})
+afterEach(() => {
+  vi.unstubAllGlobals()
+  server.resetHandlers()
+})
+afterAll(() => server.close())
+
+const page = (items: Book[], next: string | null = null) =>
+  HttpResponse.json({ items, next_cursor: next })
+function serve(answer: (search: URLSearchParams) => Response) {
+  server.use(
+    http.get('*/api/books', ({ request }) => {
+      const search = new URL(request.url).searchParams
+      search.delete('limit')
+      requests.push(search.toString())
+      return answer(search)
+    }),
+  )
+}
+
+function renderCatalog(path = '/', role: User['role'] = 'reader') {
+  const queryClient = createQueryClient()
+  queryClient.setDefaultOptions({ queries: { retry: false } })
+  queryClient.setQueryData(currentUserQuery.queryKey, { id: 2, role } as User)
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: <CatalogPage /> },
+      { path: '/books/:id', element: <h1>Detail</h1> },
+    ],
+    { initialEntries: [path] },
+  )
+  render(
+    <QueryClientProvider client={queryClient}>
+      <main id="main" tabIndex={-1}>
+        <RouterProvider router={router} />
+      </main>
+    </QueryClientProvider>,
+  )
+  return router
+}
+const books = async () => within(await screen.findByRole('list', { name: 'Buku' }))
+const searchBox = () => screen.findByRole('searchbox', { name: 'Cari buku' })
+
+describe('search', () => {
+  it('waits for a pause in typing, then updates the URL and asks once', async () => {
+    const router = renderCatalog()
+    await books()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    try {
+      const input = screen.getByRole('searchbox')
+      for (const value of ['k', 'ko', 'kopi']) {
+        fireEvent.change(input, { target: { value } })
+        act(() => void vi.advanceTimersByTime(299))
+      }
+      expect(router.state.location.search).toBe('')
+      act(() => void vi.advanceTimersByTime(1))
+    } finally {
+      vi.useRealTimers()
+    }
+    await waitFor(() => expect(requests).toEqual(['', 'q=kopi']))
+    expect(router.state.location.search).toBe('?q=kopi')
+    expect(router.state.historyAction).toBe('REPLACE')
+  })
+
+  it('restores search, filters and sort from the URL', async () => {
+    renderCatalog('/?q=kopi&sort=title&tag=puisi&author=A&series=S')
+    expect((await searchBox()).getAttribute('value')).toBe('kopi')
+    await books()
+    expect(new URLSearchParams(requests[0]).toString().split('&').sort()).toEqual([
+      'author=A',
+      'q=kopi',
+      'series=S',
+      'sort=title',
+      'tag=puisi',
+    ])
+    const active = within(screen.getByRole('list', { name: 'Filter aktif' }))
+    expect(active.getAllByRole('button')).toHaveLength(3)
+  })
+
+  it('follows the URL when it changes elsewhere', async () => {
+    const router = renderCatalog('/?q=kopi')
+    await searchBox()
+    await act(() => router.navigate('/?q=teh'))
+    expect((await searchBox()).getAttribute('value')).toBe('teh')
+  })
+
+  it('offers all books when nothing matches', async () => {
+    serve((search) => page(search.has('q') ? [] : [book(1)]))
+    const router = renderCatalog('/?q=zzz')
+    await screen.findByRole('heading', { name: 'Tidak ada buku yang cocok' })
+    await userEvent.click(screen.getByRole('button', { name: 'Tampilkan semua buku' }))
+    await books()
+    expect(document.activeElement?.id).toBe('main')
+    expect(router.state.location.search).toBe('')
+    expect((await searchBox()).getAttribute('value')).toBe('')
+  })
+})
+
+describe('filters without a match', () => {
+  it('can be removed without losing the search', async () => {
+    serve((search) => page(search.has('tag') ? [] : [book(1)]))
+    const router = renderCatalog('/?q=kopi&tag=puisi')
+    await screen.findByText('Tidak ada hasil untuk “kopi” dengan filter ini.')
+    await userEvent.click(screen.getByRole('button', { name: 'Hapus filter' }))
+    await books()
+    expect(router.state.location.search).toBe('?q=kopi')
+    expect(document.activeElement?.id).toBe('main')
+  })
+})
+
+describe('"Lanjutkan membaca" that is slow', () => {
+  const section = () => screen.queryByRole('region', { name: 'Lanjutkan membaca' })
+  const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+  let answer: () => void
+  beforeEach(() => {
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.get('*/api/books/continue-reading', async () => {
+        await held
+        return HttpResponse.json({ items: [book(1, { progress: progress(42) })] })
+      }),
+    )
+  })
+
+  it('never pushes a visible catalog down; it shows up on the next visit', async () => {
+    const router = renderCatalog()
+    await books()
+    expect(section()).toBeNull()
+    act(() => answer())
+    await wait(200)
+    expect(section()).toBeNull()
+
+    await act(() => router.navigate('/books/1'))
+    await act(() => router.navigate('/'))
+    await books()
+    expect(section()).toBeTruthy()
+  })
+
+  it('starts the wait when the books arrive, however slow they are', async () => {
+    let sendBooks = () => {}
+    const held = new Promise<void>((resolve) => (sendBooks = resolve))
+    server.use(
+      http.get('*/api/books', async () => {
+        await held
+        return page([book(1)])
+      }),
+    )
+    renderCatalog()
+    await wait(1200)
+    act(() => sendBooks())
+    await wait(300)
+    expect(screen.queryByRole('list', { name: 'Buku' })).toBeNull()
+    act(() => answer())
+    await books()
+    expect(section()).toBeTruthy()
+  })
+
+  it('does not wait when going back to books that are already loaded', async () => {
+    const router = renderCatalog()
+    await books()
+    await act(() => router.navigate('/books/1'))
+    await act(() => router.navigate(-1))
+    expect(screen.getByRole('list', { name: 'Buku' })).toBeTruthy()
+    act(() => answer())
+    await wait(200)
+    expect(section()).toBeNull()
+  })
+})
+
+describe('options', () => {
+  it('filters by tag and removes the filter again', async () => {
+    server.use(
+      http.get('*/api/tags', () =>
+        HttpResponse.json({ items: [{ id: 1, name: 'puisi', book_count: 3 }], next_cursor: null }),
+      ),
+    )
+    const router = renderCatalog()
+    await userEvent.click(await screen.findByRole('button', { name: 'Tampilan dan filter' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^puisi/ }))
+    expect(router.state.location.search).toBe('?tag=puisi')
+    await userEvent.keyboard('{Escape}')
+    await screen.findByRole('button', { name: 'Tampilan dan filter, 1 filter aktif' })
+    await userEvent.click(screen.getByRole('button', { name: /^Hapus filter/ }))
+    expect(router.state.location.search).toBe('')
+    expect(document.activeElement?.id).toBe('main')
+  })
+
+  it('starts with covers and remembers the list view', async () => {
+    renderCatalog()
+    expect((await books()).queryByText(/200 halaman/)).toBeNull()
+    await userEvent.click(screen.getByRole('button', { name: 'Tampilan dan filter' }))
+    await userEvent.click(await screen.findByRole('radio', { name: 'Daftar' }))
+    expect((await books()).getAllByText(/200 halaman/)).toHaveLength(2)
+    expect(localStorage.getItem('agam.catalog-view')).toBe('list')
+  })
+
+  it('sorts, and leaves the default sort out of the URL', async () => {
+    const router = renderCatalog()
+    await userEvent.click(await screen.findByRole('button', { name: 'Tampilan dan filter' }))
+    expect(screen.queryByRole('radio', { name: 'Paling cocok' })).toBeNull()
+    await userEvent.click(await screen.findByRole('radio', { name: 'Judul A–Z' }))
+    expect(router.state.location.search).toBe('?sort=title')
+    await userEvent.click(screen.getByRole('radio', { name: 'Terbaru' }))
+    expect(router.state.location.search).toBe('')
+  })
+})
+
+describe('next pages', () => {
+  it('adds them at the end of the list, without duplicates', async () => {
+    serve((search) =>
+      search.has('cursor') ? page([book(2), book(3)]) : page([book(1), book(2)], 'c2'),
+    )
+    renderCatalog()
+    expect((await books()).getAllByRole('listitem')).toHaveLength(2)
+    act(() => reachEnd())
+    await waitFor(async () => expect((await books()).getAllByRole('listitem')).toHaveLength(3))
+    act(() => reachEnd())
+    expect(requests).toEqual(['', 'cursor=c2'])
+  })
+
+  it('keeps the books and offers a retry when one fails', async () => {
+    let fail = true
+    serve((search) => {
+      if (!search.has('cursor')) return page([book(1)], 'c2')
+      return fail ? error(500, 'internal_error') : page([book(2)])
+    })
+    renderCatalog()
+    await books()
+    act(() => reachEnd())
+    await screen.findByText(/Buku berikutnya gagal dimuat/)
+    expect((await books()).getAllByRole('listitem')).toHaveLength(1)
+    fail = false
+    await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    await waitFor(async () => expect((await books()).getAllByRole('listitem')).toHaveLength(2))
+  })
+
+  it('starts again from the first page when the server rejects the cursor', async () => {
+    let first = 0
+    serve((search) => {
+      if (search.get('cursor') === 'lama') return error(400, 'bad_request')
+      if (search.has('cursor')) return page([book(2)])
+      first += 1
+      return page([book(1)], first === 1 ? 'lama' : 'baru')
+    })
+    renderCatalog()
+    await books()
+    act(() => reachEnd())
+    await waitFor(() => expect(requests).toEqual(['', 'cursor=lama', '']))
+    await waitFor(() => expect(screen.queryByText(/gagal dimuat/)).toBeNull())
+    act(() => reachEnd())
+    await waitFor(async () => expect((await books()).getAllByRole('listitem')).toHaveLength(2))
+  })
+})
+
+describe('a cursor that is always rejected', () => {
+  it('stops after one automatic restart', async () => {
+    serve((search) => (search.has('cursor') ? error(400, 'bad_request') : page([book(1)], 'c')))
+    renderCatalog()
+    await books()
+    act(() => reachEnd())
+    await waitFor(() => expect(requests).toEqual(['', 'cursor=c', '']))
+    await waitFor(() => expect(screen.queryByText(/gagal dimuat/)).toBeNull())
+    act(() => reachEnd())
+    await screen.findByText(/Buku berikutnya gagal dimuat/)
+    expect(requests).toEqual(['', 'cursor=c', '', 'cursor=c'])
+  })
+})
+
+describe('states', () => {
+  it('shows an empty library without controls that do nothing', async () => {
+    serve(() => page([]))
+    renderCatalog('/', 'admin')
+    await screen.findByRole('heading', { name: 'Perpustakaan masih kosong' })
+    expect(screen.getByRole('link', { name: 'Unggah buku' })).toBeTruthy()
+    await waitFor(() => expect(screen.queryByRole('searchbox')).toBeNull())
+  })
+
+  it('does not offer upload to a reader', async () => {
+    serve(() => page([]))
+    renderCatalog()
+    await screen.findByRole('heading', { name: 'Perpustakaan masih kosong' })
+    expect(screen.queryByRole('link', { name: 'Unggah buku' })).toBeNull()
+  })
+
+  it('retries when the catalog fails', async () => {
+    serve(() => error(500, 'internal_error'))
+    renderCatalog()
+    await screen.findByRole('heading', { name: 'Buku gagal dimuat' })
+    serve(() => page([book(1)]))
+    await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    await books()
+  })
+
+  it('shows the catalog even if "Lanjutkan membaca" fails', async () => {
+    server.use(http.get('*/api/books/continue-reading', () => error(500, 'internal_error')))
+    renderCatalog()
+    await books()
+    expect(screen.queryByText('Lanjutkan membaca')).toBeNull()
+  })
+})
+
+describe('progress', () => {
+  it('links "Lanjutkan membaca" to the reader and hides it while searching', async () => {
+    server.use(
+      http.get('*/api/books/continue-reading', () =>
+        HttpResponse.json({ items: [book(1, { progress: progress(42) })] }),
+      ),
+    )
+    const router = renderCatalog()
+    const section = within(await screen.findByRole('region', { name: 'Lanjutkan membaca' }))
+    expect(section.getByRole('link').getAttribute('href')).toBe('/read/1')
+    expect(section.getByText('42%')).toBeTruthy()
+    await act(() => router.navigate('/?q=buku'))
+    expect(screen.queryByRole('region', { name: 'Lanjutkan membaca' })).toBeNull()
+  })
+
+  it('marks finished and started books', async () => {
+    serve(() =>
+      page([book(1, { progress: progress(100, 'finished') }), book(2, { progress: progress(30) })]),
+    )
+    renderCatalog()
+    const list = await books()
+    expect(list.getByText('Selesai dibaca')).toBeTruthy()
+    expect(list.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('30')
+  })
+
+  it.each([
+    [0, 'reading', 1],
+    [99.8, 'reading', 99],
+    [41.6, 'reading', 42],
+    [100, 'finished', 100],
+  ])('shows %s%% (%s) as %s%%', (percentage, status, shown) => {
+    expect(shownPercent({ percentage, status })).toBe(shown)
+  })
+})
+
+describe('covers', () => {
+  it('loads lazily and falls back to a cover with the title', () => {
+    const { container } = render(<BookCover book={book(1)} />)
+    const image = container.querySelector('img')!
+    expect(image.getAttribute('loading')).toBe('lazy')
+    fireEvent.error(image)
+    expect(container.querySelector('img')).toBeNull()
+    expect(screen.getByText('Buku 1')).toBeTruthy()
+  })
+
+  it('has a substitute for books without cover or author', () => {
+    render(<BookCover book={book(3, { cover_url: null, authors: [] })} />)
+    expect(screen.getByText('Buku 3')).toBeTruthy()
+  })
+})
+
+describe('parameters', () => {
+  it.each([
+    ['sort=asal', {}],
+    ['sort=relevance', {}],
+    ['q=%20%20&tag=', {}],
+    ['q=a&sort=relevance', { q: 'a', sort: 'relevance' }],
+    [`tag=${'x'.repeat(51)}&author=${'x'.repeat(201)}&series=${'x'.repeat(201)}`, {}],
+    [`tag=${'😀'.repeat(50)}`, { tag: '😀'.repeat(50) }],
+    [`q=${'x'.repeat(300)}`, { q: 'x'.repeat(200) }],
+  ])('reads %s', (search, expected) => {
+    expect(readParams(new URLSearchParams(search))).toEqual(expected)
+  })
+
+  it('writes only what is set', () => {
+    expect(writeParams({ q: 'a b', tag: undefined, author: 'C&D' }).toString()).toBe(
+      'q=a+b&author=C%26D',
+    )
+  })
+})

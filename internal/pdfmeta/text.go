@@ -25,8 +25,8 @@ const (
 	maxKeyword  = 50
 )
 
-// fallbackTitle is used when not even the file name has a usable title.
-const fallbackTitle = "Tanpa judul"
+// FallbackTitle is used when not even the file name has a usable title.
+const FallbackTitle = "Tanpa judul"
 
 // decodeText decodes a PDF text string: UTF-16 or UTF-8 with a byte order mark,
 // otherwise PDFDocEncoding. Many programs write UTF-8 without the mark;
@@ -131,7 +131,7 @@ func chooseTitle(xmp, info, filename string) string {
 	if s := titleFromFilename(filename); s != "" {
 		return s
 	}
-	return fallbackTitle
+	return FallbackTitle
 }
 
 var junkTitles = []*regexp.Regexp{

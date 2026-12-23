@@ -12,6 +12,8 @@ Production: <https://book.agamtech.id> (Railway).
 
 - Product requirements: [`docs/prd.md`](docs/prd.md)
 - Implementation plan & tickets: [`docs/implementation-plan.md`](docs/implementation-plan.md)
+- Deploying to Railway with R2 and Google Books: [`docs/deploy-railway.md`](docs/deploy-railway.md)
+- Operations (backup, restore, database incidents): [`docs/runbook.md`](docs/runbook.md)
 - How agents/contributors work in this repo: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
 ## Repository layout
@@ -27,7 +29,7 @@ web/                 Vite + React + TypeScript + Tailwind SPA
   web/embed.go       go:embed of the built SPA (web/dist/app) with placeholder fallback
 scripts/gen-testdata generator for the PDF fixtures
 testdata/pdf/        PDF fixtures (see testdata/pdf/README.md)
-docs/                PRD & implementation plan
+docs/                PRD, implementation plan, deploy guide, runbook
 ```
 
 ## Prerequisites
@@ -61,6 +63,10 @@ empty, listens on `127.0.0.1` only and accepts a fake login through the header
 curl -H 'X-Dev-User: 1:admin' http://localhost:8080/api/...
 ```
 
+The normal login works too. The first start with an empty database creates the
+admin `ADMIN_EMAIL` / `ADMIN_PASSWORD` (`make dev` without `.env`:
+`admin@example.com` / `dev-admin-password`).
+
 Production builds do not contain the header stub. Never deploy a `dev` build.
 
 Production-like single binary:
@@ -85,9 +91,23 @@ placeholder.
 | `make test` | `go test ./...` + `pnpm test` (Vitest) |
 | `make lint` | `go vet`, `golangci-lint`, `pnpm lint` (ESLint), `pnpm typecheck` (tsc) |
 | `make gen` | Code generation from the OpenAPI contract (`pnpm gen:api`, AB-002) |
+| `make docker-build` | Build the production image (`IMAGE`, default `agam-bookshelf:local`) |
+| `make docker-check` | Test that image: size < 50 MB compressed, container smoke test, backup and restore |
 | `make testdata` | Regenerate the PDF fixtures in `testdata/pdf/` |
 | `make deps` | Install Go and web dependencies |
 | `make clean` | Remove `bin/` and `web/dist/app` |
+
+## Production image
+
+`make docker-build` builds the image that Railway runs: the server as a child of
+Litestream, which replicates the database to R2. `make docker-check` needs only
+Docker, Python 3 and curl; it starts its own S3 server and removes everything
+afterwards. On an empty volume the container restores the database from the
+backup, and it refuses to start when the backup cannot be read. See
+[`docs/runbook.md`](docs/runbook.md).
+
+Set `GOMEMLIMIT=200MiB` on the Railway service: a soft limit for the Go heap,
+read by the Go runtime of both processes.
 
 ## How the SPA is embedded
 
@@ -99,6 +119,12 @@ placeholder.
   the SPA — the binary then serves the placeholder in `web/fallback/` and logs
   a warning;
 - `vite build` empties only `web/dist/app`, so the working tree stays clean.
+
+`vite build` also writes `.gz` and `.br` copies of the text files
+(`web/scripts/precompress.ts`), and the server picks one by `Accept-Encoding`
+(`internal/server/static.go`). Nothing is compressed per request. API answers are
+never compressed: they hold session data (BREACH). Without the copies, as in dev
+and test builds, the originals are sent.
 
 Routing: unknown `/api/*` paths return JSON
 `{"error":{"code":"not_found","message":"…"}}`; any other path that is not a
