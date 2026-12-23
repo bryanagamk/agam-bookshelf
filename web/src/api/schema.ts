@@ -1716,7 +1716,7 @@ export interface components {
                 "application/json": components["schemas"]["Error"];
             };
         };
-        /** @description Request body (or declared upload size) exceeds the limit. `details.max_bytes` gives the limit. */
+        /** @description Request body exceeds the limit. `details.max_bytes` gives the limit. */
         PayloadTooLarge: {
             headers: {
                 [name: string]: unknown;
@@ -1726,9 +1726,9 @@ export interface components {
                  * @example {
                  *       "error": {
                  *         "code": "payload_too_large",
-                 *         "message": "Ukuran file melebihi batas 2 MB.",
+                 *         "message": "Data yang dikirim terlalu besar.",
                  *         "details": {
-                 *           "max_bytes": 2097152
+                 *           "max_bytes": 16384
                  *         }
                  *       }
                  *     }
@@ -2174,6 +2174,8 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -2312,6 +2314,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -2437,6 +2441,8 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -2475,6 +2481,8 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -2770,7 +2778,26 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
-            413: components["responses"]["PayloadTooLarge"];
+            /** @description Cover larger than 2 MB (`payload_too_large`). */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "payload_too_large",
+                     *         "message": "Ukuran cover maksimal 2 MB.",
+                     *         "details": {
+                     *           "max_bytes": 2097152
+                     *         }
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             415: components["responses"]["UnsupportedMediaType"];
         };
     };
@@ -3005,7 +3032,7 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
-            /** @description Declared PDF size exceeds `MAX_UPLOAD_MB` (or cover > 2 MB). */
+            /** @description Declared PDF size exceeds `MAX_UPLOAD_MB`, declared cover size exceeds 2 MB, or the JSON body itself is too large. */
             413: {
                 headers: {
                     [name: string]: unknown;
@@ -3025,6 +3052,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            415: components["responses"]["UnsupportedMediaType"];
             /** @description Validation failed (e.g. file name does not end in `.pdf`). */
             422: {
                 headers: {

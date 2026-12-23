@@ -119,9 +119,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -333,6 +333,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -418,9 +447,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -671,6 +700,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -853,6 +911,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -1012,6 +1099,35 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "not_found",
               "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
             }
           }
         }
@@ -1577,9 +1693,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -1896,7 +2012,7 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Ukuran cover maksimal 2 MB.",
               "details": {
                 "max_bytes": 2097152
               }
@@ -2474,6 +2590,19 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -2881,9 +3010,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -3001,9 +3130,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -3204,9 +3333,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -3405,9 +3534,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -4831,9 +4960,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -5008,9 +5137,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -5214,9 +5343,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -5431,9 +5560,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -5649,9 +5778,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }
@@ -5833,9 +5962,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Data yang dikirim terlalu besar.",
               "details": {
-                "max_bytes": 2097152
+                "max_bytes": 16384
               }
             }
           }

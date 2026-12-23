@@ -73,7 +73,7 @@ uploads:
       '403':
         $ref: ../components/responses.yaml#/Forbidden
       '413':
-        description: Declared PDF size exceeds `MAX_UPLOAD_MB` (or cover > 2 MB).
+        description: Declared PDF size exceeds `MAX_UPLOAD_MB`, declared cover size exceeds 2 MB, or the JSON body itself is too large.
         content:
           application/json:
             schema:
@@ -84,6 +84,8 @@ uploads:
                 message: Ukuran file melebihi batas 500 MB.
                 details:
                   max_bytes: 524288000
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         description: Validation failed (e.g. file name does not end in `.pdf`).
         content:

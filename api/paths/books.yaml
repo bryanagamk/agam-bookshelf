@@ -299,7 +299,17 @@ book-cover:
       '404':
         $ref: ../components/responses.yaml#/NotFound
       '413':
-        $ref: ../components/responses.yaml#/PayloadTooLarge
+        description: Cover larger than 2 MB (`payload_too_large`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            example:
+              error:
+                code: payload_too_large
+                message: Ukuran cover maksimal 2 MB.
+                details:
+                  max_bytes: 2097152
       '415':
         $ref: ../components/responses.yaml#/UnsupportedMediaType
 

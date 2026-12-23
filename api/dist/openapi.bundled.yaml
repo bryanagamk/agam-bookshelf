@@ -245,6 +245,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/auth/me/password:
@@ -392,6 +396,10 @@ paths:
               examples:
                 duplicateEmail:
                   $ref: '#/components/examples/ErrorDuplicateEmail'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/users/{userId}:
@@ -466,6 +474,10 @@ paths:
               examples:
                 lastAdmin:
                   $ref: '#/components/examples/ErrorLastAdmin'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
@@ -528,6 +540,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/books:
@@ -810,7 +826,17 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '413':
-          $ref: '#/components/responses/PayloadTooLarge'
+          description: Cover larger than 2 MB (`payload_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: payload_too_large
+                  message: Ukuran cover maksimal 2 MB.
+                  details:
+                    max_bytes: 2097152
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
   /api/books/{bookId}/delete-impact:
@@ -1067,7 +1093,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '413':
-          description: Declared PDF size exceeds `MAX_UPLOAD_MB` (or cover > 2 MB).
+          description: Declared PDF size exceeds `MAX_UPLOAD_MB`, declared cover size exceeds 2 MB, or the JSON body itself is too large.
           content:
             application/json:
               schema:
@@ -1078,6 +1104,8 @@ paths:
                   message: Ukuran file melebihi batas 500 MB.
                   details:
                     max_bytes: 524288000
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           description: Validation failed (e.g. file name does not end in `.pdf`).
           content:
@@ -5132,7 +5160,7 @@ components:
               code: bad_request
               message: Permintaan tidak valid.
     PayloadTooLarge:
-      description: Request body (or declared upload size) exceeds the limit. `details.max_bytes` gives the limit.
+      description: Request body exceeds the limit. `details.max_bytes` gives the limit.
       content:
         application/json:
           schema:
@@ -5140,9 +5168,9 @@ components:
           example:
             error:
               code: payload_too_large
-              message: Ukuran file melebihi batas 2 MB.
+              message: Data yang dikirim terlalu besar.
               details:
-                max_bytes: 2097152
+                max_bytes: 16384
     UnsupportedMediaType:
       description: Wrong `Content-Type` for this operation.
       content:
