@@ -317,9 +317,11 @@ EnrichResponse:
     query:
       type: object
       description: |
-        The search that was made. If `isbn` is not `null`, only the ISBN was searched; `title` and
-        `author` are then the values that would have been used without it. If `isbn` is `null`,
-        `title` and `author` were searched.
+        The search that found the candidates; without candidates, the original one. If `isbn` is not
+        `null`, only the ISBN was searched; `title` and `author` are then the values that would have
+        been used without it. If `isbn` is `null`, `title` and `author` were searched:
+        `title` may lack the subtitle, and `author` is `null` if only the search without it found
+        something.
       required: [isbn, title, author]
       properties:
         isbn:
