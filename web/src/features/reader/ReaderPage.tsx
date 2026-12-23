@@ -1,26 +1,126 @@
-import { ChevronLeft } from 'lucide-react'
-import { useEffect } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { BookX, ChevronLeft, CloudAlert, LoaderCircle } from 'lucide-react'
+import { useRef } from 'react'
 import { Link, useParams } from 'react-router'
+import { api, unwrap } from '@/api/client'
+import { ApiError, errorMessage } from '@/api/errors'
+import { StatusMessage } from '@/components/StatusMessage'
+import { Button } from '@/components/ui/button'
+import { currentUserQuery, useCurrentUser } from '@/features/auth/current-user'
+import { usePageTitle } from '@/lib/use-page-title'
+import type { PdfReaderHandle } from './DocumentView'
 import { PdfReader } from './PdfReader'
+import type { Progress } from './progress/progressSync'
+import { useProgressSync, useStoredProgress } from './progress/useProgressSync'
 import { ReaderAction } from './ReaderAction'
 
-/** Reads the book's file. Resuming at and syncing the reading position is AB-031. */
+/** Reads the book's file, from the page where the user was on any device. */
 export function Component() {
-  const bookId = encodeURIComponent(useParams().bookId ?? '')
-  useEffect(() => {
-    document.title = 'Baca buku · Agam Bookshelf'
-  }, [])
+  const { bookId = '' } = useParams()
+  const { data: user } = useCurrentUser()
   return (
     <main id="main" tabIndex={-1} className="h-dvh outline-none">
-      <h1 className="sr-only">Baca buku</h1>
+      {!/^[1-9]\d{0,14}$/.test(bookId) ? (
+        <BookNotFound />
+      ) : (
+        user && <Book key={bookId} userId={user.id} bookId={Number(bookId)} />
+      )}
+    </main>
+  )
+}
+
+function Book({ userId, bookId }: { userId: number; bookId: number }) {
+  const { data: progress, error, isFetching, refetch } = useStoredProgress(userId, bookId)
+  if (progress) return <Reader userId={userId} bookId={bookId} progress={progress} />
+  if (error instanceof ApiError && error.status === 404) return <BookNotFound />
+  if (error) {
+    // Opening at page 1 instead would overwrite the position that could not be loaded.
+    return (
+      <StatusMessage
+        icon={CloudAlert}
+        title="Posisi baca gagal dimuat"
+        description={errorMessage(error)}
+      >
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
+            Coba lagi
+          </Button>
+          <Button asChild variant="outline" className="rounded-full">
+            <Link to={`/books/${bookId}`}>Kembali ke detail buku</Link>
+          </Button>
+        </div>
+      </StatusMessage>
+    )
+  }
+  return (
+    <div role="status" className="grid h-full place-items-center">
+      <LoaderCircle aria-hidden="true" className="size-8 text-primary motion-safe:animate-spin" />
+      <span className="sr-only">Memuat buku…</span>
+    </div>
+  )
+}
+
+function Reader({ userId, bookId, progress }: { userId: number; bookId: number; progress: Progress }) {
+  const queryClient = useQueryClient()
+  const reader = useRef<PdfReaderHandle>(null)
+  // Only for the title: reading does not wait for it.
+  const { data: book } = useQuery({
+    queryKey: ['books', bookId],
+    queryFn: ({ signal }) =>
+      unwrap(api.GET('/api/books/{bookId}', { params: { path: { bookId } }, signal })),
+  })
+  const title = book?.title ?? 'Baca buku'
+  usePageTitle(title)
+  /** Where another device was, learned before the document was open. */
+  const target = useRef<number | null>(null)
+  const sync = useProgressSync({
+    userId,
+    bookId,
+    initial: progress,
+    onMovedElsewhere: (page) => {
+      if (reader.current) reader.current.goToPage(page, { offerReturn: true })
+      else target.current = page
+    },
+  })
+  return (
+    <>
+      <h1 className="sr-only">{title}</h1>
       <PdfReader
+        ref={reader}
         src={`/api/books/${bookId}/file`}
+        title={book?.title}
+        initialPage={progress.page}
+        onLoad={(info) => {
+          sync.onLoad(info)
+          if (target.current !== null) reader.current?.goToPage(target.current)
+          target.current = null
+        }}
+        onPageChange={sync.onPageChange}
+        onError={(error) => {
+          // The file is not loaded through the API client, which would lead to the login page.
+          if (error.status === 401)
+            void queryClient.invalidateQueries({ queryKey: currentUserQuery.queryKey })
+        }}
         toolbarStart={
           <ReaderAction asChild icon={ChevronLeft} label="Kembali ke detail buku">
             <Link to={`/books/${bookId}`} />
           </ReaderAction>
         }
       />
-    </main>
+    </>
+  )
+}
+
+function BookNotFound() {
+  return (
+    <StatusMessage
+      icon={BookX}
+      title="Buku tidak ditemukan"
+      description="Buku ini mungkin sudah dihapus."
+    >
+      <Button asChild className="rounded-full">
+        <Link to="/">Kembali ke katalog</Link>
+      </Button>
+    </StatusMessage>
   )
 }

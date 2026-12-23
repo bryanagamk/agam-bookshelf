@@ -119,6 +119,19 @@ tipis di layar lebar. Halaman menambah kontrol lewat `toolbarStart`, `toolbarEnd
 `ReaderPanel` untuk panel (samping di desktop, sheet di ponsel). Contoh lengkap dengan bookmark dan
 highlight: `src/app/dev/desain/ReaderPreview.tsx`.
 
+## Progres baca
+
+`ReaderPage` memuat progres sebelum membuka buku; `useProgressSync` menyimpannya.
+
+- Paling banyak satu `PUT` per 5 detik. Saat tab disembunyikan atau ditutup, posisi terakhir dikirim
+  dengan `sendBeacon`; saat keluar dari reader, langsung dengan `PUT`. Dua itu tidak menunggu 5 detik.
+- Posisi yang belum dikonfirmasi server ada di `localStorage` per user (`agam.reader.progress.<id>`),
+  satu per buku. Dikirim lagi saat online, tiap 30 detik, dan saat user itu membuka buku lagi.
+- Tab yang terlihat lagi mengikuti perangkat lain bila perangkat itu membaca lebih akhir.
+- Bila progres gagal dimuat, buku tidak dibuka: mulai dari halaman 1 akan menimpa posisi aslinya.
+- `sendBeacon` ditolak (403) bila alamat aplikasi berbeda dari `APP_BASE_URL`. Di dev: buka alamat
+  yang sama persis dengan `APP_BASE_URL`.
+
 ## Highlight
 
 Mesinnya di `src/features/annotations/engine`; coba di `/dev/highlight` (hanya dev, tanpa API).

@@ -79,12 +79,17 @@ beforeEach(() => {
   failWith = () => null
 })
 
-async function open(onRangeError: (error: unknown) => void = () => {}, onProgress = vi.fn()) {
+async function open(
+  onRangeError: (error: unknown) => void = () => {},
+  onProgress = vi.fn(),
+  onRangesRecovered = vi.fn(),
+) {
   const controller = new AbortController()
   const task = await openPdf(await loadPdfjs(), src, {
     signal: controller.signal,
     onProgress,
     onRangeError,
+    onRangesRecovered,
   })
   return { task, controller, onProgress }
 }
@@ -139,6 +144,31 @@ describe('openPdf', () => {
     expect(toReaderError(error)).toMatchObject({ code: 'unauthorized', status: 403 })
     const refused = hits.filter((hit) => hit.status === 403).map((hit) => hit.range)
     expect(new Set(refused).size).toBe(refused.length)
+  })
+
+  it('asks for failed ranges again once the browser is online', async () => {
+    // Node has no `online` event of its own.
+    const events = new EventTarget()
+    vi.stubGlobal('addEventListener', events.addEventListener.bind(events))
+    failWith = (range) => (range?.startsWith('bytes=0-') ? null : 403)
+    const recovered = vi.fn()
+    let task: Awaited<ReturnType<typeof open>>['task'] | undefined
+    await new Promise((resolve) => {
+      void open(resolve, undefined, recovered).then((opened) => (task = opened.task))
+    })
+    await requestsSettled()
+    expect(recovered).not.toHaveBeenCalled()
+
+    failWith = () => null
+    hits = []
+    events.dispatchEvent(new Event('online'))
+    events.dispatchEvent(new Event('online')) // an unstable connection
+    expect((await task!.promise).numPages).toBe(320)
+    expect(recovered).toHaveBeenCalled()
+    const asked = hits.map((hit) => hit.range)
+    expect(new Set(asked).size).toBe(asked.length)
+    vi.unstubAllGlobals()
+    await task!.destroy()
   })
 
   it.each([

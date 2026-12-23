@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type ReactNode, type Ref } from 'react'
+import { useCallback, useEffect, useEffectEvent, useState, type ReactNode, type Ref } from 'react'
 import { LoaderCircle } from 'lucide-react'
 import { TextField } from '@/components/TextField'
 import { Button } from '@/components/ui/button'
@@ -32,7 +32,10 @@ export interface PdfReaderProps {
   onPageChange?: (page: number, pageCount: number) => void
   /** Called once per opened document with the page it opened on. */
   onLoad?: (info: { page: number; pageCount: number }) => void
-  /** Called when the document cannot be opened; the reader shows its own message as well. */
+  /**
+   * Called when the document cannot be opened, and when the session ends while it is open; the
+   * reader shows its own message as well.
+   */
   onError?: (error: ReaderError) => void
   /**
    * Overlay slot, drawn above the text layer of every mounted page. The slot itself ignores the
@@ -149,6 +152,11 @@ function DocumentSession(props: DocumentSessionProps) {
   })
   const [incomplete, setIncomplete] = useState(false)
   const compact = useIsCompactReader()
+  const reportMissingPart = useEffectEvent((cause: unknown) => {
+    setIncomplete(true)
+    const error = toReaderError(cause)
+    if (error.status === 401) onError?.(error)
+  })
 
   useEffect(() => {
     const controller = new AbortController()
@@ -174,7 +182,8 @@ function DocumentSession(props: DocumentSessionProps) {
           if (!signal.aborted) setState({ status: 'loading', percent })
         },
         // pdf.js never settles when data is missing, so report it here.
-        onRangeError: (cause) => (opened ? setIncomplete(true) : fail(cause)),
+        onRangeError: (cause) => (opened ? reportMissingPart(cause) : fail(cause)),
+        onRangesRecovered: () => setIncomplete(false),
       })
       if (signal.aborted) return close()
       task.onPassword = (updatePassword: (password: string) => void, reason: number) => {
