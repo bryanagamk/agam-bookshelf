@@ -1,16 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { BookSearch, BookX, ChevronDown, CloudAlert, ImageUp, Undo2 } from 'lucide-react'
-import { lazy, Suspense, useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
-import {
-  Link,
-  useBeforeUnload,
-  useBlocker,
-  useLocation,
-  useNavigate,
-  useParams,
-} from 'react-router'
+import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
+import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
-import { LOGIN_PATH } from '@/app/session'
 import { BackLink } from '@/components/BackLink'
 import { BookCover } from '@/components/BookCover'
 import { FormError } from '@/components/FormError'
@@ -36,15 +28,12 @@ import {
 } from './edit/book-form'
 import { CoverError, toCoverJpeg } from './edit/cover-image'
 import { NameField, NamesField } from './edit/NameFields'
+import { useLeaveWarning } from './edit/use-leave-warning'
 import { languageOptions } from './language'
 import { bookQuery, useSaveBook, type BookDetail } from './queries'
 
-/** Tidak dibutuhkan untuk tampilan pertama, jadi dimuat setelahnya. */
-const loadConfirm = () => import('@/components/ConfirmDialog')
-const ConfirmDialog = lazy(() =>
-  loadConfirm().then(({ ConfirmDialog }) => ({ default: ConfirmDialog })),
-)
-const FetchInfoDialog = lazy(() => import('./edit/FetchInfoDialog'))
+const loadFetchInfo = () => import('./edit/FetchInfoDialog')
+type FetchInfoDialog = Awaited<ReturnType<typeof loadFetchInfo>>['default']
 
 export function Component() {
   const { bookId = '' } = useParams()
@@ -53,9 +42,14 @@ export function Component() {
 }
 
 function EditBook({ id }: { id: number }) {
-  const { data: book, error, isFetching, refetch } = useQuery(bookQuery(id))
+  // Isian dari cache bisa basi, dan menyimpannya akan membuang tag atau penulis dari admin lain.
+  const query = useQuery({ ...bookQuery(id), refetchOnMount: 'always' })
+  const { data: book, error, isFetching, refetch } = query
+  const [isReady, setIsReady] = useState(false)
+  // Sekali terpasang, formulirnya bertahan walau pemuatan ulang berikutnya gagal.
+  if (!isReady && query.isSuccess && query.isFetchedAfterMount) setIsReady(true)
   if (error instanceof ApiError && error.status === 404) return <NotFound />
-  if (!book && error) {
+  if (!isReady && error) {
     return (
       <StatusMessage icon={CloudAlert} title="Buku gagal dimuat" description={errorMessage(error)}>
         <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
@@ -69,10 +63,14 @@ function EditBook({ id }: { id: number }) {
       <div className="mb-2 md:mb-4">
         <BackLink to={bookPath(id)}>{book?.title ?? 'Buku'}</BackLink>
       </div>
-      {book ? <EditForm book={book} /> : <Loading />}
+      {book && isReady ? <EditForm book={book} /> : <Loading />}
     </>
   )
 }
+
+/** Alasan server melanjutkan "Isian ini …", kecuali yang membahas isi daftar satu per satu. */
+const sentence = (reason: string) =>
+  reason.startsWith('setiap ') ? `S${reason.slice(1)}.` : `Isian ini ${reason}.`
 
 interface NewCover {
   blob: Blob
@@ -83,39 +81,38 @@ function EditForm({ book }: { book: BookDetail }) {
   const navigate = useNavigate()
   const { state } = useLocation()
   // Dibandingkan dengan isi saat dibuka: data yang dimuat ulang tidak boleh mengganti ketikan.
-  const [before] = useState(() => toValues(book))
+  const [before, setBefore] = useState(() => toValues(book))
   const [values, setValues] = useState(before)
   const [errors, setErrors] = useState<FieldErrors>({})
+  const [drafts, setDrafts] = useState({ authors: '', tags: '' })
   const [cover, setCover] = useState<NewCover | null>(null)
-  const [fetching, setFetching] = useState<boolean | null>(null)
+  const [isReadingCover, setIsReadingCover] = useState(false)
+  const [FetchInfo, setFetchInfo] = useState<FetchInfoDialog | null>(null)
+  const [fetching, setFetching] = useState<'no' | 'loading' | 'open'>('no')
   /** Banyaknya isian yang baru saja diganti dari hasil pencarian. */
   const [applied, setApplied] = useState(0)
   const form = useRef<HTMLFormElement>(null)
-  const mayLeave = useRef(false)
   const save = useSaveBook(book.id, () => setCover(null))
   const changes = changesOf(before, values)
-  const isDirty = cover !== null || Object.keys(changes).length > 0
+  const hasDraft = Object.values(drafts).some((text) => text.trim() !== '')
+  const isDirty = cover !== null || isReadingCover || hasDraft || Object.keys(changes).length > 0
+  const warning = useLeaveWarning(isDirty)
+  const latest = useRef({ values, hasDraft })
+  useEffect(() => {
+    latest.current = { values, hasDraft }
+  })
 
+  useEffect(() => {
+    // Isian yang mendapat fokus, dan kursor saat mengetik, tidak berhenti di balik bilah Simpan.
+    const { style } = document.documentElement
+    style.scrollPaddingBlock = '5rem 10rem'
+    return () => void (style.scrollPaddingBlock = '')
+  }, [])
   useEffect(() => () => void (cover && URL.revokeObjectURL(cover.url)), [cover])
   useEffect(() => {
     // Isian salah yang pertama, menurut urutannya di layar.
     form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
   }, [errors])
-
-  const [asked, setAsked] = useState(false)
-  useEffect(() => {
-    // Gagal di sini tidak apa-apa: dicoba lagi saat dibutuhkan.
-    loadConfirm().catch(() => {})
-  }, [])
-  const blocker = useBlocker(
-    // Sesi yang habis tetap boleh membuka halaman login.
-    ({ nextLocation }) => isDirty && !mayLeave.current && nextLocation.pathname !== LOGIN_PATH,
-  )
-  // Tetap terpasang setelah pertama kali, supaya animasi menutupnya utuh.
-  if (blocker.state === 'blocked' && !asked) setAsked(true)
-  useBeforeUnload((event) => {
-    if (isDirty) event.preventDefault()
-  })
 
   const set = <Name extends FieldName>(name: Name, value: BookValues[Name]) =>
     setValues((old) => ({ ...old, [name]: value }))
@@ -128,9 +125,24 @@ function EditForm({ book }: { book: BookDetail }) {
   const leave = () =>
     cameFromApp(state) ? navigate(-1) : navigate(bookPath(book.id), { replace: true })
 
+  async function openFetchInfo() {
+    if (!FetchInfo) {
+      setFetching('loading')
+      try {
+        const { default: Dialog } = await loadFetchInfo()
+        setFetchInfo(() => Dialog)
+      } catch {
+        setFetching('no')
+        toast.error('Pencarian info buku gagal dibuka. Simpan dulu, lalu muat ulang halaman ini.')
+        return
+      }
+    }
+    setFetching('open')
+  }
+
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (save.isPending) return
+    if (save.isPending || isReadingCover) return
     const problems = check(values)
     setErrors(problems)
     save.reset()
@@ -139,13 +151,20 @@ function EditForm({ book }: { book: BookDetail }) {
       { cover: cover?.blob ?? null, changes },
       {
         onSuccess: () => {
-          mayLeave.current = true
+          // Yang diketik selagi menyimpan belum ikut terkirim.
+          const now = latest.current
+          if (now.hasDraft || Object.keys(changesOf(values, now.values)).length > 0) {
+            setBefore(values)
+            toast.info('Tersimpan, kecuali isian yang baru saja Anda ubah.')
+            return
+          }
+          warning.allow()
           if (isDirty) toast.success('Perubahan disimpan')
           void leave()
         },
         onError: (error) => {
           const refused = Object.entries(serverFieldErrors(error))
-          setErrors(Object.fromEntries(refused.map(([name, text]) => [name, `Isian ini ${text}.`])))
+          setErrors(Object.fromEntries(refused.map(([name, text]) => [name, sentence(text)])))
         },
       },
     )
@@ -156,7 +175,12 @@ function EditForm({ book }: { book: BookDetail }) {
       <PageHeader
         title="Edit buku"
         actions={
-          <Button variant="secondary" className="rounded-full" onClick={() => setFetching(true)}>
+          <Button
+            variant="secondary"
+            className="rounded-full"
+            loading={fetching === 'loading'}
+            onClick={() => void openFetchInfo()}
+          >
             <BookSearch aria-hidden />
             Cari info buku
           </Button>
@@ -172,10 +196,17 @@ function EditForm({ book }: { book: BookDetail }) {
         ref={form}
         noValidate
         onSubmit={submit}
-        className="grid gap-x-12 gap-y-7 md:grid-cols-[11rem_minmax(0,1fr)]"
+        className="grid grid-cols-1 gap-x-12 gap-y-7 md:grid-cols-[11rem_minmax(0,1fr)]"
       >
-        <CoverField book={book} cover={cover} onChange={setCover} disabled={save.isPending} />
-        <div className="grid max-w-2xl min-w-0 gap-5">
+        <CoverField
+          book={book}
+          cover={cover}
+          onChange={setCover}
+          isReading={isReadingCover}
+          onReading={setIsReadingCover}
+          disabled={save.isPending}
+        />
+        <div className="grid max-w-2xl min-w-0 grid-cols-1 gap-5">
           <TextField label="Judul" autoComplete="off" {...bind('title')} />
           <NamesField
             label="Penulis"
@@ -183,6 +214,8 @@ function EditForm({ book }: { book: BookDetail }) {
             source="author"
             names={values.authors}
             onChange={(names) => set('authors', names)}
+            draft={drafts.authors}
+            onDraft={(authors) => setDrafts((old) => ({ ...old, authors }))}
             error={errors.authors}
           />
           <div className="grid items-start gap-5 sm:grid-cols-[1fr_8rem]">
@@ -227,6 +260,8 @@ function EditForm({ book }: { book: BookDetail }) {
             source="tag"
             names={values.tags}
             onChange={(names) => set('tags', names)}
+            draft={drafts.tags}
+            onDraft={(tags) => setDrafts((old) => ({ ...old, tags }))}
             error={errors.tags}
           />
           <DescriptionField
@@ -239,7 +274,12 @@ function EditForm({ book }: { book: BookDetail }) {
           </FormError>
           {/* Selalu terjangkau di formulir panjang; di ponsel tepat di atas navigasi bawah. */}
           <div className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-4 flex gap-2 border-t bg-background/95 px-4 py-3 backdrop-blur-md md:bottom-0 md:mx-0 md:px-0">
-            <Button type="submit" className="rounded-full max-md:flex-1" loading={save.isPending}>
+            <Button
+              type="submit"
+              className="rounded-full max-md:flex-1"
+              loading={save.isPending}
+              disabled={isReadingCover}
+            >
               Simpan
             </Button>
             <Button
@@ -253,39 +293,20 @@ function EditForm({ book }: { book: BookDetail }) {
           </div>
         </div>
       </form>
-      {fetching !== null && (
-        <Suspense>
-          <FetchInfoDialog
-            bookId={book.id}
-            values={values}
-            open={fetching}
-            onClose={() => setFetching(false)}
-            onApply={(change) => {
-              setValues((old) => ({ ...old, ...change }))
-              setErrors({})
-              setApplied(Object.keys(change).length)
-            }}
-          />
-        </Suspense>
+      {FetchInfo && (
+        <FetchInfo
+          bookId={book.id}
+          values={values}
+          open={fetching === 'open'}
+          onClose={() => setFetching('no')}
+          onApply={(change) => {
+            setValues((old) => ({ ...old, ...change }))
+            setErrors({})
+            setApplied(Object.keys(change).length)
+          }}
+        />
       )}
-      {asked && (
-        <Suspense>
-          <ConfirmDialog
-            open={blocker.state === 'blocked'}
-            // Setelah "Buang", reset akan menahan lagi navigasi yang sedang berjalan.
-            onClose={() => !mayLeave.current && blocker.reset?.()}
-            title="Buang perubahan?"
-            description="Perubahan pada buku ini belum disimpan."
-            confirmLabel="Buang"
-            cancelLabel="Lanjut mengedit"
-            destructive
-            onConfirm={() => {
-              mayLeave.current = true
-              blocker.proceed?.()
-            }}
-          />
-        </Suspense>
-      )}
+      {warning.dialog}
     </>
   )
 }
@@ -294,27 +315,30 @@ function CoverField({
   book,
   cover,
   onChange,
+  isReading,
+  onReading,
   disabled,
 }: {
   book: BookDetail
   cover: NewCover | null
   onChange: (cover: NewCover | null) => void
+  isReading: boolean
+  onReading: (isReading: boolean) => void
   disabled: boolean
 }) {
   const input = useRef<HTMLInputElement>(null)
   const [error, setError] = useState<string | null>(null)
-  const [reading, setReading] = useState(false)
   async function choose(file: File | undefined) {
     if (!file) return
     setError(null)
-    setReading(true)
+    onReading(true)
     try {
       const blob = await toCoverJpeg(file)
       onChange({ blob, url: URL.createObjectURL(blob) })
     } catch (cause) {
       setError(cause instanceof CoverError ? cause.message : 'Gambar ini tidak bisa dibuka.')
     } finally {
-      setReading(false)
+      onReading(false)
     }
   }
   return (
@@ -340,7 +364,7 @@ function CoverField({
         <Button
           variant="secondary"
           className="rounded-full"
-          loading={reading}
+          loading={isReading}
           disabled={disabled}
           onClick={() => input.current?.click()}
         >

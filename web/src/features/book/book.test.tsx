@@ -302,6 +302,31 @@ describe('admin', () => {
     await dialog.findByText('Pesan internal_error')
   })
 
+  it('does not trust the impact from an earlier opening', async () => {
+    server.use(impact(0))
+    open('/books/1', 'admin')
+    const first = await openDialog()
+    await first.findByText(/Belum ada yang membaca/)
+    await userEvent.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+
+    let release = () => {}
+    const waiting = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.get('*/api/books/:id/delete-impact', async () => {
+        await waiting
+        return undefined // diteruskan ke handler di bawahnya
+      }),
+    )
+    const again = await openDialog()
+    const confirm = again.getByRole<HTMLButtonElement>('button', { name: 'Hapus buku' })
+    expect(again.queryByText(/Belum ada yang membaca/)).toBeNull()
+    expect(confirm.disabled).toBe(true)
+    release()
+    await again.findByText(/Belum ada yang membaca/)
+    expect(confirm.disabled).toBe(false)
+  })
+
   it('cannot delete without knowing the impact', async () => {
     server.use(http.get('*/api/books/:id/delete-impact', () => failure(500, 'internal_error')))
     open('/books/1', 'admin')

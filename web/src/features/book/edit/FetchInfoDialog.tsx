@@ -107,7 +107,17 @@ function Content({
         </DialogDescription>
       </DialogHeader>
       <DialogBody>
-        <form onSubmit={submit} className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]">
+        <form
+          onSubmit={submit}
+          onKeyDown={(event) => {
+            // Tombol yang sedang memuat menolak Enter; pencarian baru boleh menggantikannya.
+            if (event.key !== 'Enter' || !query.isFetching || event.nativeEvent.isComposing) return
+            if (!(event.target instanceof HTMLInputElement)) return
+            event.preventDefault()
+            event.currentTarget.requestSubmit()
+          }}
+          className="grid items-end gap-3 sm:grid-cols-[1fr_1fr_auto]"
+        >
           <TextField label="Judul" name="title" maxLength={500} defaultValue={search.title} />
           <TextField label="Penulis" name="author" maxLength={200} defaultValue={search.author} />
           <Button type="submit" variant="secondary" loading={query.isFetching}>
@@ -166,7 +176,7 @@ function Candidates({
 }) {
   if (candidates.length === 0) {
     return (
-      <p className="text-sm text-muted-foreground">
+      <p className="text-sm break-words text-muted-foreground">
         Tidak ada hasil untuk {searchText(search)}. Coba judul yang lebih pendek, atau kosongkan
         penulisnya.
       </p>
@@ -174,7 +184,7 @@ function Candidates({
   }
   return (
     <>
-      <p className="text-sm text-muted-foreground">Hasil untuk {searchText(search)}</p>
+      <p className="text-sm break-words text-muted-foreground">Hasil untuk {searchText(search)}</p>
       <ul aria-label="Hasil pencarian" className="mt-1 divide-y">
         {candidates.map((candidate) => (
           <li key={`${candidate.source}:${candidate.source_id}`}>

@@ -57,7 +57,11 @@ export function changesOf(before: BookValues, now: BookValues): BookUpdate {
   if (series !== before.series.trim()) changes.series = series || null
   // Tanpa seri, server sendiri yang menghapus nomornya.
   const index = parseNumber(now.series_index)
-  if (series && index !== parseNumber(before.series_index)) changes.series_index = index
+  if (series && index !== parseNumber(before.series_index)) {
+    changes.series_index = index
+    // Nomor tanpa seri ditolak server, dan admin lain bisa sudah menghapus serinya.
+    if (index !== null) changes.series = series
+  }
   return changes
 }
 

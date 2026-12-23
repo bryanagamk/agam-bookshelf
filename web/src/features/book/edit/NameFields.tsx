@@ -60,6 +60,10 @@ function SuggestInput({
     )
   const shown = open && options.length > 0
   const current = shown ? options[active] : undefined
+  const activeOption = useRef<HTMLLIElement>(null)
+  useEffect(() => {
+    void activeOption.current?.scrollIntoView({ block: 'nearest' })
+  }, [active])
 
   function pick(name: string) {
     onPick(name)
@@ -81,6 +85,7 @@ function SuggestInput({
       event.preventDefault()
       event.stopPropagation()
       setOpen(false)
+      setActive(-1)
     } else if (event.key === 'Enter' && current) {
       event.preventDefault()
       pick(current.name)
@@ -120,6 +125,7 @@ function SuggestInput({
             <li
               key={label}
               id={`${id}-${index}`}
+              ref={index === active ? activeOption : undefined}
               role="option"
               aria-selected={index === active}
               // Fokus tetap di isian.
@@ -148,6 +154,8 @@ export function NamesField({
   source,
   names,
   onChange,
+  draft,
+  onDraft,
   error,
 }: {
   label: string
@@ -156,13 +164,15 @@ export function NamesField({
   source: FilterName
   names: string[]
   onChange: (names: string[]) => void
+  /** Teks yang belum ditambahkan; juga belum tersimpan, jadi halamannya harus tahu. */
+  draft: string
+  onDraft: (text: string) => void
   error?: string
 }) {
-  const [draft, setDraft] = useState('')
   const field = useRef<HTMLDivElement>(null)
   function add(name: string) {
     const clean = name.trim().replace(/\s+/g, ' ').normalize('NFC')
-    setDraft('')
+    onDraft('')
     if (clean && !names.includes(clean)) onChange([...names, clean])
   }
   return (
@@ -172,7 +182,7 @@ export function NamesField({
         source={source}
         placeholder={`Tambah ${itemLabel}`}
         value={draft}
-        onChange={setDraft}
+        onChange={onDraft}
         onPick={add}
         exclude={names}
         offerNew

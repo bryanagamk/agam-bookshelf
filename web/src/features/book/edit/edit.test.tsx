@@ -7,10 +7,11 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
+import { useLogout } from '@/features/auth/use-logout'
 import { fromApp } from '@/lib/came-from-app'
 import { server } from '@/mocks/node'
 import { Component as BookEditPage } from '../BookEditPage'
-import type { BookDetail } from '../queries'
+import { bookQuery, type BookDetail } from '../queries'
 import { changesOf, check, toValues, type BookValues } from './book-form'
 import { coverSize } from './cover-image'
 
@@ -105,13 +106,26 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
-async function open() {
-  const client = createQueryClient()
+function LogoutButton() {
+  const logout = useLogout()
+  return <button onClick={() => logout.mutate()}>Keluar</button>
+}
+
+async function open(client = createQueryClient()) {
   client.setDefaultOptions({ queries: { retry: false } })
   const router = createMemoryRouter(
     [
       { path: '/books/:bookId', element: <h1>Detail</h1> },
-      { path: '/books/:bookId/edit', element: <BookEditPage /> },
+      {
+        path: '/books/:bookId/edit',
+        element: (
+          <>
+            <BookEditPage />
+            <LogoutButton />
+          </>
+        ),
+      },
+      { path: '/login', element: <h1>Masuk</h1> },
     ],
     { initialEntries: ['/books/7', { pathname: '/books/7/edit', state: fromApp }] },
   )
@@ -142,7 +156,8 @@ describe('what is sent', () => {
     expect(changed({})).toEqual({})
     expect(changed({ title: ' Peta Rempah ', series_index: '1.5' })).toEqual({})
     expect(changed({ isbn: '978-602-00-0000-1' })).toEqual({ isbn: '9786020000001' })
-    expect(changed({ series_index: '2' })).toEqual({ series_index: 2 })
+    // Bersama serinya: admin lain bisa sudah menghapusnya.
+    expect(changed({ series_index: '2' })).toEqual({ series: 'Trilogi Pesisir', series_index: 2 })
     expect(changed({ series_index: '' })).toEqual({ series_index: null })
     // Nomor tanpa seri ditolak server.
     expect(changed({ series: ' ' })).toEqual({ series: null })
@@ -271,6 +286,167 @@ describe('leaving with unsaved changes', () => {
   })
 })
 
+describe('typing that is not saved yet', () => {
+  const asked = () => screen.findByRole('alertdialog', { name: 'Buang perubahan?' })
+  const reload = () => {
+    const event = new Event('beforeunload', { cancelable: true })
+    window.dispatchEvent(event)
+    return event.defaultPrevented
+  }
+
+  it.each(['Penulis', 'Tag'])('includes text left in %s', async (label) => {
+    const router = await open()
+    expect(reload()).toBe(false)
+    await userEvent.type(screen.getByRole('combobox', { name: label }), 'Pramoedya')
+    expect(reload()).toBe(true)
+    await act(() => router.navigate(-1))
+    await asked()
+    expect(router.state.location.pathname).toBe('/books/7/edit')
+  })
+
+  it('is asked about before logging out', async () => {
+    const logout = vi.fn(() => new HttpResponse(null, { status: 204 }))
+    server.use(http.post('*/api/auth/logout', logout))
+    await open()
+    await type('Judul', 'Baru')
+    await click('button', 'Keluar')
+    await asked()
+    expect(logout).not.toHaveBeenCalled()
+    await click('button', 'Lanjut mengedit')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    expect(valueOf('Judul')).toBe('Baru')
+    expect(logout).not.toHaveBeenCalled()
+    await click('button', 'Keluar')
+    await click('button', 'Buang')
+    await screen.findByRole('heading', { name: 'Masuk' })
+    expect(logout).toHaveBeenCalledTimes(1)
+  })
+
+  it('is still asked about after a logout that failed', async () => {
+    server.use(http.post('*/api/auth/logout', () => failure(500, 'internal')))
+    const router = await open()
+    await type('Judul', 'Baru')
+    await click('button', 'Keluar')
+    await click('button', 'Buang')
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).toBeNull())
+    await act(() => router.navigate(-1))
+    await asked()
+  })
+
+  it('does not hold a logout without changes', async () => {
+    server.use(http.post('*/api/auth/logout', () => new HttpResponse(null, { status: 204 })))
+    await open()
+    await click('button', 'Keluar')
+    await screen.findByRole('heading', { name: 'Masuk' })
+  })
+
+  it('stays when it was typed while saving', async () => {
+    let release = () => {}
+    const waiting = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.patch('*/api/books/7', async ({ request }) => {
+        const change = (await request.json()) as Partial<BookDetail>
+        sent.push(change)
+        await waiting
+        return HttpResponse.json({ ...book, ...change })
+      }),
+    )
+    const router = await open()
+    await type('Judul', 'Dikirim')
+    await save()
+    await waitFor(() => expect(sent).toHaveLength(1))
+    await type('Penerbit', 'Menyusul')
+    release()
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Simpan' }).getAttribute('aria-busy')).toBeNull(),
+    )
+    expect(router.state.location.pathname).toBe('/books/7/edit')
+    expect(valueOf('Penerbit')).toBe('Menyusul')
+    await save()
+    await detail()
+    expect(sent).toEqual([{ title: 'Dikirim' }, { publisher: 'Menyusul' }])
+  })
+})
+
+describe('a book changed by someone else', () => {
+  it('is loaded again before it can be edited', async () => {
+    const client = createQueryClient()
+    client.setQueryData(bookQuery(7).queryKey, BOOK)
+    book = { ...BOOK, tags: ['sejarah', 'dari-B'] }
+    await open(client)
+    await userEvent.type(screen.getByRole('combobox', { name: 'Tag' }), 'dari-A{Enter}')
+    await save()
+    await detail()
+    expect(sent).toEqual([{ tags: ['sejarah', 'dari-B', 'dari-A'] }])
+  })
+
+  it('offers a retry instead of old values when that fails', async () => {
+    const client = createQueryClient()
+    client.setQueryData(bookQuery(7).queryKey, BOOK)
+    server.use(http.get('*/api/books/7', () => failure(400, 'bad_request'), { once: true }))
+    const opened = open(client)
+    await screen.findByText('Buku gagal dimuat')
+    expect(screen.queryByLabelText('Judul')).toBeNull()
+    await click('button', 'Coba lagi')
+    await opened
+  })
+
+  it('keeps the form when loading it once more fails', async () => {
+    const client = createQueryClient()
+    await open(client)
+    await type('Judul', 'Baru')
+    server.use(http.get('*/api/books/7', () => failure(400, 'bad_request')))
+    await act(() => client.refetchQueries({ queryKey: bookQuery(7).queryKey }))
+    expect(valueOf('Judul')).toBe('Baru')
+  })
+
+  it('is not shown from the cache once it is deleted', async () => {
+    const client = createQueryClient()
+    server.use(http.patch('*/api/books/7', () => failure(404, 'not_found')))
+    await open(client)
+    await type('Judul', 'Baru')
+    await save()
+    await screen.findByText('Pesan not_found')
+    expect(valueOf('Judul')).toBe('Baru')
+    expect(client.getQueryState(bookQuery(7).queryKey)?.isInvalidated).toBe(true)
+  })
+})
+
+describe('the suggestions', () => {
+  it('start from the top again after Escape', async () => {
+    await open()
+    const field = screen.getByRole('combobox', { name: 'Tag' })
+    await userEvent.type(field, 'ratna')
+    await screen.findByRole('option', { name: 'Ratna Dewi' })
+    await userEvent.keyboard('{ArrowDown}{Escape}{ArrowDown}')
+    expect(
+      within(screen.getByRole('listbox')).getByRole('option', { selected: true }).textContent,
+    ).toBe('Ratna Dewi')
+  })
+
+  it('keep the active one in view', async () => {
+    const seen: string[] = []
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) {
+      seen.push(this.textContent)
+    })
+    await open()
+    await userEvent.type(screen.getByRole('combobox', { name: 'Tag' }), 'ratna')
+    await screen.findByRole('option', { name: 'Ratna Dewi' })
+    await userEvent.keyboard('{ArrowDown}{ArrowDown}')
+    expect(seen).toEqual(['Ratna Dewi', 'Ratna Wulandari'])
+    vi.restoreAllMocks()
+  })
+})
+
+it('reads well when the server refuses one item of a list', async () => {
+  const details = { fields: { tags: 'setiap isian berisi karakter yang tidak didukung' } }
+  server.use(http.patch('*/api/books/7', () => failure(422, 'validation_failed', details)))
+  await open()
+  await userEvent.type(screen.getByRole('combobox', { name: 'Tag' }), 'aneh{Enter}')
+  await save()
+  await screen.findByText('Setiap isian berisi karakter yang tidak didukung.')
+})
+
 describe('the cover', () => {
   beforeEach(() => {
     URL.createObjectURL = () => 'blob:x'
@@ -311,6 +487,22 @@ describe('the cover', () => {
     await save()
     await detail()
     // Percobaan kedua tidak mengirim sampul yang sudah tersimpan.
+    expect(sent).toEqual([['image/jpeg', 5]])
+  })
+
+  it('cannot be left behind while it is being read', async () => {
+    let finish: (image: object) => void = () => {}
+    vi.stubGlobal('createImageBitmap', () => new Promise((resolve) => (finish = resolve)))
+    const router = await open()
+    await choose()
+    const button = screen.getByRole<HTMLButtonElement>('button', { name: 'Simpan' })
+    expect(button.disabled).toBe(true)
+    await act(() => router.navigate(-1))
+    await click('button', 'Lanjut mengedit')
+    await act(async () => finish({ width: 10, height: 15, close() {} }))
+    await waitFor(() => expect(button.disabled).toBe(false))
+    await save()
+    await detail()
     expect(sent).toEqual([['image/jpeg', 5]])
   })
 
@@ -362,6 +554,29 @@ describe('fetch info', () => {
     await userEvent.click(dialog.getByRole('button', { name: 'Cari' }))
     await dialog.findByText(/Tidak ada hasil untuk judul “Kosong”\./)
     expect(searches.at(-1)).toBe('{"title":"Kosong","author":""}')
+  })
+
+  it('lets Enter replace a search that is still running', async () => {
+    let release = () => {}
+    const waiting = new Promise<void>((resolve) => (release = resolve))
+    server.use(
+      http.get(
+        '*/api/books/7/enrich',
+        async () => {
+          await waiting
+          return failure(502, 'upstream')
+        },
+        { once: true },
+      ),
+    )
+    await open()
+    await click('button', 'Cari info buku')
+    const dialog = within(await screen.findByRole('dialog'))
+    const title = dialog.getByLabelText('Judul')
+    await userEvent.clear(title)
+    await userEvent.type(title, 'Lain{Enter}')
+    await dialog.findByText(/Hasil untuk judul “Lain”/)
+    release()
   })
 
   it('offers a retry when the sources fail', async () => {

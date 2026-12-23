@@ -24,9 +24,10 @@ export const bookQuery = (id: number) =>
     refetchOnReconnect: true,
   })
 
-export const deleteImpactQuery = (id: number) =>
+/** `attempt`: setiap pembukaan dialog punya jawabannya sendiri. */
+export const deleteImpactQuery = (id: number, attempt: number) =>
   queryOptions({
-    queryKey: ['books', id, 'delete-impact'],
+    queryKey: ['books', id, 'delete-impact', attempt],
     queryFn: ({ signal }) =>
       unwrap(api.GET('/api/books/{bookId}/delete-impact', { ...path(id), signal })),
     networkMode: 'always',
@@ -154,6 +155,12 @@ export function useSaveBook(bookId: number, onCover: () => void) {
         await show(
           await unwrap(api.PATCH('/api/books/{bookId}', { ...path(bookId), body: changes })),
         )
+    },
+    onError: (error) => {
+      if (!(error instanceof ApiError && error.status === 404)) return
+      // Dihapus admin lain. Ketikannya tetap di layar; halaman berikutnya memuat yang sebenarnya.
+      void client.invalidateQueries({ queryKey, exact: true, refetchType: 'none' })
+      void refreshLists(client)
     },
   })
 }
