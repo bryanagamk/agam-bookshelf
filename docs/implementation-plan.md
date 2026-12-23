@@ -428,14 +428,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-029 · UI manajemen user (admin)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Review` |
 | **Deskripsi** | Tabel user, tambah user, ubah role/display name, reset password, hapus user (dialog menjelaskan bahwa seluruh data user, termasuk anotasi publik, ikut terhapus). |
 | **DoD** | • Aksi destruktif memakai dialog konfirmasi.<br>• Error "admin terakhir" ditampilkan dengan jelas. |
 
 #### AB-030 · UI shelves
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `To Do` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Progress` |
 | **Deskripsi** | Daftar shelf di sidebar, buat/rename/hapus, toggle publik, halaman isi shelf (memakai komponen katalog), tambah/hapus buku dari kartu dan halaman detail. |
 | **DoD** | • Optimistic update dengan rollback.<br>• Shelf publik milik orang lain tampil read-only. |
 
@@ -554,8 +554,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Review |
 | AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | In Progress |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | To Do |
-| AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | In Progress |
-| AB-030 | UI shelves | FE-1 | 2 | S | 010 | To Do |
+| AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | In Review |
+| AB-030 | UI shelves | FE-1 | 2 | S | 010 | In Progress |
 | AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Review |
 | AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Review |
 | AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | In Progress |
