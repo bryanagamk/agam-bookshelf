@@ -414,7 +414,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-027 · UI upload PDF (admin)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 (dipindah dari FE-1) · **Estimasi** M · **Depends on** AB-010 · **Status** `In Progress` |
+| **Track** | BE-2 (dipindah dari FE-1) · **Estimasi** M · **Depends on** AB-010 · **Status** `In Review` |
 | **Deskripsi** | Drag & drop multi-file, validasi ekstensi dan ukuran, **render cover halaman 1 via pdf.js di browser → JPEG maks. 600px**, PUT ke presigned URL dengan progress bar per file, panggil `complete`, tampilkan hasil per file: sukses, **"sudah ada" + link ke buku**, atau gagal (termasuk "PDF dilindungi password"). Maksimal 3 upload paralel. PDF ber-password dideteksi di client (pdf.js) sebelum upload bila memungkinkan. |
 | **DoD** | • 10 file sekaligus berjalan dengan progress akurat.<br>• Kegagalan satu file tidak mengganggu yang lain; ada tombol retry.<br>• Cover tergenerate untuk PDF sampel. |
 
@@ -552,7 +552,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Review |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | In Review |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Review |
-| AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | In Progress |
+| AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | In Review |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Progress |
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | In Review |
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | In Review |
@@ -728,3 +728,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Penyatuan kode (dari AB-023) | `rateLimiter` di `internal/annotation` adalah salinan dari `internal/book`, dan `matchQuery` salinan dari `internal/catalog`. |
 | Kontrak (dari PR #35) | Menunggu persetujuan pemilik: `users.yaml` menyebut email disimpan dalam huruf kecil; tambahkan bahwa bentuk Unicode-nya juga disamakan (NFC). |
 | AB-023 (dari PR #35) | Saat digabung dengan PR #35, bentrokan di `internal/user/handlers.go` diselesaikan dengan versi PR #35. |
+| AB-028 (dari AB-027) | Buku yang diunggah tanpa sampul perlu fitur ganti sampul; `renderCover` di `web/src/features/admin/upload/cover.ts` bisa dipakai ulang. Kerangka aplikasi sudah 185,2 KB dari batas 200 KB: muat dialog berat belakangan. |
+| AB-039 (dari AB-027) | Beri batas waktu proxy yang longgar untuk `completeUpload`; bila terputus, buku yang baru tersimpan bisa tampil sebagai "Sudah ada". Uji CORS PUT ke R2 asli. |
