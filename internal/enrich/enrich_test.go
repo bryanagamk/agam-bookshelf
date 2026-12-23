@@ -211,6 +211,93 @@ func TestOpenLibraryISBN(t *testing.T) {
 	}
 }
 
+// The title of a file often has a subtitle, which Open Library does not search,
+// and some of its books have no author.
+func TestOpenLibrarySimplifiedSearch(t *testing.T) {
+	type query struct{ title, author string }
+	for _, tt := range []struct {
+		title, author string
+		want          []query // the last one finds a book
+	}{
+		{"Sapiens: A Brief History of Humankind", "Harari", []query{
+			{"Sapiens A Brief History of Humankind", "Harari"}, {"Sapiens", "Harari"}}},
+		{"Clean Code - A Handbook (2008)", "Martin", []query{
+			{"Clean Code A Handbook 2008", "Martin"}, {"Clean Code", "Martin"}}},
+		{"Kalkulus [Edisi 9]", "", []query{{"Kalkulus Edisi 9", ""}, {"Kalkulus", ""}}},
+		{"Filosofi Teras", "Manampiring", []query{{"Filosofi Teras", "Manampiring"}, {"Filosofi Teras", ""}}},
+		{"Filosofi Teras: Filsafat", "Manampiring", []query{
+			{"Filosofi Teras Filsafat", "Manampiring"}, {"Filosofi Teras", "Manampiring"}, {"Filosofi Teras", ""}}},
+		// Not "Sapiens" alone, by anybody.
+		{"Sapiens: A Brief History", "Nobody", []query{
+			{"Sapiens A Brief History", "Nobody"}, {"Sapiens", "Nobody"}, {"Sapiens A Brief History", ""}}},
+	} {
+		var asked []query
+		ol := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/search.json" {
+				reply(404, "")(w, r)
+				return
+			}
+			asked = append(asked, query{r.URL.Query().Get("title"), r.URL.Query().Get("author")})
+			if len(asked) < len(tt.want) {
+				reply(200, olEmpty)(w, r)
+			} else {
+				reply(200, olOne)(w, r)
+			}
+		})
+		c := Client{OpenLibraryURL: ol.URL}
+		res, err := c.Search(context.Background(), Query{Title: tt.title, Author: tt.author})
+		if err != nil || len(res.Candidates) != 1 || !reflect.DeepEqual(asked, tt.want) {
+			t.Errorf("%s: asked %q, want %q; %d candidates, %v", tt.title, asked, tt.want, len(res.Candidates), err)
+		}
+		last := tt.want[len(tt.want)-1]
+		if searchWords(value(res.Query.Title)) != last.title || value(res.Query.Author) != last.author {
+			t.Errorf("%s: query %q by %q, want the one that found it: %q", tt.title, value(res.Query.Title), value(res.Query.Author), last)
+		}
+	}
+}
+
+func TestOpenLibraryNothingFound(t *testing.T) {
+	for _, tt := range []struct {
+		query    Query
+		requests int
+	}{
+		{Query{ISBN: "9780306406157", Title: "Two words: more", Author: "A"}, 1},
+		{Query{Title: "Dune"}, 1},
+		{Query{Title: "Dune", Author: "A"}, 1},
+		{Query{Title: "Ayat-Ayat Cinta"}, 1},
+		{Query{Title: "(500) Days"}, 1},
+		{Query{Title: "Two words: more", Author: "A"}, 3},
+	} {
+		ol := newProvider(t, reply(200, olEmpty))
+		c := Client{OpenLibraryURL: ol.URL}
+		res, err := c.Search(context.Background(), tt.query)
+		if err != nil || len(res.Candidates) != 0 || len(ol.requests()) != tt.requests {
+			t.Errorf("%+v: %d requests, want %d; %d candidates, %v", tt.query, len(ol.requests()), tt.requests, len(res.Candidates), err)
+		}
+		if value(res.Query.Title) != tt.query.Title || value(res.Query.Author) != tt.query.Author {
+			t.Errorf("%+v: query %q by %q, want the original", tt.query, value(res.Query.Title), value(res.Query.Author))
+		}
+	}
+}
+
+// Open Library answered, so this is no failure.
+func TestOpenLibrarySimplifiedSearchFails(t *testing.T) {
+	first := true
+	ol := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		if first {
+			first = false
+			reply(200, olEmpty)(w, r)
+			return
+		}
+		reply(500, "")(w, r)
+	})
+	c := Client{OpenLibraryURL: ol.URL}
+	res, err := c.Search(context.Background(), Query{Title: "Sapiens: A Brief History", Author: "Harari"})
+	if err != nil || len(res.Candidates) != 0 || len(res.Warnings) != 1 || len(ol.requests()) != 2 {
+		t.Errorf("%d candidates, warnings %v, %d requests, err %v", len(res.Candidates), res.Warnings, len(ol.requests()), err)
+	}
+}
+
 func TestGoogleBooks(t *testing.T) {
 	ol := newProvider(t, reply(200, olEmpty))
 	gb := newProvider(t, reply(200, fixture(t, "googlebooks.json")))

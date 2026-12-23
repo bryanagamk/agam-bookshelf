@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"sync"
 	"time"
@@ -44,8 +45,9 @@ type Query struct {
 	ISBN, Title, Author string
 }
 
-// EffectiveQuery is the cleaned query. The ISBN has 13 digits, or is nil if the
-// given one was not valid. If it is set, title and author were not searched for.
+// EffectiveQuery is the cleaned query that found the candidates: Open Library may
+// be asked again without subtitle or author. The ISBN has 13 digits, or is nil if
+// the given one was not valid. If it is set, title and author were not searched for.
 type EffectiveQuery struct {
 	ISBN   *string `json:"isbn"`
 	Title  *string `json:"title"`
@@ -117,7 +119,8 @@ func (c *Client) Search(ctx context.Context, q Query) (Result, error) {
 	type provider struct {
 		source  Source
 		timeout time.Duration // 0: only the total one
-		search  func(context.Context, search) (candidates []Candidate, warnings []error, err error)
+		// search may change the search to the one that found the candidates.
+		search func(context.Context, *search) (candidates []Candidate, warnings []error, err error)
 	}
 	providers := []provider{{OpenLibrary, 0, c.searchOpenLibrary}}
 	if c.GoogleAPIKey != "" {
@@ -132,7 +135,8 @@ func (c *Client) Search(ctx context.Context, q Query) (Result, error) {
 		if p.timeout > 0 {
 			pctx, cancel = context.WithTimeout(ctx, p.timeout)
 		}
-		found, warnings, err := p.search(pctx, s)
+		used := s
+		found, warnings, err := p.search(pctx, &used)
 		cancel()
 		if parent.Err() != nil {
 			return Result{}, parent.Err()
@@ -145,7 +149,7 @@ func (c *Client) Search(ctx context.Context, q Query) (Result, error) {
 		}
 		answered = answered || err == nil
 		if found = selectCandidates(found); len(found) > 0 {
-			res.Candidates = found
+			res.Query, res.Candidates = used.effective(), found
 			return res, nil
 		}
 	}
@@ -174,6 +178,21 @@ func newSearch(q Query) (search, bool) {
 
 func (s search) effective() EffectiveQuery {
 	return EffectiveQuery{ISBN: optional(s.isbn), Title: optional(s.title), Author: optional(s.author)}
+}
+
+// subtitleStart is where a subtitle or an addition such as "(2nd edition)" may
+// begin. A dash within a word does not count.
+var subtitleStart = regexp.MustCompile(`[:;(\[]|\s\p{Pd}+\s`)
+
+// mainTitle returns the title without subtitle, or all of it if nothing to search
+// for would be left.
+func mainTitle(title string) string {
+	if at := subtitleStart.FindStringIndex(title); at != nil {
+		if main := strings.TrimSpace(title[:at[0]]); searchWords(main) != "" {
+			return main
+		}
+	}
+	return title
 }
 
 // searchWords removes the query syntax of both providers from s, so that a

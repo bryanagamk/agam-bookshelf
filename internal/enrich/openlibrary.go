@@ -8,6 +8,7 @@ import (
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 )
 
 // Search results have no descriptions; they are fetched for the best matches.
@@ -46,7 +47,46 @@ type olWork struct {
 	}] `json:"editions"`
 }
 
-func (c *Client) searchOpenLibrary(ctx context.Context, s search) ([]Candidate, []error, error) {
+// openLibrarySearches returns the searches to try until one finds something. Open
+// Library keeps subtitles apart, so the title of a file often matches nothing,
+// and some of its books have no author.
+func (s search) openLibrarySearches() []search {
+	all := []search{s}
+	if s.isbn != "" {
+		return all
+	}
+	short := s
+	short.title = mainTitle(s.title)
+	if short.title != s.title {
+		all = append(all, short)
+	}
+	if s.author != "" {
+		// A single word without author would find mostly other books.
+		for _, title := range []string{short.title, s.title} {
+			if strings.Contains(searchWords(title), " ") {
+				return append(all, search{title: title})
+			}
+		}
+	}
+	return all
+}
+
+func (c *Client) searchOpenLibrary(ctx context.Context, s *search) ([]Candidate, []error, error) {
+	for i, attempt := range s.openLibrarySearches() {
+		found, warnings, err := c.queryOpenLibrary(ctx, attempt)
+		if err != nil && i > 0 {
+			// Open Library did answer the first query.
+			return nil, []error{fmt.Errorf("simplified query: %w", err)}, nil
+		}
+		if err != nil || len(selectCandidates(found)) > 0 {
+			*s = attempt
+			return found, warnings, err
+		}
+	}
+	return nil, nil, nil
+}
+
+func (c *Client) queryOpenLibrary(ctx context.Context, s search) ([]Candidate, []error, error) {
 	base := orDefault(c.OpenLibraryURL, "https://openlibrary.org")
 	params := url.Values{"fields": {openLibraryFields}, "limit": {strconv.Itoa(maxCandidates)}}
 	if s.isbn != "" {
