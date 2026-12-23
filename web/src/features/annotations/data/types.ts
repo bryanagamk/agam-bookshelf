@@ -15,10 +15,15 @@ export interface HighlightItem {
   color: HighlightColor
   quote: string
   rects: Rect[]
+  /** Also true while the server may still show it to others. */
   is_public: boolean
+  /** It is not known yet that others cannot see it. */
+  unsure: boolean
   note: Note | null
   /** Saving failed; it is only on this device. */
   unsaved: boolean
+  /** Deleting it is being undone. */
+  restoring: boolean
 }
 
 export interface PageNoteItem {
@@ -27,6 +32,8 @@ export interface PageNoteItem {
   page: number
   body: string
   is_public: boolean
+  /** As in `HighlightItem`. */
+  unsure: boolean
 }
 
 export interface Annotations {
@@ -41,8 +48,8 @@ export type NoteTarget =
   | { kind: 'highlight'; key: string }
   /** A page note that exists. */
   | { kind: 'note'; id: number }
-  /** A new note on a page. */
-  | { kind: 'page'; page: number }
+  /** A new note on a page. There can be several, so each has a name of its own for its draft. */
+  | { kind: 'page'; page: number; draft?: string }
 
 /** A highlight the server has not confirmed. */
 export interface OutboxEntry {
@@ -53,6 +60,10 @@ export interface OutboxEntry {
   is_public: boolean
   /** Sent before: the answer may have been lost, so it may exist already. */
   tried: boolean
+  /** Sent as public before, so others may see it whatever `is_public` says now. */
+  sent_public?: boolean
+  /** The highlight whose deletion this undoes. If it is still there, nothing is created. */
+  replaces?: number
   failed: boolean
 }
 
@@ -64,6 +75,14 @@ export interface NoteDraft {
   page: number
   /** The highlighted text, to recognise the draft by. */
   quote?: string
+  /** The highlight, once the server has given it an id. */
+  highlight_id?: number
+  /** The page note that an earlier version of this text already became. */
+  note_id?: number
+  /** Sent, but no answer came: the server may have it. `known` were there before. */
+  attempt?: { body: string; known: number[] }
+  /** To be saved without asking again: it was there, and deleting it is being undone. */
+  auto?: boolean
 }
 
 /** One line at the bottom of the reader: what happened, and what can be done about it. */

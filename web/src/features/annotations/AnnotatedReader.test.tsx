@@ -179,6 +179,17 @@ describe('a highlight', () => {
     await waitFor(() => expect(backend.data.highlights[0].is_public).toBe(false))
   })
 
+  it('says when it is not certain who can see it', async () => {
+    await open()
+    await click('Highlight: kutipan 1')
+    backend.failWhen((request) => request.method === 'PATCH' || request.method === 'GET')
+    await click(/^Privat/)
+    await click('Jadikan publik')
+    await click(/^Belum pasti/) // a press makes it private
+    backend.failWhen(null)
+    await waitFor(() => expect(button(/^(Privat|Belum pasti)/)).toBeTruthy())
+  })
+
   it('can be brought back after deleting, and the focus is not lost', async () => {
     await open()
     await click('Highlight: kutipan 1')
@@ -233,6 +244,38 @@ describe('a note', () => {
     expect(field().value).toBe('setengah')
     await click('Buang draf')
     expect(field().value).toBe('')
+  })
+
+  it('keeps the sheet open for what was typed while saving', async () => {
+    await open()
+    await click('Anotasi')
+    await click(/Tulis catatan halaman 1/)
+    await userEvent.type(field(), 'satu')
+    const answer = backend.holdAnswers()
+    await click('Simpan')
+    await userEvent.type(field(), ' dua')
+    await waitFor(() => expect(backend.data.page_notes).toHaveLength(1))
+    answer()
+    await screen.findByText(/Tersimpan, kecuali yang Anda ubah barusan/)
+    expect(field().value).toBe('satu dua')
+    await click('Simpan')
+    await screen.findByText('Catatan disimpan.')
+    expect(backend.data.page_notes).toMatchObject([{ body: 'satu dua' }])
+    expect(JSON.stringify({ ...localStorage })).not.toContain('satu')
+  })
+
+  it('is not called a draft when it could not be stored', async () => {
+    await open()
+    await writeNote()
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    await userEvent.type(field(), 'setengah')
+    await userEvent.keyboard('{Escape}')
+    await screen.findByText(/hilang bila halaman ini ditutup/)
+    await click('Lanjutkan')
+    expect(field().value).toBe('setengah')
+    full.mockRestore()
   })
 
   it('can be merged with one from another device', async () => {

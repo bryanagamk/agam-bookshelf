@@ -9,6 +9,7 @@ export function fakeAnnotationApi(bookId: number) {
   let fails: ((request: Request, body: Body | null) => boolean) | null = null
   let failure = 0
   let answersLost = false
+  let gate: Promise<void> | null = null
   const requests: string[] = []
   const now = () => new Date().toISOString()
   const empty = (): BookAnnotations => ({
@@ -29,6 +30,15 @@ export function fakeAnnotationApi(bookId: number) {
     /** Changes arrive, but the browser never learns that. */
     loseAnswers(lost: boolean) {
       answersLost = lost
+    },
+    /** Changes arrive at once, their answers only after calling the result. */
+    holdAnswers(): () => void {
+      let release = () => {}
+      gate = new Promise((resolve) => (release = resolve))
+      return () => {
+        gate = null
+        release()
+      }
     },
     addNote(highlightId: number | null, body: string, page = 1, is_public = false): Note {
       const highlight = api.data.highlights.find(({ id }) => id === highlightId)
@@ -51,6 +61,7 @@ export function fakeAnnotationApi(bookId: number) {
       requests.length = 0
       fails = null
       answersLost = false
+      gate = null
     },
     handlers: [
       http.all('*/api/*', async ({ request }) => {
@@ -59,7 +70,11 @@ export function fakeAnnotationApi(bookId: number) {
         requests.push(`${request.method} ${path}`)
         if (fails?.(request, body)) return failure ? error(failure, 'validation_failed') : HttpResponse.error()
         const answer = respond(request.method, path, body ?? {})
-        return answersLost && request.method !== 'GET' ? HttpResponse.error() : answer
+        const isChange = request.method !== 'GET'
+        // As it is now: the browser reads it later.
+        const lost = answersLost
+        if (isChange && gate) await gate
+        return lost && isChange ? HttpResponse.error() : answer
       }),
     ],
   }

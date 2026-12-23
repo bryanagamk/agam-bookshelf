@@ -23,7 +23,7 @@ import {
 import { HighlightCard, PageNoteCard } from './AnnotationCard'
 import { AnnotationPanel } from './AnnotationPanel'
 import { BookmarkSheet } from './BookmarkSheet'
-import type { HighlightItem, Notice, NoteDraft, NoteTarget, PageNoteItem } from './data/types'
+import type { HighlightItem, Notice, NoteDraft, PageNoteItem } from './data/types'
 import { useAnnotations } from './data/useAnnotations'
 import {
   highlightAt,
@@ -185,11 +185,7 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
     setWriting(subject)
   }
   const openDraft = (draft: NoteDraft) => {
-    const target = findTarget(draft, highlights ?? [], pageNotes ?? [])
-    if (target !== draft.target) {
-      store.dropDraft(draft.target)
-      store.putDraft({ ...draft, target })
-    }
+    const target = store.reopenDraft(draft)
     write({ target, page: draft.page, quote: draft.quote })
   }
 
@@ -284,7 +280,7 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
             onOpenHighlight={openHighlight}
             onOpenNote={openNote}
             onOpenDraft={openDraft}
-            onAddNote={() => write({ target: { kind: 'page', page }, page })}
+            onAddNote={() => write({ target: store.newPageNote(page), page })}
             onRetry={() => void store.retryUnsaved()}
             onOpenBookmark={openBookmark}
             onLabelBookmark={setLabelling}
@@ -386,23 +382,6 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
       </PdfReader>
     </div>
   )
-}
-
-/**
- * What a draft from an earlier visit belongs to now: its highlight may have been saved since under
- * another key, or be gone.
- */
-function findTarget(
-  { target, page, quote }: NoteDraft,
-  highlights: readonly HighlightItem[],
-  pageNotes: readonly PageNoteItem[],
-): NoteTarget {
-  if (target.kind === 'page') return target
-  if (target.kind === 'note')
-    return pageNotes.some(({ id }) => id === target.id) ? target : { kind: 'page', page }
-  if (highlights.some(({ key }) => key === target.key)) return target
-  const same = highlights.find((item) => item.page === page && item.quote === quote && !item.note)
-  return same ? { kind: 'highlight', key: same.key } : { kind: 'page', page }
 }
 
 interface PageNoteMarkProps {
