@@ -1,7 +1,15 @@
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
+import { loadPdfjs } from '@/features/reader/pdf/pdfjs'
 import { renderCover } from './cover'
+
+// pdf.js meminta font standar. Tanpa ini Vitest mengolah ±200 modul aset di dalam test, bergantian
+// dengan semua berkas test lain, padahal jsdom tetap tidak bisa mengambil font itu.
+vi.mock('@/features/reader/pdf/pdfAssets', () => ({ pdfAssetUrl: () => undefined }))
+
+// Dimuat di luar test: `renderCover` menyembunyikan sebab kegagalannya di balik pesan untuk user.
+await loadPdfjs()
 
 const DIR = join(import.meta.dirname, '../../../../../testdata/pdf')
 

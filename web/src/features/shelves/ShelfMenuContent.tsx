@@ -1,15 +1,17 @@
 import { useQuery } from '@tanstack/react-query'
 import { FolderMinus, Plus, RotateCw } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { errorMessage } from '@/api/errors'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { toast } from '@/components/toast'
 import {
+  DropdownMenu,
   DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
   DropdownMenuSeparator,
+  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { bookQuery } from '@/features/book/queries'
@@ -20,42 +22,65 @@ import type { ShelfMenuProps } from './ShelfMenu'
 
 const ShelfDialog = lazy(() => import('./ShelfDialog'))
 
-/** Isi `ShelfMenu`. */
-export default function ShelfMenuContent({ book, shelf }: Omit<ShelfMenuProps, 'children'>) {
+/** Dimuat belakangan oleh `ShelfMenu`. */
+export default function ShelfMenuContent({
+  book,
+  shelf,
+  defaultOpen = false,
+  children,
+}: ShelfMenuProps & { defaultOpen?: boolean }) {
+  const [open, setOpen] = useState(defaultOpen)
+  const touch = useRef(false)
   const [creating, setCreating] = useState<boolean | null>(null)
   const save = useShelfBook(book.id)
   return (
     <>
-      <DropdownMenuContent align="end" className="w-64">
-        {shelf && (
-          <>
-            <DropdownMenuItem
-              onSelect={() => {
-                save.mutate({ shelf, on: false, isListed: true })
-                // Bukunya, beserta tombol ini, hilang dari daftar.
-                setTimeout(focusMain)
-              }}
-            >
-              <FolderMinus aria-hidden />
-              Keluarkan dari rak ini
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-          </>
-        )}
-        <DropdownMenuLabel>{shelf ? 'Simpan juga ke rak' : 'Simpan ke rak'}</DropdownMenuLabel>
-        {/* Hanya raknya yang bergulir: "Rak baru…" selalu terlihat. */}
-        <div className="max-h-[max(6rem,min(18rem,calc(var(--radix-dropdown-menu-content-available-height)-11rem)))] overflow-y-auto">
-          <ShelfChoices
-            bookId={book.id}
-            without={shelf?.id}
-            onChange={(target, on) => save.mutate({ shelf: target, on })}
-          />
-        </div>
-        <DropdownMenuItem onSelect={() => setCreating(true)}>
-          <Plus aria-hidden />
-          Rak baru…
-        </DropdownMenuItem>
-      </DropdownMenuContent>
+      <DropdownMenu open={open} onOpenChange={setOpen}>
+        <DropdownMenuTrigger
+          asChild
+          // Radix membuka saat ditekan; dengan jari itu juga terjadi ketika sekadar menggulir.
+          onPointerDown={(event) => {
+            touch.current = event.pointerType !== 'mouse'
+            if (touch.current) event.preventDefault()
+          }}
+          onClick={() => {
+            if (touch.current) setOpen(true)
+            touch.current = false
+          }}
+        >
+          {children}
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="w-64">
+          {shelf && (
+            <>
+              <DropdownMenuItem
+                onSelect={() => {
+                  save.mutate({ shelf, on: false, isListed: true })
+                  // Bukunya, beserta tombol ini, hilang dari daftar.
+                  setTimeout(focusMain)
+                }}
+              >
+                <FolderMinus aria-hidden />
+                Keluarkan dari rak ini
+              </DropdownMenuItem>
+              <DropdownMenuSeparator />
+            </>
+          )}
+          <DropdownMenuLabel>{shelf ? 'Simpan juga ke rak' : 'Simpan ke rak'}</DropdownMenuLabel>
+          {/* Hanya raknya yang bergulir: "Rak baru…" selalu terlihat. */}
+          <div className="max-h-[max(6rem,min(18rem,calc(var(--radix-dropdown-menu-content-available-height)-11rem)))] overflow-y-auto">
+            <ShelfChoices
+              bookId={book.id}
+              without={shelf?.id}
+              onChange={(target, on) => save.mutate({ shelf: target, on })}
+            />
+          </div>
+          <DropdownMenuItem onSelect={() => setCreating(true)}>
+            <Plus aria-hidden />
+            Rak baru…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
       {creating !== null && (
         <Suspense>
           <ShelfDialog

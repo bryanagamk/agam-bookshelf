@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
-import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { Pencil, Trash2 } from 'lucide-react'
+import { useState, type ReactElement } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
@@ -20,23 +20,22 @@ import { matchesTitle, titleToType } from './confirm-title'
 import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
 
 /** Tindakan admin atas satu buku. */
-export default function AdminMenu({ book }: { book: BookDetail }) {
+export function AdminMenu({
+  book,
+  defaultOpen,
+  children,
+}: {
+  book: BookDetail
+  defaultOpen?: boolean
+  children: ReactElement
+}) {
   const [deleting, setDeleting] = useState(false)
   /** Dampaknya dihitung ulang setiap kali dialog dibuka; angka lama tidak ditampilkan dulu. */
   const [attempt, setAttempt] = useState(0)
   return (
     <>
-      <DropdownMenu>
-        <DropdownMenuTrigger asChild>
-          <Button
-            variant="secondary"
-            size="icon"
-            className="size-12 rounded-full dense:size-11"
-            aria-label="Kelola buku"
-          >
-            <Ellipsis aria-hidden className="size-5" />
-          </Button>
-        </DropdownMenuTrigger>
+      <DropdownMenu defaultOpen={defaultOpen}>
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-44">
           <DropdownMenuItem asChild>
             <Link to={editPath(book.id)} state={fromApp}>
