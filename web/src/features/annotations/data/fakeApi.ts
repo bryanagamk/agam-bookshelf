@@ -10,6 +10,7 @@ export function fakeAnnotationApi(bookId: number) {
   let failure = 0
   let answersLost = false
   let gate: Promise<void> | null = null
+  let isLate = false
   const requests: string[] = []
   const now = () => new Date().toISOString()
   const empty = (): BookAnnotations => ({
@@ -31,8 +32,9 @@ export function fakeAnnotationApi(bookId: number) {
     loseAnswers(lost: boolean) {
       answersLost = lost
     },
-    /** Changes arrive at once, their answers only after calling the result. */
-    holdAnswers(): () => void {
+    /** Changes arrive at once, or with `late` like their answers: only after calling the result. */
+    holdAnswers(late = false): () => void {
+      isLate = late
       let release = () => {}
       gate = new Promise((resolve) => (release = resolve))
       return () => {
@@ -69,8 +71,9 @@ export function fakeAnnotationApi(bookId: number) {
         const path = new URL(request.url).pathname
         requests.push(`${request.method} ${path}`)
         if (fails?.(request, body)) return failure ? error(failure, 'validation_failed') : HttpResponse.error()
-        const answer = respond(request.method, path, body ?? {})
         const isChange = request.method !== 'GET'
+        if (isChange && gate && isLate) await gate
+        const answer = respond(request.method, path, body ?? {})
         // As it is now: the browser reads it later.
         const lost = answersLost
         if (isChange && gate) await gate
