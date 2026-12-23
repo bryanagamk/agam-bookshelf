@@ -1,4 +1,4 @@
-import { inkProfile, splitWords } from './ink'
+import { inkProfile, isSameLine, splitWords } from './ink'
 import type { CharRange, PageText, TextRun } from './pageText'
 import { mergeLines, normalizeRects, type Edges, type Rect, type TextBox } from './rects'
 
@@ -41,12 +41,7 @@ export function measureRects({ layer, runs }: PageText, { start, end }: CharRang
 }
 
 /** Further than this many line heights from where the text layer has a word is another word. */
-const MAX_SHIFT = 1
-/**
- * Another font makes a word wider or narrower by a share of its width, plus a bit for its first and
- * last letter (in line heights). A word that differs more than that is another one.
- */
-const MAX_WIDTH_CHANGE = { share: 0.12, size: 0.3 }
+const MAX_SHIFT = 2
 /** Room around the ink, in line heights: glyphs do not start exactly where their ink does. */
 const PADDING = 0.03
 
@@ -83,7 +78,8 @@ function fitToInk(
     return { start, end, from: layout[low], to: layout[high] }
   })
   const pixels = context.getImageData(x, y, width, height)
-  const stretches = splitWords(inkProfile(pixels, vertical), words.length)
+  const flipped = angle === 90 || angle === 180
+  const stretches = splitWords(inkProfile(pixels, vertical, flipped), words.length)
   if (!stretches) return
   if (angle >= 180) stretches.reverse() // read from right to left or from bottom to top
   const origin = vertical ? page.top + y / scale : page.left + x / scale
@@ -91,12 +87,8 @@ function fitToInk(
     from: origin + start / scale - PADDING * size,
     to: origin + end / scale + PADDING * size,
   }))
-  // One gap taken for a space by mistake shifts the words after it as well.
-  const isOtherWord = words.some(({ from, to }, index) => {
-    const change = painted[index].to - painted[index].from - (to - from)
-    return Math.abs(change) > MAX_WIDTH_CHANGE.share * (to - from) + MAX_WIDTH_CHANGE.size * size
-  })
-  if (isOtherWord) return
+  const widthOf = ({ from, to }: { from: number; to: number }) => to - from
+  if (!isSameLine(words.map(widthOf), painted.map(widthOf), size)) return
 
   /** Moves a position in the word that holds character `at` along with that word. */
   const shift = (position: number, at: number): number => {

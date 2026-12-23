@@ -4,10 +4,14 @@ export type Stretch = [from: number, to: number]
 /** A colour channel further than this from the background is ink. */
 const INK_CONTRAST = 40
 
-/** What is painted in each column (or row, for vertical text) of a line, given its RGBA pixels. */
+/**
+ * What is painted in each column (or row, for vertical text) of a line, given its RGBA pixels.
+ * `flipped`: the letters stand with their tops towards the bottom or the right of the image.
+ */
 export function inkProfile(
   { data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>,
   vertical: boolean,
+  flipped = false,
 ): boolean[] {
   // The most common colour is the paper, also on a tinted box or a dark page.
   const counts = new Map<number, number>()
@@ -32,7 +36,7 @@ export function inkProfile(
       ink[i / 4] = 1
     }
   }
-  eraseNeighbours(ink, width, height, vertical)
+  eraseNeighbours(ink, width, height, vertical, flipped)
   const profile = new Array<boolean>(vertical ? height : width).fill(false)
   ink.forEach((painted, pixel) => {
     if (painted) profile[vertical ? Math.floor(pixel / width) : pixel % width] = true
@@ -40,18 +44,25 @@ export function inkProfile(
   return profile
 }
 
-/** The part of a line, across it, that every letter reaches into. */
+/** The part of a line that every letter reaches into, from the tops of the letters down. */
 const MIDDLE = [0.35, 0.9]
 
 /**
  * Where lines are set tight, the tails and tips of the lines above and below reach into this one.
  * Erases every shape that is cut off by the edge and does not reach the middle of the line.
  */
-function eraseNeighbours(ink: Uint8Array, width: number, height: number, vertical: boolean): void {
+function eraseNeighbours(
+  ink: Uint8Array,
+  width: number,
+  height: number,
+  vertical: boolean,
+  flipped: boolean,
+): void {
   const thickness = vertical ? width : height
   const isMiddle = (pixel: number) => {
     const at = ((vertical ? pixel % width : Math.floor(pixel / width)) + 0.5) / thickness
-    return at > MIDDLE[0] && at < MIDDLE[1]
+    const depth = flipped ? 1 - at : at
+    return depth > MIDDLE[0] && depth < MIDDLE[1]
   }
   const seen = new Uint8Array(ink.length)
   const eraseShapeAt = (start: number) => {
@@ -101,4 +112,27 @@ export function splitWords(profile: readonly boolean[], count: number): Stretch[
   const starts = [first, ...spaces.map((space) => space[1])]
   const ends = [...spaces.map((space) => space[0]), end]
   return starts.map((start, index) => [start, ends[index]])
+}
+
+/**
+ * Another font makes a word wider or narrower by a share of its width, plus a bit for its first and
+ * last letter (in line heights).
+ */
+const MAX_WIDTH_CHANGE = { share: 0.12, size: 0.3 }
+
+/**
+ * Whether the painted stretches are the words of the text layer. A gap taken for a space by mistake
+ * cuts one word short and glues two others together, so at least two words get another width. A
+ * single one is only a word that another font draws differently, such as "…" or "—".
+ */
+export function isSameLine(
+  words: readonly number[],
+  painted: readonly number[],
+  size: number,
+): boolean {
+  const different = words.filter((width, index) => {
+    const allowed = MAX_WIDTH_CHANGE.share * width + MAX_WIDTH_CHANGE.size * size
+    return Math.abs(painted[index] - width) > allowed
+  })
+  return different.length < 2
 }

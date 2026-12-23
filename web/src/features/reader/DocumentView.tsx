@@ -61,6 +61,8 @@ export interface PdfReaderHandle {
   goToPage: (page: number, options?: { y?: number; offerReturn?: boolean }) => void
   /** Phones: puts the floating controls away, e.g. to make room for a menu of your own. */
   hideControls: () => void
+  /** Puts the keyboard focus on the pages, e.g. when a menu of your own closes. */
+  focusDocument: () => void
 }
 
 /** Where the reader is. */
@@ -299,6 +301,7 @@ export function DocumentView({
     goToPage: (target, { offerReturn = false, ...options } = {}) =>
       (offerReturn ? jumpTo : goToPage)(target, options),
     hideControls: () => setChrome(HIDDEN),
+    focusDocument: () => scrollerRef.current?.focus({ preventScroll: true }),
   }))
 
   const reportPage = useEffectEvent((current: number) => onPageChange?.(current, pageCount))

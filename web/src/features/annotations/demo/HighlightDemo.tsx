@@ -17,7 +17,8 @@ import {
   type HighlightColor,
 } from '../engine'
 import { HighlightLayer, type PageHighlight } from '../HighlightLayer'
-import { ReaderBar, SelectionBar } from '../SelectionBar'
+import { ReaderBar } from '../ReaderBar'
+import { SelectionBar } from '../SelectionBar'
 import { SAMPLES } from './samples'
 
 /**

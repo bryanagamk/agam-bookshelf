@@ -1,7 +1,9 @@
+import { NotebookPen } from 'lucide-react'
 import type { PageOverlayContext } from '@/features/reader'
 import { cn } from '@/lib/utils'
 import type { HighlightColor } from './engine/color'
 import type { Rect } from './engine/rects'
+import { marginMark, type MarginMark } from './text-geometry'
 
 /** The part of the API's `Highlight` that drawing and finding one needs. */
 export interface PageHighlight {
@@ -10,6 +12,7 @@ export interface PageHighlight {
   color: HighlightColor
   quote: string
   rects: Rect[]
+  note?: object | null
 }
 
 interface HighlightLayerProps {
@@ -32,7 +35,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
   return highlights
     .filter((highlight) => highlight.page === context.pageNumber)
     .sort((a, b) => comparePosition(a.rects[0], b.rects[0])) // the order of the Tab key
-    .map(({ id, color, quote, rects }) => {
+    .map(({ id, color, quote, rects, note }) => {
       const active = id === activeId
       const bounds = boundsOf(rects)
       const boxes = rects.map((rect) => boxStyle(rect, bounds))
@@ -40,7 +43,8 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
         <button
           key={id}
           type="button"
-          aria-label={`Highlight: ${shorten(quote)}`}
+          data-annotation={id}
+          aria-label={`Highlight${note ? ' dengan catatan' : ''}: ${shorten(quote)}`}
           aria-pressed={active}
           // As large as the highlight: the browser scrolls to this box when it gets the focus.
           className="group/mark pointer-events-none absolute outline-none"
@@ -57,6 +61,8 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
               />
             ))}
           </span>
+          {/* Where there is room is only known with the text. */}
+          {note && context.textLayerStatus !== 'loading' && <NoteMark mark={marginMark(context, rects[0])} context={context} bounds={bounds} />}
           {/* Around the text, never over it. */}
           {boxes.map((box, index) => (
             <span
@@ -72,6 +78,33 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
         </button>
       )
     })
+}
+
+interface NoteMarkProps {
+  mark: MarginMark
+  context: PageOverlayContext
+  bounds: Rect
+}
+
+/** In the margin next to the first line; only a stroke where the margin is too narrow for more. */
+function NoteMark({ mark, context, bounds: [left, top] }: NoteMarkProps) {
+  return (
+    <span
+      data-note-mark={mark.narrow ? 'narrow' : ''}
+      className={cn(
+        'absolute flex items-center justify-center rounded-full',
+        mark.narrow ? 'bg-primary' : 'bg-popover text-primary shadow-sm',
+      )}
+      style={{
+        left: mark.left - left * context.width,
+        top: mark.top - top * context.height,
+        width: mark.width,
+        height: mark.height,
+      }}
+    >
+      {!mark.narrow && <NotebookPen aria-hidden="true" className="size-3" />}
+    </span>
+  )
 }
 
 const comparePosition = (a: Rect, b: Rect) => a[1] - b[1] || a[0] - b[0]
