@@ -1,0 +1,398 @@
+package book
+
+import (
+	"bytes"
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/auth"
+	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
+	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
+	"github.com/bryanagamk/agam-bookshelf/internal/pdfmeta"
+	"github.com/bryanagamk/agam-bookshelf/internal/storage"
+)
+
+const (
+	// maxAttempts limits extractions that ran out of time or memory, or during
+	// which the server died. After that the file counts as too complex.
+	maxAttempts = 3
+
+	// processTimeout ends an upload whose storage connection hangs; all others
+	// wait for it.
+	processTimeout = 10 * time.Minute
+)
+
+// processing is held while an upload is processed, so that one PDF at a time
+// takes memory and disk space, and while sessions are expired, so that this does
+// not happen to the one that is being processed.
+var processing = make(chan struct{}, 1)
+
+// extractPDF is a variable for tests.
+var extractPDF = pdfmeta.Extract
+
+func lockProcessing(ctx context.Context) (unlock func(), err error) {
+	select {
+	case processing <- struct{}{}:
+		return func() { <-processing }, nil
+	case <-ctx.Done():
+		return nil, context.Cause(ctx)
+	}
+}
+
+// uploadResult is the schema UploadResult of the API contract.
+type uploadResult struct {
+	UploadID       string       `json:"upload_id"`
+	Status         string       `json:"status"`
+	Book           catalog.Book `json:"book"`
+	ExistingBookID *int64       `json:"existing_book_id"`
+	CoverStatus    string       `json:"cover_status"`
+}
+
+const (
+	statusCreated   = "created"
+	statusDuplicate = "skipped_duplicate"
+
+	coverOK      = "ok"
+	coverMissing = "missing"
+	coverInvalid = "invalid"
+)
+
+// refusal is an answer other than 200 to completeUpload. If final, the file can
+// never be accepted, and the session ends.
+type refusal struct {
+	final         bool
+	status        int
+	code, message string
+	maxBytes      int64 // for 413
+}
+
+func (r *refusal) Error() string { return "upload refused: " + r.code }
+
+var (
+	errUploadGone       = &refusal{status: http.StatusNotFound, code: "not_found", message: "Sesi upload tidak ditemukan atau sudah berakhir."}
+	errUploadIncomplete = &refusal{status: http.StatusConflict, code: "upload_incomplete", message: "File PDF belum selesai diunggah."}
+	errUploadChanged    = &refusal{status: http.StatusConflict, code: "upload_incomplete", message: "File PDF diunggah ulang saat sedang diproses. Coba lagi."}
+	errInvalidPDF       = &refusal{final: true, status: http.StatusUnprocessableEntity, code: "invalid_pdf", message: "File bukan PDF yang valid."}
+	errPasswordNeeded   = &refusal{final: true, status: http.StatusUnprocessableEntity, code: "password_protected", message: "PDF dilindungi password dan tidak dapat diunggah."}
+	errTooComplex       = &refusal{final: true, status: http.StatusUnprocessableEntity, code: "pdf_too_complex", message: "PDF terlalu rumit untuk diproses karena jumlah halaman atau objek di dalamnya melebihi batas."}
+)
+
+func (h *handlers) completeUpload(w http.ResponseWriter, r *http.Request) {
+	user, _ := auth.CurrentUser(r.Context())
+	result, err := h.process(r.Context(), user.ID, chi.URLParam(r, "uploadId"))
+
+	var refused *refusal
+	if err == nil || errors.As(err, &refused) && refused.final {
+		h.purge(r.Context()) // the session has ended
+	}
+	switch {
+	case err == nil:
+		httpx.WriteJSON(w, http.StatusOK, result)
+	case refused == nil:
+		httpx.WriteInternalError(w, r, h.Logger, err)
+	case refused.maxBytes > 0:
+		writeTooLarge(w, "file", refused.maxBytes)
+	default:
+		httpx.WriteError(w, refused.status, refused.code, refused.message)
+	}
+}
+
+// upload is an upload session that is being processed.
+type upload struct {
+	id       string
+	userID   int64
+	filename string
+	hasCover bool
+	attempts int
+}
+
+// process completes an upload. A final *refusal means that the session has
+// ended without a book; after any other error it still exists.
+func (h *handlers) process(ctx context.Context, userID int64, id string) (uploadResult, error) {
+	unlock, err := lockProcessing(ctx)
+	if err != nil {
+		return uploadResult{}, err
+	}
+	defer unlock()
+	ctx, cancel := context.WithTimeoutCause(ctx, processTimeout, errors.New("processing the upload took too long"))
+	defer cancel()
+
+	u := upload{id: id, userID: userID}
+	err = h.DB.Read().QueryRowContext(ctx, "SELECT filename, has_cover, attempts FROM uploads WHERE id = ? AND user_id = ? AND expires_at > ?", id, userID, time.Now()).
+		Scan(&u.filename, &u.hasCover, &u.attempts)
+	if errors.Is(err, sql.ErrNoRows) {
+		return uploadResult{}, errUploadGone
+	}
+	if err != nil {
+		return uploadResult{}, err
+	}
+
+	result, err := h.processUpload(ctx, u)
+	var refused *refusal
+	if errors.As(err, &refused) && refused.final {
+		if err := h.DB.Write(ctx, func(tx *sql.Tx) error { return endUpload(ctx, tx, id) }); err != nil {
+			return uploadResult{}, err
+		}
+	}
+	return result, err
+}
+
+func (h *handlers) processUpload(ctx context.Context, u upload) (uploadResult, error) {
+	meta, etag, err := h.inspect(ctx, u)
+	if err != nil {
+		return uploadResult{}, err
+	}
+	cover, coverStatus, err := h.uploadedCover(ctx, u)
+	if err != nil {
+		return uploadResult{}, err
+	}
+
+	// Copying cannot happen inside the transaction, and would be a waste for a
+	// duplicate.
+	existing, err := bookByHash(ctx, h.DB.Read(), meta.SHA256)
+	if err != nil {
+		return uploadResult{}, err
+	}
+	pdfKey, coverKey := storage.BookKey(u.id), ""
+	if existing == 0 {
+		err := h.Storage.Copy(ctx, storage.UploadPDFKey(u.id), pdfKey, etag)
+		if errors.Is(err, storage.ErrPreconditionFailed) || errors.Is(err, storage.ErrNotFound) {
+			return uploadResult{}, errUploadChanged
+		}
+		if err != nil {
+			return uploadResult{}, err
+		}
+		if cover != nil {
+			coverKey = storage.CoverKey(u.id)
+			if err := h.Storage.Put(ctx, coverKey, bytes.NewReader(cover), int64(len(cover))); err != nil {
+				return uploadResult{}, err
+			}
+		}
+	}
+
+	result := uploadResult{UploadID: u.id, CoverStatus: coverStatus}
+	err = h.DB.Write(ctx, func(tx *sql.Tx) error {
+		// No other transaction can write between this check and the insert, so
+		// the UNIQUE constraint on the hash is never violated.
+		bookID, err := bookByHash(ctx, tx, meta.SHA256)
+		switch {
+		case err != nil:
+			return err
+		case bookID != 0:
+			result.Status, result.ExistingBookID = statusDuplicate, &bookID
+			err = endUpload(ctx, tx, u.id)
+		case existing != 0:
+			return errors.New("the book with the same file was deleted during the upload")
+		default:
+			result.Status = statusCreated
+			if bookID, err = insertBook(ctx, tx, meta, pdfKey, coverKey); err == nil {
+				err = endUpload(ctx, tx, u.id, pdfKey, coverKey)
+			}
+		}
+		if err != nil {
+			return err
+		}
+		cards, err := catalog.Books(ctx, tx, u.userID, []int64{bookID})
+		if err != nil {
+			return err
+		}
+		if len(cards) != 1 {
+			return fmt.Errorf("book %d is missing", bookID)
+		}
+		result.Book = cards[0]
+		return nil
+	})
+	return result, err
+}
+
+func bookByHash(ctx context.Context, q db.Queryer, sha256 string) (id int64, err error) {
+	err = q.QueryRowContext(ctx, "SELECT id FROM books WHERE file_sha256 = ?", sha256).Scan(&id)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = nil
+	}
+	return id, err
+}
+
+// endUpload deletes the session and has all its objects deleted except those to
+// keep, including copies that an earlier attempt may have made.
+func endUpload(ctx context.Context, tx *sql.Tx, id string, keep ...string) error {
+	res, err := tx.ExecContext(ctx, "DELETE FROM uploads WHERE id = ?", id)
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		// Another server process ended it, whose objects must stay.
+		return errors.Join(err, errUploadGone)
+	}
+	kept := map[string]bool{}
+	for _, key := range keep {
+		kept[key] = true
+	}
+	for _, key := range []string{storage.UploadPDFKey(id), storage.UploadCoverKey(id), storage.BookKey(id), storage.CoverKey(id)} {
+		if kept[key] {
+			continue
+		}
+		if err := DeleteLater(ctx, tx, key); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// inspect downloads and reads the PDF. etag identifies the content that was read.
+func (h *handlers) inspect(ctx context.Context, u upload) (meta pdfmeta.Metadata, etag string, err error) {
+	if u.attempts >= maxAttempts {
+		return meta, "", errTooComplex
+	}
+	f, etag, err := h.download(ctx, storage.UploadPDFKey(u.id))
+	if err != nil {
+		return meta, "", err
+	}
+	defer f.close()
+
+	// Counted beforehand, in case this file makes the system kill the server.
+	if err := h.setAttempts(ctx, u.id, u.attempts+1); err != nil {
+		return meta, "", err
+	}
+	meta, err = extractPDF(ctx, f, u.filename)
+	if errors.Is(err, pdfmeta.ErrResourceLimit) {
+		if u.attempts+1 >= maxAttempts {
+			h.Logger.WarnContext(ctx, "upload refused after repeated attempts", "upload_id", u.id, "err", err)
+			err = errTooComplex
+		}
+		return meta, "", err
+	}
+	if err := h.setAttempts(context.WithoutCancel(ctx), u.id, u.attempts); err != nil {
+		return meta, "", err
+	}
+	switch {
+	case errors.Is(err, pdfmeta.ErrInvalidPDF):
+		err = errInvalidPDF
+	case errors.Is(err, pdfmeta.ErrPasswordRequired):
+		err = errPasswordNeeded
+	case errors.Is(err, pdfmeta.ErrTooComplex):
+		err = errTooComplex
+	}
+	return meta, etag, err
+}
+
+func (h *handlers) setAttempts(ctx context.Context, id string, n int) error {
+	return h.DB.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.ExecContext(ctx, "UPDATE uploads SET attempts = ? WHERE id = ?", n, id)
+		return err
+	})
+}
+
+// tempFile is a file that no longer has a name where the system allows that, so
+// that it disappears even if the server is killed.
+type tempFile struct{ *os.File }
+
+func newTempFile() (tempFile, error) {
+	f, err := os.CreateTemp("", "agam-upload-*.pdf")
+	if err == nil {
+		_ = os.Remove(f.Name())
+	}
+	return tempFile{f}, err
+}
+
+func (f tempFile) close() {
+	_ = f.Close()
+	_ = os.Remove(f.Name()) // fails if it already has no name
+}
+
+// download copies the uploaded PDF to a temporary file: the storage cannot seek,
+// and it is too large for memory. Size and ETag come from the same response as
+// the content. Unlike Stat, Open also tells a missing object from a missing
+// bucket.
+func (h *handlers) download(ctx context.Context, key string) (_ tempFile, etag string, err error) {
+	object, err := h.Storage.Open(ctx, key, storage.Range{})
+	if errors.Is(err, storage.ErrNotFound) {
+		return tempFile{}, "", errUploadIncomplete
+	}
+	if err != nil {
+		return tempFile{}, "", err
+	}
+	defer func() { _ = object.Body.Close() }()
+	if limit := h.Config.MaxUploadBytes(); object.Size > limit {
+		return tempFile{}, "", &refusal{final: true, code: "payload_too_large", maxBytes: limit}
+	}
+	f, err := newTempFile()
+	if err != nil {
+		return tempFile{}, "", err
+	}
+	n, err := io.Copy(f, io.LimitReader(object.Body, object.Size+1))
+	if err == nil && n != object.Size {
+		err = fmt.Errorf("got %d bytes of %d", n, object.Size)
+	}
+	if err != nil {
+		f.close()
+		return tempFile{}, "", fmt.Errorf("download %s: %w", key, err)
+	}
+	return f, object.ETag, nil
+}
+
+// uploadedCover returns the cover if it is usable, and its status. An error only
+// means that the storage failed.
+func (h *handlers) uploadedCover(ctx context.Context, u upload) (data []byte, status string, err error) {
+	if !u.hasCover {
+		return nil, coverMissing, nil
+	}
+	object, err := h.Storage.Open(ctx, storage.UploadCoverKey(u.id), storage.Range{})
+	if errors.Is(err, storage.ErrNotFound) {
+		return nil, coverMissing, nil
+	}
+	if err != nil {
+		return nil, "", err
+	}
+	defer func() { _ = object.Body.Close() }()
+	if object.Size > MaxCoverBytes {
+		return nil, coverInvalid, nil
+	}
+	data, err = io.ReadAll(io.LimitReader(object.Body, MaxCoverBytes))
+	if err != nil {
+		return nil, "", fmt.Errorf("download cover: %w", err)
+	}
+	if err := CheckCover(data); err != nil {
+		h.Logger.InfoContext(ctx, "uploaded cover is not usable", "upload_id", u.id, "err", err)
+		return nil, coverInvalid, nil
+	}
+	return data, coverOK, nil
+}
+
+// insertBook adds the book described by the PDF. Its keywords become tags.
+func insertBook(ctx context.Context, tx *sql.Tx, meta pdfmeta.Metadata, pdfKey, coverKey string) (id int64, err error) {
+	unusable := func(name string) bool { return cleanLine(&name, 1, maxName) != "" }
+	meta.Authors = slices.DeleteFunc(meta.Authors, unusable)
+	meta.Keywords = slices.DeleteFunc(meta.Keywords, unusable)
+	u := update{Title: &meta.Title, Description: &meta.Subject, Authors: &meta.Authors, Tags: &meta.Keywords}
+	if invalid := u.clean(); len(invalid) > 0 {
+		return 0, fmt.Errorf("unusable metadata: %v", map[string]string(invalid))
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO books (title, description, storage_key, file_size_bytes, file_sha256, page_count, cover_key, authors_text, tags_text)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		*u.Title, *u.Description, pdfKey, meta.Size, meta.SHA256, meta.PageCount, coverKey, strings.Join(*u.Authors, ", "), strings.Join(*u.Tags, ", "))
+	if err != nil {
+		return 0, err
+	}
+	if id, err = res.LastInsertId(); err != nil {
+		return 0, err
+	}
+	if err := authors.replace(ctx, tx, id, *u.Authors); err != nil {
+		return 0, err
+	}
+	if err := tags.replace(ctx, tx, id, *u.Tags); err != nil {
+		return 0, err
+	}
+	return id, db.BooksFTS.Insert(ctx, tx, id)
+}

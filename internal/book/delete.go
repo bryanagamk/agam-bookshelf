@@ -105,25 +105,39 @@ func (h *handlers) purge(ctx context.Context) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), purgeTimeout)
 	defer cancel()
 	if err := Purge(ctx, h.Deps); err != nil {
-		h.Logger.ErrorContext(ctx, "objects could not be deleted, the next deletion tries again", "err", err)
+		h.Logger.ErrorContext(ctx, "objects could not be deleted, they are tried again later", "err", err)
 	}
 }
 
 // Purge deletes the objects recorded by DeleteLater, latest first, including
-// those left by earlier failures. It may be called at any time.
+// those left by earlier failures. It may be called at any time. Cancelling ctx
+// interrupts requests to the storage, but not the short database queries.
 func Purge(ctx context.Context, d *app.Deps) error {
-	keys, err := pendingDeletions(ctx, d.DB)
-	if err != nil || len(keys) == 0 {
-		return err
+	for {
+		keys, err := pendingDeletions(context.WithoutCancel(ctx), d.DB)
+		if err != nil {
+			return err
+		}
+		if err := purgeKeys(ctx, d, keys); err != nil || len(keys) < purgeBatch {
+			return err
+		}
 	}
+}
+
+func purgeKeys(ctx context.Context, d *app.Deps, keys []string) error {
 	var errs []error
 	for _, key := range keys {
+		if ctx.Err() != nil {
+			errs = append(errs, ctx.Err())
+			break
+		}
 		err := d.Storage.Delete(ctx, key)
 		if errors.Is(err, storage.ErrInvalidKey) { // no such object can exist
-			d.Logger.WarnContext(ctx, "book had an invalid storage key", "key", key)
+			d.Logger.WarnContext(ctx, "invalid storage key", "key", key)
 			err = nil
 		}
 		if err == nil {
+			ctx := context.WithoutCancel(ctx)
 			err = d.DB.Write(ctx, func(tx *sql.Tx) error {
 				_, err := tx.ExecContext(ctx, "DELETE FROM storage_deletions WHERE key = ?", key)
 				return err
@@ -131,9 +145,6 @@ func Purge(ctx context.Context, d *app.Deps) error {
 		}
 		if err != nil {
 			errs = append(errs, err)
-		}
-		if ctx.Err() != nil {
-			break
 		}
 	}
 	return errors.Join(errs...)
