@@ -180,19 +180,30 @@ func (s search) effective() EffectiveQuery {
 	return EffectiveQuery{ISBN: optional(s.isbn), Title: optional(s.title), Author: optional(s.author)}
 }
 
-// subtitleStart is where a subtitle or an addition such as "(2nd edition)" may
-// begin. A dash within a word does not count.
-var subtitleStart = regexp.MustCompile(`[:;(\[]|\s\p{Pd}+\s`)
+// A subtitle or an addition such as "(2nd edition)" may begin at these characters.
+// Other dashes than an em dash need spaces around them.
+var (
+	subtitleStart  = regexp.MustCompile(`[:;(\[：；（［]`)
+	dashOrSubtitle = regexp.MustCompile(subtitleStart.String() + `|[—―]|\s\p{Pd}+\s`)
+)
 
-// mainTitle returns the title without subtitle, or all of it if nothing to search
-// for would be left.
-func mainTitle(title string) string {
-	if at := subtitleStart.FindStringIndex(title); at != nil {
-		if main := strings.TrimSpace(title[:at[0]]); searchWords(main) != "" {
-			return main
-		}
+// mainTitle returns the title without subtitle, or all of it if that is not
+// possible. In "A - B" without a known author, A may just as well be the author, so
+// that is not split.
+func mainTitle(title, author string) string {
+	start := subtitleStart
+	if author != "" {
+		start = dashOrSubtitle
 	}
-	return title
+	at := start.FindStringIndex(title)
+	if at == nil {
+		return title
+	}
+	main := strings.TrimSpace(title[:at[0]])
+	if words := searchWords(main); words == "" || strings.EqualFold(words, searchWords(author)) {
+		return title
+	}
+	return main
 }
 
 // searchWords removes the query syntax of both providers from s, so that a

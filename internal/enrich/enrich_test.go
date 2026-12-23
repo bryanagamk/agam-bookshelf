@@ -223,7 +223,15 @@ func TestOpenLibrarySimplifiedSearch(t *testing.T) {
 			{"Sapiens A Brief History of Humankind", "Harari"}, {"Sapiens", "Harari"}}},
 		{"Clean Code - A Handbook (2008)", "Martin", []query{
 			{"Clean Code A Handbook 2008", "Martin"}, {"Clean Code", "Martin"}}},
-		{"Kalkulus [Edisi 9]", "", []query{{"Kalkulus Edisi 9", ""}, {"Kalkulus", ""}}},
+		{"Aljabar Linear [Edisi 9]", "", []query{{"Aljabar Linear Edisi 9", ""}, {"Aljabar Linear", ""}}},
+		{"三体（全集）", "刘慈欣", []query{{"三体（全集）", "刘慈欣"}, {"三体", "刘慈欣"}}},
+		{"Sapiens：A Brief History", "Harari", []query{{"Sapiens：A Brief History", "Harari"}, {"Sapiens", "Harari"}}},
+		{"Sapiens—A Brief History", "Harari", []query{{"Sapiens—A Brief History", "Harari"}, {"Sapiens", "Harari"}}},
+		// The first part may be the author.
+		{"Andrea Hirata - Laskar Pelangi (2005)", "", []query{
+			{"Andrea Hirata Laskar Pelangi 2005", ""}, {"Andrea Hirata Laskar Pelangi", ""}}},
+		{"Andrea Hirata - Laskar Pelangi", "andrea hirata", []query{
+			{"Andrea Hirata Laskar Pelangi", "andrea hirata"}, {"Andrea Hirata Laskar Pelangi", ""}}},
 		{"Filosofi Teras", "Manampiring", []query{{"Filosofi Teras", "Manampiring"}, {"Filosofi Teras", ""}}},
 		{"Filosofi Teras: Filsafat", "Manampiring", []query{
 			{"Filosofi Teras Filsafat", "Manampiring"}, {"Filosofi Teras", "Manampiring"}, {"Filosofi Teras", ""}}},
@@ -265,6 +273,12 @@ func TestOpenLibraryNothingFound(t *testing.T) {
 		{Query{Title: "Dune"}, 1},
 		{Query{Title: "Dune", Author: "A"}, 1},
 		{Query{Title: "Ayat-Ayat Cinta"}, 1},
+		{Query{Title: "Go: Panduan Lengkap"}, 1}, // not all books with "Go" in the title
+		{Query{Title: "Andrea Hirata - Laskar Pelangi"}, 1},
+		{Query{Title: "Andrea Hirata—Laskar Pelangi"}, 1},
+		{Query{Title: "Laskar Pelangi (!)"}, 1}, // the same words
+		{Query{Title: "Laskar Pelangi", Author: "?"}, 1},
+		{Query{Title: "Perang 1945–1949", Author: "A"}, 2},
 		{Query{Title: "(500) Days"}, 1},
 		{Query{Title: "Two words: more", Author: "A"}, 3},
 	} {
@@ -295,6 +309,91 @@ func TestOpenLibrarySimplifiedSearchFails(t *testing.T) {
 	res, err := c.Search(context.Background(), Query{Title: "Sapiens: A Brief History", Author: "Harari"})
 	if err != nil || len(res.Candidates) != 0 || len(res.Warnings) != 1 || len(ol.requests()) != 2 {
 		t.Errorf("%d candidates, warnings %v, %d requests, err %v", len(res.Candidates), res.Warnings, len(ol.requests()), err)
+	}
+}
+
+// Without the author, Open Library finds other books of the same name. They must
+// neither be shown nor keep Google from being asked.
+func TestOpenLibraryOtherAuthors(t *testing.T) {
+	const (
+		other     = `{"key":"/works/OL1W","title":"Perahu Kertas","author_name":["Sapardi Djoko Damono"]}`
+		anonymous = `{"key":"/works/OL2W","title":"Perahu Kertas"}`
+	)
+	query := Query{Title: "Perahu Kertas: Novel", Author: "Dee Lestari"}
+	for _, tt := range []struct {
+		docs, wantID, wantTitle, wantAuthor string
+		google                              int
+	}{
+		{other, "g", "Perahu Kertas: Novel", "Dee Lestari", 1},
+		{other + "," + anonymous, "/works/OL2W", "Perahu Kertas", "", 0},
+	} {
+		var descriptions []string
+		ol := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+			switch {
+			case r.URL.Path != "/search.json":
+				descriptions = append(descriptions, r.URL.Path)
+				reply(200, `{}`)(w, r)
+			case r.URL.Query().Has("author"):
+				reply(200, olEmpty)(w, r)
+			default:
+				reply(200, `{"docs":[`+tt.docs+`]}`)(w, r)
+			}
+		})
+		gb := newProvider(t, reply(200, gbOne))
+		c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
+		res, err := c.Search(context.Background(), query)
+		if err != nil || len(res.Warnings) != 0 || len(res.Candidates) != 1 || res.Candidates[0].SourceID != tt.wantID {
+			t.Errorf("got %+v, %v; want only %s", res, err, tt.wantID)
+		}
+		if value(res.Query.Title) != tt.wantTitle || value(res.Query.Author) != tt.wantAuthor {
+			t.Errorf("query %q by %q, want %q by %q", value(res.Query.Title), value(res.Query.Author), tt.wantTitle, tt.wantAuthor)
+		}
+		if len(gb.requests()) != tt.google {
+			t.Errorf("%d requests to Google, want %d", len(gb.requests()), tt.google)
+		}
+		for _, path := range descriptions {
+			if path != "/works/OL2W.json" {
+				t.Errorf("asked for the description of a dropped book: %s", path)
+			}
+		}
+	}
+
+	// Without Google nothing is left.
+	ol := newProvider(t, reply(200, `{"docs":[`+other+`]}`))
+	c := Client{OpenLibraryURL: ol.URL}
+	found, _, err := c.queryOpenLibrary(context.Background(), olAttempt{search{title: "Perahu Kertas"}, true})
+	if err != nil || len(found) != 0 {
+		t.Errorf("got %+v, %v", found, err)
+	}
+}
+
+// The time limits are for all searches together.
+func TestSimplifiedSearchTimeout(t *testing.T) {
+	slow := func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("title") == "Two words more" {
+			reply(200, olEmpty)(w, r)
+			return
+		}
+		hang(w, r)
+	}
+	query := Query{Title: "Two words: more", Author: "A"}
+	for _, key := range []config.Secret{"", "secret-key"} {
+		ol, gb := newProvider(t, slow), newProvider(t, reply(200, gbOne))
+		c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: key, total: 10 * time.Second, openLibrary: 300 * time.Millisecond}
+		if key == "" {
+			c.total = 300 * time.Millisecond
+		}
+		start := time.Now()
+		res, err := c.Search(context.Background(), query)
+		if took := time.Since(start); took > 5*time.Second {
+			t.Errorf("key %v: took %s", key != "", took)
+		}
+		if err != nil || len(res.Warnings) != 1 || !errors.Is(res.Warnings[0], context.DeadlineExceeded) || len(ol.requests()) != 2 {
+			t.Errorf("key %v: warnings %v, %d requests, err %v", key != "", res.Warnings, len(ol.requests()), err)
+		}
+		if got := len(res.Candidates); got != len(gb.requests()) || (got == 1) != (key != "") {
+			t.Errorf("key %v: %d candidates, %d requests to Google", key != "", got, len(gb.requests()))
+		}
 	}
 }
 

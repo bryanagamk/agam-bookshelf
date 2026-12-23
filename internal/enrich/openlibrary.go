@@ -47,46 +47,54 @@ type olWork struct {
 	}] `json:"editions"`
 }
 
-// openLibrarySearches returns the searches to try until one finds something. Open
-// Library keeps subtitles apart, so the title of a file often matches nothing,
-// and some of its books have no author.
-func (s search) openLibrarySearches() []search {
-	all := []search{s}
+// olAttempt is one of the searches to try until one finds something.
+type olAttempt struct {
+	search
+	// onlyAnonymous drops books that have an author: the one that was asked for is
+	// not among them, so they are other books.
+	onlyAnonymous bool
+}
+
+// openLibraryAttempts starts with s itself. Open Library keeps subtitles apart, so
+// the title of a file often matches nothing, and some of its books have no author.
+func (s search) openLibraryAttempts() []olAttempt {
+	all := []olAttempt{{search: s}}
 	if s.isbn != "" {
 		return all
 	}
-	short := s
-	short.title = mainTitle(s.title)
-	if short.title != s.title {
-		all = append(all, short)
+	severalWords := func(title string) bool { return strings.Contains(searchWords(title), " ") }
+	short := search{title: mainTitle(s.title, s.author), author: s.author}
+	// A single word without author would find mostly other books.
+	if searchWords(short.title) != searchWords(s.title) && (searchWords(s.author) != "" || severalWords(short.title)) {
+		all = append(all, olAttempt{search: short})
 	}
-	if s.author != "" {
-		// A single word without author would find mostly other books.
+	if searchWords(s.author) != "" {
 		for _, title := range []string{short.title, s.title} {
-			if strings.Contains(searchWords(title), " ") {
-				return append(all, search{title: title})
+			if severalWords(title) {
+				return append(all, olAttempt{search{title: title}, true})
 			}
 		}
 	}
 	return all
 }
 
+// searchOpenLibrary sets s to the search that found the candidates.
 func (c *Client) searchOpenLibrary(ctx context.Context, s *search) ([]Candidate, []error, error) {
-	for i, attempt := range s.openLibrarySearches() {
+	for i, attempt := range s.openLibraryAttempts() {
 		found, warnings, err := c.queryOpenLibrary(ctx, attempt)
 		if err != nil && i > 0 {
 			// Open Library did answer the first query.
 			return nil, []error{fmt.Errorf("simplified query: %w", err)}, nil
 		}
 		if err != nil || len(selectCandidates(found)) > 0 {
-			*s = attempt
+			*s = attempt.search
 			return found, warnings, err
 		}
 	}
 	return nil, nil, nil
 }
 
-func (c *Client) queryOpenLibrary(ctx context.Context, s search) ([]Candidate, []error, error) {
+func (c *Client) queryOpenLibrary(ctx context.Context, s olAttempt) ([]Candidate, []error, error) {
 	base := orDefault(c.OpenLibraryURL, "https://openlibrary.org")
 	params := url.Values{"fields": {openLibraryFields}, "limit": {strconv.Itoa(maxCandidates)}}
 	if s.isbn != "" {
@@ -111,10 +119,12 @@ func (c *Client) queryOpenLibrary(ctx context.Context, s search) ([]Candidate, [
 	var found []Candidate
 	var works []string // keys, parallel to found
 	for _, d := range *resp.Docs {
-		if key := string(d.v.Key); workKey.MatchString(key) {
-			found = append(found, d.v.candidate(s.isbn))
-			works = append(works, key)
+		key, candidate := string(d.v.Key), d.v.candidate(s.isbn)
+		if !workKey.MatchString(key) || s.onlyAnonymous && len(candidate.Authors) > 0 {
+			continue
 		}
+		found = append(found, candidate)
+		works = append(works, key)
 	}
 	warnings := each(min(len(found), maxDescriptions), func(i int) error {
 		var work struct {
