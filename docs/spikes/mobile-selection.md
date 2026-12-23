@@ -1,7 +1,7 @@
 # AB-041 · Spike seleksi teks mobile
 
 **Status:** pendekatan **menunggu Gate 1**. Seleksi bawaan sudah dicoba di iPhone asli dengan bukti terbatas.
-Android Chrome di perangkat asli **belum diuji** dan menjadi risiko terbuka untuk AB-032.
+Uji wajib untuk AB-032 di Android dan iPhone asli dinyatakan OK oleh pemilik pada 2026-12-23.
 Kode prototipe ada di branch lokal `ab-041-spike-code` dan tidak di-merge.
 
 Penanda bukti: **[uji]** diukur di spike ini · **[pemilik]** dicoba pemilik di perangkatnya ·
@@ -40,6 +40,10 @@ Dua kode berikut menguji mode ketuk dan **hanya dijalankan bila A, B, D, atau E 
 | :--- | :--- | :--- |
 | C | Ketuk kata awal, lalu ketuk kata akhir di baris berikutnya. Bila hanya E yang gagal, lakukan di halaman putar | teks di antaranya terpilih tepat, boleh dengan bantuan tombol geser per kata |
 | F | Gulir dan usap ganti halaman dalam mode ketuk | halaman bergerak dan tidak ada kata terpilih |
+
+**Hasil [pemilik], 2026-12-23:** halaman uji AB-032 (`1a31001`) dinyatakan OK di Android dan iPhone asli.
+Pemilik menyampaikannya sebagai satu hasil; hasil per langkah, versi OS, dan versi browser tidak dicatat.
+Karena itu kotak di tabel dibiarkan kosong.
 
 C dan F diuji dengan implementasi awal mode ketuk di branch AB-032. Prototipe spike hanya ada di branch lokal
 `ab-041-spike-code`; ia boleh menjadi contoh, tetapi tidak bisa diandalkan tersedia. Kode A–F sama dengan

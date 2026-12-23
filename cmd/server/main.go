@@ -21,9 +21,11 @@ import (
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
+	"github.com/bryanagamk/agam-bookshelf/internal/book"
 	"github.com/bryanagamk/agam-bookshelf/internal/config"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/server"
+	"github.com/bryanagamk/agam-bookshelf/internal/user"
 	"github.com/bryanagamk/agam-bookshelf/web"
 )
 
@@ -52,7 +54,8 @@ func main() {
 
 // run opens everything, serves until ctx is done or a signal arrives, and closes
 // everything again. The deferred calls run on every way out, in this order:
-// storage, database. openStorage is a parameter so that tests can make it fail.
+// storage cleanup, storage, session cleanup, database. openStorage is a parameter
+// so that tests can make it fail.
 func run(ctx context.Context, log *slog.Logger, openStorage storageOpener) (err error) {
 	// After the first signal stop() restores the default behaviour, so a second
 	// one kills the process at once.
@@ -73,15 +76,24 @@ func run(ctx context.Context, log *slog.Logger, openStorage storageOpener) (err 
 			err = errors.Join(err, fmt.Errorf("close database: %w", closeErr))
 		}
 	}()
+	authService := auth.New(database, cfg.SessionSecret, log)
+	if err := user.Bootstrap(ctx, database, authService, cfg, log); err != nil {
+		return fmt.Errorf("create the first admin: %w", err)
+	}
+	defer authService.StartCleanup(ctx)() // before the database
+
 	deps := &app.Deps{
 		Config:       cfg,
 		Logger:       log,
 		Version:      buildVersion(),
-		Authenticate: auth.DevStub(), // nil in production until AB-013
+		Authenticate: authService.Authenticate,
+		Auth:         authService,
 		DBPinger:     database,
 		DB:           database,
 	}
-	if deps.Authenticate != nil {
+	if stub := auth.DevStub(); stub != nil { // nil in production
+		// The header wins over the cookie.
+		deps.Authenticate = func(next http.Handler) http.Handler { return authService.Authenticate(stub(next)) }
 		log.Warn("development build: the X-Dev-User header is trusted, do not deploy")
 	}
 
@@ -93,7 +105,8 @@ func run(ctx context.Context, log *slog.Logger, openStorage storageOpener) (err 
 	if deps.Storage, closeStorage, err = openStorage(cfg, log); err != nil {
 		return err
 	}
-	defer closeStorage() // before the database
+	defer closeStorage()                 // before the database
+	defer book.StartCleanup(ctx, deps)() // before the storage
 
 	spa, built := web.FS()
 	if !built {
