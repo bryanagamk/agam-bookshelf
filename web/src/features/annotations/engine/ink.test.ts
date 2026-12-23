@@ -14,13 +14,31 @@ const profile = (text: string) => [...text].map((column) => column === '#')
 
 describe('inkProfile', () => {
   it('finds the columns with ink, on light and on dark paper', () => {
-    const rows = ['#..#.', '#....']
+    const rows = ['.....', '#..#.', '#....', '.....']
     expect(inkProfile(pixels(rows), false)).toEqual(profile('#..#.'))
     expect(inkProfile(pixels(rows, 20, 230), false)).toEqual(profile('#..#.'))
   })
 
   it('looks at rows for vertical text', () => {
-    expect(inkProfile(pixels(['#..', '...', '..#']), true)).toEqual(profile('#.#'))
+    expect(inkProfile(pixels(['.#..', '....', '..#.']), true)).toEqual(profile('#.#'))
+  })
+
+  it('ignores tails of the line above and tips of the line below, but not its own', () => {
+    const rows = [
+      '....#.#......#.', // tail above; own ascender; tip that belongs to nothing else
+      '....#.#........',
+      '#...#.#........',
+      '#.....#...#....',
+      '#.....#...#....',
+      '#.........#....',
+      '..........#....',
+      '..............#', // own comma, on the baseline
+      '..........#...#', // own descender (column 10)
+      '..#.......#...#',
+    ]
+    expect(inkProfile(pixels(rows), false)).toEqual(profile('#.....#...#...#'))
+    const turned = [...rows[0]].map((_, column) => rows.map((row) => row[column]).join(''))
+    expect(inkProfile(pixels(turned), true)).toEqual(profile('#.....#...#...#'))
   })
 })
 

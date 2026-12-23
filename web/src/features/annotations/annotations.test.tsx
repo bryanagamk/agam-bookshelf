@@ -21,11 +21,48 @@ describe('HighlightLayer', () => {
     const mark = screen.getByRole('button', { name: 'Highlight: satu' })
     expect(screen.getAllByRole('button')).toEqual([mark])
     expect(mark.className).toContain('pointer-events-none')
-    const rect = mark.querySelector<HTMLElement>('[style]')!
-    expect(rect.style.left).toBe('10%')
-    expect(rect.style.width).toBe('30%')
+    expect(mark.style.left).toBe('10%')
+    expect(mark.style.width).toBe('30%')
     fireEvent.click(mark)
     expect(onOpen).toHaveBeenCalledWith(1)
+  })
+
+  it('gives the button the box around all lines, with the lines inside it', () => {
+    const rects: PageHighlight['rects'] = [
+      [0.5, 0.2, 0.4, 0.02],
+      [0.1, 0.22, 0.4, 0.02],
+    ]
+    render(
+      <HighlightLayer
+        context={context(1)}
+        highlights={[{ id: 1, page: 1, color: 'green', quote: 'satu', rects }]}
+        onOpen={() => {}}
+      />,
+    )
+    const mark = screen.getByRole('button')
+    const box = ({ style }: HTMLElement) => [style.left, style.top, style.width, style.height]
+    expect(box(mark)).toEqual(['10%', '20%', '80%', '4%'])
+    expect([...mark.querySelectorAll<HTMLElement>('[data-outline]')].map(box)).toEqual([
+      ['50%', '0%', '50%', '50%'],
+      ['0%', '50%', '50%', '50%'],
+    ])
+  })
+
+  it('goes through the page from top to bottom and shortens long labels', () => {
+    const at = (id: number, x: number, y: number, quote: string): PageHighlight => ({
+      ...{ id, page: 1, color: 'green', quote },
+      rects: [[x, y, 0.1, 0.02]],
+    })
+    const marks = [
+      at(1, 0.1, 0.8, 'bawah'),
+      at(2, 0.5, 0.1, 'kanan'),
+      at(3, 0.1, 0.1, 'kata '.repeat(100).trim()),
+    ]
+    render(<HighlightLayer context={context(1)} highlights={marks} onOpen={() => {}} />)
+    const labels = screen.getAllByRole('button').map((mark) => mark.getAttribute('aria-label')!)
+    expect(labels.slice(1)).toEqual(['Highlight: kanan', 'Highlight: bawah'])
+    expect(labels[0]).toMatch(/^Highlight: (kata )+kata…$/)
+    expect(labels[0].length).toBeLessThan(120)
   })
 
   it('marks the open highlight with an outline on dark paper, not with more colour', () => {

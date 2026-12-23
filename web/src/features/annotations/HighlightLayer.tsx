@@ -31,21 +31,20 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
   const dark = context.theme === 'dark'
   return highlights
     .filter((highlight) => highlight.page === context.pageNumber)
+    .sort((a, b) => comparePosition(a.rects[0], b.rects[0])) // the order of the Tab key
     .map(({ id, color, quote, rects }) => {
       const active = id === activeId
-      const boxes = rects.map(([x, y, w, h]) => ({
-        left: `${x * 100}%`,
-        top: `${y * 100}%`,
-        width: `${w * 100}%`,
-        height: `${h * 100}%`,
-      }))
+      const bounds = boundsOf(rects)
+      const boxes = rects.map((rect) => boxStyle(rect, bounds))
       return (
         <button
           key={id}
           type="button"
-          aria-label={`Highlight: ${quote}`}
+          aria-label={`Highlight: ${shorten(quote)}`}
           aria-pressed={active}
-          className="group/mark pointer-events-none static"
+          // As large as the highlight: the browser scrolls to this box when it gets the focus.
+          className="group/mark pointer-events-none absolute outline-none"
+          style={boxStyle(bounds)}
           onClick={() => onOpen(id)}
         >
           {/* Opacity on the group: rects that touch must not get darker where they meet. */}
@@ -73,6 +72,35 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
         </button>
       )
     })
+}
+
+const comparePosition = (a: Rect, b: Rect) => a[1] - b[1] || a[0] - b[0]
+
+function boundsOf(rects: readonly Rect[]): Rect {
+  const left = Math.min(...rects.map(([x]) => x))
+  const top = Math.min(...rects.map(([, y]) => y))
+  const right = Math.max(...rects.map(([x, , w]) => x + w))
+  const bottom = Math.max(...rects.map(([, y, , h]) => y + h))
+  return [left, top, right - left, bottom - top]
+}
+
+const percent = (value: number) => `${+(value * 100).toFixed(4)}%`
+
+/** Places a rect of the page inside `parent`, which is a rect of the page as well. */
+function boxStyle([x, y, w, h]: Rect, [left, top, width, height]: Rect = [0, 0, 1, 1]) {
+  return {
+    left: percent((x - left) / width),
+    top: percent((y - top) / height),
+    width: percent(w / width),
+    height: percent(h / height),
+  }
+}
+
+/** Screen readers read a label to its end; a highlight may be pages long. */
+const MAX_LABEL_LENGTH = 100
+function shorten(quote: string): string {
+  if (quote.length <= MAX_LABEL_LENGTH) return quote
+  return `${quote.slice(0, MAX_LABEL_LENGTH).replace(/\s+\S*$/, '')}…`
 }
 
 /**
