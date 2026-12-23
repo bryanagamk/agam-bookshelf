@@ -49,10 +49,16 @@ async function withLease<T>(key: string, run: () => Promise<T>): Promise<T> {
       // Full by now; the lease simply ends earlier.
     }
   }, RENEW_MS)
+  // A closed tab leaves nothing behind; only a crash makes the others wait for the end of the lease.
+  const release = () => {
+    if (read().owner === owner) localStorage.removeItem(key)
+  }
+  window.addEventListener('pagehide', release)
   try {
     return await run()
   } finally {
     clearInterval(renewal)
-    if (read().owner === owner) localStorage.removeItem(key)
+    window.removeEventListener('pagehide', release)
+    release()
   }
 }

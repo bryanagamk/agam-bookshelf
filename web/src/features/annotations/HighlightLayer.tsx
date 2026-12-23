@@ -3,6 +3,7 @@ import type { PageOverlayContext } from '@/features/reader'
 import { cn } from '@/lib/utils'
 import type { HighlightColor } from './engine/color'
 import type { Rect } from './engine/rects'
+import { marginMark, turnAt, type MarginMark } from './text-geometry'
 
 /** The part of the API's `Highlight` that drawing and finding one needs. */
 export interface PageHighlight {
@@ -36,7 +37,8 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
   const onPage = highlights
     .filter((highlight) => highlight.page === context.pageNumber)
     .sort((a, b) => comparePosition(a.rects[0], b.rects[0])) // the order of the Tab key
-  const turnAt = onPage.some(({ owner }) => owner) ? textTurns(context) : () => 0
+  // On which side the line belongs is only known with the text.
+  const isTurning = context.textLayerStatus === 'loading' && context.viewport.rotation % 360 !== 0
   return onPage.map(({ id, color, quote, rects, note, owner }) => {
       const active = id === activeId
       const bounds = boundsOf(rects)
@@ -66,23 +68,18 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
           </span>
           )}
           {/* A line under the text: a filled box is what the user marked. Names would cover letters. */}
-          {owner &&
+          {owner && !isTurning &&
             boxes.map((box, index) => (
               <span
                 key={index}
                 data-underline
-                className={cn('absolute', UNDERLINES[turnAt(rects[index])])}
+                className={cn('absolute', UNDERLINES[turnAt(context, rects[index])])}
                 style={{ ...box, borderColor: lineColor(color, dark) }}
               />
             ))}
-          {note && !owner && (
-            <span
-              className="absolute flex size-4.5 -translate-y-1/2 items-center justify-center rounded-full bg-popover text-primary shadow-sm dense:size-5"
-              data-note-mark
-              style={inMargin(rects[0], bounds)}
-            >
-              <NotebookPen aria-hidden="true" className="size-3" />
-            </span>
+          {/* Where there is room is only known with the text. */}
+          {note && !owner && context.textLayerStatus !== 'loading' && (
+            <NoteMark mark={marginMark(context, rects[0])} context={context} bounds={bounds} />
           )}
           {/* Around the text, never over it. */}
           {boxes.map((box, index) => (
@@ -104,41 +101,31 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
 /** Below the letters, which stand on another side of the box where the text is turned. */
 const UNDERLINES = ['border-b-2', 'border-l-2', 'border-t-2', 'border-r-2']
 
-/** For each rect the clockwise quarter turns of the text under it: labels may differ from the rest. */
-function textTurns({ viewport, textLayer, textLayerStatus }: PageOverlayContext) {
-  const turn = (angle: number) => ((Math.round(angle / 90) % 4) + 4) % 4
-  const page = turn(viewport.rotation)
-  // pdf.js writes no `--rotate` for level text, so most pages need no measuring.
-  const mixed =
-    textLayerStatus === 'ready' && textLayer?.querySelector('[style*="--rotate"]') != null
-  if (!mixed) return () => page
-  const box = textLayer.getBoundingClientRect()
-  const pieces = [...textLayer.querySelectorAll<HTMLElement>('span:not(.markedContent)')].map(
-    (piece) => {
-      const { left, top, right, bottom } = piece.getBoundingClientRect()
-      return {
-        left: (left - box.left) / box.width,
-        top: (top - box.top) / box.height,
-        right: (right - box.left) / box.width,
-        bottom: (bottom - box.top) / box.height,
-        turn: turn(
-          viewport.rotation + (parseFloat(piece.style.getPropertyValue('--rotate')) || 0),
-        ),
-      }
-    },
+interface NoteMarkProps {
+  mark: MarginMark
+  context: PageOverlayContext
+  bounds: Rect
+}
+
+/** In the margin next to the first line; only a stroke where the margin is too narrow for more. */
+function NoteMark({ mark, context, bounds: [left, top] }: NoteMarkProps) {
+  return (
+    <span
+      data-note-mark={mark.narrow ? 'narrow' : ''}
+      className={cn(
+        'absolute flex items-center justify-center rounded-full',
+        mark.narrow ? 'bg-primary' : 'bg-popover text-primary shadow-sm',
+      )}
+      style={{
+        left: mark.left - left * context.width,
+        top: mark.top - top * context.height,
+        width: mark.width,
+        height: mark.height,
+      }}
+    >
+      {!mark.narrow && <NotebookPen aria-hidden="true" className="size-3" />}
+    </span>
   )
-  return ([x, y, w, h]: Rect) => {
-    let most = 0
-    let found = page
-    for (const piece of pieces) {
-      const width = Math.min(x + w, piece.right) - Math.max(x, piece.left)
-      const height = Math.min(y + h, piece.bottom) - Math.max(y, piece.top)
-      if (width <= 0 || height <= 0 || width * height <= most) continue
-      most = width * height
-      found = piece.turn
-    }
-    return found
-  }
 }
 
 const comparePosition = (a: Rect, b: Rect) => a[1] - b[1] || a[0] - b[0]
@@ -154,14 +141,6 @@ function boundsOf(rects: readonly Rect[]): Rect {
 /** The slots are light, to be read through; a thin line needs more contrast on light paper. */
 const lineColor = (color: HighlightColor, dark: boolean) =>
   dark ? `var(--highlight-${color})` : `color-mix(in oklab, var(--highlight-${color}) 72%, black)`
-
-/** In the margin next to the first line: anywhere else it would cover letters. */
-function inMargin([, y, , h]: Rect, [left, top, width, height]: Rect) {
-  return {
-    left: `calc(${percent(-left / width)} + 0.125rem)`,
-    top: percent((y + h / 2 - top) / height),
-  }
-}
 
 const percent = (value: number) => `${+(value * 100).toFixed(4)}%`
 

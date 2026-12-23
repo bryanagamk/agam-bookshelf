@@ -25,6 +25,14 @@ it('passes errors on and lets the next one in', async () => {
   expect(await exclusive('dua', () => Promise.resolve('ok'))).toBe('ok')
 })
 
+it('does not wait for a tab that was closed', async () => {
+  void exclusive('empat', () => new Promise(() => {}))
+  await new Promise((resolve) => setTimeout(resolve, 80))
+  expect(localStorage).toHaveLength(1)
+  window.dispatchEvent(new Event('pagehide'))
+  expect(await exclusive('empat', () => Promise.resolve('ok'))).toBe('ok')
+})
+
 it('does not wait for a tab that crashed long ago', async () => {
   localStorage.setItem('agam.lock.tiga', JSON.stringify({ owner: 'x', until: Date.now() - 1 }))
   expect(await exclusive('tiga', () => Promise.resolve('ok'))).toBe('ok')
