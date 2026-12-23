@@ -30,6 +30,12 @@ wait_healthy "$real"
 pass "real server: /healthz answers 200, database migrated on a new volume"
 grep -q '/assets/index-' <<<"$(curl -fsS "http://127.0.0.1:$port/")" || fail "GET / is not the built SPA"
 pass "real server: GET / serves the built SPA"
+js=$(curl -fsS "http://127.0.0.1:$port/" | grep -o '/assets/index-[^"]*\.js' | head -n 1)
+for enc in gzip br; do
+	curl -fsS -o /dev/null -D - -H "Accept-Encoding: $enc" "http://127.0.0.1:$port$js" | tr -d '\r' >"$tmp/headers"
+	grep -qix "content-encoding: $enc" "$tmp/headers" || fail "$js has no $enc copy in the image"
+done
+pass "real server: SPA files are sent as gzip and brotli"
 has_log "$real" "database backup is on" || fail "backup should be on"
 uids=$(docker exec "$real" sh -c 'for p in 1 $(pidof server); do awk "/^Uid/{print \$2}" /proc/$p/status; done' | sort -u)
 [ "$uids" = 10001 ] || fail "litestream/server run as uid: $uids"

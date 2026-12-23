@@ -120,6 +120,12 @@ read by the Go runtime of both processes.
   a warning;
 - `vite build` empties only `web/dist/app`, so the working tree stays clean.
 
+`vite build` also writes `.gz` and `.br` copies of the text files
+(`web/scripts/precompress.ts`), and the server picks one by `Accept-Encoding`
+(`internal/server/static.go`). Nothing is compressed per request. API answers are
+never compressed: they hold session data (BREACH). Without the copies, as in dev
+and test builds, the originals are sent.
+
 Routing: unknown `/api/*` paths return JSON
 `{"error":{"code":"not_found","message":"…"}}`; any other path that is not a
 file serves `index.html` (client-side routing); missing files with an
