@@ -87,26 +87,28 @@ function Detail({ book }: { book: BookDetail }) {
           )}
           <div className="mx-auto mt-6 grid max-w-sm gap-4 md:mx-0">
             <StatusControl book={book} />
-            {/* Tombol kecilnya pindah ke baris berikut bila tulisan tombol utama tidak muat. */}
+            {/* Tombol kecilnya pindah bersama ke baris berikut bila tulisan tombol utama tidak muat. */}
             <div className="flex flex-wrap justify-center gap-2">
               <ReadButton book={book} />
-              <ShelfMenu book={book}>
-                <Button
-                  variant="secondary"
-                  size="icon"
-                  className="size-12 rounded-full dense:size-11"
-                  aria-label="Simpan ke rak"
-                  title="Simpan ke rak"
-                >
-                  <FolderPlus aria-hidden className="size-5" />
-                </Button>
-              </ShelfMenu>
-              <DownloadButton book={book} />
-              {isAdmin && (
-                <Suspense fallback={<Skeleton className="size-12 rounded-full dense:size-11" />}>
-                  <AdminMenu book={book} />
-                </Suspense>
-              )}
+              <div className="flex gap-2">
+                <ShelfMenu book={book}>
+                  <Button
+                    variant="secondary"
+                    size="icon"
+                    className="size-12 rounded-full dense:size-11"
+                    aria-label="Simpan ke rak"
+                    title="Simpan ke rak"
+                  >
+                    <FolderPlus aria-hidden className="size-5" />
+                  </Button>
+                </ShelfMenu>
+                <DownloadButton book={book} />
+                {isAdmin && (
+                  <Suspense fallback={<Skeleton className="size-12 rounded-full dense:size-11" />}>
+                    <AdminMenu book={book} />
+                  </Suspense>
+                )}
+              </div>
             </div>
             <RestartButton book={book} />
           </div>

@@ -1,5 +1,5 @@
 import { Check, Ellipsis } from 'lucide-react'
-import { lazy, Suspense, type ComponentType } from 'react'
+import { lazy, Suspense, useCallback, useRef, useState, type ComponentType } from 'react'
 import { Link } from 'react-router'
 import { BookCover } from '@/components/BookCover'
 import { Button } from '@/components/ui/button'
@@ -141,19 +141,29 @@ function Row({ book, eager, shelf }: ItemProps) {
 
 /** Dengan mouse baru terlihat saat bukunya ditunjuk; di layar sentuh selalu terlihat. */
 function CardMenu({ book, shelf }: { book: Book; shelf?: Shelf }) {
+  // Tombolnya diganti saat menunya selesai dimuat: tekanan dan fokus sebelum itu tidak boleh hilang.
+  const [pressed, setPressed] = useState(false)
+  const focused = useRef(false)
+  const keepFocus = useCallback((button: HTMLButtonElement | null) => {
+    if (focused.current) button?.focus()
+  }, [])
   const button = (
     <Button
       variant="ghost"
       size="icon"
-      className="rounded-full text-muted-foreground transition-opacity focus-visible:opacity-100 data-[state=open]:opacity-100 dense:not-group-hover/item:opacity-0"
+      className="rounded-full text-muted-foreground transition-opacity dense:not-group-hover/item:not-focus-visible:not-data-[state=open]:opacity-0"
       aria-label={`Simpan “${book.title}” ke rak`}
+      ref={keepFocus}
+      onClick={() => setPressed(true)}
+      onFocus={() => (focused.current = true)}
+      onBlur={() => (focused.current = false)}
     >
       <Ellipsis aria-hidden />
     </Button>
   )
   return (
     <Suspense fallback={button}>
-      <ShelfMenu book={book} shelf={shelf}>
+      <ShelfMenu book={book} shelf={shelf} defaultOpen={pressed}>
         {button}
       </ShelfMenu>
     </Suspense>

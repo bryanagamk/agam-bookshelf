@@ -26,13 +26,14 @@ export interface ShelfMenuProps {
   book: Pick<Book, 'id' | 'title'>
   /** Rak sendiri yang isinya sedang dilihat. */
   shelf?: Shelf
+  defaultOpen?: boolean
   /** Tombol pembukanya. */
   children: ReactElement
 }
 
 /** Centang rak sendiri untuk menyimpan buku ke sana. */
-export function ShelfMenu({ book, shelf, children }: ShelfMenuProps) {
-  const [open, setOpen] = useState(false)
+export function ShelfMenu({ book, shelf, defaultOpen = false, children }: ShelfMenuProps) {
+  const [open, setOpen] = useState(defaultOpen)
   const [creating, setCreating] = useState<boolean | null>(null)
   const touch = useRef(false)
   const save = useShelfBook(book.id)
