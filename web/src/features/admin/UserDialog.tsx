@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode, type SubmitEvent } 
 import { ApiError, errorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormError } from '@/components/FormError'
+import { PasswordField } from '@/components/PasswordField'
 import { TextField } from '@/components/TextField'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
@@ -63,7 +64,9 @@ export default function UserDialog({
         {task.type === 'edit' && (
           <EditUserForm user={task.user} isMe={task.user.id === myId} onClose={close} />
         )}
-        {task.type === 'reset' && <ResetPasswordForm user={task.user} onClose={close} />}
+        {task.type === 'reset' && (
+          <ResetPasswordForm user={task.user} isMe={task.user.id === myId} onClose={close} />
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -289,7 +292,15 @@ function EditUserForm({ user, isMe, onClose }: { user: User; isMe: boolean; onCl
   )
 }
 
-function ResetPasswordForm({ user, onClose }: { user: User; onClose: () => void }) {
+function ResetPasswordForm({
+  user,
+  isMe,
+  onClose,
+}: {
+  user: User
+  isMe: boolean
+  onClose: () => void
+}) {
   const reset = useResetPassword(user.id)
   const [errors, setErrors] = useState<Fields>({})
   const [done, setDone] = useState<Credentials | null>(null)
@@ -306,7 +317,8 @@ function ResetPasswordForm({ user, onClose }: { user: User; onClose: () => void 
       return
     }
     reset.mutate(password, {
-      onSuccess: () => setDone({ email: user.email, password }),
+      // Untuk akun sendiri halaman login langsung terbuka.
+      onSuccess: () => (isMe ? onClose() : setDone({ email: user.email, password })),
       onError: (error) => setErrors(problems({ password: serverFieldErrors(error).new_password })),
     })
   }
@@ -314,7 +326,11 @@ function ResetPasswordForm({ user, onClose }: { user: User; onClose: () => void 
   return (
     <DialogForm
       title="Atur ulang kata sandi"
-      description={`Kata sandi lama ${user.display_name} tidak berlaku lagi, dan semua perangkatnya harus masuk ulang.`}
+      description={
+        isMe
+          ? 'Semua perangkat Anda, termasuk yang ini, harus masuk lagi dengan kata sandi baru.'
+          : `Kata sandi lama ${user.display_name} tidak berlaku lagi, dan semua perangkatnya harus masuk ulang.`
+      }
       submitLabel="Ganti kata sandi"
       pending={reset.isPending}
       errors={errors}
@@ -322,7 +338,18 @@ function ResetPasswordForm({ user, onClose }: { user: User; onClose: () => void 
       onSubmit={onSubmit}
       onClose={onClose}
     >
-      <TemporaryPasswordField error={errors.password} />
+      {isMe ? (
+        // Dipilih sendiri dan tidak ditampilkan lagi, jadi tidak diisi otomatis.
+        <PasswordField
+          label="Kata sandi baru"
+          name="password"
+          autoComplete="new-password"
+          hint={errors.password ? undefined : `Minimal ${PASSWORD_MIN} karakter.`}
+          error={errors.password}
+        />
+      ) : (
+        <TemporaryPasswordField error={errors.password} />
+      )}
     </DialogForm>
   )
 }

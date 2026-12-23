@@ -10,7 +10,7 @@ import { Button } from '@/components/ui/button'
 import { usePageTitle } from '@/lib/use-page-title'
 import { startSession, type User } from './current-user'
 import { resetPasswordSuggestion } from './password-suggestion'
-import { formatCountdown, useCountdown } from './use-countdown'
+import { formatCountdown, formatUntil, useCountdown } from './use-countdown'
 
 interface FieldErrors {
   email?: string
@@ -145,12 +145,7 @@ function LoginError({ error, lockedUntil }: { error: Error | null; lockedUntil: 
   const limited = error instanceof ApiError && error.code === 'rate_limited'
   let message = ''
   if (lockedUntil) {
-    // Jam, bukan sisa waktu: region alert akan dibacakan ulang setiap kali teksnya berubah.
-    const time = new Date(lockedUntil).toLocaleTimeString('id-ID', {
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-    message = `Terlalu banyak percobaan masuk. Coba lagi setelah pukul ${time}.`
+    message = `Terlalu banyak percobaan masuk. Coba lagi setelah pukul ${formatUntil(lockedUntil)}.`
   } else if (limited) {
     message = error.retryAfterSeconds ? '' : 'Terlalu banyak percobaan masuk. Coba lagi nanti.'
   } else if (error instanceof ApiError && error.code === 'invalid_credentials') {

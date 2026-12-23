@@ -190,18 +190,15 @@ function UserRow({
               <Pencil aria-hidden />
               Ubah nama atau peran
             </DropdownMenuItem>
-            {/* Untuk diri sendiri ada di Profil, tanpa memutus sesi yang sedang dipakai. */}
+            <DropdownMenuItem onSelect={() => onAction('reset', user)}>
+              <KeyRound aria-hidden />
+              Atur ulang kata sandi
+            </DropdownMenuItem>
             {!isMe && (
-              <>
-                <DropdownMenuItem onSelect={() => onAction('reset', user)}>
-                  <KeyRound aria-hidden />
-                  Atur ulang kata sandi
-                </DropdownMenuItem>
-                <DropdownMenuItem variant="destructive" onSelect={() => onAction('delete', user)}>
-                  <Trash2 aria-hidden />
-                  Hapus pengguna…
-                </DropdownMenuItem>
-              </>
+              <DropdownMenuItem variant="destructive" onSelect={() => onAction('delete', user)}>
+                <Trash2 aria-hidden />
+                Hapus pengguna…
+              </DropdownMenuItem>
             )}
           </DropdownMenuContent>
         </DropdownMenu>

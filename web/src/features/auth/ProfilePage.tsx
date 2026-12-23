@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode, type SubmitEvent } from 'react'
 import { api, unwrap } from '@/api/client'
-import { errorMessage } from '@/api/errors'
+import { ApiError, errorMessage } from '@/api/errors'
 import { FormError } from '@/components/FormError'
 import { PageHeader } from '@/components/PageHeader'
 import { PasswordField } from '@/components/PasswordField'
@@ -10,6 +10,7 @@ import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import { lengthOf, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, serverFieldErrors } from './account-fields'
 import { useCurrentUser, type User } from './current-user'
+import { formatCountdown, formatUntil, useCountdown } from './use-countdown'
 import { useSetUser } from './use-set-user'
 
 export function Component() {
@@ -116,6 +117,9 @@ function NameForm({ user }: { user: User }) {
   )
 }
 
+const isLimited = (error: unknown): error is ApiError =>
+  error instanceof ApiError && error.code === 'rate_limited'
+
 interface PasswordErrors {
   current_password?: string
   new_password?: string
@@ -125,6 +129,9 @@ function PasswordForm({ user }: { user: User }) {
   const setUser = useSetUser(user)
   const form = useRef<HTMLFormElement>(null)
   const [errors, setErrors] = useState<PasswordErrors>({})
+  // Terlalu sering salah: server menolak semua percobaan sebentar, tetapi user tetap masuk.
+  const lock = useCountdown()
+  const locked = lock.secondsLeft > 0
 
   function show(next: PasswordErrors) {
     setErrors(next)
@@ -141,6 +148,7 @@ function PasswordForm({ user }: { user: User }) {
       await setUser((old) => ({ ...old, password_change_suggested: false }))
     },
     onError: (error) => {
+      if (isLimited(error) && error.retryAfterSeconds) lock.start(error.retryAfterSeconds)
       const fields = serverFieldErrors(error)
       show({
         current_password: fields.current_password && 'Kata sandi saat ini salah.',
@@ -151,7 +159,7 @@ function PasswordForm({ user }: { user: User }) {
 
   function onSubmit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (change.isPending) return
+    if (change.isPending || locked) return
     const data = new FormData(event.currentTarget)
     const current_password = String(data.get('current_password'))
     const new_password = String(data.get('new_password'))
@@ -186,13 +194,22 @@ function PasswordForm({ user }: { user: User }) {
         error={errors.new_password}
       />
       <FormError>
-        {change.isError &&
-          !errors.current_password &&
-          !errors.new_password &&
-          errorMessage(change.error)}
+        {locked
+          ? `Kata sandi lama terlalu sering salah. Coba lagi setelah pukul ${formatUntil(lock.until)}.`
+          : change.isError &&
+            !errors.current_password &&
+            !errors.new_password &&
+            // Waktu tunggunya sudah lewat: pesannya tidak berlaku lagi.
+            !(isLimited(change.error) && change.error.retryAfterSeconds) &&
+            errorMessage(change.error)}
       </FormError>
-      <Button type="submit" className="justify-self-start rounded-full" loading={change.isPending}>
-        Ganti kata sandi
+      <Button
+        type="submit"
+        className="justify-self-start rounded-full tabular-nums aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-50"
+        loading={change.isPending}
+        aria-disabled={locked || change.isPending || undefined}
+      >
+        {locked ? `Coba lagi dalam ${formatCountdown(lock.secondsLeft)}` : 'Ganti kata sandi'}
       </Button>
     </form>
   )

@@ -90,7 +90,11 @@ export function useResetPassword(id: number) {
       unwrap(
         api.POST('/api/users/{userId}/reset-password', { ...path(id), body: { new_password } }),
       ),
-    onSuccess: () => void client.invalidateQueries({ queryKey: usersQuery.queryKey }),
+    onSuccess: () => {
+      // Semua sesinya dicabut. Bila itu akun sendiri, `getMe` dijawab 401 dan membuka halaman login.
+      const isMe = client.getQueryData(currentUserQuery.queryKey)?.id === id
+      void client.invalidateQueries({ queryKey: (isMe ? currentUserQuery : usersQuery).queryKey })
+    },
     onError: useOnError(),
   })
 }

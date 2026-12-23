@@ -105,11 +105,11 @@ describe('list', () => {
     await screen.findByText('Budi')
   })
 
-  it('does not offer to reset or delete the own account', async () => {
+  it('does not offer to delete the own account', async () => {
     open()
     await click('button', 'Tindakan untuk Agam')
-    await screen.findByRole('menuitem', { name: 'Ubah nama atau peran' })
-    expect(screen.getAllByRole('menuitem')).toHaveLength(1)
+    await screen.findByRole('menuitem', { name: 'Atur ulang kata sandi' })
+    expect(screen.queryByRole('menuitem', { name: /Hapus/ })).toBeNull()
   })
 })
 
@@ -220,6 +220,23 @@ it('resets a password and shows the new one', async () => {
   await screen.findByRole('heading', { name: 'Kata sandi diganti' })
   expect(sent).toEqual([['2', { new_password: password }]])
   expect(screen.getByText(password)).toBeTruthy()
+})
+
+it('checks the session after resetting the own password', async () => {
+  let checks = 0
+  open()
+  await act('Agam', 'Atur ulang kata sandi')
+  server.use(
+    http.get('*/api/auth/me', () => {
+      checks += 1
+      return failure(401, 'unauthorized')
+    }),
+  )
+  await userEvent.type(await screen.findByLabelText('Kata sandi baru'), 'pilihan-sendiri')
+  await click('button', 'Ganti kata sandi')
+  await waitFor(() => expect(checks).toBe(1))
+  expect(sent).toEqual([['1', { new_password: 'pilihan-sendiri' }]])
+  expect(screen.queryByText('pilihan-sendiri')).toBeNull()
 })
 
 describe('delete', () => {
