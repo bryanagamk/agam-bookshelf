@@ -340,7 +340,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-017 · API katalog & pencarian FTS5
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `In Review` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `Done` |
 | **Deskripsi** | `GET /api/books?q=&sort=newest\|title\|last_read&author=&tag=&series=&cursor=&limit=`, prefix match + `bm25`, sanitasi query FTS, join `reading_progress` untuk `last_read` dan badge progres. Endpoint `GET /api/authors`, `GET /api/tags`, `GET /api/series`, `GET /api/books/continue-reading`. |
 | **DoD** | • p95 < 50 ms di 10.000 buku seed.<br>• Karakter khusus FTS (`"`, `*`, `-`, `:`) tidak menyebabkan 500.<br>• Pagination stabil (tanpa duplikat atau item terlewat). |
 
@@ -542,7 +542,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
 | AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | In Progress |
 | AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | To Do |
-| AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | In Review |
+| AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | Done |
 | AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | To Do |
 | AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Review |
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | In Progress |
@@ -678,5 +678,8 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-033 (dari AB-032) | Pakai `useTextSelection`, `HighlightLayer`, `SelectionBar`, `onPageTap`, dan `highlightAt`; contohnya di `annotations/demo/HighlightDemo.tsx`. Satu seleksi lintas halaman berarti beberapa `createHighlight` (maks. 5): tentukan perilaku bila sebagian gagal. Menandai teks yang sama dua kali membuat dua highlight. |
 | AB-038 (dari AB-032) | Skrip ukur posisi highlight dan seleksi (`t2`, `t4`, `t5`, `t7`) hanya ada di scratchpad sesi: minta agent FE-2 memasukkannya ke `e2e/` sebelum sesi berakhir. |
 | AB-039 (dari AB-012) | Staging wajib punya `LITESTREAM_BUCKET` sendiri. Uji restore di R2 asli dan catat lamanya. Cek jatah request R2: Litestream mengirim ±6 request per menit saat idle. Pertimbangkan `heartbeat-url` Litestream untuk alarm backup. Berkas PDF dan cover tidak punya backup: putuskan bersama pemilik. |
-| FE-1 (dari AB-012) | Satu test di `web/src/app/routes.test.tsx` gagal menemukan heading saat mesin sibuk (load ±15), lalu lulus saat diulang: cari sebabnya sebelum Gate 2. |
+| AB-025 (dari AB-012, AB-017) | Test web yang menunggu elemen (`routes.test.tsx`, `components.test.tsx`, `PdfReader.test.tsx`) gagal saat mesin sibuk (load ±26) karena batas tunggu bawaan 1 dan 5 detik; semuanya lulus saat diulang. Atur batas tunggu global yang wajar dan cari test yang memang lambat. |
 | AB-033 (dari review AB-032) | Umumkan munculnya tombol **Tandai** ke pembaca layar (live region) dan jaga fokus agar tidak jatuh ke `body` setelah ditekan. Panggil `clear()` hanya bila `take()` menghasilkan draft, supaya seleksi tidak hilang tanpa pesan. |
+| AB-025 (dari review AB-017) | Hasil relevansi bisa memuat buku yang sama di dua halaman bila buku lain ditambah di antaranya: buang id kembar di UI. |
+| AB-039 (dari review AB-017) | Pencarian 8 huruf tunggal masih p95 107–241 ms di mesin sibuk: ukur ulang bersama `mmap_size`. |
+| Kontrak (dari review AB-017) | Belum tercantum: 400 pada `continue-reading`, dan urutan judul yang mengabaikan huruf besar/kecil hanya untuk ASCII. Masukkan ke PR kontrak berikutnya setelah disetujui pemilik. |
