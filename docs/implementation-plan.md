@@ -382,7 +382,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-023 · API pencarian, export & import anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-009, AB-021 · **Status** `In Progress` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-009, AB-021 · **Status** `In Review` |
 | **Deskripsi** | `GET /api/annotations?q=&book=&color=&type=&cursor=` (lintas buku milik user, FTS pada quote dan body). `GET /api/books/{id}/annotations/export` → file `.md` (AB-009). `POST /api/annotations/import?dry_run=true` → pratinjau (cocokkan `book_sha256`, hitung added/skipped/failed); `POST /api/annotations/import` → simpan dengan mode merge, menjadi milik pengimpor dan privat. **Import parsial:** item valid disimpan, item error dilewati dan dilaporkan per item (nomor baris + alasan). |
 | **DoD** | • Export lalu import ke user lain menghasilkan anotasi identik di posisi yang sama.<br>• Import ulang file yang sama → semua item `skipped` (idempoten).<br>• SHA-256 tidak cocok → 422 dengan pesan jelas.<br>• File dengan campuran item valid & error: item valid tersimpan, item error muncul di laporan `failed`.<br>• Seluruh item valid disimpan dalam 1 transaksi (tidak ada import setengah jadi jika server crash).<br>• Rate limit 30 request/menit per user; file > 5 MB → 413. |
 
@@ -548,7 +548,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | Done |
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | Done |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | In Review |
-| AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | In Progress |
+| AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | In Review |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Review |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | In Review |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Review |
@@ -721,3 +721,10 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-027, AB-028 (dari uji Open Library) | Banyak buku Indonesia tidak punya deskripsi atau bahasa: form edit harus menerima nilai kosong. Hasil Fetch Info bisa memuat buku lain berjudul sama, jadi tampilkan nama penulis dan tahun dengan jelas sebelum admin memilih. |
 | AB-039 (dari uji Open Library) | Ulangi uji Fetch Info di staging, termasuk Sapiens dan Atomic Habits dengan judul lengkap. Di sesi pengembangan koneksi ke Open Library kadang putus setelah ±4,7 detik, juga dengan curl, jadi bukan dari kode server; sumbernya (proxy sesi atau jalur sesudahnya) belum diketahui. |
 | CI (untuk OPS) | GitHub Actions berhenti sejak 2026-12-23 03:29 UTC karena tagihan atau batas pengeluaran akun. Setelah aktif lagi: jalankan ulang CI PR #27, dan hemat menit dengan tidak menjalankan CI di `master` untuk commit yang hanya mengubah `docs/`. |
+| Kontrak (dari AB-023) | Menunggu persetujuan pemilik: `ImportReport.items` dibatasi 1.000 item gagal dan 20.000 item lain; `searchAnnotations` menyebut "relevansi" sebagai ganti "`bm25` rank", dan `q` yang hanya berisi tanda baca memberi hasil kosong. |
+| AB-035 (dari AB-023) | Tampilkan jumlah dari `summary`, bukan panjang `items`. Beri peringatan bila berkas export lebih dari 5 MB, karena tidak bisa di-import kembali. |
+| AB-037 (dari AB-023) | Cek `Origin` harus mencakup import: `text/plain` bisa dikirim lintas situs tanpa preflight, dan sekarang hanya `SameSite=Lax` yang melindunginya. |
+| AB-039 (dari AB-023) | Import terburuk (5 MB berisi catatan sangat pendek) menahan tulisan lain ±4 detik di mesin pengembangan: ukur lagi di Railway. |
+| Penyatuan kode (dari AB-023) | `rateLimiter` di `internal/annotation` adalah salinan dari `internal/book`, dan `matchQuery` salinan dari `internal/catalog`. |
+| Kontrak (dari PR #35) | Menunggu persetujuan pemilik: `users.yaml` menyebut email disimpan dalam huruf kecil; tambahkan bahwa bentuk Unicode-nya juga disamakan (NFC). |
+| AB-023 (dari PR #35) | Saat digabung dengan PR #35, bentrokan di `internal/user/handlers.go` diselesaikan dengan versi PR #35. |
