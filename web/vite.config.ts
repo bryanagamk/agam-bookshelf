@@ -6,6 +6,7 @@ import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { bundleBudget } from './scripts/bundle-budget.ts'
+import { precompress } from './scripts/precompress.ts'
 
 // Go server address used by the dev proxy (see `make dev`).
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:8080'
@@ -61,7 +62,7 @@ function skipDevStyles(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [skipDevStyles(), react(), tailwindcss(), mockPublic(), bundleBudget()],
+  plugins: [skipDevStyles(), react(), tailwindcss(), mockPublic(), bundleBudget(), precompress()],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
