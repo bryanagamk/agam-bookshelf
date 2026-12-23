@@ -52,9 +52,9 @@ const admin = getMe.responses[0]!.examples.admin as Record<string, unknown>
 describe('routes', () => {
   it.each([
     ['/', 'Katalog'],
-    ['/books/1', 'Detail buku'],
+    ['/books/1', 'Clean Architecture'],
     ['/shelves', 'Rak'],
-    ['/shelves/1', 'Isi rak'],
+    ['/shelves/1', 'Favorit'],
     ['/annotations', 'Anotasi'],
     ['/profile', 'Profil'],
     ['/login', 'Masuk'],

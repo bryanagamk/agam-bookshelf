@@ -711,9 +711,9 @@ paths:
       description: |
         Checks the session, then redirects to a presigned R2 GET URL (TTL 15 minutes) whose
         response carries `Content-Disposition: <disposition>; filename="<safe-title>.pdf"`
-        (illegal filename characters removed). `filename` is always ASCII; if the real name is not,
-        `filename*=UTF-8''<percent-encoded name>` (RFC 8187) follows with the real one, which browsers
-        prefer. HTTP Range requests (pdf.js) go straight to R2.
+        (illegal filename characters removed). `filename` is always ASCII; if the real name is
+        not or contains `%`, `filename*=UTF-8''<percent-encoded name>` (RFC 8187) follows with the real
+        one, which browsers prefer. HTTP Range requests (pdf.js) go straight to R2.
         Response is `Cache-Control: no-store`.
       parameters:
         - name: disposition
@@ -880,9 +880,12 @@ paths:
         value. A valid ISBN wins over title and author, so if `title` or `author` is sent without
         `isbn`, the **book's ISBN is ignored**. An `isbn` that is sent but not valid is ignored too
         (as is the book's): the search then uses title and author, and `query.isbn` is `null`.
-        If that leaves neither a valid ISBN nor a usable title → `422 missing_query`, and no
-        provider is asked. An empty `candidates` list is a normal 200; `502` only when every active
-        provider failed. Never writes to the DB.
+        If Open Library finds nothing for title and author, it is asked again without a subtitle or an
+        addition such as "(2nd edition)", and then without the author; that last search only returns
+        books whose author Open Library does not know. `query` is the search that found the candidates.
+        With neither a valid ISBN nor a usable title → `422 missing_query`, and no provider is asked.
+        An empty `candidates` list is a normal 200; `502` only when every active provider failed. A
+        provider whose repeated search failed counts as failed. Never writes to the DB.
       x-required-role: admin
       parameters:
         - name: isbn
@@ -1821,8 +1824,8 @@ paths:
       description: |
         Lists the caller's highlights (with their note) and page notes across all books (AB-023,
         AB-035). `q` runs FTS5 over highlight quotes **and** note bodies (a highlight matches when
-        its quote or its note matches). Ordering: `bm25` rank when `q` is present, otherwise
-        `created_at` descending. `color` only matches highlights (page notes are excluded when
+        its quote or its note matches). A `q` with nothing but punctuation matches nothing.
+        Ordering: by relevance when `q` is present, otherwise `created_at` descending. `color` only matches highlights (page notes are excluded when
         `color` is set). `type=note` returns every note: page notes plus highlights that have a note.
         Bookmarks are not included.
       parameters:
@@ -2420,7 +2423,7 @@ components:
       type: string
       format: email
       maxLength: 254
-      description: Stored and compared lower-cased.
+      description: Stored and compared lower-cased and in Unicode normalisation form NFC.
     LoginRequest:
       type: object
       additionalProperties: false
@@ -2990,9 +2993,11 @@ components:
         query:
           type: object
           description: |
-            The search that was made. If `isbn` is not `null`, only the ISBN was searched; `title` and
-            `author` are then the values that would have been used without it. If `isbn` is `null`,
-            `title` and `author` were searched.
+            The search that found the candidates; without candidates, the original one. If `isbn` is not
+            `null`, only the ISBN was searched; `title` and `author` are then the values that would have
+            been used without it. If `isbn` is `null`, `title` and `author` were searched:
+            `title` may lack the subtitle, and `author` is `null` if only the search without it found
+            something.
           required:
             - isbn
             - title
@@ -3808,7 +3813,11 @@ components:
               minimum: 0
         items:
           type: array
-          description: One entry per `agam:*` comment, in file order.
+          description: |
+            One entry per `agam:*` comment, in file order. The list is limited to the first 1 000
+            `failed` items and the first 20 000 other items (`added` and `skipped` together); further
+            items are left out, but always counted in `summary`. The list was cut off if
+            `summary.total` is greater than the number of `items`.
           items:
             $ref: '#/components/schemas/ImportItem'
     BookmarkCreate:

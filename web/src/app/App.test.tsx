@@ -23,7 +23,7 @@ async function renderApp(path: string) {
   render(<App />)
 }
 
-const heading = (name: string) => screen.findByRole('heading', { level: 1, name }, { timeout: 5000 })
+const heading = (name: string) => screen.findByRole('heading', { level: 1, name })
 const here = () => location.pathname + location.search + location.hash
 
 async function logIn(password = 'rahasia-budi-123') {
@@ -43,7 +43,11 @@ afterEach(() => {
   server.resetHandlers()
   resetMockState()
 })
-afterAll(() => server.close())
+afterAll(async () => {
+  server.close()
+  // sonner membuang notifikasi yang ditutup 200 ms kemudian, tanpa membatalkannya saat dilepas.
+  await new Promise((resolve) => setTimeout(resolve, 300))
+})
 
 describe('session in <App />', () => {
   it('sends a visitor to login and back to the page they asked for', async () => {
@@ -54,7 +58,7 @@ describe('session in <App />', () => {
     expect(screen.queryByText(/Sesi Anda sudah berakhir/)).toBeNull()
 
     await logIn()
-    await heading('Isi rak')
+    await heading('Favorit')
     expect(here()).toBe('/shelves/1?q=a#x')
   })
 
@@ -119,14 +123,16 @@ describe('session in <App />', () => {
   it('logs out from the account menu and shows nothing of the previous user', async () => {
     await renderApp('/shelves')
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Akun Budi' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Akun Budi' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Keluar' }))
     await heading('Masuk')
     expect(here()).toBe('/login')
 
     // User berikutnya: `getMe`-nya sengaja lambat, jadi sisa cache Budi akan terlihat.
     server.use(
-      http.post('*/api/auth/login', () => HttpResponse.json(example('login', 200, 'initialPassword'))),
+      http.post('*/api/auth/login', () =>
+        HttpResponse.json(example('login', 200, 'initialPassword')),
+      ),
       http.get('*/api/auth/me', async () => {
         await delay(300)
         return HttpResponse.json(example('getMe', 200, 'initialPassword'))
@@ -141,10 +147,12 @@ describe('session in <App />', () => {
     server.use(http.post('*/api/auth/logout', () => HttpResponse.error()))
     await renderApp('/shelves')
     const user = userEvent.setup()
-    await user.click(await screen.findByRole('button', { name: 'Akun Budi' }, { timeout: 5000 }))
+    await user.click(await screen.findByRole('button', { name: 'Akun Budi' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Keluar' }))
     await waitFor(() =>
-      expect(screen.getAllByRole('alert').some((el) => /Belum keluar/.test(el.textContent))).toBe(true),
+      expect(screen.getAllByRole('alert').some((el) => /Belum keluar/.test(el.textContent))).toBe(
+        true,
+      ),
     )
     expect(here()).toBe('/shelves')
   })
@@ -175,9 +183,9 @@ describe('account switched outside this tab', () => {
     }
     return { state, switchTo }
   }
-  const account = (name: string) =>
-    screen.findByRole('button', { name: `Akun ${name}` }, { timeout: 5000 })
-  const becomeVisible = () => act(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+  const account = (name: string) => screen.findByRole('button', { name: `Akun ${name}` })
+  const becomeVisible = () =>
+    act(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
 
   it('does not write to the new account from a tab that slept through the switch', async () => {
     const { state, switchTo } = sharedCookie('admin')
@@ -279,6 +287,21 @@ describe('account switched outside this tab', () => {
     switchTo('', { frozen: true })
     await becomeVisible()
     await heading('Masuk')
+  })
+
+  it('says so when "Keluar" is refused because the account changed', async () => {
+    const { switchTo } = sharedCookie('admin')
+    const logout = vi.fn(() => new HttpResponse(null, { status: 204 }))
+    server.use(http.post('*/api/auth/logout', logout))
+    await renderApp('/shelves')
+    const menu = await account('Admin')
+    switchTo('budi', { frozen: true })
+    await userEvent.click(menu)
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Keluar' }))
+    const message = /^Belum keluar\. Akun di browser ini sudah berganti/
+    expect((await screen.findAllByText(message)).length).toBeGreaterThan(0)
+    await account('Budi')
+    expect(logout).not.toHaveBeenCalled()
   })
 
   it('tells other tabs about its own login and logout', async () => {

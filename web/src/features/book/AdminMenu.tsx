@@ -1,0 +1,178 @@
+import { useQuery } from '@tanstack/react-query'
+import { Pencil, Trash2 } from 'lucide-react'
+import { useState, type ReactElement } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router'
+import { errorMessage } from '@/api/errors'
+import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { TextField } from '@/components/TextField'
+import { toast } from '@/components/toast'
+import { Button } from '@/components/ui/button'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu'
+import { Skeleton } from '@/components/ui/skeleton'
+import { cameFromApp, fromApp } from '@/lib/came-from-app'
+import { editPath } from './book'
+import { matchesTitle, titleToType } from './confirm-title'
+import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
+
+/** Tindakan admin atas satu buku. */
+export function AdminMenu({
+  book,
+  defaultOpen,
+  children,
+}: {
+  book: BookDetail
+  defaultOpen?: boolean
+  children: ReactElement
+}) {
+  const [deleting, setDeleting] = useState(false)
+  /** Dampaknya dihitung ulang setiap kali dialog dibuka; angka lama tidak ditampilkan dulu. */
+  const [attempt, setAttempt] = useState(0)
+  return (
+    <>
+      <DropdownMenu defaultOpen={defaultOpen}>
+        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+        <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuItem asChild>
+            <Link to={editPath(book.id)} state={fromApp}>
+              <Pencil aria-hidden />
+              Edit buku
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => {
+              setAttempt((old) => old + 1)
+              setDeleting(true)
+            }}
+          >
+            <Trash2 aria-hidden />
+            Hapus buku…
+          </DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <DeleteBookDialog
+        book={book}
+        attempt={attempt}
+        open={deleting}
+        onClose={() => setDeleting(false)}
+      />
+    </>
+  )
+}
+
+/** Menampilkan dampaknya dulu; bila ada anotasi yang ikut hilang, awal judulnya harus diketik. */
+function DeleteBookDialog({
+  book,
+  attempt,
+  open,
+  onClose,
+}: {
+  book: BookDetail
+  attempt: number
+  open: boolean
+  onClose: () => void
+}) {
+  const navigate = useNavigate()
+  const { state } = useLocation()
+  const deleteBook = useDeleteBook(book.id)
+  const [typed, setTyped] = useState('')
+  const {
+    data: impact,
+    error,
+    isFetching,
+    refetch,
+  } = useQuery({
+    ...deleteImpactQuery(book.id, attempt),
+    enabled: open,
+  })
+  const mustType = impact !== undefined && impact.annotation_count > 0
+
+  return (
+    <ConfirmDialog
+      open={open}
+      onClose={() => {
+        setTyped('')
+        onClose()
+      }}
+      title="Hapus buku ini?"
+      description={
+        <>
+          <span className="font-medium break-words text-foreground select-text">{book.title}</span>{' '}
+          beserta PDF-nya dihapus untuk semua orang dan tidak bisa dikembalikan.
+        </>
+      }
+      confirmLabel="Hapus buku"
+      destructive
+      confirmDisabled={!impact || (mustType && !matchesTitle(typed, book.title))}
+      onConfirm={async () => {
+        await deleteBook()
+        toast.success('Buku dihapus')
+        // Kembali ke katalog dengan filter dan posisi gulir yang tadi, bila datang dari sana.
+        await (cameFromApp(state) ? navigate(-1) : navigate('/', { replace: true }))
+      }}
+    >
+      {impact ? (
+        <ImpactList impact={impact} />
+      ) : error ? (
+        <div className="text-sm">
+          <p role="alert">Dampak penghapusan gagal dimuat. {errorMessage(error)}</p>
+          <Button
+            variant="secondary"
+            className="mt-3 rounded-full"
+            loading={isFetching}
+            onClick={() => void refetch()}
+          >
+            Coba lagi
+          </Button>
+        </div>
+      ) : (
+        <div role="status">
+          <span className="sr-only">Memeriksa dampak penghapusan…</span>
+          <Skeleton className="h-4 w-3/4" />
+        </div>
+      )}
+      {mustType && (
+        <TextField
+          label={`Ketik “${titleToType(book.title)}” untuk melanjutkan`}
+          autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
+          value={typed}
+          onChange={(event) => setTyped(event.target.value)}
+        />
+      )}
+    </ConfirmDialog>
+  )
+}
+
+function ImpactList({
+  impact,
+}: {
+  impact: { annotation_count: number; affected_user_count: number; shelf_count: number }
+}) {
+  const lost = [
+    impact.annotation_count > 0 && `${impact.annotation_count} bookmark, highlight, dan catatan`,
+    impact.affected_user_count > 0 &&
+      `Progres atau anotasi milik ${impact.affected_user_count} orang`,
+    impact.shelf_count > 0 && `Tempatnya di ${impact.shelf_count} rak`,
+  ].filter((item) => item !== false)
+  if (lost.length === 0) {
+    return <p className="text-sm">Belum ada yang membaca atau menandai buku ini.</p>
+  }
+  return (
+    <div className="text-sm">
+      <p>Yang ikut hilang:</p>
+      <ul className="mt-1 list-disc space-y-0.5 pl-5">
+        {lost.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  )
+}

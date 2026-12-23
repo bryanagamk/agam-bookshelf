@@ -156,6 +156,40 @@ func TestCreateUser(t *testing.T) {
 	}
 }
 
+// Accents in an email may be typed in two forms.
+func TestEmailWithAccents(t *testing.T) {
+	a := newAPI(t)
+	admin := a.admin()
+	const typed, stored = "Rene\u0301@example.com", "ren\u00e9@example.com"
+	if u := decode[user.User](t, a.request("POST", "/api/users", credentials(typed, password), admin), 201); u.Email != stored || u.DisplayName != "ren\u00e9" {
+		t.Errorf("created %+q %+q", u.Email, u.DisplayName)
+	}
+	wantJSON(t, a.request("POST", "/api/users", credentials(stored, password), admin), 409, duplicate)
+	a.login(typed, password)
+	a.login(stored, password)
+
+	// An account from before is stored in the other form.
+	a.exec("UPDATE users SET email = 'zoe\u0308@example.com' WHERE id = 2")
+	for _, email := range []string{"zoe\u0308@example.com", "ZO\u00cb@example.com"} {
+		wantJSON(t, a.request("POST", "/api/users", credentials(email, password), admin), 409, duplicate)
+		a.login(email, password)
+	}
+}
+
+// The rules for new emails do not lock out accounts that exist already.
+func TestOldEmailCanStillLogIn(t *testing.T) {
+	a := newAPI(t)
+	const old = "si\u200bti\u00a0rene\u0301@example.com"
+	a.write(func(tx *sql.Tx) error {
+		_, err := tx.Exec("UPDATE users SET email = ? WHERE id = 2", old)
+		return err
+	})
+	rec := a.do("POST", "login", `{"email":"`+old+`","password":"`+password+`"}`, nil)
+	if rec.Code != 200 {
+		t.Errorf("%d %s", rec.Code, rec.Body)
+	}
+}
+
 func TestValidation(t *testing.T) {
 	a := newAPI(t)
 	admin := a.admin()
@@ -170,7 +204,16 @@ func TestValidation(t *testing.T) {
 		{create, credentials("dewi@example.com", "1234567"), "password"},
 		{create, credentials("dewi@example.com", strings.Repeat("é", 129)), "password"},
 		{create, `{"email":"dewi@example.com","password":"12345678","display_name":" "}`, "display_name"},
-		{create, `{"email":"\u200b@example.com","password":"12345678"}`, "display_name"}, // no usable default
+		{create, `{"email":"\u0301@example.com","password":"12345678"}`, "display_name"}, // no usable default
+		{create, `{"email":"de\u200bwi@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"de\u00a0wi@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"dewi@example.com\u202e","password":"12345678"}`, "email"},
+		{create, `{"email":"de\u3164wi@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"de\u034fwi@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"de\u17b4wi@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"de\u17b5wi@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"dewi\ufe0f@example.com","password":"12345678"}`, "email"},
+		{create, `{"email":"de\u0085wi@example.com","password":"12345678"}`, "email"},
 		{create, `{"email":"dewi@example.com","password":"12345678","role":"owner"}`, "role"},
 		{create, `{"email":"dewi@example.com","password":"12345678","id":7}`, "id"},
 		{update, `{}`, "display_name"},
@@ -178,6 +221,8 @@ func TestValidation(t *testing.T) {
 		{update, `{"display_name":"` + long + `"}`, "display_name"},
 		{update, `{"display_name":"a\nb"}`, "display_name"},
 		{update, `{"display_name":"\u200b\u2060"}`, "display_name"},
+		{update, `{"display_name":"Bu\u3164di"}`, "display_name"},
+		{update, `{"display_name":"a\u202eb"}`, "display_name"},
 		{update, `{"display_name":null}`, "display_name"},
 		{update, `{"role":""}`, "role"},
 		{update, `{"role":"Admin"}`, "role"},

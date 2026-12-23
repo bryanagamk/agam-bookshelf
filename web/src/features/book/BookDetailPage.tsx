@@ -1,11 +1,311 @@
-import { PagePlaceholder } from '@/components/PagePlaceholder'
+import { useQuery } from '@tanstack/react-query'
+import { BookX, CloudAlert, Ellipsis, FolderPlus } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
+import { Link, useLocation, useParams } from 'react-router'
+import { ApiError, errorMessage } from '@/api/errors'
+import { BackLink } from '@/components/BackLink'
+import { BookCover } from '@/components/BookCover'
+import { deferMenu } from '@/components/deferred'
+import { SkeletonGroup } from '@/components/SkeletonGroup'
+import { StatusMessage } from '@/components/StatusMessage'
+import { Button } from '@/components/ui/button'
+import { Skeleton } from '@/components/ui/skeleton'
+import { useCurrentUser } from '@/features/auth/current-user'
+import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
+import { ShelfMenu } from '@/features/shelves/ShelfMenu'
+import { openedFrom, originOf } from '@/lib/came-from-app'
+import { usePageTitle } from '@/lib/use-page-title'
+import { cn } from '@/lib/utils'
+import { bookPath } from './book'
+import { languageName } from './language'
+import { bookQuery, type BookDetail } from './queries'
+import { DownloadButton, ReadButton, RestartButton, StatusControl } from './ReadingControls'
+
+/** Pembaca biasa tidak pernah membutuhkannya. */
+const AdminMenu = deferMenu(async () => (await import('./AdminMenu')).AdminMenu, {
+  className: 'w-44',
+  align: 'end',
+})
+
+const LAYOUT =
+  'grid gap-x-12 gap-y-7 md:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]'
+const COVER = 'mx-auto w-48 rounded-lg md:w-full'
 
 export function Component() {
+  const { bookId = '' } = useParams()
+  if (!/^[1-9]\d{0,14}$/.test(bookId)) return <NotFound />
+  return <Book key={bookId} id={Number(bookId)} />
+}
+
+function Book({ id }: { id: number }) {
+  const { data: book, error, isFetching, refetch } = useQuery(bookQuery(id))
+  // Juga bila bukunya dihapus selagi halaman ini terbuka.
+  if (error instanceof ApiError && error.status === 404) return <NotFound />
+  if (book) return <Detail book={book} />
+  if (error) {
+    return (
+      <StatusMessage icon={CloudAlert} title="Buku gagal dimuat" description={errorMessage(error)}>
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
+            Coba lagi
+          </Button>
+          <ToCatalog variant="secondary" />
+        </div>
+      </StatusMessage>
+    )
+  }
+  return <Loading />
+}
+
+function Detail({ book }: { book: BookDetail }) {
+  usePageTitle(book.title)
+  const isAdmin = useCurrentUser().data?.role === 'admin'
   return (
-    <PagePlaceholder
-      title="Detail buku"
-      description="Informasi buku, progres baca, dan anotasi."
-      ticket="AB-026"
-    />
+    <article>
+      <Back />
+      <div className={LAYOUT}>
+        <BookCover book={book} eager className={COVER} />
+        <div className="min-w-0 max-md:text-center">
+          <h1
+            className={cn(
+              'leading-tight font-bold tracking-tight text-balance break-words',
+              book.title.length > 90 ? 'text-xl md:text-2xl' : 'text-2xl md:text-3xl lg:text-4xl',
+            )}
+          >
+            {book.title}
+          </h1>
+          {book.authors.length > 0 && (
+            <ul
+              aria-label="Penulis"
+              className="mt-1 flex flex-wrap gap-x-5 text-muted-foreground max-md:justify-center md:text-lg"
+            >
+              {book.authors.map((author) => (
+                <li key={author} className="min-w-0">
+                  <Link
+                    to={catalogPath('author', author)}
+                    className={cn(LINK, 'inline-flex min-h-11 items-center break-words')}
+                  >
+                    {author}
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          <div className="mx-auto mt-6 grid max-w-sm gap-4 md:mx-0">
+            <StatusControl book={book} />
+            {/* Tombol kecilnya pindah bersama ke baris berikut bila tulisan tombol utama tidak muat. */}
+            <div className="flex flex-wrap justify-center gap-2">
+              <ReadButton book={book} />
+              <div className="flex gap-2">
+                <ShelfMenu book={book}>
+                  <Button
+                    variant="secondary"
+                    size="icon"
+                    className="size-12 rounded-full dense:size-11"
+                    aria-label="Simpan ke rak"
+                    title="Simpan ke rak"
+                  >
+                    <FolderPlus aria-hidden className="size-5" />
+                  </Button>
+                </ShelfMenu>
+                <DownloadButton book={book} />
+                {isAdmin && (
+                  <AdminMenu book={book}>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      className="size-12 rounded-full dense:size-11"
+                      aria-label="Kelola buku"
+                    >
+                      <Ellipsis aria-hidden className="size-5" />
+                    </Button>
+                  </AdminMenu>
+                )}
+              </div>
+            </div>
+            <RestartButton book={book} />
+          </div>
+          <Description text={book.description.trim()} />
+          <Facts book={book} />
+          <Tags tags={book.tags} />
+        </div>
+      </div>
+    </article>
+  )
+}
+
+/** Ke rak tempat buku ini dibuka, selama raknya masih terlihat oleh akun ini. */
+function Back() {
+  const from = originOf(useLocation().state)
+  const { data, isPending } = useQuery({ ...shelvesQuery, enabled: from !== undefined })
+  // Sebelum daftar raknya ada, belum diketahui ke mana tombol ini menuju.
+  const isUnknown = from !== undefined && isPending
+  const shelf = data?.find(({ id }) => shelfPath(id) === from)
+  return (
+    <div className={cn('mb-4 md:mb-6', isUnknown && 'invisible')}>
+      <BackLink to={shelf ? shelfPath(shelf.id) : '/'}>{shelf?.name ?? 'Katalog'}</BackLink>
+    </div>
+  )
+}
+
+const catalogPath = (filter: 'author' | 'tag' | 'series', value: string) =>
+  `/?${new URLSearchParams({ [filter]: value }).toString()}`
+
+const LINK = 'underline decoration-border decoration-1 underline-offset-4 hover:decoration-current'
+
+/** Seperti filter aktif di katalog. Satu bentuk per tag, karena namanya boleh berisi koma. */
+function Tags({ tags }: { tags: string[] }) {
+  if (tags.length === 0) return null
+  return (
+    <ul aria-label="Tag" className="mt-6 flex flex-wrap gap-2">
+      {tags.map((tag) => (
+        <li key={tag} className="max-w-full">
+          <Button asChild variant="secondary" className="max-w-full rounded-full px-4">
+            <Link to={catalogPath('tag', tag)}>
+              <span className="truncate">{tag}</span>
+            </Link>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Kira-kira lebih dari enam baris di layar lebar. */
+const isLong = (text: string) => text.length > 600 || text.split('\n').length > 8
+
+function Description({ text }: { text: string }) {
+  const [open, setOpen] = useState(false)
+  if (!text) return null
+  return (
+    <div className="mt-8 max-w-prose max-md:text-left">
+      <p
+        id="deskripsi"
+        className={cn(
+          'leading-relaxed text-pretty break-words whitespace-pre-line',
+          isLong(text) && !open && 'line-clamp-6',
+        )}
+      >
+        {/* Terlipat: baris kosong antarparagraf hanya memakan tempat. */}
+        {isLong(text) && !open ? text.replace(/\n\s*/g, '\n') : text}
+      </p>
+      {isLong(text) && (
+        <Button
+          variant="link"
+          className="px-0 dense:px-0"
+          aria-expanded={open}
+          aria-controls="deskripsi"
+          onClick={() => setOpen(!open)}
+        >
+          {open ? 'Lebih sedikit' : 'Selengkapnya'}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+const megabytes = new Intl.NumberFormat('id', { maximumFractionDigits: 1 })
+
+/** Hanya yang diketahui; tidak ada baris kosong. */
+function Facts({ book }: { book: BookDetail }) {
+  const shelves = useQuery(shelvesQuery).data?.filter(({ id }) => book.my_shelf_ids.includes(id))
+  const { bookmarks, highlights, notes } = book.my_annotation_counts
+  const marks = [
+    highlights > 0 && `${highlights} highlight`,
+    notes > 0 && `${notes} catatan`,
+    bookmarks > 0 && `${bookmarks} bookmark`,
+  ].filter(Boolean)
+  const number = book.series_index === null ? '' : ` #${book.series_index}`
+  const facts: [string, ReactNode][] = [
+    ['Halaman', book.page_count > 0 && book.page_count],
+    [
+      'Seri',
+      book.series && (
+        <>
+          {/* Area sentuhnya lebih tinggi daripada tulisannya. */}
+          <Link
+            to={catalogPath('series', book.series)}
+            className={cn(LINK, 'relative after:absolute after:-inset-x-2 after:-inset-y-3.5')}
+          >
+            {book.series}
+          </Link>
+          {number}
+        </>
+      ),
+    ],
+    ['Terbit', book.published_year],
+    ['Penerbit', book.publisher],
+    ['Bahasa', languageName(book.language)],
+    ['ISBN', book.isbn],
+    ['Ukuran PDF', `${megabytes.format(Math.max(0.1, book.file_size_bytes / 1024 / 1024))} MB`],
+    ['Yang Anda tandai', marks.join(', ')],
+    [
+      'Di rak',
+      shelves && shelves.length > 0 && (
+        <ul className="flex flex-wrap gap-x-5">
+          {shelves.map((shelf) => (
+            <li key={shelf.id} className="min-w-0">
+              <Link
+                to={shelfPath(shelf.id)}
+                state={openedFrom(bookPath(book.id))}
+                className={cn(LINK, 'relative after:absolute after:-inset-x-2 after:-inset-y-3.5')}
+              >
+                {shelf.name}
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ),
+    ],
+  ]
+  return (
+    <dl className="mt-6 flex flex-wrap gap-x-8 gap-y-4 text-sm max-md:text-left">
+      {facts.map(
+        ([label, value]) =>
+          value && (
+            <div key={label} className="min-w-0">
+              <dt className="text-muted-foreground">{label}</dt>
+              <dd className="mt-0.5 leading-relaxed font-medium break-words">{value}</dd>
+            </div>
+          ),
+      )}
+    </dl>
+  )
+}
+
+function Loading() {
+  return (
+    <>
+      <Back />
+      <SkeletonGroup label="Memuat buku…" className={LAYOUT}>
+        <Skeleton className={cn(COVER, 'aspect-2/3')} />
+        <div className="max-md:grid max-md:justify-items-center">
+          <Skeleton className="h-9 w-72 max-w-full" />
+          <Skeleton className="mt-3 h-5 w-40" />
+          <Skeleton className="mt-8 h-9 w-36 rounded-full" />
+          <Skeleton className="mt-4 h-12 w-full max-w-sm rounded-full" />
+        </div>
+      </SkeletonGroup>
+    </>
+  )
+}
+
+function ToCatalog({ variant }: { variant?: 'secondary' }) {
+  return (
+    <Button asChild variant={variant} className="rounded-full">
+      <Link to="/">Kembali ke katalog</Link>
+    </Button>
+  )
+}
+
+function NotFound() {
+  return (
+    <StatusMessage
+      icon={BookX}
+      title="Buku tidak ditemukan"
+      description="Buku ini mungkin sudah dihapus."
+    >
+      <ToCatalog />
+    </StatusMessage>
   )
 }

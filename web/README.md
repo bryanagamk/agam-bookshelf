@@ -17,6 +17,9 @@ terkunci sampai halaman dimuat ulang. Skenario lain (error, contoh bernama) dipi
 header `x-mock-status` / `x-mock-example`, lihat [`api/README.md`](../api/README.md).
 Contoh semua komponen dasar ada di `/_komponen` (hanya dev).
 
+Isi katalog dipilih dengan `/?mock_books=`: `biasa` (60 buku, sengaja tidak rapi), `kosong`, `satu`,
+`banyak` (600), atau `gagal` (halaman kedua gagal sampai "Coba lagi" ditekan).
+
 ## Menambah halaman
 
 Setiap fitur mengekspor route dari `src/features/<fitur>/routes.tsx`; `src/app/routes.tsx` hanya
@@ -72,6 +75,11 @@ dalam dialog, menu, dan toolbar memakai bentuk bawaannya.
 Di atasnya ada pembungkus untuk pola yang berulang, di `src/components`: `TextField` (label,
 petunjuk, error, dan atribut aria), `PasswordField`, `ConfirmDialog`, `BottomSheet` (sheet ponsel yang bisa ditarik),
 `SkeletonGroup`, `StatusMessage`, `PageHeader`, dan `toast`. Contohnya ada di `/_komponen`.
+
+**Menu.** Kode menu tidak ikut bundle awal. Taruh isinya di file sendiri dan muat lewat
+`deferMenu(…)` (`src/components/deferred.tsx`, contoh: `StatusMenu`); tombolnya tetap
+langsung tampil, dan tekanan sebelum menunya siap tidak hilang. Jangan mengimpor `ui/dropdown-menu`
+atau `ui/tooltip` langsung dari halaman atau `AppShell`.
 
 **Menambah komponen.** `npx shadcn add <nama>` bekerja bila `ui.shadcn.com` bisa diakses. Bila
 diblokir, salin sumbernya dari GitHub:
@@ -148,3 +156,11 @@ Hanya ada di dev server, dengan data contoh dan tanpa API: `/_desain/katalog` (j
 `vite build` **gagal** bila kerangka + salah satu halaman (selain reader) mencapai 200 KB gzip, atau
 bila MSW, data mock, atau `src/app/dev` ikut ter-bundle (`scripts/bundle-budget.ts`). File huruf
 tidak termasuk hitungan itu.
+
+### Katalog
+
+- `/?q=&tag=&author=&series=&sort=` bisa ditautkan dari halaman lain (`features/catalog/catalog-params.ts`).
+- Query buku memakai key berawalan `['books']`; invalidate itu setelah buku atau progres berubah.
+- Tautan ke halaman yang punya `BackLink` memakai `state={fromApp}`, supaya "kembali" mempertahankan
+  filter dan posisi gulir.
+- Sampul selalu lewat `BookCover`: ia menangani buku tanpa sampul, sampul rusak, dan sampul mendatar.

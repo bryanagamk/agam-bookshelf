@@ -307,3 +307,23 @@ func TestBootstrap(t *testing.T) {
 		t.Errorf("log: %s", log.String())
 	}
 }
+
+// Only the creation of the first admin needs a usable ADMIN_EMAIL.
+func TestBootstrapEmail(t *testing.T) {
+	ctx, log := context.Background(), slog.New(slog.DiscardHandler)
+	d := dbtest.New(t)
+	service := auth.New(d, "secret", log)
+	cfg := &config.Config{AdminEmail: "ad\u200bmin@example.com", AdminPassword: "first-password"}
+	if err := user.Bootstrap(ctx, d, service, cfg, log); err == nil || !strings.Contains(err.Error(), "ADMIN_EMAIL") {
+		t.Errorf("error %v", err)
+	}
+	if err := d.Write(ctx, func(tx *sql.Tx) error {
+		_, err := tx.Exec("INSERT INTO users (email, password_hash) VALUES ('old@example.com', '')")
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if err := user.Bootstrap(ctx, d, service, cfg, log); err != nil {
+		t.Errorf("with a user: %v", err)
+	}
+}

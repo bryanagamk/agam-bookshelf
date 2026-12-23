@@ -32,12 +32,30 @@ function resolveOpener(element: Element | null): HTMLElement | null {
 /** Item menu → id tombol menunya; dicatat selagi menu masih ada di DOM. */
 const menuTriggers = new WeakMap<Element, string>()
 
+/** Tombol menu yang terbuka atau baru saja tertutup. */
+let menuTriggerId: string | null = null
+const MENU_CLOSED_MS = 250
+
+/** `ref` untuk isi menu. */
+export function trackMenu(menu: HTMLElement | null) {
+  const id = menu?.getAttribute('aria-labelledby')
+  if (!id) return
+  menuTriggerId = id
+  return () => {
+    setTimeout(() => {
+      if (menuTriggerId === id) menuTriggerId = null
+    }, MENU_CLOSED_MS)
+  }
+}
+
 export function OpenerProbe({ remember }: { remember: (element: Element | null) => void }) {
   // Dibaca saat render pertama: setelah commit, fokus sudah pindah ke dalam dialog.
   const [opener] = useState(() => {
     const active = document.activeElement
     const triggerId = active?.closest('[role="menu"]')?.getAttribute('aria-labelledby')
     if (active && triggerId) menuTriggers.set(active, triggerId)
+    // Dialog yang tiba saat menunya baru tertutup, sebelum Radix mengembalikan fokus ke tombolnya.
+    if (active === document.body && menuTriggerId) return document.getElementById(menuTriggerId)
     return active
   })
   useLayoutEffect(() => remember(opener), [opener, remember])
