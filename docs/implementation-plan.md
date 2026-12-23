@@ -666,3 +666,8 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-037 (dari AB-013) | Cek `Origin` belum ada, termasuk di login; sekarang hanya `SameSite=Lax` dan syarat `application/json`. Tebakan `current_password` lewat session curian belum dibatasi, dan kontraknya tidak punya 429. |
 | AB-039 (dari AB-013) | Pastikan entri paling kanan `X-Forwarded-For` di Railway adalah IP klien. Bila itu alamat proxy, 5 login gagal mengunci semua user. |
 | AB-037 (dari review AB-013) | Antrean hash password bisa dipenuhi dari banyak alamat IPv6 (300 koneksi yang berganti blok /64 menunda login lain 10 detik): batasi jumlah penunggu dan tolak cepat, atau catat sebagai risiko yang diterima. |
+| AB-015 (dari AB-017) | Pakai `catalog.Books` dan `catalog.CoverURL` untuk kartu buku. `updated_at` wajib diperbarui setiap edit karena cursor relevansi bergantung padanya. `book_authors` tidak punya kolom urutan: hapus semua lalu insert sesuai urutan tampil. `cover_key` baru untuk tiap cover. |
+| AB-020 (dari AB-017) | `catalog.ServeBooks(w, r, d, shelfID)` sudah melayani `listShelfBooks`; periksa hak akses shelf sebelum memanggilnya. |
+| AB-036 (dari AB-017) | `catalog.List` bisa dipakai untuk feed OPDS. |
+| AB-025 (dari AB-017) | Beri debounce pada pencarian. Bila menerima 400 karena cursor, mulai lagi dari halaman pertama. |
+| AB-039 (dari AB-017) | `mmap_size` 64 MB pada koneksi baca mempercepat pencarian paralel, tetapi menaikkan RSS sekitar 30 MB (halaman file). Periksa cara Railway menghitung memori itu, lalu ukur p95 dan putuskan. |
