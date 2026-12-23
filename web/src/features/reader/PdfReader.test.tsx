@@ -3,7 +3,7 @@ import { StrictMode, useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ReaderPanel, type PageOverlayContext } from '.'
 import { PdfReader, type PdfReaderProps } from './PdfReader'
-import { openPdf } from './pdf/source'
+import { HttpError, openPdf } from './pdf/source'
 
 // The default of 1 s is tight for the first render on a busy machine.
 configure({ asyncUtilTimeout: 4000 })
@@ -224,6 +224,18 @@ describe('PdfReader', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Muat ulang' }))
     await waitFor(() => expect(onLoad).toHaveBeenLastCalledWith({ page: 2, pageCount: 320 }))
     expect(screen.queryByRole('button', { name: 'Muat ulang' })).toBeNull()
+  })
+
+  it('takes the warning back when the missing parts arrive, and reports an ended session', async () => {
+    const onError = vi.fn()
+    await open({ onError })
+    const { onRangeError, onRangesRecovered } = vi.mocked(openPdf).mock.lastCall![2]
+    act(() => onRangeError(new HttpError(503)))
+    expect(onError).not.toHaveBeenCalled()
+    act(onRangesRecovered)
+    expect(screen.queryByRole('button', { name: 'Muat ulang' })).toBeNull()
+    act(() => onRangeError(new HttpError(401)))
+    expect(onError).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ status: 401 }))
   })
 })
 

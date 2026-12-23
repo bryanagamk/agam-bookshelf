@@ -1,0 +1,123 @@
+import { useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useEffectEvent, useRef } from 'react'
+import { api, unwrap } from '@/api/client'
+import { ApiError } from '@/api/errors'
+import { confirmSession, currentUserQuery } from '@/features/auth/current-user'
+import { isRefused, ProgressSync, type Progress } from './progressSync'
+import { progressQueue, type Position } from './queue'
+
+const path = (bookId: number) => ({ params: { path: { bookId } } })
+const load = (bookId: number, signal?: AbortSignal) =>
+  unwrap(api.GET('/api/books/{bookId}/progress', { ...path(bookId), signal }))
+
+/** The client checks the session, but not whose position this is: the account may have changed. */
+const isSignedIn = (client: QueryClient, userId: number) =>
+  client.getQueryData(currentUserQuery.queryKey)?.id === userId
+
+async function save(client: QueryClient, userId: number, bookId: number, body: Position) {
+  if (!isSignedIn(client, userId)) {
+    throw new ApiError({ status: 401, code: 'session_changed', message: 'Akun sudah berganti.' })
+  }
+  return unwrap(api.PUT('/api/books/{bookId}/progress', { ...path(bookId), body }))
+}
+
+/** Sends a position left over from last time. Null when there is none or the server refuses it. */
+async function sendQueued(client: QueryClient, userId: number, bookId: number) {
+  const queue = progressQueue(userId)
+  const position = queue.get(bookId)
+  if (!position) return null
+  try {
+    const state = await save(client, userId, bookId, position)
+    queue.remove(bookId, position)
+    return state
+  } catch (error) {
+    if (!isRefused(error)) throw error
+    queue.remove(bookId, position)
+    return null
+  }
+}
+
+/** Where to open a book. Always asks the server: another device may have read on. */
+export function useStoredProgress(userId: number, bookId: number) {
+  return useQuery({
+    queryKey: ['reader-progress', userId, bookId],
+    queryFn: async ({ client, signal }): Promise<Progress> =>
+      (await sendQueued(client, userId, bookId)) ?? (await load(bookId, signal)),
+    // Offline this must end in a message, not in waiting without one.
+    networkMode: 'always',
+    gcTime: 0,
+    staleTime: Infinity,
+  })
+}
+
+interface Options {
+  userId: number
+  bookId: number
+  initial: Progress
+  /** Another device read on while this tab was in the background. */
+  onMovedElsewhere: (page: number) => void
+}
+
+/** Saves the position of the open book; pass the results to `PdfReader`. */
+export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: Options) {
+  const queryClient = useQueryClient()
+  const sync = useRef<ProgressSync | null>(null)
+  const movedElsewhere = useEffectEvent(onMovedElsewhere)
+  const initialState = useEffectEvent(() => initial)
+
+  useEffect(() => {
+    const queue = progressQueue(userId)
+    const current = new ProgressSync({
+      bookId,
+      initial: initialState(),
+      queue,
+      save: (position) => save(queryClient, userId, bookId, position),
+      load: () => load(bookId),
+      beacon: (position) => {
+        // Without a server round trip this is done before the page is gone. If it is not, the
+        // position is still in the queue.
+        void confirmSession(queryClient).then((confirmed) => {
+          if (!confirmed || !isSignedIn(queryClient, userId)) return
+          navigator.sendBeacon?.(`/api/books/${bookId}/progress`, JSON.stringify(position))
+        })
+      },
+    })
+    sync.current = current
+
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'hidden') return current.handOver()
+      void current.resume().then((page) => {
+        if (page !== null) movedElsewhere(page)
+      })
+    }
+    const onPageHide = () => current.handOver()
+    const onOnline = () => current.retry()
+    document.addEventListener('visibilitychange', onVisibilityChange)
+    window.addEventListener('pagehide', onPageHide)
+    window.addEventListener('online', onOnline)
+
+    // Books that were read offline and not opened since.
+    void (async () => {
+      for (const other of queue.books()) {
+        if (other !== bookId) await sendQueued(queryClient, userId, other).catch(() => {})
+      }
+    })()
+    return () => {
+      document.removeEventListener('visibilitychange', onVisibilityChange)
+      window.removeEventListener('pagehide', onPageHide)
+      window.removeEventListener('online', onOnline)
+      sync.current = null
+      // The catalog and the detail page show the progress as well.
+      void current.stop().then(() => queryClient.invalidateQueries({ queryKey: ['books'] }))
+    }
+  }, [queryClient, userId, bookId])
+
+  const onPageChange = useCallback((page: number, pageCount: number) => {
+    sync.current?.record(page, pageCount)
+  }, [])
+  /** The first time a book is opened counts as reading it. */
+  const onLoad = useCallback(({ page, pageCount }: { page: number; pageCount: number }) => {
+    sync.current?.record(page, pageCount)
+  }, [])
+  return { onLoad, onPageChange }
+}

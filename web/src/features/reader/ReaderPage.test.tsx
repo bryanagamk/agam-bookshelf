@@ -1,0 +1,167 @@
+import { QueryClientProvider } from '@tanstack/react-query'
+import { act, render, screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
+import { createMemoryRouter, RouterProvider } from 'react-router'
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
+import { createQueryClient } from '@/app/query-client'
+import { currentUserQuery, startSession, type User } from '@/features/auth/current-user'
+import { writeSessionMarker } from '@/features/auth/session-marker'
+import { mockOperations } from '@/mocks/handlers.generated'
+import { server } from '@/mocks/node'
+import type { PdfReaderProps } from './PdfReader'
+import { progressQueue } from './progress/queue'
+import { Component as ReaderPage } from './ReaderPage'
+
+const reader = vi.hoisted(() => ({ props: null as unknown, goToPage: vi.fn() }))
+vi.mock('./PdfReader', async () => {
+  const { useImperativeHandle } = await import('react')
+  return {
+    PdfReader: (props: PdfReaderProps) => {
+      reader.props = props
+      useImperativeHandle(props.ref, () => ({ goToPage: reader.goToPage, hideControls: () => {} }))
+      return <p>Halaman awal {props.initialPage}</p>
+    },
+  }
+})
+const props = () => reader.props as PdfReaderProps
+
+const example = (id: string) =>
+  Object.values(
+    mockOperations.find((op) => op.operationId === id)!.responses.find((r) => r.status === 200)!
+      .examples,
+  )[0] as Record<string, unknown>
+const user = example('getMe') as unknown as User
+
+let stored: Record<string, unknown>
+let requests: string[]
+const beacon = vi.fn<(url: string, body: string) => boolean>(() => true)
+
+function renderPage(path = '/read/42') {
+  const client = createQueryClient()
+  startSession(client, user)
+  const router = createMemoryRouter(
+    [
+      { path: '/read/:bookId', element: <ReaderPage /> },
+      { path: '*', element: <p>Halaman lain</p> },
+    ],
+    { initialEntries: [path] },
+  )
+  render(
+    <QueryClientProvider client={client}>
+      <RouterProvider router={router} />
+    </QueryClientProvider>,
+  )
+  return { client, router }
+}
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+beforeEach(() => {
+  localStorage.clear()
+  requests = []
+  beacon.mockClear()
+  reader.goToPage.mockClear()
+  Object.defineProperty(navigator, 'sendBeacon', { configurable: true, value: beacon })
+  stored = { ...example('getProgress'), page: 87, client_updated_at: '2026-01-05T10:00:00Z' }
+  server.use(
+    http.get('*/api/books/:id/progress', () => {
+      requests.push('GET')
+      return HttpResponse.json(stored)
+    }),
+    http.put('*/api/books/:id/progress', async ({ request, params }) => {
+      const body = (await request.json()) as Record<string, unknown>
+      requests.push(`PUT ${String(params.id)} ${String(body.page)}`)
+      stored = { ...stored, ...body }
+      return HttpResponse.json({ ...stored, applied: true })
+    }),
+  )
+})
+afterEach(() => server.resetHandlers())
+afterAll(() => server.close())
+
+it('opens the book at the stored page, with its title', async () => {
+  renderPage()
+  await screen.findByText('Halaman awal 87')
+  const { title } = example('getBook')
+  await waitFor(() => expect(document.title).toBe(`${String(title)} · Agam Bookshelf`))
+  expect(props().src).toBe('/api/books/42/file')
+})
+
+it('does not open at page 1 when the position cannot be loaded', async () => {
+  server.use(
+    http.get('*/api/books/:id/progress', () => HttpResponse.json({}, { status: 400 }), {
+      once: true,
+    }),
+  )
+  renderPage()
+  await screen.findByRole('heading', { name: 'Posisi baca gagal dimuat' })
+  await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+  await screen.findByText('Halaman awal 87')
+})
+
+it.each(['/read/abc', '/read/0'])('shows not found for %s', async (path) => {
+  renderPage(path)
+  await screen.findByRole('heading', { name: 'Buku tidak ditemukan' })
+  expect(requests).toEqual([])
+})
+
+it('sends positions left from last time first, also of other books', async () => {
+  const queue = progressQueue(user.id)
+  const position = { percentage: 50, client_updated_at: '2026-01-06T10:00:00Z' }
+  queue.put(42, { ...position, page: 160 })
+  queue.put(43, { ...position, page: 9 })
+  renderPage()
+  await screen.findByText('Halaman awal 160')
+  await waitFor(() => expect(queue.books()).toEqual([]))
+  expect(requests).toEqual(['PUT 42 160', 'PUT 43 9'])
+})
+
+it('hands the position over when the tab closes', async () => {
+  renderPage()
+  await screen.findByText('Halaman awal 87')
+  act(() => props().onPageChange?.(88, 320))
+  await act(async () => void window.dispatchEvent(new Event('pagehide')))
+  expect(beacon).toHaveBeenCalledOnce()
+  const [url, body] = beacon.mock.lastCall!
+  expect(url).toBe('/api/books/42/progress')
+  expect(JSON.parse(body)).toMatchObject({ page: 88, percentage: 27.5 })
+})
+
+it('sends nothing for another account, and keeps the position for its owner', async () => {
+  const { client } = renderPage()
+  await screen.findByText('Halaman awal 87')
+  server.use(http.get('*/api/auth/me', () => HttpResponse.json({ ...user, id: 999 })))
+  act(() => writeSessionMarker(999)) // another tab logged in as somebody else
+  act(() => props().onPageChange?.(88, 320))
+  await act(async () => void window.dispatchEvent(new Event('pagehide')))
+  await waitFor(() => expect(client.getQueryData(currentUserQuery.queryKey)?.id).toBe(999))
+  expect(beacon).not.toHaveBeenCalled()
+  expect(requests.filter((request) => request.startsWith('PUT'))).toEqual([])
+  expect(progressQueue(user.id).get(42)?.page).toBe(88)
+})
+
+it('moves to the page of another device when the tab is shown again', async () => {
+  renderPage()
+  await screen.findByText('Halaman awal 87')
+  stored = { ...stored, page: 120, client_updated_at: '2026-01-05T11:00:00Z' }
+  act(() => void document.dispatchEvent(new Event('visibilitychange')))
+  await waitFor(() => expect(reader.goToPage).toHaveBeenCalledWith(120, { offerReturn: true }))
+})
+
+it('checks the session when the file answers 401', async () => {
+  const { client } = renderPage()
+  await screen.findByText('Halaman awal 87')
+  const invalidate = vi.spyOn(client, 'invalidateQueries')
+  act(() => props().onError?.({ code: 'not_found', status: 404, cause: null }))
+  expect(invalidate).not.toHaveBeenCalled()
+  act(() => props().onError?.({ code: 'unauthorized', status: 401, cause: null }))
+  expect(invalidate).toHaveBeenCalledWith({ queryKey: currentUserQuery.queryKey })
+})
+
+it('sends the last page when going back to the book', async () => {
+  const { router } = renderPage()
+  await screen.findByText('Halaman awal 87')
+  act(() => props().onPageChange?.(90, 320))
+  await act(() => router.navigate('/books/42'))
+  await waitFor(() => expect(requests).toContain('PUT 42 90'))
+})

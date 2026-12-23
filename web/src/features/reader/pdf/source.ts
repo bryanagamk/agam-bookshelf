@@ -73,14 +73,16 @@ export interface OpenOptions {
   signal: AbortSignal
   /** Only for servers without Range support, where the whole file is downloaded first. */
   onProgress: (percent: number) => void
-  /** A range could not be downloaded; pages depending on it will never finish. */
+  /** A range could not be downloaded; pages depending on it wait until the browser is online again. */
   onRangeError: (error: unknown) => void
+  /** Everything that had failed has arrived after all. */
+  onRangesRecovered: () => void
 }
 
 export async function openPdf(
   pdfjs: PdfjsModule,
   src: string,
-  { signal, onProgress, onRangeError }: OpenOptions,
+  { signal, onProgress, onRangeError, onRangesRecovered }: OpenOptions,
 ): Promise<PDFDocumentLoadingTask> {
   const first = await withRetry(signal, async () => {
     const response = await request(src, signal, `bytes=0-${CHUNK_SIZE - 1}`)
@@ -100,19 +102,31 @@ export async function openPdf(
   }
 
   const transport: PDFDataRangeTransport = new pdfjs.PDFDataRangeTransport(first.total, first.data)
-  transport.requestDataRange = (begin: number, end: number) => {
+  /** Ranges that failed for good, by their first byte. pdf.js does not ask for them again. */
+  const failed = new Map<number, number>()
+  const load = (begin: number, end: number) => {
     withRetry(signal, async () => {
       const response = await request(src, signal, `bytes=${begin}-${end - 1}`)
       const data = new Uint8Array(await response.arrayBuffer())
       if (data.byteLength !== end - begin) throw new Error('Unexpected range length')
       return data
     }).then(
-      (data) => transport.onDataRange(begin, data),
+      (data) => {
+        if (signal.aborted) return
+        transport.onDataRange(begin, data)
+        if (failed.delete(begin) && failed.size === 0) onRangesRecovered()
+      },
       (error: unknown) => {
-        if (!signal.aborted) onRangeError(error)
+        if (signal.aborted) return
+        failed.set(begin, end)
+        onRangeError(error)
       },
     )
   }
+  transport.requestDataRange = load
+  globalThis.addEventListener?.('online', () => failed.forEach((end, begin) => load(begin, end)), {
+    signal,
+  })
   return pdfjs.getDocument({
     ...documentOptions(),
     range: transport,
