@@ -19,6 +19,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/config"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
@@ -48,6 +49,9 @@ type Deps struct {
 	// Authenticate puts the auth.User into the context of /api requests. Nil
 	// means nobody is authenticated, so auth.RequireRole answers 401.
 	Authenticate func(http.Handler) http.Handler
+
+	// Auth checks passwords and manages sessions (AB-013).
+	Auth *auth.Service
 
 	// DBPinger is used by /healthz; nil is reported as an unavailable database.
 	// It is an interface so that tests can simulate a failure.

@@ -1,8 +1,8 @@
 // Package auth defines who the current user is and who may call a route.
 //
-// An authenticator middleware (the session middleware of AB-013, or the stub
-// in builds tagged `dev`) puts the User into the request context with
-// WithUser. Feature packages only use CurrentUser and RequireRole:
+// An authenticator middleware (Service.Authenticate for the session cookie,
+// Service.BasicAuth for OPDS, or the stub in builds tagged `dev`) puts the User
+// into the request context with WithUser. Feature packages only use CurrentUser and RequireRole:
 //
 //	r.With(auth.RequireRole(auth.RoleAdmin)).Patch("/books/{bookId}", h)
 //	u, ok := auth.CurrentUser(r.Context())
