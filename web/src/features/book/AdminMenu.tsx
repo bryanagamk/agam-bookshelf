@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { Ellipsis, Trash2 } from 'lucide-react'
+import { Ellipsis, Pencil, Trash2 } from 'lucide-react'
 import { useState } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { TextField } from '@/components/TextField'
@@ -14,11 +14,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cameFromApp } from '@/lib/came-from-app'
+import { cameFromApp, fromApp } from '@/lib/came-from-app'
+import { editPath } from './book'
 import { matchesTitle, titleToType } from './confirm-title'
 import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
 
-/** Tindakan admin atas satu buku. "Edit" menyusul bersama halamannya (AB-028). */
+/** Tindakan admin atas satu buku. */
 export default function AdminMenu({ book }: { book: BookDetail }) {
   const [deleting, setDeleting] = useState(false)
   return (
@@ -35,6 +36,12 @@ export default function AdminMenu({ book }: { book: BookDetail }) {
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-44">
+          <DropdownMenuItem asChild>
+            <Link to={editPath(book.id)} state={fromApp}>
+              <Pencil aria-hidden />
+              Edit buku
+            </Link>
+          </DropdownMenuItem>
           <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
             <Trash2 aria-hidden />
             Hapus buku…

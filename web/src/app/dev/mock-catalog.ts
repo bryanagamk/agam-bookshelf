@@ -1,8 +1,10 @@
 import { delay, http, HttpResponse } from 'msw'
+import type { components } from '@/api/schema'
 import type { Book } from '@/features/book/book'
 import type { BookDetail } from '@/features/book/queries'
 import type { Shelf } from '@/features/shelves/queries'
 
+type EnrichCandidate = components['schemas']['EnrichCandidate']
 type MockShelf = Pick<Shelf, 'id' | 'name' | 'is_public'> & { mine: boolean; books: Set<number> }
 
 const SCENARIO_KEY = 'agam.mock.books'
@@ -140,6 +142,46 @@ function detail(item: Book, my_shelf_ids: number[] = []): BookDetail {
   }
 }
 
+/** Dua buku berjudul sama dan satu yang hampir tanpa data, seperti hasil sungguhan. */
+const candidates = (title: string): EnrichCandidate[] => [
+  {
+    source: 'open_library',
+    source_id: 'OL1W',
+    title,
+    authors: ['Halimah Zahra', 'Dimas Prakoso'],
+    description: null,
+    isbn: '9786020000001',
+    publisher: 'Gramedia Pustaka Utama',
+    published_year: 1994,
+    language: null,
+    cover_image_url: null,
+  },
+  {
+    source: 'open_library',
+    source_id: 'OL2W',
+    title: `${title}: Kumpulan Sajak`,
+    authors: ['Mochtar Suryadi'],
+    description: 'Sajak-sajak tentang rumah, laut, dan orang yang pergi.',
+    isbn: null,
+    publisher: null,
+    published_year: null,
+    language: 'id',
+    cover_image_url: null,
+  },
+  {
+    source: 'google_books',
+    source_id: 'g1',
+    title,
+    authors: [],
+    description: null,
+    isbn: null,
+    publisher: null,
+    published_year: 2011,
+    language: 'en',
+    cover_image_url: null,
+  },
+]
+
 const range = (from: number, to: number) =>
   Array.from({ length: to - from + 1 }, (_, index) => book(from + index))
 const PALETTES = [
@@ -207,6 +249,9 @@ export function catalogHandlers() {
     }
   }
 
+  /** Isian yang tidak ada di `Book`, dan sampul pengganti. */
+  const edits = new Map<number, Partial<BookDetail>>()
+  const covers = new Map<number, ArrayBuffer>()
   const find = (id: unknown) => books.find((item) => item.id === Number(id))
   const missing = () =>
     HttpResponse.json(
@@ -228,6 +273,16 @@ export function catalogHandlers() {
     owner: mine ? { id: 2, display_name: 'Budi' } : { id: 3, display_name: 'Siti Rahma' },
     book_count: inside.size,
   })
+  const full = (item: Book): BookDetail => {
+    const inside = shelves.filter(({ mine, books }) => mine && books.has(item.id))
+    return {
+      ...detail(
+        item,
+        inside.map(({ id }) => id),
+      ),
+      ...edits.get(item.id),
+    }
+  }
   const findShelf = (id: unknown) => shelves.find((item) => item.id === Number(id))
   const isTaken = (name: string | undefined, id?: number) =>
     shelves.some((item) => item.mine && item.name === name && item.id !== id)
@@ -322,13 +377,7 @@ export function catalogHandlers() {
       if (!/^\d+$/.test(String(params.bookId))) return
       const item = find(params.bookId)
       if (!item) return missing()
-      const inside = shelves.filter(({ mine, books }) => mine && books.has(item.id))
-      return HttpResponse.json(
-        detail(
-          item,
-          inside.map(({ id }) => id),
-        ),
-      )
+      return HttpResponse.json(full(item))
     }),
     http.put('*/api/books/:bookId/progress', async ({ params, request }) => {
       const item = find(params.bookId)
@@ -347,6 +396,33 @@ export function catalogHandlers() {
         updated_at: change.client_updated_at!,
       }
       return HttpResponse.json({ ...item.progress, applied: true })
+    }),
+    http.patch('*/api/books/:bookId', async ({ params, request }) => {
+      const item = find(params.bookId)
+      if (!item) return missing()
+      await delay(400)
+      const change = (await request.json()) as Partial<BookDetail>
+      if (change.series === null) change.series_index = null
+      edits.set(item.id, { ...edits.get(item.id), ...change })
+      return HttpResponse.json(full(Object.assign(item, change)))
+    }),
+    http.put('*/api/books/:bookId/cover', async ({ params, request }) => {
+      const item = find(params.bookId)
+      if (!item) return missing()
+      covers.set(item.id, await request.arrayBuffer())
+      item.cover_url = `/api/books/${item.id}/cover?v=${Date.now()}`
+      return HttpResponse.json(full(item))
+    }),
+    http.get('*/api/books/:bookId/enrich', async ({ request }) => {
+      await delay(900)
+      const search = new URL(request.url).searchParams
+      const title = search.get('title')
+      const isbn = search.get('isbn')
+      const found = title && !/scan|kosong/i.test(title)
+      return HttpResponse.json({
+        query: { isbn, title, author: search.get('author') },
+        candidates: found ? candidates(title) : [],
+      })
     }),
     http.get('*/api/books/:bookId/delete-impact', ({ params }) => {
       const item = find(params.bookId)
@@ -376,6 +452,8 @@ export function catalogHandlers() {
     }),
     http.get('*/api/books/:bookId/cover', ({ params }) => {
       const item = books.find(({ id }) => id === Number(params.bookId))
+      const replaced = covers.get(Number(params.bookId))
+      if (replaced) return new HttpResponse(replaced, { headers: { 'Content-Type': 'image/jpeg' } })
       if (!item || item.id === BROKEN_COVER) return new HttpResponse(null, { status: 404 })
       return new HttpResponse(cover(item), {
         headers: { 'Content-Type': 'image/svg+xml' },

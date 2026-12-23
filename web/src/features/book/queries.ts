@@ -1,11 +1,12 @@
 import { queryOptions, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
-import type { components } from '@/api/schema'
+import type { components, operations } from '@/api/schema'
 import { toast } from '@/components/toast'
 
 export type BookDetail = components['schemas']['BookDetail']
 export type ReadingStatus = components['schemas']['ReadingStatus']
+type BookUpdate = components['schemas']['BookUpdate']
 type Progress = components['schemas']['ReadingProgress']
 type ProgressChange =
   | { status: ReadingStatus }
@@ -102,4 +103,56 @@ export function useDeleteBook(bookId: number) {
     void refreshLists(client)
     void client.invalidateQueries({ queryKey: ['shelves'] })
   }
+}
+
+type EnrichQuery = operations['enrichBook']['parameters']['query']
+
+/** Tidak menulis apa pun; hasilnya hanya usulan untuk formulir. */
+export const enrichQuery = (id: number, query: EnrichQuery) =>
+  queryOptions({
+    queryKey: ['books', id, 'enrich', query],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET('/api/books/{bookId}/enrich', {
+          params: { path: { bookId: id }, query },
+          signal,
+        }),
+      ),
+    networkMode: 'always',
+    // Server sudah menunggu sampai 5 detik; mencoba lagi dilakukan user sendiri.
+    retry: false,
+    staleTime: 5 * 60 * SECOND,
+  })
+
+/** Sampul dulu, lalu metadata. `onCover` dipanggil begitu sampulnya tersimpan. */
+export function useSaveBook(bookId: number, onCover: () => void) {
+  const client = useQueryClient()
+  const { queryKey } = bookQuery(bookId)
+  async function show(book: BookDetail) {
+    await client.cancelQueries({ queryKey, exact: true })
+    client.setQueryData(queryKey, book)
+    void refreshLists(client)
+  }
+  return useMutation({
+    networkMode: 'always',
+    mutationFn: async ({ cover, changes }: { cover: Blob | null; changes: BookUpdate }) => {
+      if (cover) {
+        const book = await unwrap(
+          api.PUT('/api/books/{bookId}/cover', {
+            ...path(bookId),
+            headers: { 'Content-Type': 'image/jpeg' },
+            // Kontraknya menulis isi berkas sebagai string.
+            body: cover as unknown as string,
+            bodySerializer: (body) => body,
+          }),
+        )
+        await show(book)
+        onCover()
+      }
+      if (Object.keys(changes).length > 0)
+        await show(
+          await unwrap(api.PATCH('/api/books/{bookId}', { ...path(bookId), body: changes })),
+        )
+    },
+  })
 }
