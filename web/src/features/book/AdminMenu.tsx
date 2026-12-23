@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { Trash2 } from 'lucide-react'
+import { Pencil, Trash2 } from 'lucide-react'
 import { useState, type ReactElement } from 'react'
-import { useLocation, useNavigate } from 'react-router'
+import { Link, useLocation, useNavigate } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { TextField } from '@/components/TextField'
@@ -14,11 +14,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cameFromApp } from '@/lib/came-from-app'
+import { cameFromApp, fromApp } from '@/lib/came-from-app'
+import { editPath } from './book'
 import { matchesTitle, titleToType } from './confirm-title'
 import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
 
-/** Tindakan admin atas satu buku. "Edit" menyusul bersama halamannya (AB-028). */
+/** Tindakan admin atas satu buku. */
 export function AdminMenu({
   book,
   defaultOpen,
@@ -29,18 +30,37 @@ export function AdminMenu({
   children: ReactElement
 }) {
   const [deleting, setDeleting] = useState(false)
+  /** Dampaknya dihitung ulang setiap kali dialog dibuka; angka lama tidak ditampilkan dulu. */
+  const [attempt, setAttempt] = useState(0)
   return (
     <>
       <DropdownMenu defaultOpen={defaultOpen}>
         <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-44">
-          <DropdownMenuItem variant="destructive" onSelect={() => setDeleting(true)}>
+          <DropdownMenuItem asChild>
+            <Link to={editPath(book.id)} state={fromApp}>
+              <Pencil aria-hidden />
+              Edit buku
+            </Link>
+          </DropdownMenuItem>
+          <DropdownMenuItem
+            variant="destructive"
+            onSelect={() => {
+              setAttempt((old) => old + 1)
+              setDeleting(true)
+            }}
+          >
             <Trash2 aria-hidden />
             Hapus buku…
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <DeleteBookDialog book={book} open={deleting} onClose={() => setDeleting(false)} />
+      <DeleteBookDialog
+        book={book}
+        attempt={attempt}
+        open={deleting}
+        onClose={() => setDeleting(false)}
+      />
     </>
   )
 }
@@ -48,10 +68,12 @@ export function AdminMenu({
 /** Menampilkan dampaknya dulu; bila ada anotasi yang ikut hilang, awal judulnya harus diketik. */
 function DeleteBookDialog({
   book,
+  attempt,
   open,
   onClose,
 }: {
   book: BookDetail
+  attempt: number
   open: boolean
   onClose: () => void
 }) {
@@ -65,7 +87,7 @@ function DeleteBookDialog({
     isFetching,
     refetch,
   } = useQuery({
-    ...deleteImpactQuery(book.id),
+    ...deleteImpactQuery(book.id, attempt),
     enabled: open,
   })
   const mustType = impact !== undefined && impact.annotation_count > 0

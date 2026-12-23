@@ -17,6 +17,7 @@ import { openedFrom, originOf } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
 import { bookPath } from './book'
+import { languageName } from './language'
 import { bookQuery, type BookDetail } from './queries'
 import { DownloadButton, ReadButton, RestartButton, StatusControl } from './ReadingControls'
 
@@ -203,16 +204,6 @@ function Description({ text }: { text: string }) {
   )
 }
 
-const languages = new Intl.DisplayNames('id', { type: 'language', fallback: 'none' })
-
-function languageName(code: string): string | undefined {
-  try {
-    return languages.of(code)
-  } catch {
-    return undefined // bukan kode bahasa
-  }
-}
-
 const megabytes = new Intl.NumberFormat('id', { maximumFractionDigits: 1 })
 
 /** Hanya yang diketahui; tidak ada baris kosong. */
@@ -244,7 +235,7 @@ function Facts({ book }: { book: BookDetail }) {
     ],
     ['Terbit', book.published_year],
     ['Penerbit', book.publisher],
-    ['Bahasa', book.language && languageName(book.language)],
+    ['Bahasa', languageName(book.language)],
     ['ISBN', book.isbn],
     ['Ukuran PDF', `${megabytes.format(Math.max(0.1, book.file_size_bytes / 1024 / 1024))} MB`],
     ['Yang Anda tandai', marks.join(', ')],
