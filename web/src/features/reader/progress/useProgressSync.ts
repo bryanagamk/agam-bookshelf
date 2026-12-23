@@ -11,13 +11,15 @@ import { readServerClock, serverNow } from './serverClock'
 export const CHECK_INTERVAL = 5000
 
 const path = (bookId: number) => ({ params: { path: { bookId } } })
+/** Every answer tells the time, also when a book opens by sending what was queued. */
+async function timed<T extends { response: Response }>(call: Promise<T>): Promise<T> {
+  const startedAt = Date.now()
+  const answer = await call
+  readServerClock(answer.response, startedAt)
+  return answer
+}
 const load = (bookId: number, signal?: AbortSignal) =>
-  unwrap(
-    api.GET('/api/books/{bookId}/progress', { ...path(bookId), signal }).then((answer) => {
-      readServerClock(answer.response)
-      return answer
-    }),
-  )
+  unwrap(timed(api.GET('/api/books/{bookId}/progress', { ...path(bookId), signal })))
 
 /** The client checks the session, but not whose position this is: the account may have changed. */
 const isSignedIn = (client: QueryClient, userId: number) =>
@@ -27,7 +29,7 @@ async function save(client: QueryClient, userId: number, bookId: number, body: P
   if (!isSignedIn(client, userId)) {
     throw new ApiError({ status: 401, code: 'session_changed', message: 'Akun sudah berganti.' })
   }
-  return unwrap(api.PUT('/api/books/{bookId}/progress', { ...path(bookId), body }))
+  return unwrap(timed(api.PUT('/api/books/{bookId}/progress', { ...path(bookId), body })))
 }
 
 /** Sends a position left over from last time. Null when there is none or the server refuses it. */
@@ -56,6 +58,22 @@ export function useStoredProgress(userId: number, bookId: number) {
     networkMode: 'always',
     gcTime: 0,
     staleTime: Infinity,
+  })
+}
+
+/** The catalog and the detail page show the progress as well. */
+function showProgress(client: QueryClient) {
+  const isContinueReading = (key: readonly unknown[]) => key[1] === 'continue'
+  void client.invalidateQueries({
+    queryKey: ['books'],
+    predicate: ({ queryKey }) => !isContinueReading(queryKey),
+  })
+  // Now, although nobody may be looking at it: the catalog does not insert "Lanjutkan membaca" once
+  // it is shown, so it has to be there before.
+  void client.invalidateQueries({
+    queryKey: ['books'],
+    predicate: ({ queryKey }) => isContinueReading(queryKey),
+    refetchType: 'all',
   })
 }
 
@@ -130,8 +148,7 @@ export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: O
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('online', onOnline)
       sync.current = null
-      // The catalog and the detail page show the progress as well.
-      void current.stop().then(() => queryClient.invalidateQueries({ queryKey: ['books'] }))
+      void current.stop().then(() => showProgress(queryClient))
     }
   }, [queryClient, userId, bookId])
 

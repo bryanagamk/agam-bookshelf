@@ -111,6 +111,11 @@ export class ProgressSync {
       return null
     }
     const elsewhere = Date.parse(state.client_updated_at) > known
+    // From before what this device has written since.
+    if (Date.parse(state.client_updated_at) < this.#lastTime) {
+      this.retry()
+      return null
+    }
     // The same page: `handOver` has arrived.
     if (waiting && (elsewhere || state.page === waiting.page)) {
       this.#options.queue.remove(this.#options.bookId, waiting)

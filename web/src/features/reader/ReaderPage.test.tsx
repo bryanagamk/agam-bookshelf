@@ -12,6 +12,7 @@ import { server } from '@/mocks/node'
 import type { PdfReaderHandle } from './DocumentView'
 import type { PdfReaderProps } from './PdfReader'
 import { progressQueue } from './progress/queue'
+import { readServerClock } from './progress/serverClock'
 import { Component as ReaderPage } from './ReaderPage'
 
 /** `open`: the document is there; without it there is nothing to go to a page in. */
@@ -175,6 +176,44 @@ it('keeps the page of another device until the document is open, and does not ov
   await act(async () => void window.dispatchEvent(new Event('pagehide')))
   expect(beacon).not.toHaveBeenCalled()
   expect(requests).toEqual(['GET', 'GET'])
+})
+
+it('learns the time of the server also when it opens by sending what was queued', async () => {
+  const ahead = 3_600_000
+  const date = () => new Date(Date.now() - ahead).toUTCString()
+  server.use(
+    http.put('*/api/books/:id/progress', async ({ request }) => {
+      stored = { ...stored, ...((await request.json()) as object) }
+      return HttpResponse.json({ ...stored, applied: true }, { headers: { Date: date() } })
+    }),
+  )
+  const position = { page: 160, percentage: 50, client_updated_at: '2026-01-06T10:00:00Z' }
+  progressQueue(user.id).put(42, position)
+  renderPage()
+  await screen.findByText('Halaman awal 160')
+  act(() => props().onPageChange?.(161, 320))
+  await act(async () => void window.dispatchEvent(new Event('pagehide')))
+  const { client_updated_at: time } = JSON.parse(beacon.mock.lastCall![1]) as Record<string, string>
+  expect(Math.abs(Date.parse(time) - (Date.now() - ahead))).toBeLessThan(10_000)
+  readServerClock(new Response(null, { headers: { Date: new Date().toUTCString() } }), Date.now())
+})
+
+it('loads "Lanjutkan membaca" for the catalog once the last position is saved', async () => {
+  const { client, router } = renderPage()
+  await screen.findByText('Halaman awal 87')
+  const load = vi.fn(async () => {
+    requests.push('GET continue')
+    return { items: [] }
+  })
+  await client.fetchQuery({ queryKey: ['books', 'continue'], queryFn: load })
+  const list = vi.fn(async () => ({ items: [] }))
+  await client.fetchQuery({ queryKey: ['books', 'list'], queryFn: list })
+  act(() => props().onPageChange?.(88, 320))
+  await act(() => router.navigate('/'))
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+  expect(requests.slice(-2)).toEqual(['PUT 42 88', 'GET continue'])
+  expect(list).toHaveBeenCalledOnce() // only when it is shown again
+  expect(client.getQueryState(['books', 'list'])?.isInvalidated).toBe(true)
 })
 
 it('asks once, not for every time the tab is shown', async () => {
