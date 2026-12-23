@@ -63,8 +63,9 @@ func (c *Client) searchOpenLibrary(ctx context.Context, s search) ([]Candidate, 
 	if err := c.getJSON(ctx, base, "/search.json", params, nil, &resp); err != nil {
 		return nil, nil, err
 	}
-	if resp.Docs == nil {
-		return nil, nil, errors.New("unexpected response: no docs")
+	// The list itself is nil if the value is not an array.
+	if resp.Docs == nil || *resp.Docs == nil {
+		return nil, nil, errors.New("unexpected response: no list of docs")
 	}
 
 	var found []Candidate
