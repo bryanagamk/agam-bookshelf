@@ -4,6 +4,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
+	"github.com/bryanagamk/agam-bookshelf/internal/book"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/user"
 )
@@ -30,7 +31,7 @@ import (
 // JSON 404 (see server.go).
 func registerAPIRoutes(api chi.Router, d *app.Deps) {
 	// e.g. annotation.Register(api, d)
-	// e.g. book.Register(api, d)
+	book.Register(api, d)
 	catalog.Register(api, d)
 	user.Register(api, d)
 }
