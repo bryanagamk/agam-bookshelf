@@ -382,6 +382,16 @@ func TestPasswordChangedMeanwhile(t *testing.T) {
 	}
 }
 
+func TestCheckUser(t *testing.T) {
+	f := newFixture(t)
+	for id, want := range map[int64]error{0: ErrNoUser, 2: nil, 99: ErrNoUser} {
+		ctx := WithUser(context.Background(), User{ID: id, Role: RoleReader})
+		if err := f.db.Write(ctx, func(tx *sql.Tx) error { return CheckUser(ctx, tx) }); !errors.Is(err, want) {
+			t.Errorf("user %d: %v, want %v", id, err, want)
+		}
+	}
+}
+
 func TestCleanup(t *testing.T) {
 	f := newFixture(t)
 	f.login(t, "budi@example.com")
