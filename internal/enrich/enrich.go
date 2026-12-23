@@ -227,7 +227,7 @@ func selectCandidates(all []Candidate) []Candidate {
 	return kept
 }
 
-// getJSON fetches base+path. Errors do not contain the API key.
+// getJSON fetches base+path. Errors may quote what the provider sent.
 func (c *Client) getJSON(ctx context.Context, base, path string, params url.Values, header http.Header, v any) error {
 	u := strings.TrimRight(base, "/") + path
 	if len(params) > 0 {

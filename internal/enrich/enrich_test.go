@@ -371,16 +371,36 @@ func TestGoogleKeyIsNotLeaked(t *testing.T) {
 	echo := func(w http.ResponseWriter, r *http.Request) {
 		reply(400, `{"error":{"message":"API key not valid: `+r.Header.Get("X-Goog-Api-Key")+`"}}`)(w, r)
 	}
+	redirect := func(target string) http.HandlerFunc {
+		return func(w http.ResponseWriter, _ *http.Request) {
+			w.Header().Set("Location", strings.ReplaceAll(target, "KEY", key))
+			w.WriteHeader(http.StatusFound)
+		}
+	}
 	other := newProvider(t, echo)
 	for name, tt := range map[string]struct {
 		key config.Secret
 		gb  http.HandlerFunc
 	}{
-		"rejected":       {key, echo},
-		"not JSON":       {key, reply(200, key)},
-		"closed":         {key, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }},
-		"timeout":        {key, hang},
-		"redirect":       {key, http.RedirectHandler(other.URL+"/x", http.StatusFound).ServeHTTP},
+		"rejected":                 {key, echo},
+		"not JSON":                 {key, reply(200, key)},
+		"closed":                   {key, func(http.ResponseWriter, *http.Request) { panic(http.ErrAbortHandler) }},
+		"timeout":                  {key, hang},
+		"redirect":                 {key, http.RedirectHandler(other.URL+"/x", http.StatusFound).ServeHTTP},
+		"key in the redirect path": {key, redirect("http://other.example/KEY?key=KEY")},
+		"key as redirect user":     {key, redirect("http://KEY@other.example/")},
+		"key as redirect password": {key, redirect("http://u:KEY@other.example/")},
+		"key as redirect host":     {key, redirect("http://KEY.example/")},
+		"key in a broken redirect": {key, redirect("http://%zz/KEY")},
+		"redirect loop with key":   {key, redirect("/KEY")},
+		"malformed response": {key, func(w http.ResponseWriter, _ *http.Request) {
+			conn, _, err := http.NewResponseController(w).Hijack()
+			if err == nil {
+				_, _ = conn.Write([]byte(key + "\r\n\r\n"))
+				_ = conn.Close()
+			}
+		}},
+		"escaped key":    {key + "/+", redirect("http://other.example/?k=" + url.QueryEscape(key+"/+"))},
 		"invalid header": {key + "\n" + key, echo},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -393,7 +413,7 @@ func TestGoogleKeyIsNotLeaked(t *testing.T) {
 			var log bytes.Buffer
 			slog.New(slog.NewJSONHandler(&log, nil)).Info("x", "err", err, "client", c)
 			out := fmt.Sprintf("%v %+v %+v %#v", err, err, c, c) + log.String()
-			for _, r := range gb.requests() {
+			for _, r := range gb.requests()[:min(1, len(gb.requests()))] { // later ones follow its redirect
 				out += r.URL.String()
 			}
 			if strings.Contains(out, "s3cr3t") {

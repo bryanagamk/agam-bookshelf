@@ -88,7 +88,7 @@ func (c *Client) queryGoogleBooks(ctx context.Context, q, isbn string, needISBN 
 	}
 	base := orDefault(c.GoogleBooksURL, "https://www.googleapis.com")
 	if err := c.getJSON(ctx, base, "/books/v1/volumes", params, header, &resp); err != nil {
-		return nil, err
+		return nil, c.redact(err)
 	}
 	if resp.TotalItems == nil && resp.Items == nil {
 		return nil, errors.New("unexpected response: no items")
@@ -129,6 +129,22 @@ func (c *Client) queryGoogleBooks(ctx context.Context, q, isbn string, needISBN 
 		found = append(found, cand)
 	}
 	return found, nil
+}
+
+// redact removes the API key from an error. We never put it there, but errors
+// quote redirect targets and malformed responses, which could echo it. The
+// original error is dropped then, so that it cannot be unwrapped.
+func (c *Client) redact(err error) error {
+	key := c.GoogleAPIKey.Reveal()
+	text := err.Error()
+	clean := text
+	for _, s := range []string{key, url.QueryEscape(key), url.PathEscape(key)} {
+		clean = strings.ReplaceAll(clean, s, c.GoogleAPIKey.String())
+	}
+	if clean == text {
+		return err
+	}
+	return errors.New(clean)
 }
 
 // googleCover accepts only Google's cover host. The API returns http URLs, but
