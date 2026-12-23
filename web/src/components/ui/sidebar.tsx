@@ -6,12 +6,11 @@ import { Slot } from "radix-ui"
 
 import { useIsMobile } from "@/lib/use-media-query"
 import { Button } from "@/components/ui/button"
-import {
-  Tooltip,
-  TooltipContent,
-  TooltipProvider,
-  TooltipTrigger,
-} from "@/components/ui/tooltip"
+import { deferTooltip } from "@/components/deferred"
+
+const SidebarTooltip = deferTooltip(
+  async () => (await import("@/components/ui/sidebar-tooltip")).SidebarTooltip
+)
 
 const SIDEBAR_WIDTH = "15.5rem"
 const SIDEBAR_KEYBOARD_SHORTCUT = "b"
@@ -76,7 +75,6 @@ function SidebarProvider({
 
   return (
     <SidebarContext.Provider value={contextValue}>
-      <TooltipProvider delayDuration={0}>
         <div
           data-slot="sidebar-wrapper"
           style={
@@ -93,7 +91,6 @@ function SidebarProvider({
         >
           {children}
         </div>
-      </TooltipProvider>
     </SidebarContext.Provider>
   )
 }
@@ -384,7 +381,7 @@ function SidebarMenuButton({
 }: React.ComponentProps<"button"> & {
   asChild?: boolean
   isActive?: boolean
-  tooltip?: string | React.ComponentProps<typeof TooltipContent>
+  tooltip?: string
 } & VariantProps<typeof sidebarMenuButtonVariants>) {
   const Comp = asChild ? Slot.Root : "button"
   const { isMobile, state } = useSidebar()
@@ -404,22 +401,10 @@ function SidebarMenuButton({
     return button
   }
 
-  if (typeof tooltip === "string") {
-    tooltip = {
-      children: tooltip,
-    }
-  }
-
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
-      <TooltipContent
-        side="right"
-        align="center"
-        hidden={state !== "collapsed" || isMobile}
-        {...tooltip}
-      />
-    </Tooltip>
+    <SidebarTooltip label={tooltip} hidden={state !== "collapsed" || isMobile}>
+      {button}
+    </SidebarTooltip>
   )
 }
 

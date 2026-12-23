@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookX, CloudAlert, FolderPlus } from 'lucide-react'
-import { lazy, Suspense, useState, type ReactNode } from 'react'
+import { BookX, CloudAlert, Ellipsis, FolderPlus } from 'lucide-react'
+import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
 import { BookCover } from '@/components/BookCover'
+import { deferMenu } from '@/components/deferred'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
@@ -20,7 +21,10 @@ import { bookQuery, type BookDetail } from './queries'
 import { DownloadButton, ReadButton, RestartButton, StatusControl } from './ReadingControls'
 
 /** Pembaca biasa tidak pernah membutuhkannya. */
-const AdminMenu = lazy(() => import('./AdminMenu'))
+const AdminMenu = deferMenu(async () => (await import('./AdminMenu')).AdminMenu, {
+  className: 'w-44',
+  align: 'end',
+})
 
 const LAYOUT =
   'grid gap-x-12 gap-y-7 md:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]'
@@ -105,9 +109,16 @@ function Detail({ book }: { book: BookDetail }) {
                 </ShelfMenu>
                 <DownloadButton book={book} />
                 {isAdmin && (
-                  <Suspense fallback={<Skeleton className="size-12 rounded-full dense:size-11" />}>
-                    <AdminMenu book={book} />
-                  </Suspense>
+                  <AdminMenu book={book}>
+                    <Button
+                      variant="secondary"
+                      size="icon"
+                      className="size-12 rounded-full dense:size-11"
+                      aria-label="Kelola buku"
+                    >
+                      <Ellipsis aria-hidden className="size-5" />
+                    </Button>
+                  </AdminMenu>
                 )}
               </div>
             </div>
