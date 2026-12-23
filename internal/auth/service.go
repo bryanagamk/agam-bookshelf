@@ -46,7 +46,8 @@ type Service struct {
 	log     *slog.Logger
 	now     func() time.Time
 	hasher  *hasher
-	limiter *limiter
+	logins  *limiter[netip.Prefix] // by clientKey
+	changes *limiter[int64]        // password changes, by user id
 
 	basicMu sync.Mutex
 	basic   map[int64]basicEntry // by user id
@@ -58,7 +59,8 @@ func New(database *db.DB, secret config.Secret, log *slog.Logger) *Service {
 		db: database, secret: []byte(secret.Reveal()), log: log, now: time.Now,
 		hasher: newHasher(), basic: map[int64]basicEntry{},
 	}
-	s.limiter = newLimiter(func() time.Time { return s.now() })
+	clock := func() time.Time { return s.now() }
+	s.logins, s.changes = newLimiter[netip.Prefix](clock), newLimiter[int64](clock)
 	return s
 }
 
@@ -75,12 +77,12 @@ type account struct {
 }
 
 // CheckLock returns a *LockedError while logins from ip are locked.
-func (s *Service) CheckLock(ip netip.Addr) error { return s.limiter.locked(ip) }
+func (s *Service) CheckLock(ip netip.Addr) error { return s.logins.locked(clientKey(ip)) }
 
 // check verifies an email and password under the login lock of ip. trusted may
 // accept a known account without the slow password check; it may be nil.
 func (s *Service) check(ctx context.Context, ip netip.Addr, email, password string, trusted func(account) bool) (account, error) {
-	done, err := s.limiter.begin(ctx, ip)
+	done, err := s.logins.begin(ctx, clientKey(ip))
 	if err != nil {
 		return account{}, err
 	}
@@ -171,8 +173,16 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 	if !ok {
 		return ErrNoUser
 	}
+	// One change per user at a time: many requests of one user must not fill the
+	// queue for hashing, where all logins wait. Wrong passwords are not counted
+	// (done(true)), because the API has no 429 for this operation.
+	done, err := s.changes.begin(ctx, u.ID)
+	if err != nil {
+		return err
+	}
+	defer done(false)
 	var oldHash string
-	err := s.db.Read().QueryRowContext(ctx, "SELECT password_hash FROM users WHERE id = ?", u.ID).Scan(&oldHash)
+	err = s.db.Read().QueryRowContext(ctx, "SELECT password_hash FROM users WHERE id = ?", u.ID).Scan(&oldHash)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ErrNoUser
 	}
@@ -254,6 +264,7 @@ func (s *Service) Authenticate(next http.Handler) http.Handler {
 		}
 		if renewed := now.Add(sessionTTL); renewed.Sub(expires) >= renewInterval {
 			switch extended, err := s.extend(ctx, id, expires, renewed); {
+			case err != nil && ctx.Err() != nil: // the client has gone
 			case err != nil:
 				// The session is still valid; the next request tries again.
 				s.log.WarnContext(ctx, "cannot extend session", "err", err)
@@ -291,7 +302,9 @@ func (s *Service) StartCleanup(ctx context.Context) (stop func()) {
 		ticker := time.NewTicker(cleanupInterval)
 		defer ticker.Stop()
 		for {
-			if err := s.deleteExpired(ctx); err != nil && ctx.Err() == nil {
+			// stop waits for this short query instead of interrupting it: the
+			// database could then not always remove its WAL file when it closes.
+			if err := s.deleteExpired(context.WithoutCancel(ctx)); err != nil {
 				s.log.ErrorContext(ctx, "cannot delete expired sessions", "err", err)
 			}
 			select {

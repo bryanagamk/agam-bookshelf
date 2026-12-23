@@ -283,6 +283,88 @@ func TestChangePassword(t *testing.T) {
 	}
 }
 
+// Requests to change the password of one user take one place in the queue for
+// hashing, so that the logins of others do not wait for all of them.
+func TestPasswordChangesDoNotBlockLogins(t *testing.T) {
+	f := newFixture(t)
+	ctx, _ := f.get(f.login(t, "budi@example.com"))
+	derive := f.hasher.derive
+	hashing, resume := make(chan struct{}), make(chan struct{})
+	f.hasher.derive = func(password, salt []byte, time, memory uint32, threads uint8, n uint32) []byte {
+		hashing <- struct{}{}
+		<-resume
+		return derive(password, salt, time, memory, threads, n)
+	}
+	const n = 50
+	changeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	changes := make(chan error, n)
+	for range n {
+		go func() { changes <- f.ChangePassword(changeCtx, "wrong", "password-2") }()
+	}
+	<-hashing // the first change
+	waiting := func(want int) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
+			f.changes.mu.Lock()
+			users := f.changes.clients[2].users
+			f.changes.mu.Unlock()
+			if users == want {
+				return
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("%d changes running or waiting, want %d", users, want)
+			}
+		}
+	}
+	waiting(n)
+
+	login := make(chan error, 1)
+	go func() {
+		_, _, err := f.Login(context.Background(), testIP, "admin@example.com", "password-1")
+		login <- err
+	}()
+	// At most one more change may come before the login.
+	hashes := 0
+	for done := false; !done; {
+		resume <- struct{}{}
+		select {
+		case err := <-login:
+			if err != nil {
+				t.Fatal(err)
+			}
+			done = true
+		case <-hashing:
+			hashes++
+		case <-time.After(5 * time.Second):
+			t.Fatal("nothing happens")
+		}
+		if hashes > 5 {
+			t.Fatal("the login waits for all password changes")
+		}
+	}
+
+	// Requests that give up leave no turn taken behind.
+	cancel()
+	go func() {
+		for {
+			select {
+			case <-hashing:
+			case resume <- struct{}{}:
+			case <-t.Context().Done():
+				return
+			}
+		}
+	}()
+	for range n {
+		<-changes
+	}
+	waiting(0)
+	if err := f.ChangePassword(ctx, "password-1", "password-2"); err != nil {
+		t.Errorf("after the flood: %v", err)
+	}
+}
+
 // The slow hash runs outside the transaction, so the password can change
 // between the check and the write.
 func TestPasswordChangedMeanwhile(t *testing.T) {
@@ -350,6 +432,27 @@ func TestDatabaseErrors(t *testing.T) {
 	}
 	if err := f.deleteExpired(context.Background()); err == nil {
 		t.Error("cleanup succeeded")
+	}
+}
+
+// Clients that disconnect are normal and not errors.
+func TestClientGoneIsNotAnError(t *testing.T) {
+	f := newFixture(t)
+	c := f.login(t, "budi@example.com")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/", nil)
+	r.AddCookie(c)
+	r.SetBasicAuth("budi@example.com", "password-1")
+	for _, middleware := range []func(http.Handler) http.Handler{f.Authenticate, f.BasicAuth} {
+		rec := httptest.NewRecorder()
+		middleware(http.NotFoundHandler()).ServeHTTP(rec, r)
+		if rec.Code != 499 {
+			t.Errorf("status %d, want 499", rec.Code)
+		}
+	}
+	if log := f.log.String(); strings.Contains(log, "ERROR") || strings.Contains(log, "WARN") {
+		t.Errorf("log: %s", log)
 	}
 }
 
