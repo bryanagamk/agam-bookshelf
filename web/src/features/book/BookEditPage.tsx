@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookSearch, BookX, CloudAlert, ImageUp, Undo2 } from 'lucide-react'
+import { BookSearch, BookX, ChevronDown, CloudAlert, ImageUp, Undo2 } from 'lucide-react'
 import { lazy, Suspense, useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
 import {
   Link,
@@ -13,7 +13,6 @@ import { ApiError, errorMessage } from '@/api/errors'
 import { LOGIN_PATH } from '@/app/session'
 import { BackLink } from '@/components/BackLink'
 import { BookCover } from '@/components/BookCover'
-import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { FormError } from '@/components/FormError'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
@@ -22,13 +21,6 @@ import { TextField } from '@/components/TextField'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import { Field, FieldError, FieldLabel } from '@/components/ui/field'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { serverFieldErrors } from '@/features/auth/account-fields'
@@ -47,6 +39,11 @@ import { NameField, NamesField } from './edit/NameFields'
 import { languageOptions } from './language'
 import { bookQuery, useSaveBook, type BookDetail } from './queries'
 
+/** Tidak dibutuhkan untuk tampilan pertama, jadi dimuat setelahnya. */
+const loadConfirm = () => import('@/components/ConfirmDialog')
+const ConfirmDialog = lazy(() =>
+  loadConfirm().then(({ ConfirmDialog }) => ({ default: ConfirmDialog })),
+)
 const FetchInfoDialog = lazy(() => import('./edit/FetchInfoDialog'))
 
 export function Component() {
@@ -91,6 +88,8 @@ function EditForm({ book }: { book: BookDetail }) {
   const [errors, setErrors] = useState<FieldErrors>({})
   const [cover, setCover] = useState<NewCover | null>(null)
   const [fetching, setFetching] = useState<boolean | null>(null)
+  /** Banyaknya isian yang baru saja diganti dari hasil pencarian. */
+  const [applied, setApplied] = useState(0)
   const form = useRef<HTMLFormElement>(null)
   const mayLeave = useRef(false)
   const save = useSaveBook(book.id, () => setCover(null))
@@ -103,10 +102,17 @@ function EditForm({ book }: { book: BookDetail }) {
     form.current?.querySelector<HTMLElement>('[aria-invalid=true]')?.focus()
   }, [errors])
 
+  const [asked, setAsked] = useState(false)
+  useEffect(() => {
+    // Gagal di sini tidak apa-apa: dicoba lagi saat dibutuhkan.
+    loadConfirm().catch(() => {})
+  }, [])
   const blocker = useBlocker(
     // Sesi yang habis tetap boleh membuka halaman login.
     ({ nextLocation }) => isDirty && !mayLeave.current && nextLocation.pathname !== LOGIN_PATH,
   )
+  // Tetap terpasang setelah pertama kali, supaya animasi menutupnya utuh.
+  if (blocker.state === 'blocked' && !asked) setAsked(true)
   useBeforeUnload((event) => {
     if (isDirty) event.preventDefault()
   })
@@ -156,6 +162,12 @@ function EditForm({ book }: { book: BookDetail }) {
           </Button>
         }
       />
+      <p
+        role="status"
+        className="mb-6 rounded-lg bg-primary-soft px-3 py-2.5 text-sm font-medium empty:hidden"
+      >
+        {applied > 0 && `${applied} isian diganti dari hasil pencarian. Periksa, lalu simpan.`}
+      </p>
       <form
         ref={form}
         noValidate
@@ -251,25 +263,29 @@ function EditForm({ book }: { book: BookDetail }) {
             onApply={(change) => {
               setValues((old) => ({ ...old, ...change }))
               setErrors({})
-              toast.info(`${Object.keys(change).length} isian diganti. Periksa, lalu simpan.`)
+              setApplied(Object.keys(change).length)
             }}
           />
         </Suspense>
       )}
-      <ConfirmDialog
-        open={blocker.state === 'blocked'}
-        // Setelah "Buang", reset akan menahan lagi navigasi yang sedang berjalan.
-        onClose={() => !mayLeave.current && blocker.reset?.()}
-        title="Buang perubahan?"
-        description="Perubahan pada buku ini belum disimpan."
-        confirmLabel="Buang"
-        cancelLabel="Lanjut mengedit"
-        destructive
-        onConfirm={() => {
-          mayLeave.current = true
-          blocker.proceed?.()
-        }}
-      />
+      {asked && (
+        <Suspense>
+          <ConfirmDialog
+            open={blocker.state === 'blocked'}
+            // Setelah "Buang", reset akan menahan lagi navigasi yang sedang berjalan.
+            onClose={() => !mayLeave.current && blocker.reset?.()}
+            title="Buang perubahan?"
+            description="Perubahan pada buku ini belum disimpan."
+            confirmLabel="Buang"
+            cancelLabel="Lanjut mengedit"
+            destructive
+            onConfirm={() => {
+              mayLeave.current = true
+              blocker.proceed?.()
+            }}
+          />
+        </Suspense>
+      )}
     </>
   )
 }
@@ -366,18 +382,26 @@ function LanguageField({
   return (
     <Field data-invalid={error ? true : undefined}>
       <FieldLabel htmlFor={id}>Bahasa</FieldLabel>
-      <Select value={value} onValueChange={onChange}>
-        <SelectTrigger id={id} className="w-full" aria-invalid={error ? true : undefined}>
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
+      {/* Bawaan browser: ringan, dan di ponsel memakai pemilih milik sistem. */}
+      <div className="relative">
+        <select
+          id={id}
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          aria-invalid={error ? true : undefined}
+          className="h-11 w-full appearance-none rounded-lg border border-input bg-field pr-9 pl-3 text-base shadow-xs aria-invalid:border-destructive dense:h-9 dense:text-sm"
+        >
           {options.map(({ code, name }) => (
-            <SelectItem key={code} value={code}>
+            <option key={code} value={code}>
               {name}
-            </SelectItem>
+            </option>
           ))}
-        </SelectContent>
-      </Select>
+        </select>
+        <ChevronDown
+          aria-hidden
+          className="pointer-events-none absolute top-1/2 right-3 size-4 -translate-y-1/2 text-muted-foreground"
+        />
+      </div>
       {error && <FieldError>{error}</FieldError>}
     </Field>
   )

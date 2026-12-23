@@ -42,7 +42,14 @@ export default function FetchInfoDialog({
 }) {
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent className="sm:max-w-xl">
+      <DialogContent
+        className="sm:max-w-xl"
+        // Isiannya sudah terisi; di ponsel, papan ketik akan menutupi hasilnya.
+        onOpenAutoFocus={(event) => {
+          event.preventDefault()
+          ;(event.currentTarget as HTMLElement).focus()
+        }}
+      >
         <Content bookId={bookId} values={values} onClose={onClose} onApply={onApply} />
       </DialogContent>
     </Dialog>
@@ -95,8 +102,7 @@ function Content({
       <DialogHeader>
         <DialogTitle>Cari info buku</DialogTitle>
         <DialogDescription>
-          Dari Open Library dan Google Books. Pilih buku yang sama persis, lalu pilih isian yang
-          ingin dipakai.
+          Pilih buku yang sama persis, lalu pilih isian yang ingin dipakai.
         </DialogDescription>
       </DialogHeader>
       <DialogBody>

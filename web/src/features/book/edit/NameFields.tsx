@@ -191,7 +191,7 @@ export function NamesField({
             <li key={name} className="max-w-full">
               <Button
                 variant="secondary"
-                className="h-auto max-w-full rounded-full py-1.5 pr-3 pl-4 text-left whitespace-normal"
+                className="h-auto min-h-11 max-w-full rounded-full py-1.5 pr-3 pl-4 dense:min-h-8 text-left whitespace-normal"
                 aria-label={`Hapus ${itemLabel} ${name}`}
                 onClick={() => {
                   onChange(names.filter((other) => other !== name))
