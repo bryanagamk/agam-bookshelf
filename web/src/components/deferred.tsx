@@ -16,6 +16,8 @@ interface TriggerProps {
   /** Tombol atau tautan pembukanya, untuk `<…Trigger asChild>`. */
   children: ReactElement
   defaultOpen?: boolean
+  /** Mengganti `align` bawaan menunya. */
+  align?: MenuLook['align']
 }
 
 /** Jarak terjauh antara jari diangkat dan `click`-nya. */
@@ -124,7 +126,12 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
           {props.children}
         </StandInTrigger>
         {look && pressed && !Loaded && (
-          <MenuPlaceholder trigger={element} look={look} onCancel={cancel} />
+          <MenuPlaceholder
+            trigger={element}
+            className={look.className}
+            align={props.align ?? look.align}
+            onCancel={cancel}
+          />
         )}
         {Loaded && !held && (
           <Loaded {...props} defaultOpen={pressed}>

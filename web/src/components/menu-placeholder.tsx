@@ -8,7 +8,7 @@ import { cn } from '@/lib/utils'
 export interface MenuLook {
   /** Lebar menunya. */
   className: string
-  align: 'start' | 'end'
+  align: 'start' | 'center' | 'end'
 }
 
 const GAP = 4
@@ -17,11 +17,13 @@ const MARGIN = 8
 /** Tempat menu yang kodenya masih dimuat (lihat deferred.tsx). Fokus tetap di tombolnya. */
 export function MenuPlaceholder({
   trigger,
-  look,
+  className,
+  align,
   onCancel,
 }: {
   trigger: RefObject<HTMLElement | null>
-  look: MenuLook
+  className: string
+  align: MenuLook['align']
   onCancel: () => void
 }) {
   const container = usePortalContainer()
@@ -31,11 +33,15 @@ export function MenuPlaceholder({
     if (!trigger.current || !box.current) return
     const button = trigger.current.getBoundingClientRect()
     const { offsetWidth: width, offsetHeight: height, style } = box.current
-    const left = look.align === 'start' ? button.left : button.right - width
+    const left = {
+      start: button.left,
+      center: button.left + (button.width - width) / 2,
+      end: button.right - width,
+    }[align]
     style.left = `${Math.max(MARGIN, Math.min(left, window.innerWidth - width - MARGIN))}px`
     const fits = button.bottom + GAP + height + MARGIN <= window.innerHeight
     style.top = `${fits ? button.bottom + GAP : button.top - GAP - height}px`
-  }, [trigger, look])
+  }, [trigger, align])
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -62,7 +68,7 @@ export function MenuPlaceholder({
       // Tertunda, supaya tidak berkedip bila menunya segera tiba.
       className={cn(
         'fixed z-50 animate-in rounded-xl border bg-popover p-1 shadow-md delay-150 fill-mode-backwards fade-in-0',
-        look.className,
+        className,
       )}
     >
       <SkeletonGroup label="Memuat menu…" className="grid gap-5 px-2.5 py-3.5">
