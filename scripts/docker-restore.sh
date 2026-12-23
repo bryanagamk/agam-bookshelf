@@ -78,6 +78,16 @@ same_data() {
 	got=$(data check) || fail "$1: the restored database is damaged"
 	[ "$got" = "$want" ] || fail "$1: data differs: want $want, got $got"
 }
+# wait_uploaded BUCKET: until something was uploaded. Litestream does not upload
+# the rest at a stop within its first second (docs/runbook.md, §1).
+wait_uploaded() {
+	for _ in $(seq 50); do
+		files=$(docker exec "$s3" find "/srv/s3/$1" -name '*.ltx')
+		[ -z "$files" ] || return 0
+		sleep 0.2
+	done
+	fail "nothing was uploaded to $1"
+}
 no_database() {
 	files=$(docker run --rm --mount "$mount" --entrypoint /bin/ls "$image" -A /data)
 	! grep -qx library.db <<<"$files" || fail "$1: left a database behind: $files"
@@ -93,6 +103,7 @@ has_log "$c" "NEW EMPTY database" || fail "no warning about the empty replica"
 pass "empty replica: a new installation starts, with a warning"
 
 # --- 2. clean stop, container and volume gone ---
+wait_uploaded smoke-db
 data write 200
 want=$(data check)
 stop_cleanly "$c"
@@ -148,5 +159,50 @@ docker start "$c" >/dev/null
 wait_healthy "$c"
 same_data "start after an interrupted restore"
 pass "SIGTERM during the restore: stops at once, the next start restores everything"
+
+stop_cleanly "$c"
+
+# --- 7. started with the wrong bucket, then only the variable is corrected ---
+docker exec "$s3" mkdir /srv/s3/other-db /srv/s3/new-db
+new_volume wrong
+app wrong -e LITESTREAM_BUCKET=other-db
+wait_healthy "$c"
+wait_uploaded other-db
+stop_cleanly "$c"
+docker start "$c" >/dev/null
+wait_healthy "$c" # the same bucket again is fine
+stop_cleanly "$c"
+app corrected
+exits_with_error "$c" "belongs to another bucket"
+# docs/runbook.md: set the empty database aside, then start.
+docker run --rm --mount "$mount" --entrypoint /bin/sh "$image" \
+	-c 'mkdir /data/old && mv /data/library.db* /data/.library.db-litestream /data/.backup-target /data/old/'
+docker start "$c" >/dev/null
+wait_healthy "$c"
+same_data "after the wrong bucket"
+pass "empty database of a wrong bucket: does not overwrite the backup, which is restored afterwards"
+stop_cleanly "$c"
+
+# --- 8. moving to a new, empty bucket needs no extra step ---
+app moved -e LITESTREAM_BUCKET=new-db
+wait_healthy "$c"
+wait_uploaded new-db
+stop_cleanly "$c"
+docker rm "$id-wrong" "$id-corrected" >/dev/null # they use the volume, too
+destroy "$c"
+new_volume moved
+app moved2 -e LITESTREAM_BUCKET=new-db
+wait_healthy "$c"
+same_data "after moving to a new bucket"
+pass "new empty bucket: the database is backed up there"
+stop_cleanly "$c"
+
+# --- 9. the replica has files but no snapshot, e.g. after an R2 lifecycle rule ---
+docker exec "$s3" rm -r /srv/s3/smoke-db/db/0009
+new_volume nosnapshot
+app nosnapshot
+exits_with_error "$c" "no snapshot to restore from"
+no_database "no snapshot"
+pass "replica without a snapshot: refuses to start, no database created"
 
 echo "PASS: $image"

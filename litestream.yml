@@ -2,15 +2,16 @@
 # Litestream at startup; entrypoint.sh checks that they are set.
 # What the numbers mean for data loss and restores: docs/runbook.md.
 
-# A full copy every day, kept for 7 days together with the changes in between.
+# A full copy every day, kept for this long together with the changes in between.
 # That is how far back `litestream restore -timestamp` can go.
 snapshot:
   interval: 24h
   retention: 168h
 
 # The server needs up to 9 s to stop (cmd/server), then the last changes are
-# uploaded. Give up on an unreachable bucket after 10 s, so that everything ends
-# within a 20 s grace period. The changes stay on the volume for the next start.
+# uploaded. Give up on an unreachable bucket after 10 s; the changes stay on the
+# volume for the next start. Stopping took 21.4 s in the worst case measured
+# (connection refused), so the container needs a grace period of 30 s.
 shutdown-sync-timeout: 10s
 
 dbs:

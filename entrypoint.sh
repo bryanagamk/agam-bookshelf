@@ -4,7 +4,8 @@
 #   1. As root: give /data to the unprivileged user, then drop to it.
 #   2. Refuse to start unless the backup (LITESTREAM_*, R2 keys) is configured.
 #   3. Restore the database from the replica if it is missing.
-#   4. Run the server under `litestream replicate`. This is an `exec`, so PID 1 is
+#   4. Refuse to upload a database made for another bucket over an existing backup.
+#   5. Run the server under `litestream replicate`. This is an `exec`, so PID 1 is
 #      litestream, which forwards SIGTERM to the server and waits for it.
 set -eu
 
@@ -20,10 +21,20 @@ die() { log "ERROR: $*"; exit 1; }
 # only runs the handler between commands, or during `wait`.
 stop() {
 	log "stopped by a signal before the server was started"
-	[ -z "${restore_pid:-}" ] || kill "$restore_pid" 2>/dev/null || true
+	[ -z "${child:-}" ] || kill "$child" 2>/dev/null || true
 	exit 143
 }
 trap stop TERM INT
+
+# run COMMAND...: like COMMAND, but a signal interrupts it (see above).
+run() {
+	"$@" &
+	child=$!
+	status=0
+	wait "$child" || status=$?
+	child=
+	return "$status"
+}
 
 if [ "$(id -u)" = 0 ]; then
 	# Railway (and `docker run -v` with an existing volume) mounts /data owned by
@@ -52,6 +63,20 @@ missing=
 [ -n "${R2_SECRET_ACCESS_KEY:-}" ] || missing="$missing R2_SECRET_ACCESS_KEY"
 [ -z "$missing" ] || die "database backup is not configured, refusing to start; missing:$missing"
 
+# replica_has_files: is there anything below db/ in the bucket, usable or not?
+replica_has_files() {
+	list=$(mktemp)
+	run litestream ltx -level all -config "$LITESTREAM_CONFIG_FILE" "$DB_PATH" >"$list" \
+		|| die "cannot list the backup in bucket $LITESTREAM_BUCKET (see docs/runbook.md)"
+	files=$(tail -n +2 "$list" | wc -l) # without the header
+	rm -f "$list"
+	[ "$files" -gt 0 ]
+}
+
+# The bucket that the database on the volume belongs to.
+target_file=$db_dir/.backup-target
+target="$LITESTREAM_ENDPOINT $LITESTREAM_BUCKET"
+
 # -s: an empty file is not a database either, e.g. left by a full volume.
 if [ ! -s "$DB_PATH" ]; then
 	log "no database at $DB_PATH, restoring from the replica if there is one"
@@ -59,18 +84,26 @@ if [ ! -s "$DB_PATH" ]; then
 	# the container: starting with a new empty database would hide the real backup.
 	# Litestream writes to $DB_PATH.tmp and renames it when it is complete and has
 	# passed the check, so an interrupted restore starts over next time.
-	litestream restore -if-replica-exists -integrity-check quick \
-		-config "$LITESTREAM_CONFIG_FILE" "$DB_PATH" &
-	restore_pid=$!
-	wait "$restore_pid" || die "restore failed; not starting with an empty database (see docs/runbook.md)"
-	restore_pid=
+	run litestream restore -if-replica-exists -integrity-check quick -config "$LITESTREAM_CONFIG_FILE" "$DB_PATH" \
+		|| die "restore failed; not starting with an empty database (see docs/runbook.md)"
 	if [ -s "$DB_PATH" ]; then
 		log "database restored from the replica"
+	elif replica_has_files; then
+		# Litestream calls a replica without a snapshot empty as well.
+		die "bucket $LITESTREAM_BUCKET has backup files, but no snapshot to restore from;" \
+			"not starting with an empty database (see docs/runbook.md)"
 	else
 		# Right for a new installation only. The same happens with the wrong bucket.
 		log "WARNING: bucket $LITESTREAM_BUCKET has no backup, starting with a NEW EMPTY database"
 	fi
+elif [ -s "$target_file" ] && [ "$(cat "$target_file")" != "$target" ] && replica_has_files; then
+	# Typically: started with the wrong bucket, which made an empty database, and
+	# then corrected the variable. Litestream would upload that empty database as
+	# the newest state of the real backup.
+	die "the database on the volume belongs to another bucket ($(cat "$target_file")) and $target already has a backup;" \
+		"not overwriting it (see docs/runbook.md)"
 fi
+[ "$(cat "$target_file" 2>/dev/null)" = "$target" ] || echo "$target" >"$target_file" || die "cannot write $target_file"
 
 log "database backup is on (bucket: $LITESTREAM_BUCKET)"
 exec litestream replicate -config "$LITESTREAM_CONFIG_FILE" -exec "$SERVER"
