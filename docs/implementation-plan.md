@@ -738,3 +738,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Gate 2 (keputusan pemilik 2026-12-23) | Berhenti setelah Wave 2. Pemilik mencoba deploy ke Railway dengan R2 dan Google Books sebelum Wave 3 dimulai. |
 | AB-035, AB-038 (dari AB-034) | `AnnotationRows.tsx` bisa dipakai ulang di AB-035. `e2e/reader/public-layer.mjs` butuh satu akun admin dan satu akun biasa; lihat `e2e/reader/README.md`. |
 | AB-039 (dari panduan deploy) | IP klien di Railway belum terbukti: wajib lulus "Uji kunci login" di panduan. Branch `google-books-country` (`country=ID`) menunggu bukti dari uji key pemilik sebelum di-merge. Auto deploy dari `master`, bukan `main`. |
+| AB-037, AB-038 (dari review AB-034) | 5.000 anotasi publik di satu buku (±300 di satu halaman, 2,4 MB): menyalakan lapisan 0,7 detik di desktop dan 8,4 detik di ponsel yang diperlambat 4x. Pertimbangkan paginasi per halaman bila pemakaian mendekati itu. |
