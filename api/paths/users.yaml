@@ -75,6 +75,10 @@ users:
             examples:
               duplicateEmail:
                 $ref: ../components/examples/users.yaml#/ErrorDuplicateEmail
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed
 
@@ -148,6 +152,10 @@ user:
             examples:
               lastAdmin:
                 $ref: ../components/examples/users.yaml#/ErrorLastAdmin
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed
   delete:
@@ -209,5 +217,9 @@ user-reset-password:
         $ref: ../components/responses.yaml#/Forbidden
       '404':
         $ref: ../components/responses.yaml#/NotFound
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed

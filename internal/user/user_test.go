@@ -36,10 +36,14 @@ type api struct {
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
+	return newAPIWith(t, dbtest.New(t))
+}
+
+func newAPIWith(t *testing.T, database *db.DB) *api {
+	t.Helper()
 	a := &api{t: t}
 	log := server.NewLogger(&a.log)
 	cfg := &config.Config{AdminEmail: "Admin@Example.com", AdminPassword: password}
-	database := dbtest.New(t)
 	service := auth.New(database, "secret", log)
 	if err := user.Bootstrap(context.Background(), database, service, cfg, log); err != nil {
 		t.Fatal(err)
@@ -67,7 +71,11 @@ func (a *api) write(fn func(*sql.Tx) error) {
 }
 
 func (a *api) do(method, path, body string, cookie *http.Cookie, header ...string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(method, "/api/auth/"+path, strings.NewReader(body))
+	return a.request(method, "/api/auth/"+path, body, cookie, header...)
+}
+
+func (a *api) request(method, path, body string, cookie *http.Cookie, header ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
@@ -223,6 +231,32 @@ func TestChangePassword(t *testing.T) {
 			t.Errorf("%q is in the log", secret)
 		}
 	}
+}
+
+func TestChangePasswordLock(t *testing.T) {
+	a := newAPI(t)
+	cookie, other := a.login("siti@example.com", password), a.login("siti@example.com", password)
+	change := func(current string, cookie *http.Cookie) *httptest.ResponseRecorder {
+		return a.do("PATCH", "me/password", fmt.Sprintf(`{"current_password":%q,"new_password":"lebih-rahasia-456"}`, current), cookie)
+	}
+	for i := range 5 {
+		if rec := change("wrong", cookie); rec.Code != 422 {
+			t.Fatalf("attempt %d: %d %s", i+1, rec.Code, rec.Body)
+		}
+	}
+	for _, c := range []*http.Cookie{cookie, other} {
+		rec := change(password, c)
+		var retry int
+		if _, err := fmt.Sscan(rec.Header().Get("Retry-After"), &retry); err != nil || retry < 890 || retry > 900 {
+			t.Errorf("Retry-After = %q", rec.Header().Get("Retry-After"))
+		}
+		wantJSON(t, rec, 429, fmt.Sprintf(`{"error":{"code":"rate_limited",
+			"message":"Password saat ini terlalu sering salah. Coba lagi dalam 15 menit.","details":{"retry_after_seconds":%d}}}`, retry))
+		if rec := a.do("GET", "me", "", c); rec.Code != 200 {
+			t.Errorf("the user is logged out: %d", rec.Code)
+		}
+	}
+	a.login("siti@example.com", password) // logins are not locked
 }
 
 func TestDeletedUser(t *testing.T) {

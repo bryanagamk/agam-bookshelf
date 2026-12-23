@@ -346,8 +346,90 @@ func TestPasswordChangesDoNotBlockLogins(t *testing.T) {
 	if got := changing(); got != 0 {
 		t.Errorf("%d changes left behind", got)
 	}
+	f.advance(lockTime) // the wrong passwords may have locked it
 	if err := f.ChangePassword(ctx, "password-1", "password-2"); err != nil {
 		t.Errorf("after the flood: %v", err)
+	}
+}
+
+func TestPasswordChangeLock(t *testing.T) {
+	f := newFixture(t)
+	c := f.login(t, "budi@example.com")
+	ctx, _ := f.get(c)
+	adminCtx, _ := f.get(f.login(t, "admin@example.com"))
+	wrong := func(ctx context.Context, n int) {
+		t.Helper()
+		for i := range n {
+			if err := f.ChangePassword(ctx, "wrong-password", "password-2"); !errors.Is(err, ErrInvalidCredentials) {
+				t.Fatalf("wrong password %d: %v", i+1, err)
+			}
+		}
+	}
+
+	// A success forgets the failures before it.
+	wrong(ctx, 4)
+	if err := f.ChangePassword(ctx, "password-1", "password-1"); err != nil {
+		t.Fatal(err)
+	}
+	other := f.login(t, "budi@example.com") // after the change, which ends other sessions
+	otherCtx, _ := f.get(other)
+
+	// The sessions of a user count together.
+	wrong(ctx, 3)
+	wrong(otherCtx, 2)
+	f.hashes.Store(0)
+	for _, ctx := range []context.Context{ctx, otherCtx} {
+		for _, current := range []string{"wrong-password", "password-1"} {
+			wantLocked(t, f.ChangePassword(ctx, current, "password-2"), 15*time.Minute)
+		}
+	}
+	if n := f.hashes.Load(); n != 0 {
+		t.Errorf("%d hashes, want none while locked", n)
+	}
+
+	// Nothing else is locked.
+	if !f.valid(c) || !f.valid(other) {
+		t.Error("the lock ended a session")
+	}
+	f.login(t, "budi@example.com")
+	if err := f.ChangePassword(adminCtx, "password-1", "password-2"); err != nil {
+		t.Errorf("another user: %v", err)
+	}
+
+	f.advance(15*time.Minute - time.Second)
+	wantLocked(t, f.ChangePassword(ctx, "password-1", "password-2"), time.Second)
+	f.advance(time.Second)
+	if err := f.ChangePassword(ctx, "password-1", "password-2"); err != nil {
+		t.Errorf("after 15 minutes: %v", err)
+	}
+	log := f.log.String()
+	if strings.Count(log, "password change locked") != 1 || !strings.Contains(log, "user_id=2") ||
+		strings.Contains(log, "password-1") || strings.Contains(log, "wrong-password") {
+		t.Errorf("log: %s", log)
+	}
+}
+
+func TestParallelPasswordChangesDoNotBypassLock(t *testing.T) {
+	f := newFixture(t)
+	ctx, _ := f.get(f.login(t, "budi@example.com"))
+	f.hashes.Store(0)
+	var wg sync.WaitGroup
+	var guesses, locked atomic.Int32
+	for range 50 {
+		wg.Go(func() {
+			err := f.ChangePassword(ctx, "wrong", "password-2")
+			var lock *LockedError
+			switch {
+			case errors.Is(err, ErrInvalidCredentials):
+				guesses.Add(1)
+			case errors.As(err, &lock):
+				locked.Add(1)
+			}
+		})
+	}
+	wg.Wait()
+	if guesses.Load() != 5 || locked.Load() != 45 || f.hashes.Load() != 5 {
+		t.Errorf("%d guesses answered, %d locked, %d hashes; want 5, 45, 5", guesses.Load(), locked.Load(), f.hashes.Load())
 	}
 }
 

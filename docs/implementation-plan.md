@@ -319,7 +319,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-014 · API manajemen user
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS (dipindah dari BE-1) · **Estimasi** S · **Depends on** AB-013 · **Status** `In Progress` |
+| **Track** | OPS (dipindah dari BE-1) · **Estimasi** S · **Depends on** AB-013 · **Status** `Done` |
 | **Deskripsi** | `GET/POST/PATCH/DELETE /api/users` (admin): buat user, ubah role & display name, reset password, hapus user. `PATCH /api/auth/me` agar user bisa mengubah display name sendiri. Display name default = bagian depan email. Hapus user = cascade semua data, termasuk anotasi publik. |
 | **DoD** | • Admin terakhir tidak bisa dihapus atau diturunkan rolenya.<br>• Reset password me-revoke session user tersebut.<br>• Hapus user menghapus progres, shelf, bookmark, highlight, dan notes (termasuk yang publik) — dibuktikan dengan test.<br>• Display name divalidasi (1–50 karakter, di-trim).<br>• Test otorisasi untuk setiap endpoint. |
 
@@ -333,7 +333,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-016 · API upload PDF (presigned)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** L · **Depends on** AB-005, AB-006, AB-015 · **Status** `In Review` |
+| **Track** | BE-2 · **Estimasi** L · **Depends on** AB-005, AB-006, AB-015 · **Status** `Done` |
 | **Deskripsi** | `POST /api/uploads` (validasi nama, ukuran ≤ `MAX_UPLOAD_MB`) → presigned PUT. Client mengunggah PDF + cover JPEG. `POST /api/uploads/{id}/complete` → server stream dari R2: cek magic bytes `%PDF-`, tolak PDF ber-*user password* (422 `password_protected`), hitung SHA-256; jika duplikat → respons `status: "skipped_duplicate"` + `existing_book_id` dan objek R2 dihapus; selain itu ekstrak metadata (AB-006) dan buat record buku + FTS. Bersihkan objek yatim jika gagal atau tidak di-complete dalam 24 jam. |
 | **DoD** | • Upload end-to-end berhasil di MinIO.<br>• RAM server < 80 MB saat memproses PDF 200 MB.<br>• File non-PDF dan PDF ber-*user password* ditolak dengan pesan jelas.<br>• Duplikat mengembalikan `skipped_duplicate` + id buku yang sudah ada, tanpa membuat record baru.<br>• Rate limit 30 request/menit per user.<br>• Job pembersihan objek yatim berjalan dan dites. |
 
@@ -347,42 +347,42 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-018 · Download & akses cover
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-005, AB-015 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** S · **Depends on** AB-005, AB-015 · **Status** `In Review` |
 | **Deskripsi** | `GET /api/books/{id}/file` → cek auth → 302 ke presigned GET (TTL 15 menit, `Content-Disposition` dengan nama file rapi; mode `inline` untuk reader dan `attachment` untuk download). `GET /api/books/{id}/cover` dengan `Cache-Control`. |
 | **DoD** | • pdf.js bisa membaca via Range.<br>• Request tanpa login → 401.<br>• Nama file download aman (tanpa karakter ilegal). |
 
 #### AB-019 · API progres baca
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Review` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `Done` |
 | **Deskripsi** | `GET`/`PUT /api/books/{id}/progress` (`page`, `percentage`, `status`, `client_updated_at`), plus `POST` yang kompatibel dengan `sendBeacon`. Last-write-wins; status otomatis `reading` (> 0%) / `finished` (≥ 99%) kecuali di-set manual. |
 | **DoD** | • Update dengan timestamp lebih lama tidak menimpa yang lebih baru (test multi-device).<br>• Validasi `page` ≤ `page_count` dan rentang `percentage`. |
 
 #### AB-020 · API shelves
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Review` |
+| **Track** | OPS · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `Done` |
 | **Deskripsi** | CRUD `/api/shelves`, `POST/DELETE /api/shelves/{id}/books/{bookId}`, `GET /api/shelves/{id}/books` (memakai query katalog). Shelf publik bisa dilihat user lain secara read-only. |
 | **DoD** | • Hanya pemilik yang bisa mengubah shelf (test 403).<br>• Nama shelf unik per user.<br>• Shelf publik milik user lain muncul di daftar. |
 
 #### AB-021 · API bookmark, highlight & notes
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `In Review` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-003, AB-004 · **Status** `Done` |
 | **Deskripsi** | `GET /api/books/{id}/annotations` (semua bookmark, highlight, dan note milik user di buku itu dalam 1 request). CRUD `/api/bookmarks`, `/api/highlights` (page, color, quote, rects, is_public), `/api/notes` (highlight_id opsional, page, body, is_public). Sinkronisasi `highlights_fts` dan `notes_fts`. |
 | **DoD** | • Validasi: `rects` JSON valid dan bernilai 0–1, warna sesuai enum, `page` ≤ `page_count`, maksimal 1 note per highlight, body ≤ 10.000 karakter.<br>• Satu bookmark per halaman (toggle idempoten).<br>• User hanya bisa mengubah anotasinya sendiri.<br>• Memuat 1.000 anotasi < 100 ms. |
 
 #### AB-022 · API anotasi publik & moderasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-021 · **Status** `In Progress` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-021 · **Status** `In Review` |
 | **Deskripsi** | `GET /api/books/{id}/annotations/public` mengembalikan highlight publik (beserta note-nya) dan note halaman publik dari user lain, lengkap dengan `display_name` pemilik. `DELETE` oleh admin untuk anotasi publik milik siapa pun. Note pada highlight mengikuti visibilitas highlight. |
 | **DoD** | • Anotasi privat tidak pernah bocor (test negatif).<br>• Reader tidak bisa mengubah atau menghapus anotasi publik orang lain (403).<br>• Admin bisa menghapus, dan tindakan tercatat di log audit. |
 
 #### AB-023 · API pencarian, export & import anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-009, AB-021 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-009, AB-021 · **Status** `In Progress` |
 | **Deskripsi** | `GET /api/annotations?q=&book=&color=&type=&cursor=` (lintas buku milik user, FTS pada quote dan body). `GET /api/books/{id}/annotations/export` → file `.md` (AB-009). `POST /api/annotations/import?dry_run=true` → pratinjau (cocokkan `book_sha256`, hitung added/skipped/failed); `POST /api/annotations/import` → simpan dengan mode merge, menjadi milik pengimpor dan privat. **Import parsial:** item valid disimpan, item error dilewati dan dilaporkan per item (nomor baris + alasan). |
 | **DoD** | • Export lalu import ke user lain menghasilkan anotasi identik di posisi yang sama.<br>• Import ulang file yang sama → semua item `skipped` (idempoten).<br>• SHA-256 tidak cocok → 422 dengan pesan jelas.<br>• File dengan campuran item valid & error: item valid tersimpan, item error muncul di laporan `failed`.<br>• Seluruh item valid disimpan dalam 1 transaksi (tidak ada import setengah jadi jika server crash).<br>• Rate limit 30 request/menit per user; file > 5 MB → 413. |
 
@@ -407,7 +407,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-026 · UI detail buku
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Review` |
 | **Deskripsi** | Cover, metadata, deskripsi, jumlah halaman, tombol Baca/Lanjutkan, Download, ubah status baca manual, tambah ke shelf, jumlah anotasi saya + tombol Export/Import anotasi. |
 | **DoD** | • Aksi admin (edit/hapus) hanya terlihat oleh admin.<br>• Tombol Lanjutkan membuka halaman terakhir. |
 
@@ -428,7 +428,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-029 · UI manajemen user (admin)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `To Do` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Progress` |
 | **Deskripsi** | Tabel user, tambah user, ubah role/display name, reset password, hapus user (dialog menjelaskan bahwa seluruh data user, termasuk anotasi publik, ikut terhapus). |
 | **DoD** | • Aksi destruktif memakai dialog konfirmasi.<br>• Error "admin terakhir" ditampilkan dengan jelas. |
 
@@ -442,7 +442,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-031 · Sinkronisasi progres baca (FE)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-011 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-011 · **Status** `In Review` |
 | **Deskripsi** | Halaman `/read/:bookId`. Hook `useProgressSync`: debounce 5 detik dan kirim saat ganti halaman, flush via `sendBeacon` pada `pagehide`/`visibilitychange`, resume ke halaman terakhir, antrian offline sederhana. |
 | **DoD** | • Device B melanjutkan dari posisi device A.<br>• Maksimal 1 request per 5 detik.<br>• Progres tidak hilang saat tab ditutup. |
 
@@ -456,7 +456,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-033 · UI bookmark, highlight & notes di reader
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-032 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-032 · **Status** `In Progress` |
 | **Deskripsi** | Toggle bookmark di toolbar (label opsional). Menu di bawah layar setelah seleksi: tombol **Tandai** dengan warna terakhir (D30), tambah note, salin; warna dan visibilitas publik diatur setelah highlight dibuat. Klik highlight untuk ubah warna, edit/hapus note, atau hapus highlight. Tambah note halaman. Panel samping dengan tab *Bookmark* dan *Highlight & Notes* (urut per halaman, klik untuk lompat). Render Markdown note yang aman (tanpa HTML mentah). Integrasi ke API AB-021 dengan optimistic update. |
 | **DoD** | • Semua aksi CRUD tersimpan dan muncul kembali setelah reload.<br>• Panel bisa dipakai di mobile (bottom sheet) dan desktop (sidebar).<br>• Markdown note tersanitasi (test XSS). |
 
@@ -539,26 +539,26 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-043 | Penyesuaian kontrak & fondasi Wave 2 | BE-1 | 2 | S | 003, 007, 009 | Done |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Review |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | Done |
-| AB-014 | API manajemen user | OPS | 2 | S | 013 | In Progress |
+| AB-014 | API manajemen user | OPS | 2 | S | 013 | Done |
 | AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | Done |
-| AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | In Review |
+| AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | Done |
 | AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | Done |
-| AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | In Progress |
-| AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Review |
-| AB-020 | API shelves | OPS | 2 | S | 003, 004 | In Review |
-| AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | In Review |
-| AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | In Progress |
-| AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | To Do |
+| AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | In Review |
+| AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | Done |
+| AB-020 | API shelves | OPS | 2 | S | 003, 004 | Done |
+| AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | Done |
+| AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | In Review |
+| AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | In Progress |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Review |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | In Review |
-| AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Progress |
+| AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Review |
 | AB-027 | UI upload PDF + cover client | FE-1 | 2 | M | 010 | To Do |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | To Do |
-| AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | To Do |
+| AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | In Progress |
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | To Do |
-| AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Progress |
+| AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Review |
 | AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Review |
-| AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | To Do |
+| AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | In Progress |
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | To Do |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | To Do |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | To Do |
@@ -651,7 +651,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-032 (dari AB-041) | Saat menjalankan uji wajib di laporan spike: pakai Safari di iPhone dan catat versinya. Bila A, B, atau D gagal bersama E, ulangi C di halaman putar. |
 | AB-038 (sisa, dari review AB-042) | Halaman yang sudah lebih kecil dari ukuran pas melompat ke ukuran pas pada cubitan pertama; usulan (belum diuji): `Math.min(fitWidth, fitPage, from)` di `onPinch`. Test tata letak bilah reader di 768–1024 px perlu masuk E2E karena test sekarang hanya mencocokkan teks CSS. Uji ketuk dua kali dan cubit di Safari iOS dan Android asli. |
 | AB-039 (dari AB-042) | `THIRD_PARTY_NOTICES.txt` baru memuat shadcn dan font; tambahkan pustaka npm lain yang ikut di-bundle (React, Radix, pdf.js). |
-| AB-032 (syarat wajib, dari AB-041) | Uji di Android Chrome asli belum dilakukan di spike; pemilik menyetujui pemindahannya ke sini pada 2026-12-22. AB-032 tidak boleh `Done` sebelum daftar uji wajib di `docs/spikes/mobile-selection.md` lolos di Android dan iPhone. |
+| AB-032 (syarat wajib, dari AB-041) | Uji di Android Chrome asli belum dilakukan di spike; pemilik menyetujui pemindahannya ke sini pada 2026-12-22. AB-032 tidak boleh `Done` sebelum daftar uji wajib di `docs/spikes/mobile-selection.md` lolos di Android dan iPhone. **Terpenuhi:** pemilik menyatakan OK di kedua ponsel pada 2026-12-23. Sisa syarat merge: persetujuan tampilan Kelompok 3. |
 | AB-023 (dari ukuran 2026-12-23) | `Decode` file 5 MB terburuk memakai puncak ±52 MB heap dan bisa menghasilkan ±370 ribu item error; belum termasuk database dan JSON laporan. Proses satu import pada satu waktu dan batasi jumlah error yang disimpan. |
 | AB-024, AB-013, AB-014 (D27) | AB-014 menyalakan penanda saat admin membuat user atau me-reset password; AB-013 mematikannya saat user mengganti password; AB-024 menampilkan sarannya, bisa ditutup. |
 | AB-039 (dari wawancara) | Akun Railway, bucket R2, akses DNS `agamtech.id`, dan API key Google Books belum ada: tulis panduan penyiapannya untuk pemilik sebelum tiket ini mulai. |
@@ -686,20 +686,37 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-037 (dari AB-020) | Cek `Origin` wajib mencakup endpoint tanpa body, seperti `POST` dan `DELETE` buku di rak: syarat `application/json` tidak melindunginya. |
 | AB-015 (dari AB-020) | Indeks `shelf_books(book_id)` sudah dibuat di migrasi `0200`: jangan dibuat lagi. |
 | AB-016 (dari AB-015) | Job pembersihan memanggil `book.Purge(ctx, deps)`, juga saat server start: sekarang objek yang gagal dihapus hanya dicoba lagi pada hapus buku atau ganti cover berikutnya. Pakai ulang `book.DeleteLater` dan `book.CheckCover`. Tambahkan `TestHostileJSON` (`./internal/enrich`) ke langkah CI tanpa `-race`, mengikuti bentuk langkah itu dari AB-012. |
-| Kontrak (dari AB-015, review AB-020) | Menunggu persetujuan pemilik: arti `query` pada respons `enrichBook`, 415 cover untuk JPEG rusak atau lebih dari 1,5 juta piksel, dan 422 bila `series_index` diisi tanpa seri. Juga 413 dan 415 pada endpoint shelves. |
-| Saat merge AB-016 | Tambahkan tabel `uploads` ke skema di `docs/prd.md`. |
+| Kontrak (dari AB-015, review AB-020) | Selesai (PR #29, disetujui pemilik 2026-12-23): arti `query` pada respons `enrichBook`, 415 cover untuk JPEG rusak atau lebih dari 1,5 juta piksel, dan 422 bila `series_index` diisi tanpa seri. Juga 413 dan 415 pada endpoint shelves dan annotations. |
 | AB-014, AB-015 (dari AB-020) | Aturan teks satu baris (NFC, tanpa karakter kontrol, tidak boleh hanya karakter tak terlihat) kini ada di `shelf` dan `book` dengan sedikit beda: `cleanLine` di AB-015 masih menerima nama yang hanya berisi zero-width. Satukan di package kecil bersama setelah AB-014, 015, dan 020 masuk `master`. Tangani juga `\u3164`, `\u2800`, nama berakhiran zero-width, dan `\u202e`, yang masih diterima `shelf`. |
 | AB-039 (dari review AB-012) | Atur draining time Railway minimal 30 detik: stop terukur 21,4 detik saat bucket tidak terjangkau. Jangan pasang lifecycle rule R2 pada bucket backup; file yang hilang membuat backup tidak bisa dipulihkan. |
-| Kontrak (dari review AB-015) | Menunggu persetujuan pemilik: `replaceBookCover` belum mencantumkan 400, `updateBook` belum mencantumkan 413/415, 422 `enrichBook` juga bisa `validation_failed`, dan `docs/api-conventions.md` §3 menyebut 415 hanya untuk Content-Type. AB-028 perlu tahu nomor seri wajib disertai seri. |
-| **Syarat sebelum deploy AB-039** (dari review AB-013) | Batas tebakan password lama di `changeMyPassword` (429) wajib ada: sekarang 25–34 tebakan per detik bagi pemegang sesi. Menunggu persetujuan perubahan kontrak. Putuskan juga batas jumlah login yang mengantre: dari banyak IP, login lain bisa menunggu ±16 detik. Cek di staging bahwa entri paling kanan `X-Forwarded-For` benar IP klien. |
+| Kontrak (dari review AB-015) | Selesai (PR #29, disetujui pemilik 2026-12-23): `replaceBookCover` belum mencantumkan 400, `updateBook` belum mencantumkan 413/415, 422 `enrichBook` juga bisa `validation_failed`, dan `docs/api-conventions.md` §3 menyebut 415 hanya untuk Content-Type. AB-028 perlu tahu nomor seri wajib disertai seri. |
+| **Syarat sebelum deploy AB-039** (dari review AB-013) | Batas tebakan password lama di `changeMyPassword` (429) sudah ada (PR #29, D35). Putuskan juga batas jumlah login yang mengantre: dari banyak IP, login lain bisa menunggu ±16 detik. Cek di staging bahwa entri paling kanan `X-Forwarded-For` benar IP klien. |
 | AB-022 (dari review AB-013) | Rapikan komentar "Wrong passwords are not counted" di `ChangePassword`, dan tulis di doc comment `httpx.DecodeJSON` bahwa `null` untuk `time.Time` biasa lolos (pakai `*time.Time`). |
 | AB-026, semua halaman buku (dari AB-025) | Pakai `BookCover` dan `BackLink`, dengan `state={fromApp}` pada tautan ke halaman yang punya `BackLink`. Tautkan penulis, tag, dan seri ke `/?author=`, `/?tag=`, `/?series=`. Data contoh: `/?mock_books=biasa\|kosong\|satu\|banyak\|gagal`. |
 | AB-031 (dari AB-025) | Invalidate `['books']` setelah progres tersinkron. `sendBeacon` harus memanggil `confirmSession` sendiri. |
 | AB-027 (dari AB-016) | `completeUpload` memproses satu file pada satu waktu (maksimal 10 menit per file): beri timeout klien yang longgar. 409 `upload_incomplete` → panggil `completeUpload` lagi. Bila koneksi putus setelah buku tersimpan, `completeUpload` ulang menjawab 404; mengunggah ulang aman dan menghasilkan `skipped_duplicate`. |
 | AB-037 (dari AB-016) | `rateLimiter` di `internal/book/ratelimit.go` bisa dipindah ke package bersama untuk import anotasi. |
 | AB-039 (dari AB-016) | Container butuh ruang `/tmp` sebesar `MAX_UPLOAD_MB`. Atur CORS bucket R2 dan uji upload dari browser. Memori untuk PDF di atas ±10.000 halaman bisa melewati 80 MB. |
-| Kontrak (dari AB-016) | Menunggu persetujuan pemilik (hanya penjelasan): arti `CoverStatus.invalid`, 409 `upload_incomplete` bila PDF diunggah ulang saat diproses, dan `pdf_too_complex` setelah 3 kali gagal karena batas waktu atau memori. |
+| Kontrak (dari AB-016) | Selesai (PR #29, disetujui pemilik 2026-12-23): arti `CoverStatus.invalid`, 409 `upload_incomplete` bila PDF diunggah ulang saat diproses, dan `pdf_too_complex` setelah 3 kali gagal karena batas waktu atau memori. |
 | AB-022 (dari AB-021) | Moderasi admin belum ada: titik ubahnya `requireOwner` dan `ownHighlight`/`ownNote`. Query di `model.go` sudah membawa `UserID` dan visibilitas efektif. |
 | AB-023 (dari AB-021) | `insertHighlight` dan `insertNote` bisa dipakai di `db.Savepoint` per item; pemanggil memeriksa buku, halaman, dan note ganda. Ukur kebutuhan indeks `user_id` untuk pencarian lintas buku. |
 | OPS (dari AB-021) | Tambahkan `TestLoadIsFast` ke langkah CI tanpa `-race`: batas 100 ms untuk 1.000 anotasi sekarang tidak diperiksa di CI. |
 | AB-039 (dari review AB-016) | Pastikan Railway tidak menjalankan dua instance bersamaan saat redeploy, dan staging memakai `R2_BUCKET` sendiri. Uji `x-amz-copy-source-if-match` dan lama `Copy` file 500 MB di R2 asli. |
+| AB-036 (dari AB-018) | Pakai `cover_url` lengkap dengan `v`; tanpa itu sampul tidak di-cache. |
+| AB-039 (dari AB-016) | Bila server mati di antara penyimpanan dan commit, objek di `books/` atau `covers/` tertinggal. Cari manual dengan membandingkannya dengan DB; jangan dibuat otomatis, karena setelah restore bisa menghapus berkas yang masih dibutuhkan. |
+| Kontrak (dari AB-018) | Selesai (PR #29, disetujui pemilik 2026-12-23): sampul hanya boleh di-cache bila `v` cocok dengan sampul saat ini, dan `filename*` pada unduhan berjudul non-ASCII. |
+| AB-034 (dari AB-022) | Layer publik tidak punya paginasi dan memakai `no-store`: ambil ulang saat layer dinyalakan, supaya anotasi yang ditarik ikut hilang. |
+| AB-037 (dari AB-022) | Penghapusan oleh admin sudah dicatat sebagai baris log `msg=audit` (tanpa tabel): pakai bentuk yang sama untuk aksi admin lain. |
+| Kontrak (dari review AB-017) | Belum diputuskan pemilik: urutan judul mengabaikan huruf besar/kecil hanya untuk ASCII. |
+| AB-022, AB-037 (dari review AB-022) | Baca ulang role admin di dalam transaksi hapus anotasi, seperti di AB-014. Daftar anotasi publik tidak dibatasi: 2.000 catatan terpanjang mengalokasikan ±109 MB. |
+| AB-032 (dari review) | Baris padat simbol atau huruf miring lebih sering kembali ke posisi text layer (`engine/measure.ts:94-99`); rentang tengah baris di `engine/ink.ts:44` terbalik untuk halaman yang diputar; aturan penolakan baris belum punya unit test. |
+| AB-025, AB-026 (dari AB-031) | Setelah reader ditutup, semua query berawalan `['books']` di-invalidate; `['books', id]` harus berisi hasil `getBook`. |
+| AB-031 (dari AB-026) | Tombol kembali di reader memakai pola `BackLink`, supaya filter katalog tidak hilang. |
+| AB-028 (dari AB-026) | Dialog hapus buku sudah dibuat di AB-026: jangan dibuat lagi. |
+| AB-038 (dari AB-031, AB-018) | Pasang Playwright sebagai dependensi dan jalankan `e2e/reader/` di CI dengan route berkas asli. Untuk uji unduhan, set `LC_ALL=C.UTF-8`: tanpa itu Chromium di Linux menamai berkas non-ASCII `download`. |
+| UI admin (dari AB-014) | Setelah admin me-reset kata sandinya sendiri, permintaan berikutnya 401: arahkan ke login. |
+| AB-037 (dari review AB-014) | Permintaan admin yang sudah antre tetap berjalan setelah sesinya dicabut: periksa juga sesi di dalam transaksi tulis. Uji hapus user bersamaan dengan `completeUpload`. |
+| Aturan teks satu baris (dari review AB-014) | Saat disatukan, tolak juga `\u2028` dan `\u2029`. |
+| AB-028, AB-030, AB-035 (dari review AB-026) | Halaman detail buku belum punya: Edit (AB-028, masuk ke menu admin yang kini hanya berisi hapus), simpan ke rak (AB-030, `my_shelf_ids` sudah tersedia dari server), dan export/import anotasi (AB-035). |
+| AB-027, AB-028 (dari uji Open Library) | Banyak buku Indonesia tidak punya deskripsi atau bahasa: form edit harus menerima nilai kosong. Hasil Fetch Info bisa memuat buku lain berjudul sama, jadi tampilkan nama penulis dan tahun dengan jelas sebelum admin memilih. |
+| AB-039 (dari uji Open Library) | Ulangi uji Fetch Info di staging: beberapa koneksi langsung ke Open Library terputus lewat proxy sesi pengembangan, tetapi tidak pada 29 pencarian lewat server. |

@@ -167,21 +167,26 @@ func (s *Service) Logout(r *http.Request) (*http.Cookie, error) {
 
 // ChangePassword sets a new password for the current user, ends all other
 // sessions of that user and withdraws the advice to change the password.
-// ErrInvalidCredentials means that current is wrong.
+// ErrInvalidCredentials means that current is wrong. Repeated wrong passwords
+// lock this operation for the user, in all sessions, but neither the session nor
+// logins: the error is then a *LockedError.
 func (s *Service) ChangePassword(ctx context.Context, current, next string) error {
 	u, ok := CurrentUser(ctx)
 	if !ok {
 		return ErrNoUser
 	}
 	// One change per user at a time: many requests of one user must not fill the
-	// queue for hashing, where all logins wait. Failures are not reported to the
-	// limiter, which would lock the user: the API has no 429 for this operation.
-	// So the number of guesses is not limited.
+	// queue for hashing, where all logins wait.
 	done, err := s.changes.begin(ctx, u.ID)
 	if err != nil {
 		return err
 	}
-	defer done(false)
+	failed := false
+	defer func() {
+		if done(failed) {
+			s.log.WarnContext(ctx, "password change locked after repeated failures", "user_id", u.ID)
+		}
+	}()
 	var oldHash string
 	err = s.db.Read().QueryRowContext(ctx, "SELECT password_hash FROM users WHERE id = ?", u.ID).Scan(&oldHash)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -193,6 +198,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 	if ok, err := s.hasher.verify(ctx, oldHash, current); err != nil {
 		return err
 	} else if !ok {
+		failed = true
 		return ErrInvalidCredentials
 	}
 	newHash, err := s.HashPassword(ctx, next)
@@ -200,7 +206,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 		return err
 	}
 	session, _ := ctx.Value(sessionKey{}).(string)
-	return s.db.Write(ctx, func(tx *sql.Tx) error {
+	err = s.db.Write(ctx, func(tx *sql.Tx) error {
 		// The condition on the hash detects a change or reset in the meantime.
 		res, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, password_change_suggested = 0
 			WHERE id = ? AND password_hash = ?`, newHash, u.ID, oldHash)
@@ -210,6 +216,11 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 		_, err = tx.ExecContext(ctx, "DELETE FROM sessions WHERE user_id = ? AND id <> ?", u.ID, session)
 		return err
 	})
+	if err == nil {
+		// Unlike for logins this gives no extra guesses: it takes the password.
+		s.changes.reset(u.ID)
+	}
+	return err
 }
 
 type sessionKey struct{}
