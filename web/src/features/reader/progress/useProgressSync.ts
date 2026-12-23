@@ -40,6 +40,7 @@ async function sendQueued(client: QueryClient, userId: number, bookId: number) {
   try {
     const state = await save(client, userId, bookId, position)
     queue.remove(bookId, position)
+    refreshContinueReading(client)
     return state
   } catch (error) {
     if (!isRefused(error)) throw error
@@ -61,20 +62,27 @@ export function useStoredProgress(userId: number, bookId: number) {
   })
 }
 
-/** The catalog and the detail page show the progress as well. */
-function showProgress(client: QueryClient) {
-  const isContinueReading = (key: readonly unknown[]) => key[1] === 'continue'
-  void client.invalidateQueries({
-    queryKey: ['books'],
-    predicate: ({ queryKey }) => !isContinueReading(queryKey),
-  })
-  // Now, although nobody may be looking at it: the catalog does not insert "Lanjutkan membaca" once
-  // it is shown, so it has to be there before.
+const isContinueReading = (key: readonly unknown[]) => key[1] === 'continue'
+
+/**
+ * Now, although nobody may be looking at it: the catalog does not insert "Lanjutkan membaca" once
+ * it is shown, so it has to be there before.
+ */
+function refreshContinueReading(client: QueryClient) {
   void client.invalidateQueries({
     queryKey: ['books'],
     predicate: ({ queryKey }) => isContinueReading(queryKey),
     refetchType: 'all',
   })
+}
+
+/** The catalog and the detail page show the progress as well. */
+function showProgress(client: QueryClient) {
+  void client.invalidateQueries({
+    queryKey: ['books'],
+    predicate: ({ queryKey }) => !isContinueReading(queryKey),
+  })
+  refreshContinueReading(client)
 }
 
 interface Options {
@@ -96,11 +104,19 @@ export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: O
     const queue = progressQueue(userId)
     const isSameUser = async () =>
       (await confirmSession(queryClient)) && isSignedIn(queryClient, userId)
+    let isListed = false
     const current = new ProgressSync({
       bookId,
       initial: initialState(),
       queue,
-      save: (position) => save(queryClient, userId, bookId, position),
+      save: async (position) => {
+        const state = await save(queryClient, userId, bookId, position)
+        // From the first saved position on the book belongs in "Lanjutkan membaca". Asking for that
+        // only when the reader closes is too late for the catalog behind it.
+        if (!isListed && sync.current === current) refreshContinueReading(queryClient)
+        isListed = true
+        return state
+      },
       load: () => load(bookId),
       isSameUser,
       now: serverNow,

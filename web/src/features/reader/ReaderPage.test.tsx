@@ -216,6 +216,16 @@ it('loads "Lanjutkan membaca" for the catalog once the last position is saved', 
   expect(client.getQueryState(['books', 'list'])?.isInvalidated).toBe(true)
 })
 
+it('loads "Lanjutkan membaca" after the first saved position, while the book is still open', async () => {
+  const { client } = renderPage()
+  await screen.findByText('Halaman awal 87')
+  const load = vi.fn(async () => ({ items: [] }))
+  await client.fetchQuery({ queryKey: ['books', 'continue'], queryFn: load })
+  act(() => props().onPageChange?.(88, 320))
+  await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
+  expect(requests.at(-1)).toBe('PUT 42 88')
+})
+
 it('asks once, not for every time the tab is shown', async () => {
   renderPage()
   await screen.findByText('Halaman awal 87')
