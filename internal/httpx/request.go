@@ -26,6 +26,8 @@ import (
 // Use a pointer for an optional field: nil then always means that it was left
 // out, because null is refused. A field that may be null needs a type with an
 // UnmarshalJSON method, such as json.RawMessage, which receives the null.
+// A plain time.Time has one as well, and ignores the null: use *time.Time, also
+// for a required time.
 func DecodeJSON(w http.ResponseWriter, r *http.Request, maxBytes int64, v any) bool {
 	if ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || ct != "application/json" {
 		WriteError(w, http.StatusUnsupportedMediaType, "unsupported_media_type", "Content-Type harus application/json.")

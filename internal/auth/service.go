@@ -174,8 +174,9 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 		return ErrNoUser
 	}
 	// One change per user at a time: many requests of one user must not fill the
-	// queue for hashing, where all logins wait. Wrong passwords are not counted
-	// (done(true)), because the API has no 429 for this operation.
+	// queue for hashing, where all logins wait. Failures are not reported to the
+	// limiter, which would lock the user: the API has no 429 for this operation.
+	// So the number of guesses is not limited.
 	done, err := s.changes.begin(ctx, u.ID)
 	if err != nil {
 		return err
