@@ -60,6 +60,8 @@ interface AnnotatedReaderProps extends Pick<
   initialPage: number
   /** What to open instead, e.g. from the page with all annotations. */
   link?: ReaderLink | null
+  /** The user has moved on from the place of `link`; only now `onPageChange` reports pages. */
+  onLinkLeft?: () => void
   ref: RefObject<PdfReaderHandle | null>
 }
 
@@ -73,7 +75,7 @@ const NOTHING: readonly never[] = []
 
 /** The reader with the user's own annotations and, on request, what others made public. */
 export function AnnotatedReader(props: AnnotatedReaderProps) {
-  const { userId, bookId, ref: reader, link, onLoad, onPageChange, ...rest } = props
+  const { userId, bookId, ref: reader, link, onLinkLeft, onLoad, onPageChange, ...rest } = props
   const root = useRef<HTMLDivElement>(null)
   const compact = useIsCompactReader()
   const { store, annotations, drafts, error, isFetching } = useAnnotations(userId, bookId)
@@ -96,6 +98,8 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
   /** The page of `link` is shown; its annotation opens when the annotations are there, too. */
   const [arrived, setArrived] = useState(false)
   const linkOpened = useRef(false)
+  /** Where `link` leads, until the user leaves it: looking something up is not reading on. */
+  const visited = useRef(link?.page ?? null)
   /** The panel was left by going to one of its entries. */
   const jumped = useRef(false)
 
@@ -279,6 +283,8 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
     linkOpened.current = true
     // Leafed on meanwhile: do not pull the user back.
     if (page !== link.page && page !== props.initialPage) return
+    // The address may name another page than the one of the annotation.
+    if (visited.current !== null) visited.current = (highlight ?? note)?.page ?? visited.current
     if (highlight) openHighlight(highlight)
     else if (note) openNote(note)
     else showNotice({ tone: 'info', text: 'Anotasi itu sudah dihapus.' })
@@ -319,6 +325,11 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
         }}
         onPageChange={(next, pageCount) => {
           setPage(next)
+          if (visited.current !== null) {
+            if (next === Math.min(visited.current, pageCount)) return
+            visited.current = null
+            onLinkLeft?.()
+          }
           onPageChange?.(next, pageCount)
         }}
         renderPageOverlay={renderPageOverlay}

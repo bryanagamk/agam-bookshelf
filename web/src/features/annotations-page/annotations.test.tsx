@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter } from 'react-router'
@@ -277,6 +277,30 @@ describe('import', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
+  it('leads to the annotations only when some are listed there', async () => {
+    const summary = { total: 1, added: 1, skipped: 0, failed: 0 }
+    const items = [row(5, 'added', { kind: 'bookmark' })]
+    respond = (dryRun) => HttpResponse.json(report(dryRun, { summary, items }))
+    open()
+    await choose()
+    await click('Import 1 anotasi')
+    await screen.findByRole('dialog', { name: 'Import selesai' })
+    expect(screen.queryByRole('link', { name: 'Lihat anotasi buku ini' })).toBeNull()
+  })
+
+  it('imports once when clicked twice', async () => {
+    open()
+    await choose()
+    const confirm = await button('Import 1.200 anotasi')
+    act(() => {
+      confirm.click()
+      confirm.click()
+    })
+    await screen.findByRole('dialog', { name: 'Import selesai' })
+    expect(received.map(({ dryRun }) => dryRun)).toEqual(['true', 'false'])
+    await screen.findByRole('link', { name: 'Lihat anotasi buku ini' })
+  })
+
   it('offers nothing to confirm when everything is there already', async () => {
     const summary = { total: 3, added: 0, skipped: 3, failed: 0 }
     respond = (dryRun) => HttpResponse.json(report(dryRun, { summary, items: [] }))
@@ -292,7 +316,7 @@ describe('import', () => {
     const large = file()
     Object.defineProperty(large, 'size', { value: IMPORT_MAX_BYTES + 1024 * 1024 })
     await choose(large)
-    await screen.findByText('Berkas ini 6 MB. Batasnya 5 MB.')
+    await screen.findByText('Berkas ini lebih besar dari 5 MB, batas untuk import.')
     expect(received).toEqual([])
   })
 
@@ -367,6 +391,16 @@ describe('export', () => {
     await within(dialog).findByText(/anotasi-peta-rempah\.md \(1 KB\) diunduh/)
     expect(names).toEqual(['anotasi-peta-rempah.md'])
     expect(within(dialog).queryByRole('alert')).toBeNull()
+  })
+
+  it('offers another book when this one was deleted', async () => {
+    server.use(http.get('*/api/books/:id', () => HttpResponse.json({}, { status: 404 })))
+    open('/annotations?book=1')
+    await click('Export')
+    await screen.findByText('Buku ini sudah dihapus, begitu juga anotasinya.')
+    expect(screen.queryByRole('button', { name: 'Coba lagi' })).toBeNull()
+    await click('Pilih buku lain')
+    await screen.findByRole('button', { name: /Peta Rempah/ })
   })
 
   it('warns when the file is too large to be imported again', async () => {

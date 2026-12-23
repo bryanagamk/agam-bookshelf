@@ -67,6 +67,8 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
   const navigate = useNavigate()
   const { state, search } = useLocation()
   const [link] = useState(() => readReaderLink(search))
+  /** Only looking something up at `link`: the position in the book stays where it is. */
+  const visiting = useRef(link !== null)
   const reader = useRef<PdfReaderHandle>(null)
   // Only for the title: reading does not wait for it.
   const { data: book } = useQuery({
@@ -83,9 +85,10 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
     bookId,
     initial: progress,
     onMovedElsewhere: (page) => {
-      if (reader.current) reader.current.goToPage(page, { offerReturn: true })
       // The page that was asked for wins.
-      else if (!link) target.current = page
+      if (visiting.current) return
+      if (reader.current) reader.current.goToPage(page, { offerReturn: true })
+      else target.current = page
     },
   })
   return (
@@ -100,11 +103,14 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
         initialPage={progress.page}
         link={link}
         onLoad={(info) => {
-          sync.onLoad(info)
+          if (!link) sync.onLoad(info)
           if (target.current !== null) reader.current?.goToPage(target.current)
           target.current = null
-          // Reloading must open the page where the user is by then.
-          if (link) void navigate({ search: '' }, { replace: true, state })
+        }}
+        onLinkLeft={() => {
+          visiting.current = false
+          // Until now reloading opened the link again, and from now on the page where the user is.
+          void navigate({ search: '' }, { replace: true, state })
         }}
         onPageChange={sync.onPageChange}
         onError={(error) => {

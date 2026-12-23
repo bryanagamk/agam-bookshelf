@@ -140,6 +140,21 @@ function Results({ params, onChange }: { params: AnnotationParams; onChange: Cha
       restarted.current = false
     }
   }
+  /** "Coba lagi" ditekan saat sebanyak ini tampil; tombolnya hilang begitu berhasil. */
+  const retriedAt = useRef<number | null>(null)
+  useEffect(() => {
+    if (isFetching || retriedAt.current === null) return
+    const before = retriedAt.current
+    retriedAt.current = null
+    if (document.activeElement !== document.body) return
+    const next = document.querySelectorAll<HTMLElement>('[data-opens]')[before]
+    if (before > 0 && next) next.focus({ preventScroll: true })
+    else focusMain()
+  }, [isFetching])
+  const retry = (load: () => Promise<unknown>) => {
+    retriedAt.current = count
+    void load()
+  }
   const sentinel = useLoadMore(
     hasNextPage && !isFetching && !query.isFetchNextPageError,
     () => void loadMore(),
@@ -148,7 +163,7 @@ function Results({ params, onChange }: { params: AnnotationParams; onChange: Cha
   if (!data && error) {
     return (
       <Notice icon={CloudAlert} title="Anotasi gagal dimuat" description={errorMessage(error)}>
-        <Button className="rounded-full" loading={isFetching} onClick={() => void query.refetch()}>
+        <Button className="rounded-full" loading={isFetching} onClick={() => retry(query.refetch)}>
           Coba lagi
         </Button>
       </Notice>
@@ -184,7 +199,7 @@ function Results({ params, onChange }: { params: AnnotationParams; onChange: Cha
             variant="secondary"
             className="rounded-full"
             loading={isFetching}
-            onClick={() => void (isRejectedCursor(error) ? query.refetch() : query.fetchNextPage())}
+            onClick={() => retry(isRejectedCursor(error) ? query.refetch : query.fetchNextPage)}
           >
             Coba lagi
           </Button>

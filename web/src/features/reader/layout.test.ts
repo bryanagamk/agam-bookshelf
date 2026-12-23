@@ -13,6 +13,7 @@ import {
   visiblePages,
   type Size,
   focalPointAt,
+  isStillAt,
   pageLeft,
   pagePointAt,
   type Zoom,
@@ -64,6 +65,24 @@ describe('virtualization', () => {
   it('takes the topmost page when several are fully visible', () => {
     const small = computeLayout(20, () => letter, 0.25, view)
     expect(currentPageAt(small, small.pages[4].top - PAGE_GAP, view.height)).toBe(5)
+  })
+
+  it('stays at the place of a jump while the view is only adjusted', () => {
+    const layout = computeLayout(9, () => letter, 'fit-width', view)
+    const { top, height } = layout.pages[4]
+    const low = top + 0.8 * height
+    expect(currentPageAt(layout, low + 1, view.height)).toBe(6) // more of it is in view
+    expect(isStillAt(layout, low, low + 20, view.height)).toBe(true)
+    expect(isStillAt(layout, low, low - 20, view.height)).toBe(true)
+    expect(isStillAt(layout, low, low + view.height / 2, view.height)).toBe(false)
+  })
+
+  it('leaves the place of a jump at the very end, unless the jump led there', () => {
+    const layout = computeLayout(9, () => letter, 'fit-width', view)
+    const end = layout.height - view.height
+    expect(isStillAt(layout, end - 30, end, view.height)).toBe(false)
+    expect(isStillAt(layout, end, end - 5, view.height)).toBe(true)
+    expect(isStillAt(layout, end, end, view.height)).toBe(true)
   })
 })
 

@@ -157,6 +157,17 @@ export function currentPageAt(layout: Layout, scrollTop: number, viewportHeight:
   return best
 }
 
+/** Of the view: scrolling less than this after a jump is only adjusting the view. */
+const STAY_SHARE = 0.25
+
+/** Whether the user, scrolled from `from` to `to`, still is at the place that a jump led to. */
+export function isStillAt(layout: Layout, from: number, to: number, viewportHeight: number): boolean {
+  const end = layout.height - viewportHeight - 1
+  // Down to the very end is reading on, unless the jump could not get any further itself.
+  if (to >= end && from < end) return false
+  return Math.abs(to - from) < viewportHeight * STAY_SHARE
+}
+
 /** A document position that survives zoom, resize and late discovery of page sizes. */
 export interface Anchor {
   page: number

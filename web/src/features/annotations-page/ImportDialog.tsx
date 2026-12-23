@@ -35,7 +35,7 @@ interface Chosen {
 async function preview(file: File): Promise<Chosen> {
   if (file.size > IMPORT_MAX_BYTES)
     throw new FileProblem(
-      `Berkas ini ${fileSize(file.size)}. Batasnya ${fileSize(IMPORT_MAX_BYTES)}.`,
+      `Berkas ini lebih besar dari ${fileSize(IMPORT_MAX_BYTES)}, batas untuk import.`,
     )
   if (file.size === 0) throw new FileProblem('Berkas ini kosong.')
   let bytes: ArrayBuffer
@@ -66,11 +66,14 @@ export default function ImportDialog({
     mutationFn: preview,
     onSuccess: setChosen,
   })
+  /** Klik ganda lebih cepat daripada tombol yang dimatikan. */
+  const applying = useRef(false)
   const apply = useMutation({
     networkMode: 'always',
     mutationFn: (bytes: ArrayBuffer) => importAnnotations(bytes, false),
     // Juga bila gagal: jawabannya bisa hilang di jalan setelah semuanya tersimpan.
     onSettled: () => {
+      applying.current = false
       void client.invalidateQueries({ queryKey: ['annotations'] })
       if (chosen) void client.invalidateQueries({ queryKey: ['books', chosen.report.book.id] })
     },
@@ -157,12 +160,13 @@ export default function ImportDialog({
         <DialogFooter>
           {done && report ? (
             <>
-              {/* Bookmark tidak tampil di halaman Anotasi, jadi tautannya belum tentu berisi. */}
-              <Button asChild variant="ghost" className="rounded-full">
-                <Link to={annotationsPath({ book: report.book.id })} onClick={onClose}>
-                  Lihat anotasi buku ini
-                </Link>
-              </Button>
+              {isOnAnnotationsPage(report) && (
+                <Button asChild variant="ghost" className="rounded-full">
+                  <Link to={annotationsPath({ book: report.book.id })} onClick={onClose}>
+                    Lihat anotasi buku ini
+                  </Link>
+                </Button>
+              )}
               <Button className="rounded-full" onClick={onClose}>
                 Selesai
               </Button>
@@ -174,7 +178,11 @@ export default function ImportDialog({
                 className="rounded-full"
                 loading={apply.isPending}
                 disabled={check.isPending}
-                onClick={() => apply.mutate(chosen.bytes)}
+                onClick={() => {
+                  if (applying.current) return
+                  applying.current = true
+                  apply.mutate(chosen.bytes)
+                }}
               >
                 Import {count(report.summary.added)} anotasi
               </Button>
@@ -210,6 +218,11 @@ function Problem({ title, children }: { title: string; children: ReactNode }) {
     </div>
   )
 }
+
+/** Bookmark tidak tampil di halaman Anotasi. Daftar yang dipotong server tidak menyebut semuanya. */
+const isOnAnnotationsPage = ({ items, summary }: ImportReport) =>
+  items.length < summary.total ||
+  items.some(({ kind, status }) => status !== 'failed' && kind !== 'bookmark')
 
 function outcome({ dry_run, summary: { added, skipped, failed } }: ImportReport): string {
   return [

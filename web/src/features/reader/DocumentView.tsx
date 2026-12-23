@@ -26,6 +26,7 @@ import {
   CSS_PX_PER_POINT,
   currentPageAt,
   focalPointAt,
+  isStillAt,
   MAX_CANVAS_PIXELS,
   MAX_CANVAS_PIXELS_TOUCH,
   MAX_ZOOM,
@@ -206,6 +207,11 @@ export function DocumentView({
   /** Horizontal part of a zoom around a point: that point of the page belongs at `viewportX`. */
   const focus = useRef<{ point: FocalPoint; viewportX: number } | null>(null)
   const lastScrollTop = useRef(0)
+  /**
+   * After a jump: where it led. The place asked for can be low on its page, with more of the next one
+   * in view, so a first small scroll must not count as turning the page.
+   */
+  const jumpedTo = useRef<number | null>(null)
 
   const applyPosition = useEffectEvent((next: Layout, viewport: Size) => {
     const scroller = scrollerRef.current
@@ -213,6 +219,7 @@ export function DocumentView({
     const top = scrollTopFor(next, position.anchor, viewport.height)
     if (Math.abs(scroller.scrollTop - top) > 1) scroller.scrollTop = top
     ownScrollTop.current = scroller.scrollTop
+    if (jumpedTo.current !== null) jumpedTo.current = scroller.scrollTop
     lastScrollTop.current = scroller.scrollTop
     if (focus.current) {
       const { point, viewportX } = focus.current
@@ -244,7 +251,10 @@ export function DocumentView({
     const top = scroller.scrollTop
     if (ownScrollTop.current !== null && Math.abs(top - ownScrollTop.current) <= 1) return
     ownScrollTop.current = null
-    const nextPage = currentPageAt(layout, top, container.height)
+    const stays =
+      jumpedTo.current !== null && isStillAt(layout, jumpedTo.current, top, container.height)
+    if (!stays) jumpedTo.current = null
+    const nextPage = stays ? page : currentPageAt(layout, top, container.height)
     setPosition({ anchor: anchorAt(layout, top), page: nextPage })
     forgetOrigin(nextPage)
 
@@ -275,6 +285,7 @@ export function DocumentView({
       const covered = options.y ? rootRef.current?.querySelector('.agam-chrome-top') : null
       const offset = -PAGE_GAP - (covered?.clientHeight ?? 0)
       const anchor = { page: next, ratio: clamp(options.y ?? 0, 0, 1), offset }
+      jumpedTo.current = 0 // known once it is applied
       setPosition({ anchor, page: next })
       setJump((count) => count + 1)
     },

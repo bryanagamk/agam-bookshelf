@@ -1,7 +1,7 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { CircleCheck, TriangleAlert } from 'lucide-react'
 import { useState } from 'react'
-import { errorMessage } from '@/api/errors'
+import { ApiError, errorMessage } from '@/api/errors'
 import { BookCover } from '@/components/BookCover'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
@@ -56,7 +56,8 @@ export default function ExportDialog(props: {
         ) : (
           <ExportBook
             id={bookId}
-            onOther={props.bookId === undefined ? () => setBookId(undefined) : undefined}
+            isChosenHere={props.bookId === undefined}
+            onOther={() => setBookId(undefined)}
             onClose={props.onClose}
           />
         )}
@@ -67,11 +68,13 @@ export default function ExportDialog(props: {
 
 function ExportBook({
   id,
+  isChosenHere,
   onOther,
   onClose,
 }: {
   id: number
-  onOther?: () => void
+  isChosenHere: boolean
+  onOther: () => void
   onClose: () => void
 }) {
   // Jumlahnya berubah setiap kali membaca.
@@ -85,6 +88,23 @@ function ExportBook({
     onSuccess: save,
   })
   const file = download.data
+  const isGone = [error, download.error].some((e) => e instanceof ApiError && e.status === 404)
+  if (isGone) {
+    return (
+      <>
+        <DialogBody>
+          <p role="alert" className="text-sm">
+            Buku ini sudah dihapus, begitu juga anotasinya.
+          </p>
+        </DialogBody>
+        <DialogFooter>
+          <Button className="rounded-full" onClick={onOther}>
+            Pilih buku lain
+          </Button>
+        </DialogFooter>
+      </>
+    )
+  }
   const nothing = book && !isFetching && countTotal(book.my_annotation_counts) === 0
   return (
     <>
@@ -143,7 +163,7 @@ function ExportBook({
         )}
       </DialogBody>
       <DialogFooter>
-        {onOther && (
+        {isChosenHere && (
           <Button variant="ghost" className="rounded-full" onClick={onOther}>
             Pilih buku lain
           </Button>

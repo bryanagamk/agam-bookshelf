@@ -78,7 +78,6 @@ await run(async (browser) => {
   const card = a.getByRole('group', { name: 'Highlight', exact: true })
   await card.waitFor()
   check('its card opens on its page', /rasi/.test(await card.textContent()))
-  check('the address has no more than the book', new URL(a.url()).search === '')
   await a.keyboard.press('Escape')
   await card.waitFor({ state: 'detached' })
   await a.touchscreen.tap(180, 480) // shows the controls
@@ -86,6 +85,53 @@ await run(async (browser) => {
   await a.waitForURL(/\/annotations\?q=bintang/)
   await links.first().waitFor()
   check('and back to the same search', (await links.count()) === 1)
+
+  // ---- Looking something up is not reading on -------------------------------------------------
+  const progress = async () => (await send(a, 'GET', `/api/books/${book}/progress`)).data
+  const pages = (await send(a, 'GET', `/api/books/${book}`)).data.page_count
+  // Low on the page, where more of the next one is in view, and on the last page.
+  const place = (y) => ({ color: 'blue', rects: [[0.15, y, 0.5, 0.02]] })
+  await add('highlights', { ...place(0.9), page: 6, quote: 'rendah sekali' })
+  await add('highlights', { ...place(0.2), page: pages, quote: 'penutup buku' })
+  const readTo3 = () =>
+    send(a, 'PUT', `/api/books/${book}/progress`, {
+      ...{ page: 3, percentage: 12, client_updated_at: new Date().toISOString() },
+    })
+  const look = async (word, page) => {
+    await readTo3()
+    await sleep(1100) // the server compares whole seconds
+    await a.goto(`${base}/annotations?q=${word}`)
+    await links.first().tap()
+    await pageReady(a, page)
+    await card.waitFor()
+  }
+  const leave = async () => {
+    await a.goBack()
+    await a.waitForURL(/\/annotations\?q=/)
+    await sleep(700)
+    return progress()
+  }
+  await look('rendah', 6)
+  await a.locator('.agam-scroller').evaluate((pages) => pages.scrollBy(0, 30))
+  await a.setViewportSize({ width: 740, height: 360 })
+  await sleep(300)
+  await a.setViewportSize(phone.viewport)
+  await sleep(300)
+  check('the address keeps the place until then', /page=6/.test(a.url()), a.url())
+  let now3 = await leave()
+  check('looking, a small scroll and turning the device keep the position', now3.page === 3, now3)
+  await look('penutup', pages)
+  await a.evaluate(() => window.dispatchEvent(new Event('pagehide')))
+  now3 = await leave()
+  check('the last page does not finish the book', now3.page === 3 && now3.status === 'reading', now3)
+  await look('rendah', 6)
+  await a.keyboard.press('Escape')
+  await a.locator('.agam-scroller').focus()
+  await a.keyboard.press('ArrowRight')
+  await sleep(800)
+  check('then the link is forgotten', new URL(a.url()).search === '', a.url())
+  now3 = await leave()
+  check('reading on from there is kept', now3.page === 7, now3)
 
   await a.goto(`${base}/annotations?q=${encodeURIComponent('?!')}`)
   await a.getByText(/Tanda baca tidak bisa dicari/).waitFor()
@@ -123,18 +169,18 @@ await run(async (browser) => {
   const stored = async () => (await send(b, 'GET', `/api/books/${book}/annotations`)).data
   check('the preview has stored nothing', (await stored()).highlights.length === 0)
   await input.setInputFiles(await download.path())
-  await dialog.getByRole('button', { name: 'Import 73 anotasi' }).click()
+  await dialog.getByRole('button', { name: 'Import 75 anotasi' }).click()
   await dialog.getByText('Import selesai').waitFor()
   const now = await stored()
   check(
     'everything is there, and private',
-    now.highlights.length === 71 &&
+    now.highlights.length === 73 &&
       now.page_notes.length === 1 &&
       now.bookmarks.length === 1 &&
       now.highlights.every(({ is_public }) => !is_public),
   )
   await dialog.getByRole('button', { name: 'Selesai' }).click()
-  await b.getByRole('link', { name: '71 highlight, 2 catatan, 1 bookmark' }).waitFor()
+  await b.getByRole('link', { name: '73 highlight, 2 catatan, 1 bookmark' }).waitFor()
   check('the page of the book counts them', true)
   await b.getByRole('button', { name: 'Import' }).click()
   await b.getByLabel('Berkas anotasi').setInputFiles(await download.path())
