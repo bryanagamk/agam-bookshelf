@@ -52,7 +52,7 @@ export default function AnnotationOptionsPanel({
 }) {
   return (
     <OptionsSurface {...surface}>
-      <div className="grid gap-6">
+      <div className="grid grid-cols-1 gap-6">
         <Choices
           label="Jenis"
           options={TYPE_CHOICES}
