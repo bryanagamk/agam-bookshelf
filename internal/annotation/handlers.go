@@ -27,12 +27,19 @@ type handlers struct {
 	*app.Deps
 	now  func() time.Time
 	view func(context.Context, func(db.Queryer) error) error // DB.View; tests intervene between the queries
+
+	imports *turns
 }
 
 func newHandlers(d *app.Deps, now func() time.Time) handlers {
-	return handlers{d, now, func(ctx context.Context, fn func(db.Queryer) error) error {
-		return d.DB.View(ctx, func(tx *sql.Tx) error { return fn(tx) })
-	}}
+	return handlers{
+		Deps: d,
+		now:  now,
+		view: func(ctx context.Context, fn func(db.Queryer) error) error {
+			return d.DB.View(ctx, func(tx *sql.Tx) error { return fn(tx) })
+		},
+		imports: &turns{keys: map[int64]chan struct{}{}},
+	}
 }
 
 // Register adds the routes of this package below /api.
@@ -42,6 +49,11 @@ func register(r chi.Router, h handlers) {
 	r = r.With(auth.RequireRole(auth.RoleReader))
 	r.Get("/books/{bookId}/annotations", h.bookAnnotations)
 	r.Get("/books/{bookId}/annotations/public", h.publicAnnotations)
+	r.Get("/books/{bookId}/annotations/export", h.export)
+
+	r.Get("/annotations", h.search)
+	limiter := &rateLimiter{limit: importLimit, window: importWindow, now: h.now, accepted: map[int64][]time.Time{}}
+	r.With(limiter.middleware).Post("/annotations/import", h.importFile)
 
 	r.Post("/bookmarks", h.createBookmark)
 	r.Get("/bookmarks/{bookmarkId}", h.getBookmark)
@@ -419,11 +431,17 @@ func (h handlers) write(r *http.Request, invalid error, fn func(context.Context,
 	if invalid != nil {
 		return invalid
 	}
-	return h.DB.Write(r.Context(), func(tx *sql.Tx) error {
-		if err := auth.CheckUser(r.Context(), tx); err != nil {
+	return h.writeAs(r.Context(), func(tx *sql.Tx) error { return fn(r.Context(), tx) })
+}
+
+// writeAs runs fn in a write transaction for the current user, who must still
+// exist.
+func (h handlers) writeAs(ctx context.Context, fn func(tx *sql.Tx) error) error {
+	return h.DB.Write(ctx, func(tx *sql.Tx) error {
+		if err := auth.CheckUser(ctx, tx); err != nil {
 			return err
 		}
-		return fn(r.Context(), tx)
+		return fn(tx)
 	})
 }
 
@@ -431,6 +449,9 @@ func (h handlers) write(r *http.Request, invalid error, fn func(context.Context,
 func (h handlers) respond(w http.ResponseWriter, r *http.Request, status int, v any, err error) {
 	var invalid *invalidError
 	var duplicate *duplicateNoteError
+	var badRequest badRequestError
+	var badFile *mdcodec.FileError
+	var noBook *shaMismatchError
 	switch {
 	case err == nil && v == nil:
 		w.WriteHeader(status)
@@ -455,6 +476,13 @@ func (h handlers) respond(w http.ResponseWriter, r *http.Request, status int, v 
 	case errors.As(err, &duplicate):
 		httpx.WriteErrorDetails(w, http.StatusConflict, "duplicate", "Highlight ini sudah memiliki note. Ubah note yang ada.",
 			map[string]any{"field": "highlight_id", "existing_note_id": duplicate.noteID})
+	case errors.As(err, &badRequest):
+		httpx.WriteError(w, http.StatusBadRequest, "bad_request", badRequest.Error())
+	case errors.As(err, &badFile):
+		respondFileError(w, badFile)
+	case errors.As(err, &noBook):
+		httpx.WriteErrorDetails(w, http.StatusUnprocessableEntity, "sha_mismatch", "Buku dengan SHA-256 pada file ini tidak ada di koleksi.",
+			map[string]string{"book_sha256": noBook.sha256})
 	default:
 		httpx.WriteInternalError(w, r, h.Logger, err)
 	}
