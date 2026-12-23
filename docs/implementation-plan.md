@@ -400,14 +400,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-025 · UI katalog & pencarian
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Review` |
 | **Deskripsi** | Grid/list (awalnya grid, pilihan tersimpan), sorting, search debounce 300 ms tersinkron ke URL, filter penulis/tag/seri, infinite scroll, badge progres, bagian "Lanjutkan membaca". |
 | **DoD** | • State pencarian bertahan saat refresh.<br>• Cover memakai lazy-load dan placeholder.<br>• Empty state dan error state tersedia. |
 
 #### AB-026 · UI detail buku
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `To Do` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Progress` |
 | **Deskripsi** | Cover, metadata, deskripsi, jumlah halaman, tombol Baca/Lanjutkan, Download, ubah status baca manual, tambah ke shelf, jumlah anotasi saya + tombol Export/Import anotasi. |
 | **DoD** | • Aksi admin (edit/hapus) hanya terlihat oleh admin.<br>• Tombol Lanjutkan membuka halaman terakhir. |
 
@@ -550,8 +550,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | To Do |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | To Do |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Review |
-| AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | In Progress |
-| AB-026 | UI detail buku | FE-1 | 2 | S | 010 | To Do |
+| AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | In Review |
+| AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Progress |
 | AB-027 | UI upload PDF + cover client | FE-1 | 2 | M | 010 | To Do |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | To Do |
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | To Do |
@@ -693,3 +693,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Kontrak (dari review AB-015) | Menunggu persetujuan pemilik: `replaceBookCover` belum mencantumkan 400, `updateBook` belum mencantumkan 413/415, 422 `enrichBook` juga bisa `validation_failed`, dan `docs/api-conventions.md` §3 menyebut 415 hanya untuk Content-Type. AB-028 perlu tahu nomor seri wajib disertai seri. |
 | **Syarat sebelum deploy AB-039** (dari review AB-013) | Batas tebakan password lama di `changeMyPassword` (429) wajib ada: sekarang 25–34 tebakan per detik bagi pemegang sesi. Menunggu persetujuan perubahan kontrak. Putuskan juga batas jumlah login yang mengantre: dari banyak IP, login lain bisa menunggu ±16 detik. Cek di staging bahwa entri paling kanan `X-Forwarded-For` benar IP klien. |
 | AB-022 (dari review AB-013) | Rapikan komentar "Wrong passwords are not counted" di `ChangePassword`, dan tulis di doc comment `httpx.DecodeJSON` bahwa `null` untuk `time.Time` biasa lolos (pakai `*time.Time`). |
+| AB-026, semua halaman buku (dari AB-025) | Pakai `BookCover` dan `BackLink`, dengan `state={fromApp}` pada tautan ke halaman yang punya `BackLink`. Tautkan penulis, tag, dan seri ke `/?author=`, `/?tag=`, `/?series=`. Data contoh: `/?mock_books=biasa\|kosong\|satu\|banyak\|gagal`. |
+| AB-031 (dari AB-025) | Invalidate `['books']` setelah progres tersinkron. `sendBeacon` harus memanggil `confirmSession` sendiri. |
