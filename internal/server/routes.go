@@ -8,6 +8,7 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/book"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/progress"
+	"github.com/bryanagamk/agam-bookshelf/internal/shelf"
 	"github.com/bryanagamk/agam-bookshelf/internal/user"
 )
 
@@ -35,6 +36,7 @@ func registerAPIRoutes(api chi.Router, d *app.Deps) {
 	book.Register(api, d)
 	catalog.Register(api, d)
 	progress.Register(api, d)
+	shelf.Register(api, d)
 	user.Register(api, d)
 }
 

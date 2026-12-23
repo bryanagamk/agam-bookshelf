@@ -1,7 +1,10 @@
 package catalog
 
 import (
+	"context"
+	"database/sql"
 	"encoding/json"
+	"errors"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -226,14 +229,63 @@ func TestFilters(t *testing.T) {
 	exec(t, d, "INSERT INTO shelf_books (shelf_id, book_id) VALUES (1, ?), (1, ?), (2, ?)", a, c, b)
 	rec := httptest.NewRecorder()
 	deps := &app.Deps{DB: d, Logger: slog.New(slog.DiscardHandler)}
-	ServeBooks(rec, request(1, "/x?limit=1"), deps, 1)
+	allow := func(context.Context, *sql.Tx) error { return nil }
+	_ = ServeBooks(rec, request(1, "/x?limit=1"), deps, 1, allow)
 	first := decode[page](t, rec)
 	wantIDs(t, "shelf", ids(first.Items), c)
 	rec = httptest.NewRecorder()
-	ServeBooks(rec, request(1, "/x?limit=1&cursor="+first.next()), deps, 1)
+	_ = ServeBooks(rec, request(1, "/x?limit=1&cursor="+first.next()), deps, 1, allow)
 	wantIDs(t, "shelf page 2", ids(decode[page](t, rec).Items), a)
 	if rec := get(t, h, 1, "/books?limit=1&cursor="+first.next()); rec.Code != http.StatusBadRequest {
 		t.Errorf("cursor of a shelf used for the catalog: status %d", rec.Code)
+	}
+	dbtest.CheckFTS(t, d)
+}
+
+// What is committed after the check of the access is not visible, whichever way
+// the books are sorted: the owner may have made the shelf private before.
+func TestShelfIsReadFromTheSnapshotOfTheCheck(t *testing.T) {
+	d := dbtest.NewFile(t)
+	addUser(t, d, 1)
+	list := addBooks(t, d, testBook{Title: "Lama satu"}, testBook{Title: "Lama dua"}, testBook{Title: "Lama rahasia"})
+	deps := &app.Deps{DB: d, Logger: slog.New(slog.DiscardHandler)}
+	for _, query := range []string{"", "sort=title", "sort=last_read", "q=lama", "q=lama&sort=title"} {
+		exec(t, d, "INSERT INTO shelves (id, user_id, name, is_public) VALUES (1, 1, 'a', 1)")
+		exec(t, d, "INSERT INTO shelf_books (shelf_id, book_id) VALUES (1, ?), (1, ?)", list[0], list[1])
+		serve := func(cursor string, meanwhile func()) page {
+			t.Helper()
+			rec := httptest.NewRecorder()
+			err := ServeBooks(rec, request(1, "/x?limit=1&"+query+"&cursor="+cursor), deps, 1, func(ctx context.Context, tx *sql.Tx) error {
+				var public bool
+				err := tx.QueryRowContext(ctx, "SELECT is_public FROM shelves WHERE id = 1").Scan(&public)
+				meanwhile()
+				return err
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return decode[page](t, rec)
+		}
+		first := serve("", func() {})
+		second := serve(first.next(), func() {
+			exec(t, d, "UPDATE shelves SET is_public = 0")
+			exec(t, d, "DELETE FROM shelf_books")
+			exec(t, d, "INSERT INTO shelf_books (shelf_id, book_id) VALUES (1, ?)", list[2])
+		})
+		got := append(ids(first.Items), ids(second.Items)...)
+		slices.Sort(got)
+		wantIDs(t, "shelf with "+query, got, list[0], list[1])
+		if second.NextCursor != nil {
+			t.Errorf("%q: there is a third page", query)
+		}
+		wantIDs(t, "deleted meanwhile", ids(serve("", func() { exec(t, d, "DELETE FROM shelves") }).Items), list[2])
+	}
+
+	// A refusal is left to the caller.
+	rec, refusal := httptest.NewRecorder(), errors.New("no")
+	err := ServeBooks(rec, request(1, "/x"), deps, 1, func(context.Context, *sql.Tx) error { return refusal })
+	if !errors.Is(err, refusal) || rec.Body.Len() != 0 || len(rec.Header()) != 0 {
+		t.Errorf("refused: %v, response %v %s", err, rec.Header(), rec.Body)
 	}
 	dbtest.CheckFTS(t, d)
 }
