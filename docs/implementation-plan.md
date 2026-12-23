@@ -421,7 +421,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-028 · UI edit metadata + Fetch Info (admin)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Form edit metadata (penulis & tag multi-input dengan autocomplete, seri + nomor urut), ganti cover, tombol **Fetch Info** dengan pilihan field yang ingin diterapkan, hapus buku dengan dialog yang menampilkan **dampak penghapusan** (jumlah anotasi, user terdampak, shelf) dari `delete-impact`. |
 | **DoD** | • Peringatan perubahan belum disimpan saat meninggalkan halaman.<br>• Fetch Info tidak menimpa field tanpa konfirmasi user.<br>• Dialog hapus menampilkan angka dampak dan meminta user mengetik judul buku untuk konfirmasi jika ada anotasi. |
 
@@ -553,7 +553,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | Done |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | Done |
 | AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | Done |
-| AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Review |
+| AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | Done |
 | AB-029 | UI manajemen user | FE-1 | 2 | S | 010 | Done |
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | Done |
 | AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Review |
