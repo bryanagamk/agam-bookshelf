@@ -234,6 +234,17 @@
   }
 }
 
+/* For what floats over the pages: its middle is the middle of what is left of them. */
+.agam-body:not([data-focus-mode='true']) {
+  &:has(> .agam-panel[data-side='left']) {
+    --panel-left: 19rem;
+  }
+
+  &:has(> .agam-panel[data-side='right']) {
+    --panel-right: 19rem;
+  }
+}
+
 .agam-body[data-focus-mode='true'] .agam-panel {
   display: none;
 }

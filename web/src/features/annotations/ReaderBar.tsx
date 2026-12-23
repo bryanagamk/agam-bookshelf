@@ -33,7 +33,7 @@ export function ReaderBar(props: ReaderBarProps) {
     }
   }, [takeFocus])
   return (
-    <div className="pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-20 flex justify-center px-2">
+    <div className="pointer-events-none absolute right-(--panel-right,0px) left-(--panel-left,0px) bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-20 flex justify-center px-2">
       <div
         ref={bar}
         role="group"

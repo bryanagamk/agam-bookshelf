@@ -22,7 +22,7 @@ export function NoticeBar({ notice, hidden, onClose }: NoticeBarProps) {
   return (
     <div
       className={cn(
-        'pointer-events-none absolute inset-x-0 bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-20 flex justify-center px-2',
+        'pointer-events-none absolute right-(--panel-right,0px) left-(--panel-left,0px) bottom-[calc(env(safe-area-inset-bottom)+0.75rem)] z-20 flex justify-center px-2',
         // Above the dock of phones while that is shown.
         '[.agam-reader:has(.agam-chrome[data-visible=true])_&]:bottom-[calc(env(safe-area-inset-bottom)+8.5rem)]',
       )}

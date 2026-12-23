@@ -70,8 +70,13 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
   const [conflict, setConflict] = useState<'duplicate' | 'gone' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
+  /** An earlier version is saved, but not what was typed since. */
+  const [partlySaved, setPartlySaved] = useState(false)
   /** For after the form is gone. */
-  const state = useRef({ saving: false, closed: false })
+  const state = useRef({ saving: false, closed: false, body, isPublic })
+  useEffect(() => {
+    Object.assign(state.current, { body, isPublic })
+  })
 
   const length = [...body].length
   const isEmpty = body.trim() === ''
@@ -86,6 +91,7 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
   const change = (next: string) => {
     setBody(next)
     setError(null)
+    setPartlySaved(false)
     remember(next, isPublic)
   }
 
@@ -96,7 +102,19 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
       current.closed = true
       // Closing never throws text away; this says where it is.
       if (!current.saving && store.draftOf(target))
-        onNotice({ tone: 'info', text: 'Catatan disimpan sebagai draf di perangkat ini.', action: resume })
+        onNotice(
+          store.drafts.isPersistent
+            ? {
+                tone: 'info',
+                text: 'Catatan disimpan sebagai draf di perangkat ini.',
+                action: resume,
+              }
+            : {
+                tone: 'error',
+                text: 'Catatan belum tersimpan, dan hilang bila halaman ini ditutup.',
+                action: resume,
+              },
+        )
     }
     // Only when the form goes away.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -112,10 +130,19 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
     setError(null)
     remember(body, isPublic)
     try {
-      await store.saveNote(conflict === 'gone' ? { kind: 'page', page } : target, body, isPublic)
-      store.dropDraft(target)
+      await store.saveNote(
+        conflict === 'gone' ? store.asPageNote(target, page) : target,
+        body,
+        isPublic,
+      )
+      const now = state.current
+      if (!now.closed && (now.body !== body || now.isPublic !== isPublic)) {
+        setBusy(false)
+        setPartlySaved(true)
+        return
+      }
       onNotice({ tone: 'info', text: 'Catatan disimpan.' })
-      if (!state.current.closed) onClose()
+      if (!now.closed) onClose()
     } catch (cause) {
       setBusy(false)
       const { status, code } = cause instanceof ApiError ? cause : { status: 0, code: '' }
@@ -211,7 +238,7 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
       >
         {length > MAX_LENGTH * 0.9
           ? `${length.toLocaleString('id')} dari ${MAX_LENGTH.toLocaleString('id')} karakter`
-          : '**tebal**, *miring*, - daftar, [tautan](https://…)'}
+          : 'Untuk huruf tebal, apit dengan **dua bintang**.'}
       </p>
       {belongsToPage ? (
         <label className="flex shrink-0 cursor-pointer items-center justify-between gap-4 py-1 text-sm">
@@ -241,6 +268,9 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
       )}
       <p id={`${id}-error`} role="alert" className="shrink-0 text-sm text-destructive empty:hidden">
         {error}
+      </p>
+      <p role="status" className="shrink-0 text-sm empty:hidden">
+        {partlySaved && 'Tersimpan, kecuali yang Anda ubah barusan. Tekan Simpan sekali lagi.'}
       </p>
       <div className="flex shrink-0 gap-2">
         {existing !== undefined && conflict === null && (

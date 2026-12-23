@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { api, unwrap } from '@/api/client'
 import { ApiError } from '@/api/errors'
+import { currentUserQuery } from '@/features/auth/current-user'
 import type { Rect } from '../engine'
 import type { PublicAnnotations, PublicHighlightItem, PublicNoteItem } from './types'
 
@@ -37,11 +38,14 @@ function toItems(data: PublicAnnotations): PublicItems {
       ...{ key: `public-h${id}`, id, page, color, quote, note, owner },
       rects: rects as unknown as Rect[],
       is_public: true,
+      unsure: false,
       unsaved: false,
+      restoring: false,
     })),
     pageNotes: data.page_notes.map(({ id, page, body, owner }) => ({
       ...{ key: `public-n${id}`, id, page, body, owner },
       is_public: true,
+      unsure: false,
     })),
   }
 }
@@ -76,9 +80,13 @@ export function usePublicLayer(userId: number, bookId: number) {
       setShown(next)
       if (!next) client.removeQueries({ queryKey })
     },
-    /** For admins. Rejects when it is still there. */
-    async remove(item: PublicHighlightItem | PublicNoteItem): Promise<void> {
+    /**
+     * For admins. Rejects when it is still there. False: its owner has deleted it or made it
+     * private meanwhile, so nobody else sees it any more either way.
+     */
+    async remove(item: PublicHighlightItem | PublicNoteItem): Promise<boolean> {
       const isHighlight = 'quote' in item
+      let removed = true
       try {
         await unwrap(
           isHighlight
@@ -88,8 +96,12 @@ export function usePublicLayer(userId: number, bookId: number) {
             : api.DELETE('/api/notes/{noteId}', { params: { path: { noteId: item.id } } }),
         )
       } catch (cause) {
-        // Deleted or made private by its owner meanwhile: nobody sees it any more either way.
-        if (!(cause instanceof ApiError && cause.status === 404)) throw cause
+        const status = cause instanceof ApiError ? cause.status : 0
+        // No admin any more: what only admins can do must go away.
+        if (status === 403)
+          void client.invalidateQueries({ queryKey: currentUserQuery.queryKey })
+        if (status !== 404) throw cause
+        removed = false
       }
       await client.cancelQueries({ queryKey })
       client.setQueryData<PublicAnnotations>(
@@ -101,6 +113,7 @@ export function usePublicLayer(userId: number, bookId: number) {
             page_notes: old.page_notes.filter(({ id }) => isHighlight || id !== item.id),
           },
       )
+      return removed
     },
   }
 }

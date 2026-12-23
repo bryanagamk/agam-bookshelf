@@ -36,7 +36,6 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
   const onPage = highlights
     .filter((highlight) => highlight.page === context.pageNumber)
     .sort((a, b) => comparePosition(a.rects[0], b.rects[0])) // the order of the Tab key
-  const badges = ownerBadges(onPage)
   return onPage.map(({ id, color, quote, rects, note, owner }) => {
       const active = id === activeId
       const bounds = boundsOf(rects)
@@ -65,7 +64,7 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
             ))}
           </span>
           )}
-          {/* A line under the text: a filled box is what the user marked. */}
+          {/* A line under the text: a filled box is what the user marked. Names would cover letters. */}
           {owner &&
             boxes.map((box, index) => (
               <span
@@ -75,24 +74,13 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
                 style={{ ...box, borderColor: lineColor(color, dark) }}
               />
             ))}
-          {owner && badges.has(id) && (
-            <span
-              aria-hidden="true"
-              className={cn(
-                'absolute flex h-4 min-w-4 -translate-y-3/5 items-center justify-center rounded-full bg-popover px-1 text-[0.625rem] leading-none font-bold text-popover-foreground shadow-sm',
-                badges.get(id)!.beside ? 'translate-x-3/4' : '-translate-x-1/4',
-              )}
-              style={noteCorner(boxes)}
-            >
-              {badges.get(id)!.text}
-            </span>
-          )}
           {note && !owner && (
             <span
-              className="absolute flex size-4 -translate-x-1/4 -translate-y-3/5 items-center justify-center rounded-full bg-popover text-popover-foreground shadow-sm"
-              style={noteCorner(boxes)}
+              className="absolute flex size-4.5 -translate-y-1/2 items-center justify-center rounded-full bg-popover text-primary shadow-sm dense:size-5"
+              data-note-mark
+              style={inMargin(rects[0], bounds)}
             >
-              <NotebookPen aria-hidden="true" className="size-2.5" />
+              <NotebookPen aria-hidden="true" className="size-3" />
             </span>
           )}
           {/* Around the text, never over it. */}
@@ -122,39 +110,16 @@ function boundsOf(rects: readonly Rect[]): Rect {
   return [left, top, right - left, bottom - top]
 }
 
-/**
- * Initials at the end of what others marked. Popular passages are marked by several people, whose
- * initials would cover each other: there one badge says how many. `beside` the user's own note.
- */
-function ownerBadges(onPage: readonly PageHighlight[]) {
-  const corner = ({ rects }: PageHighlight) => {
-    const [x, y, w] = rects[rects.length - 1]
-    return `${Math.round((x + w) * 50)} ${Math.round(y * 50)}`
-  }
-  const own = new Set(onPage.filter(({ owner, note }) => !owner && note).map(corner))
-  const groups = new Map<string, PageHighlight[]>()
-  for (const highlight of onPage) {
-    if (!highlight.owner) continue
-    const place = corner(highlight)
-    groups.set(place, [...(groups.get(place) ?? []), highlight])
-  }
-  return new Map(
-    [...groups].map(([place, group]) => {
-      const initial = [...group[0].owner!.display_name.trim()][0]?.toUpperCase() ?? '?'
-      const text = group.length === 1 ? initial : String(group.length)
-      return [group[0].id, { text, beside: own.has(place) }]
-    }),
-  )
-}
-
 /** The slots are light, to be read through; a thin line needs more contrast on light paper. */
 const lineColor = (color: HighlightColor, dark: boolean) =>
   dark ? `var(--highlight-${color})` : `color-mix(in oklab, var(--highlight-${color}) 72%, black)`
 
-/** At the end of the last line, where a footnote would be. */
-function noteCorner(boxes: ReturnType<typeof boxStyle>[]) {
-  const { left, width, top } = boxes[boxes.length - 1]
-  return { left: `calc(${left} + ${width})`, top }
+/** In the margin next to the first line: anywhere else it would cover letters. */
+function inMargin([, y, , h]: Rect, [left, top, width, height]: Rect) {
+  return {
+    left: `calc(${percent(-left / width)} + 0.125rem)`,
+    top: percent((y + h / 2 - top) / height),
+  }
 }
 
 const percent = (value: number) => `${+(value * 100).toFixed(4)}%`
