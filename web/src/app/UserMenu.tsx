@@ -13,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { initials } from '@/lib/initials'
 import { useLogout } from '@/features/auth/use-logout'
 import { setThemePreference, useThemePreference, type ThemePreference } from './theme'
 
@@ -106,10 +107,4 @@ export function UserSummary() {
       {user && <span className="truncate text-xs">{ROLES[user.role]}</span>}
     </span>
   )
-}
-
-function initials(name: string): string {
-  const words = name.trim().split(/\s+/)
-  const letters = words.length > 1 ? [words[0], words.at(-1)] : [words[0]]
-  return letters.map((word) => word?.charAt(0).toUpperCase()).join('')
 }

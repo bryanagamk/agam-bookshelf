@@ -1,19 +1,16 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useRef, useState, type ReactNode, type SubmitEvent } from 'react'
 import { api, unwrap } from '@/api/client'
-import { ApiError, errorMessage } from '@/api/errors'
+import { errorMessage } from '@/api/errors'
+import { FormError } from '@/components/FormError'
 import { PageHeader } from '@/components/PageHeader'
 import { PasswordField } from '@/components/PasswordField'
 import { TextField } from '@/components/TextField'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
-import { currentUserQuery, useCurrentUser, type User } from './current-user'
-
-const NAME_MAX = 50
-const PASSWORD_MIN = 8
-const PASSWORD_MAX = 128
-/** Server menghitung karakter Unicode, bukan unit UTF-16 (emoji = 1). */
-const lengthOf = (text: string) => [...text].length
+import { lengthOf, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, serverFieldErrors } from './account-fields'
+import { useCurrentUser, type User } from './current-user'
+import { useSetUser } from './use-set-user'
 
 export function Component() {
   const { data: user } = useCurrentUser()
@@ -63,43 +60,14 @@ function Section(props: { id: string; title: string; description: string; childr
   )
 }
 
-/** Pesan server per isian (`422 validation_failed`). */
-function serverFieldErrors(error: unknown): Record<string, string> {
-  if (!(error instanceof ApiError) || error.code !== 'validation_failed') return {}
-  const fields = error.details?.fields
-  return typeof fields === 'object' && fields !== null ? (fields as Record<string, string>) : {}
-}
-
-function FormError({ children }: { children: string | false }) {
-  return (
-    <p role="alert" className="text-sm text-destructive empty:hidden">
-      {children}
-    </p>
-  )
-}
-
-/** Request `getMe` yang masih berjalan tidak boleh menimpa hasil perubahan ini. */
-function useSetUser({ id }: User) {
-  const queryClient = useQueryClient()
-  return async (update: (user: User) => User) => {
-    const checking = queryClient.isFetching(currentUserQuery) > 0
-    await queryClient.cancelQueries(currentUserQuery)
-    const old = queryClient.getQueryData(currentUserQuery.queryKey)
-    const next = old && update(old)
-    const sameUser = old?.id === id && next?.id === id
-    if (sameUser) queryClient.setQueryData(currentUserQuery.queryKey, next)
-    // Pengecekan identitas yang dibatalkan di atas tetap harus terjadi.
-    if (checking || !sameUser) await queryClient.invalidateQueries(currentUserQuery)
-  }
-}
-
 function NameForm({ user }: { user: User }) {
   const setUser = useSetUser(user)
   const [draft, setDraft] = useState<string | null>(null)
   const value = draft ?? user.display_name
   const name = value.trim()
   const save = useMutation({
-    mutationFn: (display_name: string) => unwrap(api.PATCH('/api/auth/me', { body: { display_name } })),
+    mutationFn: (display_name: string) =>
+      unwrap(api.PATCH('/api/auth/me', { body: { display_name } })),
     onSuccess: async (updated) => {
       await setUser(() => updated)
       // Yang diketik selagi menyimpan tidak ikut hilang.
@@ -191,7 +159,8 @@ function PasswordForm({ user }: { user: User }) {
     const next: PasswordErrors = {}
     if (!current_password) next.current_password = 'Isi kata sandi saat ini.'
     if (length < PASSWORD_MIN) next.new_password = `Pakai minimal ${PASSWORD_MIN} karakter.`
-    else if (length > PASSWORD_MAX) next.new_password = `Pakai paling banyak ${PASSWORD_MAX} karakter.`
+    else if (length > PASSWORD_MAX)
+      next.new_password = `Pakai paling banyak ${PASSWORD_MAX} karakter.`
     else if (new_password === current_password)
       next.new_password = 'Kata sandi baru masih sama dengan yang lama.'
     show(next)
