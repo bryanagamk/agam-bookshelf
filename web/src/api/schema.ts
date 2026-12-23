@@ -295,9 +295,9 @@ export interface paths {
          * Read or download the PDF (302 to presigned GET)
          * @description Checks the session, then redirects to a presigned R2 GET URL (TTL 15 minutes) whose
          *     response carries `Content-Disposition: <disposition>; filename="<safe-title>.pdf"`
-         *     (illegal filename characters removed). `filename` is always ASCII; if the real name is not,
-         *     `filename*=UTF-8''<percent-encoded name>` (RFC 8187) follows with the real one, which browsers
-         *     prefer. HTTP Range requests (pdf.js) go straight to R2.
+         *     (illegal filename characters removed). `filename` is always ASCII; if the real name is
+         *     not or contains `%`, `filename*=UTF-8''<percent-encoded name>` (RFC 8187) follows with the real
+         *     one, which browsers prefer. HTTP Range requests (pdf.js) go straight to R2.
          *     Response is `Cache-Control: no-store`.
          */
         get: operations["getBookFile"];
@@ -393,9 +393,12 @@ export interface paths {
          *     value. A valid ISBN wins over title and author, so if `title` or `author` is sent without
          *     `isbn`, the **book's ISBN is ignored**. An `isbn` that is sent but not valid is ignored too
          *     (as is the book's): the search then uses title and author, and `query.isbn` is `null`.
-         *     If that leaves neither a valid ISBN nor a usable title → `422 missing_query`, and no
-         *     provider is asked. An empty `candidates` list is a normal 200; `502` only when every active
-         *     provider failed. Never writes to the DB.
+         *     If Open Library finds nothing for title and author, it is asked again without a subtitle or an
+         *     addition such as "(2nd edition)", and then without the author; that last search only returns
+         *     books whose author Open Library does not know. `query` is the search that found the candidates.
+         *     With neither a valid ISBN nor a usable title → `422 missing_query`, and no provider is asked.
+         *     An empty `candidates` list is a normal 200; `502` only when every active provider failed. A
+         *     provider whose repeated search failed counts as failed. Never writes to the DB.
          */
         get: operations["enrichBook"];
         put?: never;
@@ -1263,9 +1266,11 @@ export interface components {
         };
         EnrichResponse: {
             /**
-             * @description The search that was made. If `isbn` is not `null`, only the ISBN was searched; `title` and
-             *     `author` are then the values that would have been used without it. If `isbn` is `null`,
-             *     `title` and `author` were searched.
+             * @description The search that found the candidates; without candidates, the original one. If `isbn` is not
+             *     `null`, only the ISBN was searched; `title` and `author` are then the values that would have
+             *     been used without it. If `isbn` is `null`, `title` and `author` were searched:
+             *     `title` may lack the subtitle, and `author` is `null` if only the search without it found
+             *     something.
              */
             query: {
                 isbn: string | null;

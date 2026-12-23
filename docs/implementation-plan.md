@@ -305,7 +305,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-012 · Litestream & uji restore
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** S · **Depends on** AB-008 · **Status** `In Review` |
+| **Track** | OPS · **Estimasi** S · **Depends on** AB-008 · **Status** `Done` |
 | **Deskripsi** | `litestream.yml` (replika ke R2 dengan prefix `db/`, retention, sync interval). Script uji: volume kosong → restore otomatis. |
 | **DoD** | • Data tetap utuh setelah container dan volume dibuat ulang.<br>• Prosedur restore manual tertulis di `docs/runbook.md`. |
 
@@ -375,7 +375,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-022 · API anotasi publik & moderasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-021 · **Status** `In Review` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-021 · **Status** `Done` |
 | **Deskripsi** | `GET /api/books/{id}/annotations/public` mengembalikan highlight publik (beserta note-nya) dan note halaman publik dari user lain, lengkap dengan `display_name` pemilik. `DELETE` oleh admin untuk anotasi publik milik siapa pun. Note pada highlight mengikuti visibilitas highlight. |
 | **DoD** | • Anotasi privat tidak pernah bocor (test negatif).<br>• Reader tidak bisa mengubah atau menghapus anotasi publik orang lain (403).<br>• Admin bisa menghapus, dan tindakan tercatat di log audit. |
 
@@ -400,7 +400,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-025 · UI katalog & pencarian
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `Done` |
 | **Deskripsi** | Grid/list (awalnya grid, pilihan tersimpan), sorting, search debounce 300 ms tersinkron ke URL, filter penulis/tag/seri, infinite scroll, badge progres, bagian "Lanjutkan membaca". |
 | **DoD** | • State pencarian bertahan saat refresh.<br>• Cover memakai lazy-load dan placeholder.<br>• Empty state dan error state tersedia. |
 
@@ -537,7 +537,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | Done |
 | AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | Done |
 | AB-043 | Penyesuaian kontrak & fondasi Wave 2 | BE-1 | 2 | S | 003, 007, 009 | Done |
-| AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Review |
+| AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | Done |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | Done |
 | AB-014 | API manajemen user | OPS | 2 | S | 013 | Done |
 | AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | Done |
@@ -547,10 +547,10 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | Done |
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | Done |
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | Done |
-| AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | In Review |
+| AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | Done |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | In Review |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | Done |
-| AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | In Review |
+| AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | Done |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Review |
 | AB-027 | UI upload PDF + cover client | BE-2 | 2 | M | 010 | In Review |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | In Progress |
