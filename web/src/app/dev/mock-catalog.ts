@@ -1,0 +1,238 @@
+import { delay, http, HttpResponse } from 'msw'
+import type { Book } from '@/features/book/book'
+
+const SCENARIO_KEY = 'agam.mock.books'
+const SCENARIOS = ['biasa', 'kosong', 'satu', 'banyak', 'gagal'] as const
+
+const PEOPLE = [
+  'Ratna Wulandari',
+  'Bagus Hartono',
+  'Nadia Prameswari',
+  'Yusuf Maulana',
+  'Clara Situmorang',
+  'I Made Suryadi',
+  'Tigor Siregar',
+  'Halimah Zahra',
+  'Dimas Anggara',
+  'Laksmi Dewanti',
+  'Gregorius Tan',
+  'Marlina Sihombing',
+  'Fajar Nugraha',
+  'Sekar Kinanti',
+  'Anwar Basri',
+]
+const SUBJECTS = [
+  'Angin Muson',
+  'Kota Pelabuhan',
+  'Dapur Nenek',
+  'Sungai yang Pulang',
+  'Rumah Panggung',
+  'Pasar Malam',
+  'Kebun Kopi',
+  'Peta Rempah',
+  'Hujan di Bulan Kemarau',
+  'Kereta Terakhir',
+  'Gunung dan Kabut',
+  'Warung Kopi',
+  'Surat dari Seberang',
+  'Langit Khatulistiwa',
+  'Benang Tenun',
+]
+const FORMS = ['', 'Sejarah ', 'Catatan ', 'Seni Merawat ', 'Pengantar ', 'Kisah ']
+const TAGS = ['novel', 'sejarah', 'esai', 'masakan', 'sains', 'keuangan', 'puisi', 'anak']
+
+function book(id: number, change: Partial<Book> = {}): Book {
+  const at = (list: string[], step: number) => list[(id * step) % list.length]!
+  const created = new Date(Date.UTC(2026, 11, 20) - id * 7 * 3_600_000).toISOString().slice(0, 19)
+  const inSeries = id % 6 === 0
+  return {
+    id,
+    title: `${FORMS[Math.floor(id / 15) % FORMS.length]}${at(SUBJECTS, 4)}`,
+    authors: id % 9 === 0 && id % 15 !== 0 ? [at(PEOPLE, 7), at(PEOPLE, 11)] : [at(PEOPLE, 7)],
+    tags: [at(TAGS, 3), at(TAGS, 5)].filter((tag, index, all) => all.indexOf(tag) === index),
+    series: inSeries ? 'Trilogi Pesisir' : null,
+    series_index: inSeries ? Math.floor(id / 6) : null,
+    language: 'id',
+    published_year: 1980 + ((id * 13) % 46),
+    page_count: 90 + ((id * 37) % 500),
+    cover_url: id % 5 === 0 ? null : `/api/books/${id}/cover?v=1`,
+    progress: null,
+    created_at: `${created}Z`,
+    updated_at: `${created}Z`,
+    ...change,
+  }
+}
+
+function reading(id: number, percentage: number, pageCount: number): Partial<Book> {
+  const time = new Date(Date.UTC(2026, 11, 22) - id * 3_600_000).toISOString().slice(0, 19) + 'Z'
+  return {
+    page_count: pageCount,
+    progress: {
+      book_id: id,
+      page: Math.max(1, Math.round((percentage / 100) * pageCount)),
+      percentage,
+      status: percentage >= 99 ? 'finished' : 'reading',
+      client_updated_at: time,
+      updated_at: time,
+    },
+  }
+}
+
+/** Sengaja tidak rapi: judul sangat panjang, tanpa penulis, tanpa sampul, sampul rusak, mendatar. */
+const MESSY: Book[] = [
+  book(1, reading(1, 42, 260)),
+  book(2, {
+    title:
+      'Prosiding Seminar Nasional Pengelolaan Arsip Digital, Perpustakaan Komunitas, dan Pelestarian Naskah Kuno Nusantara di Era Keterbukaan Informasi: Tantangan, Peluang, serta Rekomendasi Kebijakan (Edisi Revisi)',
+    authors: [
+      'Panitia Seminar Nasional Pengelolaan Arsip Digital',
+      'Nadia Prameswari',
+      'Bagus Hartono',
+    ],
+    cover_url: null,
+    ...reading(2, 0.2, 640),
+  }),
+  book(3, {
+    title: 'scan_0001_final_REVISI(2).pdf',
+    authors: [],
+    cover_url: null,
+    published_year: null,
+  }),
+  book(4, reading(4, 100, 180)),
+  book(5, {
+    title: 'Pneumonoultramicroscopicsilicovolcanoconiosisdanistilahkedokteranlainnya',
+    authors: [],
+  }),
+  book(6, { title: 'Slide Kuliah Arsitektur Tropis' }),
+  book(7, { title: 'Sampul yang Rusak', ...reading(7, 71, 320) }),
+  book(8, reading(8, 100, 210)),
+]
+const WIDE_COVER = 6
+const BROKEN_COVER = 7
+
+const range = (from: number, to: number) =>
+  Array.from({ length: to - from + 1 }, (_, index) => book(from + index))
+const PALETTES = [
+  ['#e9b872', '#c8553d', '#33200f'],
+  ['#12304f', '#e9e0cc', '#f4ead5'],
+  ['#fbf7ee', '#2f7d68', '#1d3d35'],
+  ['#7d1f34', '#e8a54b', '#fbe7d0'],
+  ['#1f2b27', '#f3b84b', '#f6efe0'],
+  ['#f4d8c6', '#b5482a', '#5b2314'],
+]
+
+function cover(item: Book): string {
+  const [paper, art, ink] = PALETTES[item.id % PALETTES.length]!
+  if (item.id === WIDE_COVER)
+    return `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="450"><rect width="800" height="450" fill="${paper}"/><rect x="60" y="250" width="300" height="24" fill="${art}"/><text x="60" y="210" font-family="Georgia" font-size="64" fill="${ink}">Arsitektur Tropis</text></svg>`
+  const words = item.title.split(' ').slice(0, 5)
+  const shift = (item.id * 29) % 90
+  return `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="600"><rect width="400" height="600" fill="${paper}"/><circle cx="${150 + shift}" cy="400" r="${90 + shift / 2}" fill="${art}"/><path d="M0 ${470 + shift / 3}q100-50 200 0t200 0V600H0z" fill="${ink}" opacity=".85"/>${words
+    .map(
+      (word, index) =>
+        `<text x="34" y="${74 + index * 50}" font-family="Georgia" font-weight="700" font-size="${word.length > 11 ? 34 : 44}" fill="${ink}">${word}</text>`,
+    )
+    .join('')}</svg>`
+}
+
+const readAt = (item: Book) => item.progress?.updated_at ?? ''
+const byCreated = (a: Book, b: Book) => b.created_at.localeCompare(a.created_at)
+const failure = () =>
+  HttpResponse.json(
+    {
+      error: {
+        code: 'internal_error',
+        message: 'Terjadi kesalahan di server.',
+      },
+    },
+    { status: 500 },
+  )
+
+/**
+ * Katalog contoh yang mengikuti parameter API. `/?mock_books=…` memilih isinya di tab itu: `biasa`
+ * (60 buku, sengaja tidak rapi), `kosong`, `satu`, `banyak` (600), atau `gagal` (halaman kedua gagal
+ * sampai "Coba lagi" ditekan).
+ */
+export function catalogHandlers() {
+  const wanted = new URLSearchParams(location.search).get('mock_books')
+  if (SCENARIOS.some((name) => name === wanted)) sessionStorage.setItem(SCENARIO_KEY, wanted!)
+  const scenario = sessionStorage.getItem(SCENARIO_KEY) ?? 'biasa'
+  const books = { kosong: [], satu: [book(1)] }[scenario] ?? [
+    ...MESSY,
+    ...range(9, scenario === 'banyak' ? 600 : 60),
+  ]
+  // Client mencoba ulang 5xx dua kali, jadi tiga kegagalan baru sampai ke user.
+  let failures = scenario === 'gagal' ? 3 : 0
+
+  function names(pick: (item: Book) => string[]) {
+    const counts = new Map<string, number>()
+    for (const name of books.flatMap(pick)) counts.set(name, (counts.get(name) ?? 0) + 1)
+    return ({ request }: { request: Request }) => {
+      const q = new URL(request.url).searchParams.get('q')?.toLowerCase() ?? ''
+      const items = [...counts]
+        .map(([name, book_count], id) => ({ id: id + 1, name, book_count }))
+        .filter(({ name }) => name.toLowerCase().startsWith(q))
+        .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+      return HttpResponse.json({ items, next_cursor: null })
+    }
+  }
+
+  return [
+    http.get('*/api/books/continue-reading', ({ request }) => {
+      const limit = Number(new URL(request.url).searchParams.get('limit') ?? 12)
+      const items = books.filter((item) => item.progress?.status === 'reading')
+      items.sort((a, b) => readAt(b).localeCompare(readAt(a)))
+      return HttpResponse.json({ items: items.slice(0, limit) })
+    }),
+    http.get('*/api/books/:bookId/cover', ({ params }) => {
+      const item = books.find(({ id }) => id === Number(params.bookId))
+      if (!item || item.id === BROKEN_COVER) return new HttpResponse(null, { status: 404 })
+      return new HttpResponse(cover(item), {
+        headers: { 'Content-Type': 'image/svg+xml' },
+      })
+    }),
+    http.get('*/api/books', async ({ request }) => {
+      await delay(250)
+      const search = new URL(request.url).searchParams
+      const terms = (search.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
+      const sort = search.get('sort')
+      const items = books.filter((item) => {
+        const words = [item.title, ...item.authors, ...item.tags, item.series ?? '']
+          .join(' ')
+          .toLowerCase()
+          .split(/[^\p{L}\p{N}]+/u)
+        return (
+          terms.every((term) => words.some((word) => word.startsWith(term))) &&
+          (!search.get('tag') || item.tags.includes(search.get('tag')!)) &&
+          (!search.get('author') || item.authors.includes(search.get('author')!)) &&
+          (!search.get('series') || item.series === search.get('series'))
+        )
+      })
+      items.sort(byCreated)
+      if (sort === 'title') items.sort((a, b) => a.title.localeCompare(b.title, 'id'))
+      if (sort === 'last_read') items.sort((a, b) => readAt(b).localeCompare(readAt(a)))
+      const start = Number(search.get('cursor') ?? 0)
+      if (start > 0 && failures > 0) {
+        failures -= 1
+        return failure()
+      }
+      const end = start + Number(search.get('limit') ?? 24)
+      return HttpResponse.json({
+        items: items.slice(start, end),
+        next_cursor: end < items.length ? String(end) : null,
+      })
+    }),
+    http.get(
+      '*/api/tags',
+      names((item) => item.tags),
+    ),
+    http.get(
+      '*/api/authors',
+      names((item) => item.authors),
+    ),
+    http.get(
+      '*/api/series',
+      names((item) => (item.series ? [item.series] : [])),
+    ),
+  ]
+}

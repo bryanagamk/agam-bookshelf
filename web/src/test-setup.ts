@@ -12,6 +12,11 @@ if (typeof window !== 'undefined') {
     unobserve() {}
     disconnect() {}
   }
+  // Tidak pernah melaporkan apa pun; test yang membutuhkannya memasang penggantinya sendiri.
+  window.IntersectionObserver ??= class {
+    observe() {}
+    disconnect() {}
+  } as unknown as typeof IntersectionObserver
   const element = Element.prototype
   element.scrollIntoView ??= () => {}
   element.hasPointerCapture ??= () => false
