@@ -293,6 +293,36 @@ func getHealthz(t *testing.T, port string) (status int, body string) {
 	return 0, ""
 }
 
+// checkFirstAdmin logs in as the admin of serverEnv.
+func checkFirstAdmin(t *testing.T, port string) {
+	t.Helper()
+	base := "http://127.0.0.1:" + port + "/api/auth/"
+	resp, err := http.Post(base+"login", "application/json", strings.NewReader(`{"email":"a@example.com","password":"s3cr3t-pw"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	cookies := resp.Cookies()
+	if resp.StatusCode != http.StatusOK || len(cookies) != 1 || !cookies[0].Secure || !cookies[0].HttpOnly {
+		t.Fatalf("login: status %d, cookies %v", resp.StatusCode, cookies)
+	}
+	for header, want := range map[string]int{"Cookie": http.StatusOK, "X-Dev-User": http.StatusUnauthorized} {
+		req, err := http.NewRequest(http.MethodGet, base+"me", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set(header, map[string]string{"Cookie": cookies[0].Name + "=" + cookies[0].Value, "X-Dev-User": "1:admin"}[header])
+		me, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = me.Body.Close()
+		if me.StatusCode != want {
+			t.Errorf("GET /api/auth/me with %s: status %d, want %d", header, me.StatusCode, want)
+		}
+	}
+}
+
 func buildBinary(t *testing.T, args ...string) string {
 	t.Helper()
 	bin := filepath.Join(t.TempDir(), "server")
@@ -387,6 +417,8 @@ func TestProductionBinary(t *testing.T) {
 		if _, err := os.Stat(path + "-wal"); err != nil {
 			t.Errorf("no WAL while running: %v", err)
 		}
+
+		checkFirstAdmin(t, port)
 
 		if err := cmd.Process.Signal(syscall.SIGTERM); err != nil {
 			t.Fatal(err)

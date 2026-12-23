@@ -1,0 +1,171 @@
+package auth
+
+import (
+	"context"
+	"fmt"
+	"net/http"
+	"net/netip"
+	"strings"
+	"sync"
+	"time"
+)
+
+// Login lock (PRD D24): maxFailures failed logins of one client within
+// lockTime lock it for lockTime.
+const (
+	maxFailures   = 5
+	lockTime      = 15 * time.Minute
+	sweepInterval = time.Minute
+)
+
+// LockedError reports that the client may not try to log in for a while.
+type LockedError struct{ RetryAfter time.Duration }
+
+func (e *LockedError) Error() string {
+	return fmt.Sprintf("login locked for %s", e.RetryAfter)
+}
+
+// ClientIP returns the address the login lock counts by: the right-most entry of
+// X-Forwarded-For, which the trusted proxy appended. Everything to the left of
+// it comes from the client and may be forged. Without a usable header (local
+// development) it is the TCP peer.
+func ClientIP(r *http.Request) netip.Addr {
+	if values := r.Header.Values("X-Forwarded-For"); len(values) > 0 {
+		last := values[len(values)-1]
+		if ip, ok := parseIP(last[strings.LastIndexByte(last, ',')+1:]); ok {
+			return ip
+		}
+	}
+	ip, _ := parseIP(r.RemoteAddr)
+	return ip
+}
+
+// parseIP accepts an address with or without a port.
+func parseIP(s string) (netip.Addr, bool) {
+	s = strings.TrimSpace(s)
+	ip, err := netip.ParseAddr(s)
+	if err != nil {
+		ap, err := netip.ParseAddrPort(s)
+		if err != nil {
+			return netip.Addr{}, false
+		}
+		ip = ap.Addr()
+	}
+	return ip.Unmap().WithZone(""), true
+}
+
+// limiter counts failed logins per client, in memory: a restart forgets them.
+type limiter struct {
+	now     func() time.Time
+	mu      sync.Mutex // guards the fields below and in client, except turn
+	clients map[netip.Prefix]*client
+	swept   time.Time
+}
+
+type client struct {
+	turn        chan struct{} // held during an attempt
+	users       int           // attempts that hold or wait for turn
+	failures    []time.Time   // within the last lockTime, oldest first
+	lockedUntil time.Time
+}
+
+func newLimiter(now func() time.Time) *limiter {
+	return &limiter{now: now, clients: map[netip.Prefix]*client{}}
+}
+
+// clientKey groups IPv6 addresses by /64: one customer usually gets at least
+// that many, and could otherwise use a new address for every guess.
+func clientKey(ip netip.Addr) netip.Prefix {
+	bits := ip.BitLen()
+	if ip.Is6() {
+		bits = 64
+	}
+	p, _ := ip.Prefix(bits)
+	return p
+}
+
+// locked returns a *LockedError while ip is locked.
+func (l *limiter) locked(ip netip.Addr) error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if c := l.clients[clientKey(ip)]; c != nil {
+		return c.lock(l.now())
+	}
+	return nil
+}
+
+func (c *client) lock(now time.Time) error {
+	if left := c.lockedUntil.Sub(now); left > 0 {
+		return &LockedError{RetryAfter: left}
+	}
+	return nil
+}
+
+// begin starts an attempt; call done with its outcome. Attempts of one client
+// run one after the other, so parallel requests cannot get more guesses than
+// the limit. done reports whether this failure locked the client.
+func (l *limiter) begin(ctx context.Context, ip netip.Addr) (done func(failed bool) (locked bool), err error) {
+	key := clientKey(ip)
+	l.mu.Lock()
+	l.sweep()
+	c := l.clients[key]
+	if c == nil {
+		c = &client{turn: make(chan struct{}, 1)}
+		l.clients[key] = c
+	}
+	c.users++
+	l.mu.Unlock()
+
+	select {
+	case c.turn <- struct{}{}:
+	case <-ctx.Done():
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		c.users--
+		return nil, ctx.Err()
+	}
+	done = func(failed bool) (locked bool) {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if failed {
+			now := l.now()
+			c.forget(now)
+			if c.failures = append(c.failures, now); len(c.failures) >= maxFailures {
+				c.failures, c.lockedUntil, locked = nil, now.Add(lockTime), true
+			}
+		}
+		c.users--
+		<-c.turn
+		return locked
+	}
+	l.mu.Lock()
+	err = c.lock(l.now())
+	l.mu.Unlock()
+	if err != nil {
+		done(false)
+		return nil, err
+	}
+	return done, nil
+}
+
+// forget drops the failures that no longer count.
+func (c *client) forget(now time.Time) {
+	for len(c.failures) > 0 && now.Sub(c.failures[0]) >= lockTime {
+		c.failures = c.failures[1:]
+	}
+}
+
+// sweep removes clients without a lock or recent failures. A failure costs a
+// password hash, which bounds how many entries there can be between sweeps.
+func (l *limiter) sweep() {
+	now := l.now()
+	if now.Sub(l.swept) < sweepInterval {
+		return
+	}
+	l.swept = now
+	for key, c := range l.clients {
+		if c.forget(now); c.users == 0 && len(c.failures) == 0 && c.lock(now) == nil {
+			delete(l.clients, key)
+		}
+	}
+}
