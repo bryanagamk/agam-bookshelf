@@ -251,12 +251,20 @@ CREATE TABLE notes (
 CREATE INDEX idx_notes_book_page ON notes(book_id, page);
 CREATE UNIQUE INDEX idx_notes_one_per_highlight ON notes(highlight_id) WHERE highlight_id IS NOT NULL;
 
+-- ===== Penghapusan objek yang tertunda =====
+-- Key dicatat di transaksi yang menghapus rujukan terakhirnya, dan dihapus setelah objeknya hilang dari R2.
+CREATE TABLE storage_deletions (
+  key TEXT PRIMARY KEY,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
 -- ===== Full-Text Search (external content) =====
 -- Disinkronkan oleh service layer dalam transaksi yang sama dengan penulisan tabel sumber.
 CREATE VIRTUAL TABLE books_fts USING fts5(
   title, description, authors_text, tags_text, series,
   content='books', content_rowid='id',
-  tokenize='unicode61 remove_diacritics 2'
+  tokenize='unicode61 remove_diacritics 2',
+  prefix='1 2'
 );
 
 -- Pencarian di halaman "Semua Anotasi" (kutipan highlight + isi note)
@@ -382,3 +390,5 @@ Aturan:
 | D32 | Anotasi publik | Layer publik awalnya mati; pilihan user diingat. |
 | D33 | Katalog | Tampilan awal grid sampul; pilihan user diingat. |
 | D34 | PDF terlalu rumit | PDF dengan objek atau halaman melebihi batas ditolak permanen saat upload, dengan kode error dan pesan sendiri. |
+| D35 | Salah kata sandi lama | Setelah 5 kali salah, ganti kata sandi terkunci 15 menit untuk akun itu; user tetap login. |
+| D36 | Retensi backup | Backup database disimpan 7 hari. |

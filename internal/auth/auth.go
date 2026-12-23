@@ -1,8 +1,8 @@
 // Package auth defines who the current user is and who may call a route.
 //
-// An authenticator middleware (the session middleware of AB-013, or the stub
-// in builds tagged `dev`) puts the User into the request context with
-// WithUser. Feature packages only use CurrentUser and RequireRole:
+// An authenticator middleware (Service.Authenticate for the session cookie,
+// Service.BasicAuth for OPDS, or the stub in builds tagged `dev`) puts the User
+// into the request context with WithUser. Feature packages only use CurrentUser and RequireRole:
 //
 //	r.With(auth.RequireRole(auth.RoleAdmin)).Patch("/books/{bookId}", h)
 //	u, ok := auth.CurrentUser(r.Context())
@@ -14,6 +14,7 @@ package auth
 
 import (
 	"context"
+	"database/sql"
 	"net/http"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
@@ -70,7 +71,7 @@ func RequireRole(role Role) func(http.Handler) http.Handler {
 			u, ok := CurrentUser(r.Context())
 			switch {
 			case !ok:
-				httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "Silakan login terlebih dahulu.")
+				WriteUnauthorized(w)
 			case !u.Role.satisfies(role):
 				httpx.WriteError(w, http.StatusForbidden, "forbidden", "Anda tidak memiliki akses untuk tindakan ini.")
 			default:
@@ -78,4 +79,23 @@ func RequireRole(role Role) func(http.Handler) http.Handler {
 			}
 		})
 	}
+}
+
+// WriteUnauthorized answers 401 to a request without a valid login.
+func WriteUnauthorized(w http.ResponseWriter) {
+	httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "Silakan login terlebih dahulu.")
+}
+
+// CheckUser returns ErrNoUser if the current user no longer exists. The user may
+// have been deleted since the request was authenticated. Call it in the
+// transaction that stores data of the user, which would otherwise fail with a
+// foreign key error, and answer with WriteUnauthorized.
+func CheckUser(ctx context.Context, tx *sql.Tx) error {
+	u, _ := CurrentUser(ctx)
+	var exists bool
+	err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)", u.ID).Scan(&exists)
+	if err == nil && !exists {
+		err = ErrNoUser
+	}
+	return err
 }

@@ -1,0 +1,318 @@
+package catalog
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
+)
+
+// Sort is an order of the catalog.
+type Sort string
+
+// The sort orders of the API contract.
+const (
+	SortRelevance Sort = "relevance"
+	SortNewest    Sort = "newest"
+	SortTitle     Sort = "title"
+	SortLastRead  Sort = "last_read"
+)
+
+func (s Sort) valid() bool {
+	return s == SortRelevance || s == SortNewest || s == SortTitle || s == SortLastRead
+}
+
+// Query selects a page of books. Empty fields do not filter.
+type Query struct {
+	UserID  int64 // whose progress is shown and sorted by
+	ShelfID int64 // only books on this shelf; the caller checks access to it
+
+	Text                string // words to search for
+	Author, Tag, Series string // exact names
+	Sort                Sort   // default: SortRelevance with Text, else SortNewest
+	Cursor              string // Page.NextCursor of the previous page
+	Limit               int    // at least 1
+}
+
+// Page is a page of books.
+type Page struct {
+	Items      []Book  `json:"items"`
+	NextCursor *string `json:"next_cursor"`
+}
+
+// SQL expressions of the sort keys.
+const (
+	createdKey = "b.created_at"
+	titleKey   = "substr(b.title, 1, 80)" // keyRunes; indexed by 0100_catalog_indexes.sql
+	// Column weights: title, description, authors, tags, series.
+	bm25 = "bm25(books_fts, 10, 1, 5, 5, 5)"
+)
+
+const dbTime = "2006-01-02 15:04:05"
+
+// List returns the books that match q. Run it in db.View, so that its queries
+// see the same data. An unusable cursor is ErrCursor.
+//
+// Paging continues after the position of the last book, not after a number of
+// books. Except by relevance, books that are added or deleted meanwhile do not
+// shift the others, and only a book whose own sort key changes can be missed or
+// listed twice. By relevance, any change of the library can also swap books with
+// nearly equal scores, so that one of them crosses the border between two pages;
+// see byRelevance.
+func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
+	match := matchQuery(q.Text)
+	searching := strings.TrimSpace(q.Text) != ""
+	order := q.Sort
+	if order == "" {
+		order = SortRelevance
+	}
+	if order == SortRelevance && !searching {
+		order = SortNewest
+	}
+	fp := fingerprint("books", string(order), strconv.FormatBool(searching), match,
+		q.Author, q.Tag, q.Series, strconv.FormatInt(q.ShelfID, 10))
+	after, err := decodeCursor(q.Cursor, fp)
+	if err != nil {
+		return Page{}, err
+	}
+	page := Page{Items: []Book{}}
+	if searching && match == "" {
+		return page, nil // only punctuation, which is never indexed
+	}
+
+	var f filter
+	if q.Author != "" {
+		f.add("b.id IN (SELECT ba.book_id FROM book_authors ba JOIN authors a ON a.id = ba.author_id WHERE a.name = ?)", q.Author)
+	}
+	if q.Tag != "" {
+		f.add("b.id IN (SELECT bt.book_id FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.name = ?)", q.Tag)
+	}
+	if q.Series != "" {
+		f.add("b.series = ?", q.Series)
+	}
+	if q.ShelfID != 0 {
+		f.add("b.id IN (SELECT book_id FROM shelf_books WHERE shelf_id = ?)", q.ShelfID)
+	}
+	if match != "" && order != SortRelevance {
+		f.add("b.id IN (SELECT rowid FROM books_fts WHERE books_fts MATCH ?)", match)
+	}
+
+	// One more than needed tells whether there is a next page.
+	var rows []cursor
+	switch order {
+	case SortRelevance:
+		rows, err = byRelevance(ctx, tx, f, match, after, q.Limit+1)
+	case SortTitle:
+		rows, err = byTitle(ctx, tx, f, after, q.Limit+1)
+	case SortLastRead:
+		rows, err = byLastRead(ctx, tx, f, q.UserID, after, q.Limit+1)
+	case SortNewest:
+		rows, err = byNewest(ctx, tx, f, after, q.Limit+1)
+	default:
+		err = fmt.Errorf("unknown sort %q", order)
+	}
+	if err != nil {
+		return Page{}, err
+	}
+	if len(rows) > q.Limit {
+		rows = rows[:q.Limit]
+		next := rows[q.Limit-1].encode(fp)
+		page.NextCursor = &next
+	}
+	ids := make([]int64, len(rows))
+	for i, r := range rows {
+		ids[i] = int64(r.id) //nolint:gosec // G115: a row id read by scanPositions
+	}
+	page.Items, err = Books(ctx, tx, q.UserID, ids)
+	return page, err
+}
+
+// filter is a list of SQL conditions on books b, joined with AND.
+type filter struct {
+	conds []string
+	args  []any
+}
+
+func (f *filter) add(cond string, args ...any) {
+	f.conds = append(f.conds, cond)
+	f.args = append(f.args, args...)
+}
+
+// with returns a copy with one more condition.
+func (f filter) with(cond string, args ...any) filter {
+	return filter{append(slices.Clone(f.conds), cond), append(slices.Clone(f.args), args...)}
+}
+
+func (f filter) where() string {
+	if len(f.conds) == 0 {
+		return ""
+	}
+	return " WHERE " + strings.Join(f.conds, " AND ")
+}
+
+// validTime reports whether a cursor key is a time as stored in the database.
+func validTime(s string) bool {
+	_, err := time.Parse(dbTime, s)
+	return err == nil
+}
+
+func byNewest(ctx context.Context, tx db.Queryer, f filter, after *cursor, limit int) ([]cursor, error) {
+	if after != nil {
+		if !validTime(after.key) {
+			return nil, ErrCursor
+		}
+		f = f.with("("+createdKey+", b.id) < (?, ?)", after.key, int64(after.id)) //nolint:gosec // G115: a forged id only selects another position
+	}
+	return positions(ctx, tx, "SELECT CAST("+createdKey+" AS TEXT), b.id FROM books b"+f.where()+
+		" ORDER BY "+createdKey+" DESC, b.id DESC LIMIT ?", append(f.args, limit)...)
+}
+
+func byTitle(ctx context.Context, tx db.Queryer, f filter, after *cursor, limit int) ([]cursor, error) {
+	if after != nil {
+		f = f.with("("+titleKey+" COLLATE NOCASE, b.id) > (?, ?)", after.key, int64(after.id)) //nolint:gosec // G115: as in byNewest
+	}
+	return positions(ctx, tx, "SELECT "+titleKey+", b.id FROM books b"+f.where()+
+		" ORDER BY "+titleKey+" COLLATE NOCASE, b.id LIMIT ?", append(f.args, limit)...)
+}
+
+// neverRead starts the cursor key of a book that the user never opened. It is
+// followed by the key of byNewest. The key of a book that was opened is the time
+// it was last read.
+const neverRead = "-"
+
+// byLastRead lists the books that the user has read, latest first, and then
+// all others, newest first.
+func byLastRead(ctx context.Context, tx db.Queryer, f filter, userID int64, after *cursor, limit int) ([]cursor, error) {
+	var rows []cursor
+	if after == nil || !strings.HasPrefix(after.key, neverRead) {
+		read := f.with("p.user_id = ? AND p.updated_at IS NOT NULL", userID)
+		if after != nil {
+			if !validTime(after.key) {
+				return nil, ErrCursor
+			}
+			read = read.with("(p.updated_at, b.id) < (?, ?)", after.key, int64(after.id)) //nolint:gosec // G115: as in byNewest
+		}
+		var err error
+		rows, err = positions(ctx, tx, "SELECT CAST(p.updated_at AS TEXT), b.id FROM reading_progress p CROSS JOIN books b ON b.id = p.book_id"+
+			read.where()+" ORDER BY p.updated_at DESC, b.id DESC LIMIT ?", append(read.args, limit)...)
+		if err != nil || len(rows) == limit {
+			return rows, err
+		}
+		after = nil
+	} else {
+		after = &cursor{strings.TrimPrefix(after.key, neverRead), after.id}
+	}
+	unread := f.with("NOT EXISTS (SELECT 1 FROM reading_progress p WHERE p.user_id = ? AND p.book_id = b.id AND p.updated_at IS NOT NULL)", userID)
+	rest, err := byNewest(ctx, tx, unread, after, limit-len(rows))
+	for _, r := range rest {
+		rows = append(rows, cursor{neverRead + r.key, r.id})
+	}
+	return rows, err
+}
+
+// maxAnchors is how many of the last books a relevance cursor remembers.
+const maxAnchors = 5
+
+// relevanceKey is the cursor key of byRelevance, as JSON.
+type relevanceKey struct {
+	Score   float64  `json:"s"` // of the last book
+	Anchors []anchor `json:"a"` // the last books, latest first
+}
+
+// anchor is a book as it was when its page was made.
+type anchor struct {
+	ID      int64  `json:"i"`
+	Updated string `json:"u"`
+}
+
+// byRelevance lists the matches of an FTS5 query, best first.
+//
+// Adding or deleting any book changes the bm25 scores of all others a little, so
+// a score is not a position that lasts until the next request. The cursor
+// therefore names the last books, and the next page continues after the current
+// score of the latest one that still matches and was not edited. The old score
+// is used only if there is none.
+//
+// The query computes the scores in a subquery that reads nothing but the index,
+// and looks at books only for the filters and the final rows: a short prefix
+// matches almost every book, and this is what keeps it fast. LIMIT -1 stops
+// SQLite from merging the subquery into the outer query, which would compute
+// each score several times.
+func byRelevance(ctx context.Context, tx db.Queryer, f filter, match string, after *cursor, limit int) ([]cursor, error) {
+	var last relevanceKey
+	var h filter
+	if len(f.conds) > 0 {
+		h.add("id IN (SELECT b.id FROM books b"+f.where()+")", f.args...)
+	}
+	if after != nil {
+		if err := json.Unmarshal([]byte(after.key), &last); err != nil || len(last.Anchors) > maxAnchors {
+			return nil, ErrCursor
+		}
+		score, id := last.Score, int64(after.id) //nolint:gosec // G115: as in byNewest
+		for _, a := range last.Anchors {
+			var current float64
+			// coalesce: FTS5 ignores the condition rowid = NULL.
+			err := tx.QueryRowContext(ctx, "SELECT "+bm25+" FROM books_fts WHERE books_fts MATCH ? AND rowid = coalesce((SELECT id FROM books WHERE id = ? AND updated_at = ?), 0)",
+				match, a.ID, a.Updated).Scan(&current)
+			if err == nil {
+				score, id = current, a.ID
+				break
+			}
+			if !errors.Is(err, sql.ErrNoRows) {
+				return nil, err
+			}
+		}
+		h.add("(score, -id) > (?, ?)", score, -id)
+	}
+	var list []cursor
+	err := each(ctx, tx, func(rows *sql.Rows) error {
+		var a anchor
+		if err := rows.Scan(&last.Score, &a.ID, &a.Updated); err != nil {
+			return err
+		}
+		last.Anchors = append([]anchor{a}, last.Anchors[:min(len(last.Anchors), maxAnchors-1)]...)
+		key, err := json.Marshal(last)
+		list = append(list, cursor{string(key), uint64(a.ID)}) //nolint:gosec // G115: converted back unchanged
+		return err
+	}, `SELECT h.score, h.id, CAST(b.updated_at AS TEXT) FROM (
+			SELECT id, score FROM (SELECT rowid AS id, `+bm25+` AS score FROM books_fts WHERE books_fts MATCH ? LIMIT -1)`+h.where()+`
+			ORDER BY score, id DESC LIMIT ?
+		) h JOIN books b ON b.id = h.id ORDER BY h.score, h.id DESC`, append(append([]any{match}, h.args...), limit)...)
+	return list, err
+}
+
+// positions runs a query for sort keys and book ids.
+func positions(ctx context.Context, tx db.Queryer, query string, args ...any) (list []cursor, err error) {
+	err = each(ctx, tx, func(rows *sql.Rows) error {
+		var key string
+		var id int64
+		if err := rows.Scan(&key, &id); err != nil {
+			return err
+		}
+		list = append(list, cursor{key, uint64(id)}) //nolint:gosec // G115: converted back unchanged
+		return nil
+	}, query, args...)
+	return list, err
+}
+
+// each calls fn for every row of a query.
+func each(ctx context.Context, tx db.Queryer, fn func(*sql.Rows) error, query string, args ...any) error {
+	rows, err := tx.QueryContext(ctx, query, args...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = rows.Close() }()
+	for rows.Next() {
+		if err := fn(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
