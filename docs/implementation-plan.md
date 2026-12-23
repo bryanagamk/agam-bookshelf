@@ -305,7 +305,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-012 · Litestream & uji restore
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** S · **Depends on** AB-008 · **Status** `In Progress` |
+| **Track** | OPS · **Estimasi** S · **Depends on** AB-008 · **Status** `In Review` |
 | **Deskripsi** | `litestream.yml` (replika ke R2 dengan prefix `db/`, retention, sync interval). Script uji: volume kosong → restore otomatis. |
 | **DoD** | • Data tetap utuh setelah container dan volume dibuat ulang.<br>• Prosedur restore manual tertulis di `docs/runbook.md`. |
 
@@ -361,7 +361,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-020 · API shelves
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `To Do` |
+| **Track** | OPS · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
 | **Deskripsi** | CRUD `/api/shelves`, `POST/DELETE /api/shelves/{id}/books/{bookId}`, `GET /api/shelves/{id}/books` (memakai query katalog). Shelf publik bisa dilihat user lain secara read-only. |
 | **DoD** | • Hanya pemilik yang bisa mengubah shelf (test 403).<br>• Nama shelf unik per user.<br>• Shelf publik milik user lain muncul di daftar. |
 
@@ -537,7 +537,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-041 | Spike seleksi teks mobile | FE-2 | 1 | S | 011 | Done |
 | AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | Done |
 | AB-043 | Penyesuaian kontrak & fondasi Wave 2 | BE-1 | 2 | S | 003, 007, 009 | Done |
-| AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Progress |
+| AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Review |
 | AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | In Review |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
 | AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | In Progress |
@@ -545,7 +545,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | In Review |
 | AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | To Do |
 | AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Review |
-| AB-020 | API shelves | OPS | 2 | S | 003, 004 | To Do |
+| AB-020 | API shelves | OPS | 2 | S | 003, 004 | In Progress |
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | In Progress |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | To Do |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | To Do |
@@ -677,3 +677,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-031 (dari AB-024) | `sendBeacon` tidak lewat client `api`: panggil `confirmSession` lebih dulu supaya progres tidak tersimpan ke akun lain setelah pergantian akun. |
 | AB-033 (dari AB-032) | Pakai `useTextSelection`, `HighlightLayer`, `SelectionBar`, `onPageTap`, dan `highlightAt`; contohnya di `annotations/demo/HighlightDemo.tsx`. Satu seleksi lintas halaman berarti beberapa `createHighlight` (maks. 5): tentukan perilaku bila sebagian gagal. Menandai teks yang sama dua kali membuat dua highlight. |
 | AB-038 (dari AB-032) | Skrip ukur posisi highlight dan seleksi (`t2`, `t4`, `t5`, `t7`) hanya ada di scratchpad sesi: minta agent FE-2 memasukkannya ke `e2e/` sebelum sesi berakhir. |
+| AB-039 (dari AB-012) | Staging wajib punya `LITESTREAM_BUCKET` sendiri. Uji restore di R2 asli dan catat lamanya. Cek jatah request R2: Litestream mengirim ±6 request per menit saat idle. Pertimbangkan `heartbeat-url` Litestream untuk alarm backup. Berkas PDF dan cover tidak punya backup: putuskan bersama pemilik. |
+| FE-1 (dari AB-012) | Satu test di `web/src/app/routes.test.tsx` gagal menemukan heading saat mesin sibuk (load ±15), lalu lulus saat diulang: cari sebabnya sebelum Gate 2. |
