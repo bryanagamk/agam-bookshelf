@@ -91,7 +91,7 @@ func splitLines(text string) lines {
 			return lines{text, starts}
 		}
 		start += n + 1
-		starts = append(starts, int32(start))
+		starts = append(starts, int32(start)) //nolint:gosec // at most MaxBytes
 	}
 }
 
