@@ -283,83 +283,69 @@ func TestChangePassword(t *testing.T) {
 	}
 }
 
-// Requests to change the password of one user take one place in the queue for
-// hashing, so that the logins of others do not wait for all of them.
+// All requests of one user to change the password take one place in the queue
+// for hashing, so a login of somebody else waits for one of them at most.
 func TestPasswordChangesDoNotBlockLogins(t *testing.T) {
 	f := newFixture(t)
 	ctx, _ := f.get(f.login(t, "budi@example.com"))
 	derive := f.hasher.derive
-	hashing, resume := make(chan struct{}), make(chan struct{})
+	started, resume := make(chan struct{}, 1), make(chan struct{})
+	var longest atomic.Int32
 	f.hasher.derive = func(password, salt []byte, time, memory uint32, threads uint8, n uint32) []byte {
-		hashing <- struct{}{}
+		select {
+		case started <- struct{}{}:
+		default:
+		}
 		<-resume
+		longest.Store(max(longest.Load(), f.hasher.queue.Load())) // one hash at a time gets here
 		return derive(password, salt, time, memory, threads, n)
 	}
-	const n = 50
-	changeCtx, cancel := context.WithCancel(ctx)
-	defer cancel()
-	changes := make(chan error, n)
-	for range n {
-		go func() { changes <- f.ChangePassword(changeCtx, "wrong", "password-2") }()
-	}
-	<-hashing // the first change
-	waiting := func(want int) {
+	waitFor := func(what string, condition func() bool) {
 		t.Helper()
-		for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(time.Millisecond) {
-			f.changes.mu.Lock()
-			users := f.changes.clients[2].users
-			f.changes.mu.Unlock()
-			if users == want {
-				return
-			}
+		for deadline := time.Now().Add(30 * time.Second); !condition(); time.Sleep(time.Millisecond) {
 			if time.Now().After(deadline) {
-				t.Fatalf("%d changes running or waiting, want %d", users, want)
+				t.Fatalf("timeout: %s", what)
 			}
 		}
 	}
-	waiting(n)
+	changing := func() int {
+		f.changes.mu.Lock()
+		defer f.changes.mu.Unlock()
+		if c := f.changes.clients[2]; c != nil {
+			return c.users
+		}
+		return 0
+	}
 
-	login := make(chan error, 1)
+	const n = 50
+	changeCtx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	changes, login := make(chan error, n), make(chan error, 1)
+	for range n {
+		go func() { changes <- f.ChangePassword(changeCtx, "wrong", "password-2") }()
+	}
+	<-started
+	waitFor("all changes run or wait for their turn", func() bool { return changing() == n })
 	go func() {
 		_, _, err := f.Login(context.Background(), testIP, "admin@example.com", "password-1")
 		login <- err
 	}()
-	// At most one more change may come before the login.
-	hashes := 0
-	for done := false; !done; {
-		resume <- struct{}{}
-		select {
-		case err := <-login:
-			if err != nil {
-				t.Fatal(err)
-			}
-			done = true
-		case <-hashing:
-			hashes++
-		case <-time.After(5 * time.Second):
-			t.Fatal("nothing happens")
-		}
-		if hashes > 5 {
-			t.Fatal("the login waits for all password changes")
-		}
+	waitFor("the login is in the queue", func() bool { return f.hasher.queue.Load() >= 2 })
+	close(resume)
+	if err := <-login; err != nil {
+		t.Error(err)
 	}
 
-	// Requests that give up leave no turn taken behind.
-	cancel()
-	go func() {
-		for {
-			select {
-			case <-hashing:
-			case resume <- struct{}{}:
-			case <-t.Context().Done():
-				return
-			}
-		}
-	}()
+	cancel() // requests that give up must not keep their turn
 	for range n {
 		<-changes
 	}
-	waiting(0)
+	if got := longest.Load(); got != 2 {
+		t.Errorf("up to %d hashes in the queue, want 2: one per user", got)
+	}
+	if got := changing(); got != 0 {
+		t.Errorf("%d changes left behind", got)
+	}
 	if err := f.ChangePassword(ctx, "password-1", "password-2"); err != nil {
 		t.Errorf("after the flood: %v", err)
 	}
