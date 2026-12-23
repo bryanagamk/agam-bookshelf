@@ -456,14 +456,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-033 · UI bookmark, highlight & notes di reader
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-032 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-032 · **Status** `In Review` |
 | **Deskripsi** | Toggle bookmark di toolbar (label opsional). Menu di bawah layar setelah seleksi: tombol **Tandai** dengan warna terakhir (D30), tambah note, salin; warna dan visibilitas publik diatur setelah highlight dibuat. Klik highlight untuk ubah warna, edit/hapus note, atau hapus highlight. Tambah note halaman. Panel samping dengan tab *Bookmark* dan *Highlight & Notes* (urut per halaman, klik untuk lompat). Render Markdown note yang aman (tanpa HTML mentah). Integrasi ke API AB-021 dengan optimistic update. |
 | **DoD** | • Semua aksi CRUD tersimpan dan muncul kembali setelah reload.<br>• Panel bisa dipakai di mobile (bottom sheet) dan desktop (sidebar).<br>• Markdown note tersanitasi (test XSS). |
 
 #### AB-034 · UI layer anotasi publik
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-033 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-033 · **Status** `In Progress` |
 | **Deskripsi** | Toggle "Tampilkan anotasi publik" di reader (awalnya mati, D32), render highlight publik dengan gaya berbeda (mis. garis bawah) beserta nama pemilik, tab *Publik* di panel, tombol hapus untuk admin. |
 | **DoD** | • Anotasi publik read-only bagi non-pemilik.<br>• Toggle tersimpan per user (`localStorage`).<br>• Admin bisa menghapus dengan konfirmasi. |
 
@@ -558,8 +558,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-030 | UI shelves | FE-1 | 2 | S | 010 | In Review |
 | AB-031 | Sinkronisasi progres (FE) | FE-2 | 2 | M | 011 | In Review |
 | AB-032 | Highlight engine | FE-2 | 2 | L | 011, 041 | In Review |
-| AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | In Progress |
-| AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | To Do |
+| AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | In Review |
+| AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | In Progress |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | To Do |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | To Do |
 | AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | To Do |
@@ -730,3 +730,6 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-023 (dari PR #35) | Saat digabung dengan PR #35, bentrokan di `internal/user/handlers.go` diselesaikan dengan versi PR #35. |
 | AB-028 (dari AB-027) | Buku yang diunggah tanpa sampul perlu fitur ganti sampul; `renderCover` di `web/src/features/admin/upload/cover.ts` bisa dipakai ulang. Kerangka aplikasi sudah 185,2 KB dari batas 200 KB: muat dialog berat belakangan. |
 | AB-039 (dari AB-027) | Beri batas waktu proxy yang longgar untuk `completeUpload`; bila terputus, buku yang baru tersimpan bisa tampil sebagai "Sudah ada". Uji CORS PUT ke R2 asli. |
+| AB-034 (dari AB-033) | `HighlightLayer` dan `AnnotationCard` bisa dipakai ulang untuk anotasi publik. |
+| AB-038 (dari AB-033) | `e2e/reader/annotations.mjs` butuh buku minimal 10 halaman berteks dan dua akun tanpa anotasi di buku itu; lihat `e2e/reader/README.md`. |
+| Pemilik (dari AB-033) | Bila dua perangkat mengubah catatan yang sama, yang terakhir disimpan menang; API tidak punya pengecekan versi. |
