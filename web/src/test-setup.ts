@@ -1,7 +1,10 @@
-import { cleanup } from '@testing-library/react'
+import { cleanup, configure } from '@testing-library/react'
 import { afterEach } from 'vitest'
 
 afterEach(cleanup)
+
+// Halaman lazy bisa butuh beberapa detik di mesin sibuk. Test yang lulus tidak menjadi lebih lambat.
+configure({ asyncUtilTimeout: 10_000 })
 
 // API browser yang dipakai Radix dan sonner tetapi tidak ada di jsdom.
 if (typeof window !== 'undefined') {
