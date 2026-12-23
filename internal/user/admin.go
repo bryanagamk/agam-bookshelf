@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/go-chi/chi/v5"
+	"golang.org/x/text/unicode/norm"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
@@ -22,6 +23,7 @@ import (
 var (
 	errNotFound  = errors.New("user not found")
 	errNotAdmin  = errors.New("the current user is no longer an admin")
+	errDuplicate = errors.New("email already registered")
 	errLastAdmin = errors.New("this is the last admin")
 	errCursor    = errors.New("invalid cursor")
 )
@@ -80,7 +82,7 @@ func (h adminHandlers) create(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, maxBody, &body) {
 		return
 	}
-	email := normalizeEmail(body.Email)
+	email := auth.NormalizeEmail(body.Email)
 	invalid := map[string]string{}
 	if !validEmail(email) {
 		invalid["email"] = "harus berupa alamat email"
@@ -104,6 +106,15 @@ func (h adminHandlers) create(w http.ResponseWriter, r *http.Request) {
 	var u User
 	if err == nil {
 		err = h.write(r.Context(), func(tx *sql.Tx) error {
+			// Emails of older accounts may be stored in the other form of accents.
+			var exists bool
+			if err := tx.QueryRowContext(r.Context(), "SELECT EXISTS (SELECT 1 FROM users WHERE email IN (?, ?))",
+				email, norm.NFD.String(email)).Scan(&exists); err != nil {
+				return err
+			}
+			if exists {
+				return errDuplicate
+			}
 			res, err := tx.ExecContext(r.Context(), `INSERT INTO users (email, display_name, password_hash, role, password_change_suggested)
 				VALUES (?, ?, ?, ?, 1)`, email, *body.DisplayName, hash, role)
 			if err != nil {
@@ -258,7 +269,7 @@ func (h adminHandlers) respond(w http.ResponseWriter, r *http.Request, err error
 		httpx.WriteError(w, http.StatusConflict, "last_admin", "Admin terakhir tidak dapat dihapus atau diturunkan rolenya.")
 	case errors.Is(err, errCursor):
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "Cursor tidak valid. Muat ulang dari halaman pertama.")
-	case db.IsUniqueViolation(err):
+	case errors.Is(err, errDuplicate):
 		httpx.WriteErrorDetails(w, http.StatusConflict, "duplicate", "Email sudah terdaftar.", map[string]string{"field": "email"})
 	case err != nil:
 		h.fail(w, r, err)

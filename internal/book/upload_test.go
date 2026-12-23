@@ -707,3 +707,31 @@ func TestInvisibleTitle(t *testing.T) {
 		}
 	}
 }
+
+// Nobody can correct the text of a PDF before it is stored, so as much of it as
+// possible is kept.
+func TestInsertBookKeepsText(t *testing.T) {
+	const malayalam = "\u0d05\u0d35\u0d28\u0d4d\u200d" // ends in a joiner that belongs to it
+	e := newEnv(t, nil)
+	for i, tt := range []struct{ in, want string }{
+		{malayalam, malayalam},
+		{"Laskar Pelangi\u200d", "Laskar Pelangi"},
+		{"\ufeffLaskar Pelangi\u200f\u00ad ", "Laskar Pelangi"},
+		{"Laskar\u3164Pelangi", "Laskar Pelangi"},
+		{"\u202aLaskar\nPelangi\u202c", "Laskar Pelangi"},
+	} {
+		var id int64
+		e.write(func(ctx context.Context, tx *sql.Tx) (err error) {
+			meta := pdfmeta.Metadata{
+				Title: tt.in, Authors: []string{"\u200b", tt.in}, Keywords: []string{tt.in, "\u3164"},
+				PageCount: 1, Size: 1, SHA256: fmt.Sprintf("%064d", i),
+			}
+			id, err = insertBook(ctx, tx, meta, fmt.Sprintf("books/%d.pdf", i), "")
+			return err
+		})
+		b := e.get(1, id)
+		if b.Title != tt.want || !slices.Equal(b.Authors, []string{tt.want}) || !slices.Equal(b.Tags, []string{tt.want}) {
+			t.Errorf("%+q: title %+q, authors %+q, tags %+q", tt.in, b.Title, b.Authors, b.Tags)
+		}
+	}
+}

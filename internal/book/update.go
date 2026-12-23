@@ -10,13 +10,11 @@ import (
 	"slices"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
-
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
+	"github.com/bryanagamk/agam-bookshelf/internal/textline"
 )
 
 // Limits of BookUpdate in api/components/schemas/books.yaml.
@@ -77,7 +75,7 @@ func (u *update) clean() invalidFields {
 		if s == nil {
 			return
 		}
-		if problem := cleanLine(s, minimum, maximum); problem != "" {
+		if problem := textline.Clean(s, minimum, maximum); problem != "" {
 			invalid[field] = problem
 		}
 	}
@@ -91,7 +89,7 @@ func (u *update) clean() invalidFields {
 		}
 		unique := []string{}
 		for _, name := range *names {
-			if problem := cleanLine(&name, 1, maxRunes); problem != "" {
+			if problem := textline.Clean(&name, 1, maxRunes); problem != "" {
 				invalid[field] = "setiap isian " + problem
 				return
 			}
@@ -127,34 +125,6 @@ func (u *update) clean() invalidFields {
 		invalid["series_index"] = "tidak boleh negatif"
 	}
 	return invalid
-}
-
-// cleanLine trims s and returns what is wrong with it, or "". Accents are stored
-// in one form, so that equal names are one author, tag or series.
-func cleanLine(s *string, minimum, maximum int) string {
-	*s = strings.TrimSpace(norm.NFC.String(*s))
-	n := utf8.RuneCountInString(*s)
-	switch {
-	case n < minimum:
-		return "tidak boleh kosong"
-	case n > maximum:
-		return fmt.Sprintf("maksimal %d karakter", maximum)
-	case n > 0 && !strings.ContainsFunc(*s, visible):
-		return "tidak boleh hanya berisi karakter yang tidak terlihat"
-	case strings.ContainsFunc(*s, unicode.IsControl):
-		return "tidak boleh berisi baris baru atau karakter kontrol"
-	}
-	return ""
-}
-
-// visible reports whether r shows something on its own, unlike a zero-width space,
-// a combining mark or one of the letters and symbols that are blank.
-func visible(r rune) bool {
-	switch r {
-	case '\u115f', '\u1160', '\u3164', '\uffa0', '\u2800': // Hangul fillers, blank Braille
-		return false
-	}
-	return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S)
 }
 
 func (h *handlers) update(w http.ResponseWriter, r *http.Request) {
