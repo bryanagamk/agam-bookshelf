@@ -142,7 +142,7 @@ func (h handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 			map[string]int{"retry_after_seconds": seconds})
 	case errors.Is(err, auth.ErrNoUser), errors.Is(err, sql.ErrNoRows):
 		// The user was deleted after the session was checked.
-		httpx.WriteError(w, http.StatusUnauthorized, "unauthorized", "Silakan login terlebih dahulu.")
+		auth.WriteUnauthorized(w)
 	default:
 		httpx.WriteInternalError(w, r, h.Logger, err)
 	}
