@@ -32,7 +32,9 @@ users:
     operationId: createUser
     tags: [Users]
     summary: Create a user (admin)
-    description: '`display_name` defaults to the local part of the email truncated to 50 characters; `role` defaults to `reader`.'
+    description: |
+      `display_name` defaults to the local part of the email truncated to 50 characters; `role`
+      defaults to `reader`. The new user has `password_change_suggested: true`.
     x-required-role: admin
     requestBody:
       required: true
@@ -127,6 +129,7 @@ user:
               email: siti@example.com
               display_name: Siti R.
               role: admin
+              password_change_suggested: true
               created_at: '2026-12-03T10:30:00Z'
       '400':
         $ref: ../components/responses.yaml#/BadRequest
@@ -183,7 +186,7 @@ user-reset-password:
     summary: Set a new password for a user (admin)
     description: |
       There is no email delivery: the admin sets the new password and tells the user out of band.
-      **Revokes all sessions** of that user.
+      **Revokes all sessions** of that user and sets `password_change_suggested`.
     x-required-role: admin
     requestBody:
       required: true

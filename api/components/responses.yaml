@@ -94,9 +94,9 @@ PayloadTooLarge:
       example:
         error:
           code: payload_too_large
-          message: Ukuran file melebihi batas 1 MB.
+          message: Ukuran file melebihi batas 2 MB.
           details:
-            max_bytes: 1048576
+            max_bytes: 2097152
 
 UnsupportedMediaType:
   description: Wrong `Content-Type` for this operation.

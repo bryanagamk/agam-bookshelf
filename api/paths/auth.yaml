@@ -43,6 +43,8 @@ login:
             examples:
               budi:
                 $ref: ../components/examples/users.yaml#/LoginBudi
+              initialPassword:
+                $ref: ../components/examples/users.yaml#/LoginSitiInitialPassword
       '400':
         $ref: ../components/responses.yaml#/BadRequest
       '401':
@@ -119,6 +121,8 @@ me:
                 $ref: ../components/examples/users.yaml#/UserBudi
               admin:
                 $ref: ../components/examples/users.yaml#/UserAdmin
+              initialPassword:
+                $ref: ../components/examples/users.yaml#/UserSiti
       '401':
         $ref: ../components/responses.yaml#/Unauthorized
   patch:
@@ -145,6 +149,7 @@ me:
               email: budi@example.com
               display_name: Budi Santoso
               role: reader
+              password_change_suggested: false
               created_at: '2026-12-02T09:15:00Z'
       '400':
         $ref: ../components/responses.yaml#/BadRequest
@@ -162,7 +167,7 @@ me-password:
     summary: Change own password
     description: |
       Verifies `current_password`, stores the new argon2id hash and **revokes all other sessions**
-      of the user (the current session stays valid). A wrong current password is a `422`
+      of the user (the current session stays valid). Clears `password_change_suggested`. A wrong current password is a `422`
       (not `401`, so the FE does not log the user out).
     requestBody:
       required: true

@@ -51,10 +51,12 @@ ErrorCode:
     - unsupported_media_type
     - password_protected
     - invalid_pdf
+    - pdf_too_complex
     - sha_mismatch
     - unsupported_format_version
     - invalid_format
     - rate_limited
+    - missing_query
     - upstream_error
     - internal_error
 

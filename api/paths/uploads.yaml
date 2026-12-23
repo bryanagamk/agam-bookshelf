@@ -114,7 +114,8 @@ upload-complete:
       2. checks the actual size (≤ `MAX_UPLOAD_MB`, else `413`) and the magic bytes `%PDF-`
          (else `422 invalid_pdf`);
       3. rejects PDFs that need a **user password** → `422 password_protected` (owner-password-only
-         PDFs are accepted);
+         PDFs are accepted), and PDFs with more objects or pages than the server can process →
+         `422 pdf_too_complex` (permanent: the same file never succeeds);
       4. computes SHA-256; if a book with that hash exists → `200 status: skipped_duplicate` +
          `existing_book_id`, and the uploaded objects are deleted. A concurrent upload of the same file
          that loses the race on the `UNIQUE(file_sha256)` constraint is also reported as
@@ -131,7 +132,7 @@ upload-complete:
       | :--- | :--- | :--- | :--- |
       | `200` created / skipped_duplicate | consumed | moved / deleted | — (done) |
       | `409 upload_incomplete` | kept | kept | re-PUT the PDF if needed, then call `completeUpload` again |
-      | `413`, `422` (`invalid_pdf`, `password_protected`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
+      | `413`, `422` (`invalid_pdf`, `password_protected`, `pdf_too_complex`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
       | `5xx` / network error | kept | kept | call `completeUpload` again (until `expires_at`) |
       | `404` (unknown, consumed or expired session) | — | — | start over with `createUpload` |
       | `429` | kept | kept | wait `Retry-After`, then call `completeUpload` again |
@@ -243,7 +244,7 @@ upload-complete:
                 details:
                   max_bytes: 524288000
       '422':
-        description: Not a PDF (`invalid_pdf`) or requires a user password (`password_protected`). Session consumed, objects deleted.
+        description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages (`pdf_too_complex`). Session consumed, objects deleted.
         content:
           application/json:
             schema:
@@ -261,6 +262,12 @@ upload-complete:
                   error:
                     code: invalid_pdf
                     message: File bukan PDF yang valid.
+              tooComplex:
+                summary: Too many objects or pages
+                value:
+                  error:
+                    code: pdf_too_complex
+                    message: PDF terlalu rumit untuk diproses karena jumlah halaman atau objek di dalamnya melebihi batas.
       '429':
         $ref: ../components/responses.yaml#/RateLimited
       5XX:

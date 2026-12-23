@@ -56,7 +56,18 @@ export const mockOperations: MockOperation[] = [
               "email": "budi@example.com",
               "display_name": "Budi",
               "role": "reader",
+              "password_change_suggested": false,
               "created_at": "2026-12-02T09:15:00Z"
+            }
+          },
+          "initialPassword": {
+            "user": {
+              "id": 3,
+              "email": "siti@example.com",
+              "display_name": "Siti Rahma",
+              "role": "reader",
+              "password_change_suggested": true,
+              "created_at": "2026-12-03T10:30:00Z"
             }
           }
         }
@@ -189,6 +200,7 @@ export const mockOperations: MockOperation[] = [
             "email": "budi@example.com",
             "display_name": "Budi",
             "role": "reader",
+            "password_change_suggested": false,
             "created_at": "2026-12-02T09:15:00Z"
           },
           "admin": {
@@ -196,7 +208,16 @@ export const mockOperations: MockOperation[] = [
             "email": "admin@example.com",
             "display_name": "Admin",
             "role": "admin",
+            "password_change_suggested": false,
             "created_at": "2026-12-01T08:00:00Z"
+          },
+          "initialPassword": {
+            "id": 3,
+            "email": "siti@example.com",
+            "display_name": "Siti Rahma",
+            "role": "reader",
+            "password_change_suggested": true,
+            "created_at": "2026-12-03T10:30:00Z"
           }
         }
       },
@@ -232,6 +253,7 @@ export const mockOperations: MockOperation[] = [
             "email": "budi@example.com",
             "display_name": "Budi Santoso",
             "role": "reader",
+            "password_change_suggested": false,
             "created_at": "2026-12-02T09:15:00Z"
           }
         }
@@ -398,6 +420,7 @@ export const mockOperations: MockOperation[] = [
                 "email": "admin@example.com",
                 "display_name": "Admin",
                 "role": "admin",
+                "password_change_suggested": false,
                 "created_at": "2026-12-01T08:00:00Z"
               },
               {
@@ -405,6 +428,7 @@ export const mockOperations: MockOperation[] = [
                 "email": "budi@example.com",
                 "display_name": "Budi",
                 "role": "reader",
+                "password_change_suggested": false,
                 "created_at": "2026-12-02T09:15:00Z"
               },
               {
@@ -412,6 +436,7 @@ export const mockOperations: MockOperation[] = [
                 "email": "siti@example.com",
                 "display_name": "Siti Rahma",
                 "role": "reader",
+                "password_change_suggested": true,
                 "created_at": "2026-12-03T10:30:00Z"
               }
             ],
@@ -503,6 +528,7 @@ export const mockOperations: MockOperation[] = [
             "email": "dewi@example.com",
             "display_name": "dewi",
             "role": "reader",
+            "password_change_suggested": true,
             "created_at": "2026-12-22T10:00:00Z"
           }
         }
@@ -605,6 +631,7 @@ export const mockOperations: MockOperation[] = [
             "email": "budi@example.com",
             "display_name": "Budi",
             "role": "reader",
+            "password_change_suggested": false,
             "created_at": "2026-12-02T09:15:00Z"
           }
         }
@@ -673,6 +700,7 @@ export const mockOperations: MockOperation[] = [
             "email": "siti@example.com",
             "display_name": "Siti R.",
             "role": "admin",
+            "password_change_suggested": true,
             "created_at": "2026-12-03T10:30:00Z"
           }
         }
@@ -1737,9 +1765,9 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 1 MB.",
+              "message": "Ukuran file melebihi batas 2 MB.",
               "details": {
-                "max_bytes": 1048576
+                "max_bytes": 2097152
               }
             }
           }
@@ -1922,6 +1950,19 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "not_found",
               "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "missingQuery": {
+            "error": {
+              "code": "missing_query",
+              "message": "Isi ISBN yang valid atau judul buku untuk mencari info."
             }
           }
         }
@@ -2503,6 +2544,12 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "invalid_pdf",
               "message": "File bukan PDF yang valid."
+            }
+          },
+          "tooComplex": {
+            "error": {
+              "code": "pdf_too_complex",
+              "message": "PDF terlalu rumit untuk diproses karena jumlah halaman atau objek di dalamnya melebihi batas."
             }
           }
         }
@@ -4347,9 +4394,9 @@ export const mockOperations: MockOperation[] = [
           "tooLarge": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 1 MB.",
+              "message": "Ukuran file melebihi batas 5 MB.",
               "details": {
-                "max_bytes": 1048576
+                "max_bytes": 5242880
               }
             }
           }

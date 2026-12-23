@@ -144,7 +144,7 @@ annotations-import:
     tags: [Annotations]
     summary: Import an exported Markdown file (merge, partial, with dry-run preview)
     description: |
-      Body = the raw `.md` file (max **1 MB**, checked before parsing → `413`). The target book is
+      Body = the raw `.md` file (max **5 MB**, checked before parsing → `413`). The target book is
       found by `book_sha256` (none → `422 sha_mismatch`).
 
       * `dry_run=true` → parse, validate and compute per-item `added | skipped | failed` without
@@ -180,14 +180,14 @@ annotations-import:
         text/markdown:
           schema:
             type: string
-            maxLength: 1048576
+            maxLength: 5242880
           examples:
             budiExport:
               $ref: ../components/examples/annotations.yaml#/ExportBudiCleanArchitecture
         text/plain:
           schema:
             type: string
-            maxLength: 1048576
+            maxLength: 5242880
     responses:
       '200':
         description: Import report (preview when `dry_run=true`).
@@ -209,7 +209,7 @@ annotations-import:
       '403':
         $ref: ../components/responses.yaml#/Forbidden
       '413':
-        description: File larger than 1 MB.
+        description: File larger than 5 MB.
         content:
           application/json:
             schema:

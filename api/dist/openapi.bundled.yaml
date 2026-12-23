@@ -125,6 +125,8 @@ paths:
               examples:
                 budi:
                   $ref: '#/components/examples/LoginBudi'
+                initialPassword:
+                  $ref: '#/components/examples/LoginSitiInitialPassword'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -201,6 +203,8 @@ paths:
                   $ref: '#/components/examples/UserBudi'
                 admin:
                   $ref: '#/components/examples/UserAdmin'
+                initialPassword:
+                  $ref: '#/components/examples/UserSiti'
         '401':
           $ref: '#/components/responses/Unauthorized'
     patch:
@@ -228,6 +232,7 @@ paths:
                 email: budi@example.com
                 display_name: Budi Santoso
                 role: reader
+                password_change_suggested: false
                 created_at: '2026-12-02T09:15:00Z'
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -245,7 +250,7 @@ paths:
       summary: Change own password
       description: |
         Verifies `current_password`, stores the new argon2id hash and **revokes all other sessions**
-        of the user (the current session stays valid). A wrong current password is a `422`
+        of the user (the current session stays valid). Clears `password_change_suggested`. A wrong current password is a `422`
         (not `401`, so the FE does not log the user out).
       requestBody:
         required: true
@@ -308,7 +313,9 @@ paths:
       tags:
         - Users
       summary: Create a user (admin)
-      description: '`display_name` defaults to the local part of the email truncated to 50 characters; `role` defaults to `reader`.'
+      description: |
+        `display_name` defaults to the local part of the email truncated to 50 characters; `role`
+        defaults to `reader`. The new user has `password_change_suggested: true`.
       x-required-role: admin
       requestBody:
         required: true
@@ -404,6 +411,7 @@ paths:
                 email: siti@example.com
                 display_name: Siti R.
                 role: admin
+                password_change_suggested: true
                 created_at: '2026-12-03T10:30:00Z'
         '400':
           $ref: '#/components/responses/BadRequest'
@@ -461,7 +469,7 @@ paths:
       summary: Set a new password for a user (admin)
       description: |
         There is no email delivery: the admin sets the new password and tells the user out of band.
-        **Revokes all sessions** of that user.
+        **Revokes all sessions** of that user and sets `password_change_suggested`.
       x-required-role: admin
       requestBody:
         required: true
@@ -785,10 +793,13 @@ paths:
         - Books
       summary: Fetch Info candidates (admin)
       description: |
-        Queries Open Library (primary) then Google Books (fallback), 5 s timeout each, generic
-        User-Agent. By default uses the book's ISBN, else title + first author; the query params
-        override. Never writes to the DB. An empty `candidates` list is a normal 200; `502` only when
-        every provider failed.
+        Queries Open Library, then Google Books if Open Library fails or finds nothing. Google Books
+        is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
+        skipped silently. The limit is **5 s in total** for both, with a generic User-Agent. By default
+        uses the book's ISBN, else title + first author; the query params override. Never writes to
+        the DB. An empty `candidates` list is a normal 200; `502` only when every active provider
+        failed. If that leaves neither a valid ISBN nor a usable title → `422 missing_query`, and no
+        provider is asked.
       x-required-role: admin
       parameters:
         - name: isbn
@@ -825,8 +836,17 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '422':
+          description: Neither a valid ISBN nor a usable title to search for (`missing_query`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                missingQuery:
+                  $ref: '#/components/examples/ErrorEnrichMissingQuery'
         '502':
-          description: All metadata providers failed or timed out.
+          description: All active metadata providers failed or timed out.
           content:
             application/json:
               schema:
@@ -1027,7 +1047,8 @@ paths:
         2. checks the actual size (≤ `MAX_UPLOAD_MB`, else `413`) and the magic bytes `%PDF-`
            (else `422 invalid_pdf`);
         3. rejects PDFs that need a **user password** → `422 password_protected` (owner-password-only
-           PDFs are accepted);
+           PDFs are accepted), and PDFs with more objects or pages than the server can process →
+           `422 pdf_too_complex` (permanent: the same file never succeeds);
         4. computes SHA-256; if a book with that hash exists → `200 status: skipped_duplicate` +
            `existing_book_id`, and the uploaded objects are deleted. A concurrent upload of the same file
            that loses the race on the `UNIQUE(file_sha256)` constraint is also reported as
@@ -1044,7 +1065,7 @@ paths:
         | :--- | :--- | :--- | :--- |
         | `200` created / skipped_duplicate | consumed | moved / deleted | — (done) |
         | `409 upload_incomplete` | kept | kept | re-PUT the PDF if needed, then call `completeUpload` again |
-        | `413`, `422` (`invalid_pdf`, `password_protected`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
+        | `413`, `422` (`invalid_pdf`, `password_protected`, `pdf_too_complex`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
         | `5xx` / network error | kept | kept | call `completeUpload` again (until `expires_at`) |
         | `404` (unknown, consumed or expired session) | — | — | start over with `createUpload` |
         | `429` | kept | kept | wait `Retry-After`, then call `completeUpload` again |
@@ -1161,7 +1182,7 @@ paths:
                   details:
                     max_bytes: 524288000
         '422':
-          description: Not a PDF (`invalid_pdf`) or requires a user password (`password_protected`). Session consumed, objects deleted.
+          description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages (`pdf_too_complex`). Session consumed, objects deleted.
           content:
             application/json:
               schema:
@@ -1179,6 +1200,12 @@ paths:
                     error:
                       code: invalid_pdf
                       message: File bukan PDF yang valid.
+                tooComplex:
+                  summary: Too many objects or pages
+                  value:
+                    error:
+                      code: pdf_too_complex
+                      message: PDF terlalu rumit untuk diproses karena jumlah halaman atau objek di dalamnya melebihi batas.
         '429':
           $ref: '#/components/responses/RateLimited'
         5XX:
@@ -1736,7 +1763,7 @@ paths:
         - Annotations
       summary: Import an exported Markdown file (merge, partial, with dry-run preview)
       description: |
-        Body = the raw `.md` file (max **1 MB**, checked before parsing → `413`). The target book is
+        Body = the raw `.md` file (max **5 MB**, checked before parsing → `413`). The target book is
         found by `book_sha256` (none → `422 sha_mismatch`).
 
         * `dry_run=true` → parse, validate and compute per-item `added | skipped | failed` without
@@ -1772,14 +1799,14 @@ paths:
           text/markdown:
             schema:
               type: string
-              maxLength: 1048576
+              maxLength: 5242880
             examples:
               budiExport:
                 $ref: '#/components/examples/ExportBudiCleanArchitecture'
           text/plain:
             schema:
               type: string
-              maxLength: 1048576
+              maxLength: 5242880
       responses:
         '200':
           description: Import report (preview when `dry_run=true`).
@@ -1801,7 +1828,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '413':
-          description: File larger than 1 MB.
+          description: File larger than 5 MB.
           content:
             application/json:
               schema:
@@ -2302,6 +2329,7 @@ components:
         - email
         - display_name
         - role
+        - password_change_suggested
         - created_at
       properties:
         id:
@@ -2312,6 +2340,13 @@ components:
           $ref: '#/components/schemas/DisplayName'
         role:
           $ref: '#/components/schemas/UserRole'
+        password_change_suggested:
+          type: boolean
+          description: |
+            `true` while the user still has a password that an admin chose (PRD D27). Set by
+            `createUser` and `resetUserPassword`, cleared by `changeMyPassword`; `false` for the
+            bootstrap admin. It is **only advice**: the UI may suggest a change, which the user can
+            dismiss, and the server never blocks anything because of it.
         created_at:
           $ref: '#/components/schemas/Timestamp'
     LoginResponse:
@@ -2341,10 +2376,12 @@ components:
         - unsupported_media_type
         - password_protected
         - invalid_pdf
+        - pdf_too_complex
         - sha_mismatch
         - unsupported_format_version
         - invalid_format
         - rate_limited
+        - missing_query
         - upstream_error
         - internal_error
     Error:
@@ -3731,7 +3768,18 @@ components:
           email: budi@example.com
           display_name: Budi
           role: reader
+          password_change_suggested: false
           created_at: '2026-12-02T09:15:00Z'
+    LoginSitiInitialPassword:
+      summary: Siti logged in with the password an admin chose (advise a change)
+      value:
+        user:
+          id: 3
+          email: siti@example.com
+          display_name: Siti Rahma
+          role: reader
+          password_change_suggested: true
+          created_at: '2026-12-03T10:30:00Z'
     ErrorInvalidCredentials:
       summary: Wrong email or password
       value:
@@ -3753,6 +3801,7 @@ components:
         email: budi@example.com
         display_name: Budi
         role: reader
+        password_change_suggested: false
         created_at: '2026-12-02T09:15:00Z'
     UserAdmin:
       summary: Admin (id 1)
@@ -3761,7 +3810,17 @@ components:
         email: admin@example.com
         display_name: Admin
         role: admin
+        password_change_suggested: false
         created_at: '2026-12-01T08:00:00Z'
+    UserSiti:
+      summary: Reader Siti Rahma (id 3), still using the password an admin chose
+      value:
+        id: 3
+        email: siti@example.com
+        display_name: Siti Rahma
+        role: reader
+        password_change_suggested: true
+        created_at: '2026-12-03T10:30:00Z'
     ErrorWrongCurrentPassword:
       summary: Current password does not match
       value:
@@ -3779,16 +3838,19 @@ components:
             email: admin@example.com
             display_name: Admin
             role: admin
+            password_change_suggested: false
             created_at: '2026-12-01T08:00:00Z'
           - id: 2
             email: budi@example.com
             display_name: Budi
             role: reader
+            password_change_suggested: false
             created_at: '2026-12-02T09:15:00Z'
           - id: 3
             email: siti@example.com
             display_name: Siti Rahma
             role: reader
+            password_change_suggested: true
             created_at: '2026-12-03T10:30:00Z'
         next_cursor: null
     UserCreated:
@@ -3798,6 +3860,7 @@ components:
         email: dewi@example.com
         display_name: dewi
         role: reader
+        password_change_suggested: true
         created_at: '2026-12-22T10:00:00Z'
     ErrorDuplicateEmail:
       summary: Email already registered
@@ -4116,8 +4179,14 @@ components:
             published_year: 1996
             language: en
             cover_image_url: null
+    ErrorEnrichMissingQuery:
+      summary: Nothing to search for
+      value:
+        error:
+          code: missing_query
+          message: Isi ISBN yang valid atau judul buku untuk mencari info.
     ErrorEnrichUpstream:
-      summary: Both Open Library and Google Books failed
+      summary: Every active provider failed
       value:
         error:
           code: upstream_error
@@ -4725,13 +4794,13 @@ components:
             reason: Bookmark di halaman ini sudah ada.
             preview: Duplikat di file yang sama
     ErrorImportTooLarge:
-      summary: Import file > 1 MB
+      summary: Import file > 5 MB
       value:
         error:
           code: payload_too_large
-          message: Ukuran file melebihi batas 1 MB.
+          message: Ukuran file melebihi batas 5 MB.
           details:
-            max_bytes: 1048576
+            max_bytes: 5242880
     ErrorImportShaMismatch:
       summary: No book in the collection has this SHA-256
       value:
@@ -4996,9 +5065,9 @@ components:
           example:
             error:
               code: payload_too_large
-              message: Ukuran file melebihi batas 1 MB.
+              message: Ukuran file melebihi batas 2 MB.
               details:
-                max_bytes: 1048576
+                max_bytes: 2097152
     UnsupportedMediaType:
       description: Wrong `Content-Type` for this operation.
       content:
