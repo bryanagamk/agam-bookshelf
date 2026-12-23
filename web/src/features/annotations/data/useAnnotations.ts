@@ -1,11 +1,11 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { AnnotationStore } from './store'
+import { useEffect, useMemo, useSyncExternalStore } from 'react'
+import { annotationStore } from './store'
 
 /** The user's annotations of a book, and the store that changes them. */
 export function useAnnotations(userId: number, bookId: number) {
   const client = useQueryClient()
-  const [store] = useState(() => new AnnotationStore(client, userId, bookId))
+  const store = annotationStore(client, userId, bookId)
   const { data, error, isFetching } = useQuery({
     queryKey: store.queryKey,
     queryFn: ({ signal }) => store.load(signal),
@@ -16,15 +16,23 @@ export function useAnnotations(userId: number, bookId: number) {
   })
   const outbox = useSyncExternalStore(store.outbox.subscribe, store.outbox.snapshot)
   const drafts = useSyncExternalStore(store.drafts.subscribe, store.drafts.snapshot)
-  const annotations = useMemo(() => (data ? store.view(data, outbox) : null), [store, data, outbox])
+  const doubts = useSyncExternalStore(store.doubts.subscribe, store.doubts.snapshot)
+  const annotations = useMemo(
+    () => (data ? store.view(data, outbox, doubts) : null),
+    [store, data, outbox, doubts],
+  )
 
   const loaded = data !== undefined
   useEffect(() => {
     if (!loaded) return
     const retry = () => void store.retryUnsaved(true)
+    const reconnect = () => {
+      retry()
+      store.recheck()
+    }
     retry()
-    window.addEventListener('online', retry)
-    return () => window.removeEventListener('online', retry)
+    window.addEventListener('online', reconnect)
+    return () => window.removeEventListener('online', reconnect)
   }, [store, loaded])
   return { store, annotations, drafts, error: data ? null : error, isFetching }
 }

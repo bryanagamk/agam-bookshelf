@@ -1,12 +1,12 @@
 import { http, HttpResponse } from 'msw'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { currentUserQuery, startSession, type User } from '@/features/auth/current-user'
 import { server } from '@/mocks/node'
 import type { HighlightDraft } from '../engine'
-import { AnnotationStore } from './store'
+import { annotationStore } from './store'
 import { fakeAnnotationApi } from './fakeApi'
-import type { Notice } from './types'
+import type { NoteDraft, Notice } from './types'
 
 const BOOK = 7
 const USER = { id: 1, display_name: 'Uji' } as User
@@ -20,10 +20,10 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 30))
 const backend = fakeAnnotationApi(BOOK)
 let notices: Notice[]
 
-async function open(userId = USER.id) {
-  const client = createQueryClient()
+/** Without `client` this is another tab: it only shares what is on the disk. */
+async function open(userId = USER.id, client = createQueryClient()) {
   startSession(client, { ...USER, id: userId })
-  const store = new AnnotationStore(client, userId, BOOK)
+  const store = annotationStore(client, userId, BOOK)
   store.listen((notice) => notices.push(notice))
   await client.fetchQuery({ queryKey: store.queryKey, queryFn: () => store.load() })
   const view = () => store.view(client.getQueryData(store.queryKey)!, store.outbox.snapshot())
@@ -31,7 +31,27 @@ async function open(userId = USER.id) {
 }
 const lastNotice = () => notices.at(-1)!
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+const drafts = (store: { drafts: { snapshot: () => object } }) =>
+  Object.values(store.drafts.snapshot()) as NoteDraft[]
+const texts = () => notices.map(({ text }) => text).join(' | ')
+
+/** jsdom has no Web Locks. */
+const held = new Map<string, Promise<unknown>>()
+const locks = {
+  request(name: string, run: () => Promise<unknown>) {
+    const result = (held.get(name) ?? Promise.resolve()).then(run)
+    held.set(
+      name,
+      result.catch(() => {}),
+    )
+    return result
+  },
+}
+
+beforeAll(() => {
+  Object.defineProperty(navigator, 'locks', { configurable: true, value: locks })
+  server.listen({ onUnhandledRequest: 'error' })
+})
 beforeEach(() => {
   localStorage.clear()
   notices = []
@@ -274,7 +294,7 @@ describe('notes', () => {
     backend.failWhen(() => true)
     notices.at(-1)!.action!.run()
     await settle()
-    expect(store.draftOf({ kind: 'page', page: 4 })).toMatchObject({ body: 'isi', is_public: true })
+    expect(drafts(store)).toMatchObject([{ page: 4, body: 'isi', is_public: true }])
     backend.failWhen(null)
     lastNotice().action!.run()
     await settle()
@@ -341,4 +361,315 @@ it('leaves the login page to the session guard', async () => {
   store.addBookmark(3)
   await settle()
   expect(notices).toEqual([])
+})
+
+/** The change arrives, the answer does not. */
+const isWrite = (method: string) => (request: Request) => request.method === method
+
+describe('who can see it', () => {
+  const add = async (isPublic = false) => {
+    const tab = await open()
+    const [key] = tab.store.addHighlights([draft(1)], 'yellow')
+    await settle()
+    if (isPublic) {
+      tab.store.setHighlightPublic(key, true)
+      await settle()
+    }
+    return { ...tab, key }
+  }
+
+  it('is public when only the answer got lost', async () => {
+    const { store, view, key } = await add()
+    backend.loseAnswers(true)
+    store.setHighlightPublic(key, true)
+    await settle()
+    expect(backend.data.highlights[0].is_public).toBe(true)
+    expect(view().highlights).toMatchObject([{ is_public: true, unsure: false }])
+    expect(texts()).not.toMatch('privat')
+  })
+
+  it('is the same for a page note', async () => {
+    const { store, view } = await open()
+    await store.saveNote({ kind: 'page', page: 4 }, 'isi', false)
+    backend.loseAnswers(true)
+    store.setPageNotePublic(view().pageNotes[0].id, true)
+    await settle()
+    expect(view().pageNotes).toMatchObject([{ is_public: true, unsure: false }])
+    expect(texts()).not.toMatch('privat')
+  })
+
+  it.each([true, false])('is uncertain while nobody can tell (to %s)', async (isPublic) => {
+    const { client, store, view, key } = await add(!isPublic)
+    backend.loseAnswers(true)
+    backend.failWhen(isWrite('GET'))
+    store.setHighlightPublic(key, isPublic)
+    await settle()
+    expect(view().highlights).toMatchObject([{ is_public: true, unsure: true }])
+    expect(lastNotice().text).toMatch('Belum pasti')
+    backend.loseAnswers(false)
+    backend.failWhen(null)
+    const queryFn = () => store.load()
+    await client.fetchQuery({ queryKey: store.queryKey, queryFn, staleTime: 0 })
+    expect(view().highlights).toMatchObject([{ is_public: isPublic, unsure: false }])
+  })
+
+  it('is not called private before the server has said so', async () => {
+    const { store, view, key } = await add(true)
+    const answer = backend.holdAnswers()
+    store.setHighlightPublic(key, false)
+    await settle()
+    expect(view().highlights).toMatchObject([{ is_public: true, unsure: true }])
+    answer()
+    await settle()
+    expect(view().highlights).toMatchObject([{ is_public: false, unsure: false }])
+  })
+
+  it('stays public when a restored highlight cannot be made private', async () => {
+    const { store, view, key } = await add(true)
+    store.removeHighlight(key)
+    await settle()
+    const answer = backend.holdAnswers()
+    lastNotice().action!.run()
+    await settle()
+    const again = view().highlights[0].key
+    store.setHighlightPublic(again, false)
+    expect(view().highlights).toMatchObject([{ is_public: true, unsure: true }])
+    backend.failWhen(isWrite('PATCH'))
+    answer()
+    await settle()
+    await settle()
+    expect(backend.data.highlights[0].is_public).toBe(true)
+    expect(view().highlights).toMatchObject([{ key: again, is_public: true, unsure: false }])
+    expect(lastNotice().text).toMatch('masih publik')
+  })
+})
+
+describe('drafts', () => {
+  const type = (store: Awaited<ReturnType<typeof open>>['store'], target: NoteDraft['target'], body: string) =>
+    store.putDraft({ target, body, is_public: false, page: 4 })
+
+  it('keep what was typed while saving, for the same note', async () => {
+    const { store } = await open()
+    const target = store.newPageNote(4)
+    type(store, target, 'satu')
+    const answer = backend.holdAnswers()
+    const saving = store.saveNote(target, 'satu', false)
+    await settle()
+    // Closed and opened again meanwhile.
+    expect(store.newPageNote(4)).toEqual(target)
+    type(store, target, 'satu dua')
+    answer()
+    await saving
+    expect(store.draftOf(target)?.body).toBe('satu dua')
+    await store.saveNote(target, 'satu dua', false)
+    expect(backend.data.page_notes).toMatchObject([{ body: 'satu dua' }])
+    expect(drafts(store)).toEqual([])
+  })
+
+  it('do not replace each other: two tabs on one page', async () => {
+    const [one, two] = [(await open()).store, (await open()).store]
+    const [first, second] = [one.newPageNote(4), two.newPageNote(4)]
+    type(one, first, 'dari tab satu')
+    type(two, second, 'dari tab dua')
+    await one.saveNote(first, 'dari tab satu', false)
+    // As after a reload.
+    expect(drafts((await open()).store).map(({ body }) => body)).toEqual(['dari tab dua'])
+    await two.saveNote(second, 'dari tab dua', false)
+    expect(backend.data.page_notes.map(({ body }) => body)).toEqual(['dari tab satu', 'dari tab dua'])
+  })
+
+  it('do not replace each other: two highlights that are gone', async () => {
+    const first = await open()
+    const keys = first.store.addHighlights([draft(1, 4), draft(2, 4)], 'yellow')
+    await settle()
+    keys.forEach((key, i) => type(first.store, { kind: 'highlight', key }, `draf ${i}`))
+    backend.data.highlights = []
+    const { store } = await open()
+    for (const one of drafts(store)) {
+      const target = store.reopenDraft(one)
+      expect(target).toMatchObject({ kind: 'page', page: 4 })
+      expect(store.draftOf(target)?.body).toBe(one.body)
+    }
+    expect(drafts(store).map(({ body }) => body)).toEqual(['draf 0', 'draf 1'])
+  })
+
+  it('find their highlight again after a reload', async () => {
+    const first = await open()
+    const [key] = first.store.addHighlights([draft(1, 4)], 'yellow')
+    type(first.store, { kind: 'highlight', key }, 'isi')
+    await settle()
+    const { store, view } = await open()
+    const target = store.reopenDraft(drafts(store)[0])
+    expect(target).toEqual({ kind: 'highlight', key: view().highlights[0].key })
+    expect(drafts(store)).toHaveLength(1)
+  })
+
+  it('are recognised as saved after a reload when only the answer got lost', async () => {
+    const first = await open()
+    const target = first.store.newPageNote(4)
+    type(first.store, target, 'sekali saja')
+    backend.loseAnswers(true)
+    await expect(first.store.saveNote(target, 'sekali saja', false)).rejects.toBeTruthy()
+    backend.loseAnswers(false)
+    backend.data.page_notes[0].body = 'sekali saja'
+    const { store, view } = await open()
+    expect(drafts(store)).toEqual([])
+    expect(view().pageNotes).toHaveLength(1)
+    // Also if the sheet is still open somewhere and saved again.
+    await store.saveNote(target, 'sekali saja, lalu diubah', false)
+    expect(backend.data.page_notes).toMatchObject([{ body: 'sekali saja, lalu diubah' }])
+  })
+
+  it('of a highlight change its own note after a lost answer', async () => {
+    const { store, view } = await open()
+    const [key] = store.addHighlights([draft(1)], 'yellow')
+    await settle()
+    backend.loseAnswers(true)
+    const target = { kind: 'highlight', key } as const
+    await expect(store.saveNote(target, 'satu', false)).rejects.toMatchObject({ status: 0 })
+    backend.loseAnswers(false)
+    await store.saveNote(target, 'satu dua', false)
+    expect(view().highlights[0].note?.body).toBe('satu dua')
+  })
+
+  it('say when they are only in memory', async () => {
+    const { store } = await open()
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    const target = store.newPageNote(4)
+    expect(type(store, target, 'isi')).toBe(false)
+    expect(store.draftOf(target)?.body).toBe('isi')
+    full.mockRestore()
+    expect(type(store, target, 'isi lagi')).toBe(true)
+  })
+})
+
+describe('unsent highlights', () => {
+  const offline = async () => {
+    const tab = await open()
+    backend.failWhen(isWrite('POST'))
+    tab.store.addHighlights([draft(1)], 'yellow')
+    await settle()
+    backend.failWhen(null)
+    return tab
+  }
+
+  it('are sent once when two tabs get the connection back', async () => {
+    const [one, two] = [await offline(), await open()]
+    await Promise.all([one.store.retryUnsaved(true), two.store.retryUnsaved(true)])
+    expect(backend.data.highlights).toHaveLength(1)
+    expect(one.view().highlights).toHaveLength(1)
+    expect(two.view().highlights).toHaveLength(1)
+  })
+
+  it('are sent once when the reader opens again while they are on their way', async () => {
+    const first = await open()
+    const answer = backend.holdAnswers(true)
+    first.store.addHighlights([draft(1)], 'yellow')
+    await settle()
+    const store = annotationStore(first.client, USER.id, BOOK)
+    const retry = store.retryUnsaved(true)
+    await settle()
+    answer()
+    await retry
+    await settle()
+    expect(backend.data.highlights).toHaveLength(1)
+    expect(first.view().highlights).toHaveLength(1)
+  })
+
+  it('never disappear without a word, also when nobody asked for sending them', async () => {
+    const { store, view } = await offline()
+    backend.failWhen(isWrite('POST'), 422)
+    await store.retryUnsaved(true)
+    expect(view().highlights).toEqual([])
+    expect(lastNotice()).toMatchObject({ tone: 'error' })
+    expect(lastNotice().text).toMatch('tidak bisa disimpan')
+  })
+})
+
+describe('undoing a deletion', () => {
+  const withNote = async () => {
+    const tab = await open()
+    const [key] = tab.store.addHighlights([draft(1)], 'red')
+    await tab.store.saveNote({ kind: 'highlight', key }, 'penting', false)
+    await settle()
+    return { ...tab, key }
+  }
+  const restored = [{ quote: 'kutipan 1', color: 'red', note: { body: 'penting' } }]
+
+  it('works when the answer to the deletion got lost', async () => {
+    const { store, view, key } = await withNote()
+    backend.loseAnswers(true)
+    store.removeHighlight(key)
+    await settle()
+    backend.loseAnswers(false)
+    expect(view().highlights).toEqual([]) // the server has said that it is gone
+    expect(lastNotice().action?.label).toBe('Urungkan')
+    lastNotice().action!.run()
+    await settle()
+    expect(backend.data.highlights).toMatchObject(restored)
+    expect(view().highlights).toMatchObject(restored)
+    expect(drafts(store)).toEqual([])
+  })
+
+  it('shows at once, and survives closing the tab before the server has answered', async () => {
+    const { store, view, key } = await withNote()
+    backend.holdAnswers()
+    store.removeHighlight(key)
+    await settle()
+    lastNotice().action!.run()
+    expect(view().highlights).toMatchObject([{ quote: 'kutipan 1', restoring: true }])
+    expect(backend.data.highlights).toEqual([])
+    await settle()
+    held.clear() // the browser releases the locks of a closed tab
+    backend.failWhen(null)
+    server.resetHandlers()
+    const now = fakeAnnotationApi(BOOK)
+    server.use(...now.handlers)
+    const next = await open()
+    await next.store.retryUnsaved(true)
+    expect(now.data.highlights).toMatchObject(restored)
+    expect(next.view().highlights).toMatchObject(restored)
+    expect(drafts(next.store)).toEqual([])
+  })
+
+  it('keeps the one that is there when the deletion never arrived', async () => {
+    const { store, view, key } = await withNote()
+    const [{ id }] = backend.data.highlights
+    backend.failWhen(isWrite('DELETE'))
+    store.removeHighlight(key)
+    lastNotice().action!.run()
+    await settle()
+    await settle()
+    expect(backend.data.highlights).toMatchObject([{ id, note: { body: 'penting' } }])
+    expect(view().highlights).toMatchObject(restored)
+    expect(notices.some(({ tone }) => tone === 'error')).toBe(false)
+  })
+
+  it('is finished later without a connection', async () => {
+    const { store, view, key } = await withNote()
+    store.removeHighlight(key)
+    await settle()
+    backend.failWhen(() => true)
+    lastNotice().action!.run()
+    await settle()
+    expect(view().highlights).toMatchObject([{ quote: 'kutipan 1', unsaved: true }])
+    expect(drafts(store)).toMatchObject([{ body: 'penting' }])
+    backend.failWhen(null)
+    await store.retryUnsaved(true)
+    expect(backend.data.highlights).toMatchObject(restored)
+    expect(drafts(store)).toEqual([])
+  })
+
+  it('does not make a second page note', async () => {
+    const { store, view } = await open()
+    await store.saveNote({ kind: 'page', page: 4 }, 'isi', false)
+    backend.failWhen(isWrite('DELETE'))
+    store.removePageNote(view().pageNotes[0].id)
+    lastNotice().action!.run()
+    await settle()
+    expect(backend.data.page_notes).toMatchObject([{ body: 'isi' }])
+    expect(view().pageNotes).toHaveLength(1)
+  })
 })

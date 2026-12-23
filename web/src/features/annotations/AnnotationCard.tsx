@@ -1,4 +1,16 @@
-import { ChevronLeft, ChevronRight, CloudOff, Copy, Globe, Lock, NotebookPen, RotateCw, Trash2 } from 'lucide-react'
+import {
+  ChevronLeft,
+  ChevronRight,
+  CircleHelp,
+  CloudOff,
+  Copy,
+  Globe,
+  LoaderCircle,
+  Lock,
+  NotebookPen,
+  RotateCw,
+  Trash2,
+} from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
@@ -33,7 +45,7 @@ interface HighlightCardProps extends CardActions {
 
 /** For the highlight that was tapped: its note, and everything that can be changed about it. */
 export function HighlightCard({ highlight, onColor, onRetry, ...actions }: HighlightCardProps) {
-  const { key, color, note, unsaved } = highlight
+  const { key, color, note, unsaved, restoring } = highlight
   useEffect(() => keepVisible(key), [key])
   return (
     <ReaderBar takeFocus label="Highlight" className="flex-col" onFocusLost={actions.onFocusLost}>
@@ -47,6 +59,12 @@ export function HighlightCard({ highlight, onColor, onRetry, ...actions }: Highl
             <RotateCw aria-hidden="true" />
             Coba lagi
           </Button>
+        </p>
+      )}
+      {restoring && (
+        <p role="status" className="flex items-center gap-2 px-3 pt-2 text-sm text-muted-foreground">
+          <LoaderCircle aria-hidden="true" className="size-4 shrink-0 motion-safe:animate-spin" />
+          Mengembalikan…
         </p>
       )}
       <div className="flex max-w-full flex-wrap items-center justify-center">
@@ -75,6 +93,7 @@ export function HighlightCard({ highlight, onColor, onRetry, ...actions }: Highl
         <Actions
           {...actions}
           isPublic={highlight.is_public}
+          unsure={highlight.unsure}
           noteLabel="Catatan"
           publicWarning={
             <>
@@ -101,6 +120,7 @@ export function PageNoteCard({ note, ...actions }: CardActions & { note: PageNot
       <Actions
         {...actions}
         isPublic={note.is_public}
+        unsure={note.unsure}
         noteLabel="Ubah"
         publicWarning="Semua anggota yang membuka buku ini bisa membaca catatan ini dan melihat nama Anda."
       />
@@ -156,12 +176,13 @@ export function NoteText({ body }: { body: string }) {
 
 interface ActionsProps extends Omit<CardActions, 'onFocusLost' | 'position'> {
   isPublic: boolean
+  unsure: boolean
   noteLabel: string
   publicWarning: ReactNode
 }
 
 function Actions(props: ActionsProps) {
-  const { isPublic, onPublic } = props
+  const { isPublic, unsure, onPublic } = props
   const [asking, setAsking] = useState(false)
   return (
     <div className="flex">
@@ -173,13 +194,17 @@ function Actions(props: ActionsProps) {
       </BarButton>
       {/* Shows how it is now; what a press leads to is asked first. */}
       <BarButton
-        icon={isPublic ? Globe : Lock}
+        icon={unsure ? CircleHelp : isPublic ? Globe : Lock}
         className={cn(isPublic && 'text-primary')}
         onClick={() => (isPublic ? onPublic(false) : setAsking(true))}
       >
-        {isPublic ? 'Publik' : 'Privat'}
+        {unsure ? 'Belum pasti' : isPublic ? 'Publik' : 'Privat'}
         <span className="sr-only">
-          {isPublic ? ', dilihat semua anggota. Jadikan privat' : '. Jadikan publik'}
+          {unsure
+            ? ', mungkin masih dilihat semua anggota. Jadikan privat'
+            : isPublic
+              ? ', dilihat semua anggota. Jadikan privat'
+              : '. Jadikan publik'}
         </span>
       </BarButton>
       <BarButton icon={Trash2} className="text-destructive" onClick={props.onDelete}>

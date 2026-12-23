@@ -1,6 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { http, HttpResponse } from 'msw'
 import { createRef } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
@@ -31,7 +32,9 @@ vi.mock('@/features/reader/PdfReader', async () => {
         hideControls: () => {},
         focusDocument: fake.focusDocument,
       }))
-      const page = { pageNumber: 1, textLayerStatus: 'ready' } as PageOverlayContext
+      const page = {
+        ...{ pageNumber: 1, textLayerStatus: 'ready', viewport: { rotation: 0 } },
+      } as PageOverlayContext
       return (
         <>
           {props.toolbarEnd}
@@ -179,6 +182,17 @@ describe('a highlight', () => {
     await waitFor(() => expect(backend.data.highlights[0].is_public).toBe(false))
   })
 
+  it('says when it is not certain who can see it', async () => {
+    await open()
+    await click('Highlight: kutipan 1')
+    backend.failWhen((request) => request.method === 'PATCH' || request.method === 'GET')
+    await click(/^Privat/)
+    await click('Jadikan publik')
+    await click(/^Belum pasti/) // a press makes it private
+    backend.failWhen(null)
+    await waitFor(() => expect(button(/^(Privat|Belum pasti)/)).toBeTruthy())
+  })
+
   it('can be brought back after deleting, and the focus is not lost', async () => {
     await open()
     await click('Highlight: kutipan 1')
@@ -233,6 +247,38 @@ describe('a note', () => {
     expect(field().value).toBe('setengah')
     await click('Buang draf')
     expect(field().value).toBe('')
+  })
+
+  it('keeps the sheet open for what was typed while saving', async () => {
+    await open()
+    await click('Anotasi')
+    await click(/Tulis catatan halaman 1/)
+    await userEvent.type(field(), 'satu')
+    const answer = backend.holdAnswers()
+    await click('Simpan')
+    await userEvent.type(field(), ' dua')
+    await waitFor(() => expect(backend.data.page_notes).toHaveLength(1))
+    answer()
+    await screen.findByText(/Tersimpan, kecuali yang Anda ubah barusan/)
+    expect(field().value).toBe('satu dua')
+    await click('Simpan')
+    await screen.findByText('Catatan disimpan.')
+    expect(backend.data.page_notes).toMatchObject([{ body: 'satu dua' }])
+    expect(JSON.stringify({ ...localStorage })).not.toContain('satu')
+  })
+
+  it('is not called a draft when it could not be stored', async () => {
+    await open()
+    await writeNote()
+    const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new DOMException('full', 'QuotaExceededError')
+    })
+    await userEvent.type(field(), 'setengah')
+    await userEvent.keyboard('{Escape}')
+    await screen.findByText(/hilang bila halaman ini ditutup/)
+    await click('Lanjutkan')
+    expect(field().value).toBe('setengah')
+    full.mockRestore()
   })
 
   it('can be merged with one from another device', async () => {
@@ -409,6 +455,33 @@ describe('what others made public', () => {
     backend.others.highlights.shift()
     await userEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Hapus' }))
     await waitFor(() => expect(marks()).toHaveLength(1))
+    expect(await screen.findByText('Sudah tidak publik lagi.')).toBeTruthy()
+  })
+
+  it('can no longer be deleted by somebody who stopped being an admin', async () => {
+    await open('admin')
+    await toggle()
+    await userEvent.click(await screen.findByRole('button', { name: 'Highlight dari Budi: kalimat' }))
+    await click('Hapus')
+    backend.failWhen((request) => request.method === 'DELETE', 403)
+    server.use(
+      http.get('*/api/auth/me', () =>
+        HttpResponse.json({ id: 1, display_name: 'Uji', role: 'reader' }),
+      ),
+    )
+    const dialog = screen.getByRole('alertdialog')
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Hapus' }))
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).not.toBe(''))
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Batal' }))
+    const card = screen.getByRole('group', { name: 'Highlight dari Budi' })
+    await waitFor(() => expect(within(card).queryByRole('button', { name: 'Hapus' })).toBeNull())
+  })
+
+  it('has nothing on the page that would cover letters', async () => {
+    await open()
+    await toggle()
+    await waitFor(() => expect(marks()).toHaveLength(2))
+    for (const mark of marks()) expect(mark.textContent).toBe('')
   })
 
   it('says so when it cannot be loaded', async () => {
