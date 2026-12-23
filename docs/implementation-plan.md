@@ -393,7 +393,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-024 · UI login & proteksi route
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Review` |
 | **Deskripsi** | Halaman login, auth context (`/api/auth/me`), guard route (kembali ke halaman asal setelah login), guard admin, logout, halaman **profil** (ubah display name & ganti password). |
 | **DoD** | • Pesan error untuk kredensial salah dan rate limit.<br>• Menu admin tersembunyi untuk reader. |
 
@@ -549,7 +549,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | To Do |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | To Do |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | To Do |
-| AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Progress |
+| AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Review |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | To Do |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | To Do |
 | AB-027 | UI upload PDF + cover client | FE-1 | 2 | M | 010 | To Do |
@@ -658,3 +658,6 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-015, AB-039 (dari AB-043) | Key Google Books yang salah hanya terlihat sebagai `google_books: status 400` di `Result.Warnings`: AB-015 wajib mencatatnya ke log. AB-039 mengisi `GOOGLE_BOOKS_API_KEY` di Railway. |
 | AB-012 (dari review AB-043) | `go test -run` pada langkah "memory and time limits" di `ci.yml` tetap hijau bila salah satu test diganti nama: periksa bahwa kedua test benar-benar lulus (`--- PASS:`). |
 | AB-015 (dari review AB-043) | Schema menyebut `query` pada respons `enrichBook` sebagai query yang dikirim ke provider, padahal bila ISBN valid, `title`/`author` tetap terisi walau tidak dicari: usulkan perjelasan teks kontrak ke koordinator. |
+| AB-015 (dari AB-024) | `TestHostileJSON/items` di `internal/enrich` memakai batas waktu 3 detik dan pernah gagal (3,6 detik) saat mesin sibuk: pisahkan batas waktunya dari `-race` dan beban mesin seperti pada test import AB-043, jangan sekadar dinaikkan. |
+| AB-031 (dari AB-024) | Reader, termasuk `/dev/reader`, sekarang menunggu `getMe`: jalankan dengan `dev:mock` atau server Go. |
+| AB-025, AB-026, AB-029, AB-030, AB-035 (dari AB-024) | Di dalam `RequireUser`, `useCurrentUser().data` sudah terisi. Halaman admin cukup dipasang di `adminRoutes`. `PasswordField` bisa dipakai ulang di AB-029. |
