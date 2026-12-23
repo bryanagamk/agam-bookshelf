@@ -3,7 +3,7 @@
 > **Versi:** 2.2 · **Diperbarui:** 2026-12-23
 > **Perubahan dari v1:** hanya mendukung **PDF**; tambah fitur **bookmark, highlight & notes** (termasuk anotasi publik dan export/import Markdown); keputusan teknis terbuka dikunci (lihat §7).
 > **Perubahan v2.1:** aturan duplikat, PDF berpassword, hapus buku/user, import parsial, display name, durasi session, angka batas, domain production (D17–D25).
-> **Perubahan v2.2:** hasil wawancara sebelum Wave 2: target pengguna, tanpa Google Books, warna highlight terakhir, batas import 5 MB, pengingat ganti password (D26–D34).
+> **Perubahan v2.2:** hasil wawancara sebelum Wave 2: target pengguna, API key Google Books, warna highlight terakhir, batas import 5 MB, pengingat ganti password (D26–D34).
 
 ---
 
@@ -12,7 +12,6 @@
 * **Tujuan:** Membangun perpustakaan **PDF** pribadi dalam bentuk **1 aplikasi (single container)** yang sangat ringan, responsif di *desktop* dan *mobile*, mendukung sinkronisasi posisi baca, **bookmark, highlight, dan notes**, serta aman di-*deploy* di Railway dengan biaya serendah mungkin.
 * **Target pengguna:** teman atau komunitas, **10–30 orang** di tahun pertama. Akun dibuat oleh admin; tidak ada pendaftaran mandiri.
 * **Out of Scope:**
-  * Google Books sebagai sumber metadata.
   * Format selain PDF (`.epub`, `.cbz`, `.mobi`, dll.).
   * Email delivery / *Send to Kindle*.
   * Konversi format (`ebook-convert` / Calibre CLI).
@@ -64,7 +63,7 @@
 * **Deteksi Duplikat:** Jika SHA-256 sudah ada di koleksi, file **dilewati otomatis** dan UI menampilkan status "sudah ada" beserta link ke buku tersebut. File lain dalam batch yang sama tetap diproses.
 * **Edit Metadata Manual:** Judul, deskripsi, penulis, tag, seri & nomor urut seri, ISBN, penerbit, tahun, bahasa, serta ganti *cover*.
 * **Hapus Buku:** Dialog konfirmasi menampilkan **dampak penghapusan** (jumlah anotasi dan jumlah user terdampak, jumlah shelf yang memuat buku). Setelah dikonfirmasi, buku, file R2, cover, progres, dan seluruh anotasi semua user terhapus permanen.
-* **Fetch Info:** Tombol di form edit yang memanggil **Open Library** berdasarkan ISBN atau judul+penulis. Hasil ditampilkan sebagai kandidat; user memilih field yang diterapkan.
+* **Fetch Info:** Tombol di form edit yang memanggil **Open Library** (utama) / **Google Books** (*fallback*, bila API key diisi) berdasarkan ISBN atau judul+penulis. Hasil ditampilkan sebagai kandidat; user memilih field yang diterapkan.
 * **Download:** User dapat mengunduh file PDF asli.
 
 ### C. Web Reader & Sinkronisasi Progres
@@ -330,6 +329,7 @@ Aturan:
   * `ADMIN_EMAIL` & `ADMIN_PASSWORD`
   * `R2_ENDPOINT`, `R2_BUCKET`, `R2_ACCESS_KEY_ID`, `R2_SECRET_ACCESS_KEY`
   * `LITESTREAM_BUCKET`, `LITESTREAM_ENDPOINT`
+  * `GOOGLE_BOOKS_API_KEY` (opsional, untuk cadangan Fetch Info)
   * `MAX_UPLOAD_MB` (default `500`)
   * `APP_BASE_URL=https://book.agamtech.id` (dipakai untuk cek `Origin`, link OPDS, dan CORS R2)
 
@@ -362,7 +362,7 @@ Aturan:
 | D13 | Visibilitas anotasi | Privat default; highlight & note halaman bisa publik; publik terlihat semua user login; admin bisa menghapus anotasi publik. Bookmark selalu privat. |
 | D14 | Fitur anotasi tambahan | Pilihan warna, export Markdown, import Markdown, halaman "Semua Anotasi" dengan pencarian. |
 | D15 | Import anotasi | Dicocokkan via SHA-256 file; mode merge (duplikat dilewati); hasil import menjadi milik pengimpor & privat. |
-| D16 | Fitur dipertahankan | Download PDF, Fetch Info (Open Library; Google Books dihapus oleh D28), OPDS 1.2, Tags & Series. |
+| D16 | Fitur dipertahankan | Download PDF, Fetch Info (Open Library/Google Books, lihat D28), OPDS 1.2, Tags & Series. |
 | D17 | Upload duplikat | Dilewati otomatis + info & link ke buku yang sudah ada. |
 | D18 | PDF berpassword | Ditolak saat upload jika butuh *user password*; *owner password* saja diterima. |
 | D19 | Hapus buku | Dialog menampilkan dampak (jumlah anotasi/user/shelf), lalu cascade permanen. |
@@ -374,7 +374,7 @@ Aturan:
 | D25 | Infrastruktur | GitHub + Actions; domain `book.agamtech.id`; library PDF Go: `pdfcpu` (pure Go). |
 | D26 | Target pengguna | Teman/komunitas, 10–30 orang di tahun pertama; akun hanya dibuat admin. |
 | D27 | Password awal | Saran mengganti password setelah akun dibuat atau di-reset admin; bisa dilewati, tidak wajib. |
-| D28 | Fetch Info | Hanya Open Library, batas waktu 5 detik. Integrasi Google Books dihapus. |
+| D28 | Fetch Info | Open Library utama, Google Books cadangan; batas waktu 5 detik total. API key Google Books disediakan pemilik lewat `GOOGLE_BOOKS_API_KEY`; bila kosong, hanya Open Library yang dipakai. |
 | D29 | Unduh PDF | Semua user yang login boleh mengunduh PDF asli. |
 | D30 | Seleksi & warna highlight | Seleksi bawaan browser, dibulatkan ke kata utuh; menu di bawah layar; satu tombol Tandai dengan warna terakhir, warna bisa diganti sesudahnya. |
 | D31 | Batas import | 5 MB per file (±13.000 highlight), diproses satu per satu. |
