@@ -718,3 +718,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-037 (dari review AB-014) | Permintaan admin yang sudah antre tetap berjalan setelah sesinya dicabut: periksa juga sesi di dalam transaksi tulis. Uji hapus user bersamaan dengan `completeUpload`. |
 | Aturan teks satu baris (dari review AB-014) | Saat disatukan, tolak juga `\u2028` dan `\u2029`. |
 | AB-028, AB-030, AB-035 (dari review AB-026) | Halaman detail buku belum punya: Edit (AB-028, masuk ke menu admin yang kini hanya berisi hapus), simpan ke rak (AB-030, `my_shelf_ids` sudah tersedia dari server), dan export/import anotasi (AB-035). |
+| AB-027, AB-028 (dari uji Open Library) | Banyak buku Indonesia tidak punya deskripsi atau bahasa: form edit harus menerima nilai kosong. Hasil Fetch Info bisa memuat buku lain berjudul sama, jadi tampilkan nama penulis dan tahun dengan jelas sebelum admin memilih. |
+| AB-039 (dari uji Open Library) | Ulangi uji Fetch Info di staging: beberapa koneksi langsung ke Open Library terputus lewat proxy sesi pengembangan, tetapi tidak pada 29 pencarian lewat server. |
