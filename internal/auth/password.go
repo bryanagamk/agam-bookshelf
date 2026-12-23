@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"sync/atomic"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -33,8 +34,9 @@ var errBadHash = errors.New("malformed argon2id hash")
 type deriveFunc func(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte
 
 type hasher struct {
-	slots  chan struct{}
-	derive deriveFunc // argon2.IDKey; a variable for tests
+	slots  chan struct{} // those who wait get a slot in the order they came
+	queue  atomic.Int32  // hashes that run or wait for a slot
+	derive deriveFunc    // argon2.IDKey; a variable for tests
 }
 
 func newHasher() *hasher {
@@ -43,6 +45,8 @@ func newHasher() *hasher {
 
 // key waits for a free slot (or the end of ctx) and derives a key.
 func (h *hasher) key(ctx context.Context, password string, salt []byte, time, memory uint32, threads uint8, keyLen uint32) ([]byte, error) {
+	h.queue.Add(1)
+	defer h.queue.Add(-1)
 	select {
 	case h.slots <- struct{}{}:
 	case <-ctx.Done():
