@@ -54,11 +54,14 @@ func parseIP(s string) (netip.Addr, bool) {
 	return ip.Unmap().WithZone(""), true
 }
 
-// limiter counts failed logins per client, in memory: a restart forgets them.
-type limiter struct {
+// limiter runs password checks of one client one after the other and locks the
+// client after repeated failures. A client is whatever K identifies: a network
+// for logins, a user for password changes. It is kept in memory: a restart
+// forgets the failures.
+type limiter[K comparable] struct {
 	now     func() time.Time
 	mu      sync.Mutex // guards the fields below and in client, except turn
-	clients map[netip.Prefix]*client
+	clients map[K]*client
 	swept   time.Time
 }
 
@@ -69,8 +72,8 @@ type client struct {
 	lockedUntil time.Time
 }
 
-func newLimiter(now func() time.Time) *limiter {
-	return &limiter{now: now, clients: map[netip.Prefix]*client{}}
+func newLimiter[K comparable](now func() time.Time) *limiter[K] {
+	return &limiter[K]{now: now, clients: map[K]*client{}}
 }
 
 // clientKey groups IPv6 addresses by /64: one customer usually gets at least
@@ -84,11 +87,11 @@ func clientKey(ip netip.Addr) netip.Prefix {
 	return p
 }
 
-// locked returns a *LockedError while ip is locked.
-func (l *limiter) locked(ip netip.Addr) error {
+// locked returns a *LockedError while the client is locked.
+func (l *limiter[K]) locked(key K) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if c := l.clients[clientKey(ip)]; c != nil {
+	if c := l.clients[key]; c != nil {
 		return c.lock(l.now())
 	}
 	return nil
@@ -104,8 +107,7 @@ func (c *client) lock(now time.Time) error {
 // begin starts an attempt; call done with its outcome. Attempts of one client
 // run one after the other, so parallel requests cannot get more guesses than
 // the limit. done reports whether this failure locked the client.
-func (l *limiter) begin(ctx context.Context, ip netip.Addr) (done func(failed bool) (locked bool), err error) {
-	key := clientKey(ip)
+func (l *limiter[K]) begin(ctx context.Context, key K) (done func(failed bool) (locked bool), err error) {
 	l.mu.Lock()
 	l.sweep()
 	c := l.clients[key]
@@ -157,7 +159,7 @@ func (c *client) forget(now time.Time) {
 
 // sweep removes clients without a lock or recent failures. A failure costs a
 // password hash, which bounds how many entries there can be between sweeps.
-func (l *limiter) sweep() {
+func (l *limiter[K]) sweep() {
 	now := l.now()
 	if now.Sub(l.swept) < sweepInterval {
 		return

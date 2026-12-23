@@ -45,9 +45,9 @@ func newClock() *clock                   { return &clock{time.Date(2026, 12, 23,
 func (c *clock) now() time.Time          { return c.t }
 func (c *clock) advance(d time.Duration) { c.t = c.t.Add(d) }
 
-func attempt(t *testing.T, l *limiter, ip string, failed bool) error {
+func attempt(t *testing.T, l *limiter[netip.Prefix], ip string, failed bool) error {
 	t.Helper()
-	done, err := l.begin(context.Background(), netip.MustParseAddr(ip))
+	done, err := l.begin(context.Background(), clientKey(netip.MustParseAddr(ip)))
 	if err == nil {
 		done(failed)
 	}
@@ -64,7 +64,7 @@ func wantLocked(t *testing.T, err error, left time.Duration) {
 
 func TestLimiterCountsRecentFailuresOnly(t *testing.T) {
 	c := newClock()
-	l := newLimiter(c.now)
+	l := newLimiter[netip.Prefix](c.now)
 	const ip = "203.0.113.7"
 	for range 4 {
 		if err := attempt(t, l, ip, true); err != nil {
@@ -94,7 +94,7 @@ func TestLimiterCountsRecentFailuresOnly(t *testing.T) {
 }
 
 func TestLimiterGroupsIPv6(t *testing.T) {
-	l := newLimiter(newClock().now)
+	l := newLimiter[netip.Prefix](newClock().now)
 	for _, ip := range []string{"2001:db8::1", "2001:db8::2", "2001:db8::3", "2001:db8::4", "2001:db8::5"} {
 		if err := attempt(t, l, ip, true); err != nil {
 			t.Fatal(err)
@@ -107,19 +107,20 @@ func TestLimiterGroupsIPv6(t *testing.T) {
 }
 
 func TestLimiterWaitEndsWithRequest(t *testing.T) {
-	l := newLimiter(newClock().now)
-	ip := netip.MustParseAddr("203.0.113.7")
-	done, err := l.begin(context.Background(), ip)
+	l := newLimiter[netip.Prefix](newClock().now)
+	const ip = "203.0.113.7"
+	key := clientKey(netip.MustParseAddr(ip))
+	done, err := l.begin(context.Background(), key)
 	if err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := l.begin(ctx, ip); !errors.Is(err, context.Canceled) {
+	if _, err := l.begin(ctx, key); !errors.Is(err, context.Canceled) {
 		t.Errorf("err = %v", err)
 	}
 	done(false)
-	if err := attempt(t, l, ip.String(), false); err != nil {
+	if err := attempt(t, l, ip, false); err != nil {
 		t.Error(err)
 	}
 }
