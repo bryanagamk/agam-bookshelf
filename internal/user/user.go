@@ -1,0 +1,88 @@
+// Package user serves the login and profile endpoints (/api/auth/...) and
+// creates users. Passwords and sessions are handled by internal/auth.
+package user
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"log/slog"
+	"net/mail"
+	"strings"
+	"time"
+	"unicode/utf8"
+
+	"github.com/bryanagamk/agam-bookshelf/internal/auth"
+	"github.com/bryanagamk/agam-bookshelf/internal/config"
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
+)
+
+// Limits of api/components/schemas/users.yaml, in characters.
+const (
+	maxEmail       = 254
+	minPassword    = 8
+	maxPassword    = 128
+	maxDisplayName = 50
+)
+
+// User is the User schema of the API.
+type User struct {
+	ID                      int64     `json:"id"`
+	Email                   string    `json:"email"`
+	DisplayName             string    `json:"display_name"`
+	Role                    auth.Role `json:"role"`
+	PasswordChangeSuggested bool      `json:"password_change_suggested"`
+	CreatedAt               time.Time `json:"created_at"`
+}
+
+// get returns sql.ErrNoRows if there is no such user.
+func get(ctx context.Context, q db.Queryer, id int64) (User, error) {
+	var u User
+	err := q.QueryRowContext(ctx, `SELECT id, email, display_name, role, password_change_suggested, created_at
+		FROM users WHERE id = ?`, id).
+		Scan(&u.ID, &u.Email, &u.DisplayName, &u.Role, &u.PasswordChangeSuggested, &u.CreatedAt)
+	return u, err
+}
+
+// normalizeEmail returns the form in which emails are stored and compared.
+func normalizeEmail(email string) string { return strings.ToLower(email) }
+
+func validEmail(email string) bool {
+	a, err := mail.ParseAddress(email)
+	return err == nil && a.Address == email && utf8.RuneCountInString(email) <= maxEmail
+}
+
+// defaultDisplayName is the local part of the email, cut to the maximum length.
+func defaultDisplayName(email string) string {
+	name := []rune(email[:max(strings.LastIndexByte(email, '@'), 0)])
+	return string(name[:min(len(name), maxDisplayName)])
+}
+
+// Bootstrap creates the first admin from ADMIN_EMAIL and ADMIN_PASSWORD if there
+// are no users. Later changes of these variables have no effect.
+func Bootstrap(ctx context.Context, d *db.DB, a *auth.Service, cfg *config.Config, log *slog.Logger) error {
+	var exists bool
+	if err := d.Read().QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users)").Scan(&exists); err != nil || exists {
+		return err
+	}
+	hash, err := a.HashPassword(ctx, cfg.AdminPassword.Reveal())
+	if err != nil {
+		return fmt.Errorf("hash password: %w", err)
+	}
+	email := normalizeEmail(cfg.AdminEmail)
+	var created int64
+	err = d.Write(ctx, func(tx *sql.Tx) error {
+		// Checked again: another process may have been faster.
+		res, err := tx.ExecContext(ctx, `INSERT INTO users (email, display_name, password_hash, role, password_change_suggested)
+			SELECT ?, ?, ?, ?, 0 WHERE NOT EXISTS (SELECT 1 FROM users)`, email, defaultDisplayName(email), hash, auth.RoleAdmin)
+		if err != nil {
+			return err
+		}
+		created, err = res.RowsAffected()
+		return err
+	})
+	if err == nil && created > 0 {
+		log.InfoContext(ctx, "created the first admin from ADMIN_EMAIL")
+	}
+	return err
+}
