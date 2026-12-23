@@ -27,7 +27,7 @@ import (
 // Register adds the catalog routes, for all logged-in users.
 func Register(r chi.Router, d *app.Deps) {
 	r = r.With(auth.RequireRole(auth.RoleReader))
-	r.Get("/books", func(w http.ResponseWriter, r *http.Request) { ServeBooks(w, r, d, 0) })
+	r.Get("/books", func(w http.ResponseWriter, r *http.Request) { _ = ServeBooks(w, r, d, 0, nil) })
 	r.Get("/books/continue-reading", continueReading(d))
 	r.Get("/authors", names(d, authorNames))
 	r.Get("/tags", names(d, tagNames))
@@ -37,9 +37,14 @@ func Register(r chi.Router, d *app.Deps) {
 const defaultLimit, maxLimit = 24, 100
 
 // ServeBooks answers a request with the parameters of listBooks. A shelfID other
-// than 0 restricts it to that shelf; the caller must have checked that the user
-// may see the shelf.
-func ServeBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, shelfID int64) {
+// than 0 restricts it to that shelf. Then check must refuse users who may not see
+// the shelf. It runs on the snapshot that the books are read from: checked any
+// earlier, the shelf could be private by now. An error of check is returned, and
+// the response is then up to the caller. In all other cases the result is nil.
+func ServeBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, shelfID int64, check func(ctx context.Context, tx *sql.Tx) error) error {
+	if shelfID != 0 && check == nil {
+		panic("catalog: ServeBooks for a shelf without a check")
+	}
 	p := parseParams(r)
 	q := Query{
 		ShelfID: shelfID,
@@ -54,11 +59,21 @@ func ServeBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, shelfID int
 	if q.Sort != "" && !q.Sort.valid() {
 		p.invalid("sort", "harus relevance, newest, title, atau last_read")
 	}
+	var refused error
 	respond(w, r, d, p, func(ctx context.Context, tx *sql.Tx, userID int64) (any, error) {
+		if check != nil {
+			if refused = check(ctx, tx); refused != nil {
+				return nil, errRefused
+			}
+		}
 		q.UserID = userID
 		return List(ctx, tx, q)
 	})
+	return refused
 }
+
+// errRefused makes respond leave the response to the caller of ServeBooks.
+var errRefused = errors.New("refused by the check")
 
 func continueReading(d *app.Deps) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
@@ -104,6 +119,7 @@ func respond(w http.ResponseWriter, r *http.Request, d *app.Deps, p *params, fn 
 		return err
 	})
 	switch {
+	case errors.Is(err, errRefused):
 	case errors.Is(err, ErrCursor):
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "Cursor tidak valid untuk pencarian ini. Muat ulang dari halaman pertama.")
 	case err != nil:
