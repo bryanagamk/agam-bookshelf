@@ -36,10 +36,14 @@ type api struct {
 
 func newAPI(t *testing.T) *api {
 	t.Helper()
+	return newAPIWith(t, dbtest.New(t))
+}
+
+func newAPIWith(t *testing.T, database *db.DB) *api {
+	t.Helper()
 	a := &api{t: t}
 	log := server.NewLogger(&a.log)
 	cfg := &config.Config{AdminEmail: "Admin@Example.com", AdminPassword: password}
-	database := dbtest.New(t)
 	service := auth.New(database, "secret", log)
 	if err := user.Bootstrap(context.Background(), database, service, cfg, log); err != nil {
 		t.Fatal(err)
@@ -67,7 +71,11 @@ func (a *api) write(fn func(*sql.Tx) error) {
 }
 
 func (a *api) do(method, path, body string, cookie *http.Cookie, header ...string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest(method, "/api/auth/"+path, strings.NewReader(body))
+	return a.request(method, "/api/auth/"+path, body, cookie, header...)
+}
+
+func (a *api) request(method, path, body string, cookie *http.Cookie, header ...string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	if body != "" {
 		r.Header.Set("Content-Type", "application/json")
 	}
