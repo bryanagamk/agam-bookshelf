@@ -5,16 +5,19 @@ package user
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/mail"
 	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/config"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
+	"github.com/bryanagamk/agam-bookshelf/internal/textline"
 )
 
 // Limits of api/components/schemas/users.yaml, in characters.
@@ -48,12 +51,19 @@ func get(ctx context.Context, q db.Queryer, id int64) (User, error) {
 	return scan(q.QueryRowContext(ctx, selectUser+" WHERE id = ?", id))
 }
 
-// normalizeEmail returns the form in which emails are stored and compared.
-func normalizeEmail(email string) string { return strings.ToLower(email) }
-
-func validEmail(email string) bool {
+func isEmail(email string) bool {
 	a, err := mail.ParseAddress(email)
 	return err == nil && a.Address == email && utf8.RuneCountInString(email) <= maxEmail
+}
+
+// validEmail reports whether email may be used for a new account. Characters that
+// nobody can see or type, such as a zero-width space, are refused: two emails
+// that look the same would be two accounts.
+func validEmail(email string) bool {
+	return isEmail(email) && !strings.ContainsFunc(email, func(r rune) bool {
+		return unicode.In(r, unicode.Z, unicode.Cc, unicode.Cf, unicode.Variation_Selector) || textline.Blank(r) ||
+			r == '\u17b4' || r == '\u17b5' // Khmer vowels that are not shown
+	})
 }
 
 // defaultDisplayName is the local part of the email, cut to the maximum length.
@@ -69,11 +79,14 @@ func Bootstrap(ctx context.Context, d *db.DB, a *auth.Service, cfg *config.Confi
 	if err := d.Read().QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users)").Scan(&exists); err != nil || exists {
 		return err
 	}
+	email := auth.NormalizeEmail(cfg.AdminEmail)
+	if !validEmail(email) {
+		return errors.New("ADMIN_EMAIL is not usable: it must be an email address without spaces or invisible characters")
+	}
 	hash, err := a.HashPassword(ctx, cfg.AdminPassword.Reveal())
 	if err != nil {
 		return fmt.Errorf("hash password: %w", err)
 	}
-	email := normalizeEmail(cfg.AdminEmail)
 	var created int64
 	err = d.Write(ctx, func(tx *sql.Tx) error {
 		// Checked again: another process may have been faster.

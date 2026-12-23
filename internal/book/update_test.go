@@ -133,7 +133,7 @@ func TestInvalidUpdates(t *testing.T) {
 		{`{"title":"\u200b\u2060 \ufeff"}`, []string{"title"}},
 		{`{"authors":["\u3164"]}`, []string{"authors"}},
 		{`{"tags":["ok","\u200d"]}`, []string{"tags"}},
-		{`{"series":"\u200b","publisher":"\u0301"}`, []string{"series", "publisher"}},
+		{`{"series":"a\u3164b","publisher":"\u0301"}`, []string{"series", "publisher"}},
 		{`{"title":null}`, []string{"title"}},
 		{`{"title":"a\nb"}`, []string{"title"}},
 		{`{"title":"a\u0000b"}`, []string{"title"}},

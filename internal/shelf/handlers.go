@@ -7,18 +7,15 @@ import (
 	"fmt"
 	"net/http"
 	"strconv"
-	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
-	"golang.org/x/text/unicode/norm"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
+	"github.com/bryanagamk/agam-bookshelf/internal/textline"
 )
 
 const maxBody = 4 << 10
@@ -146,7 +143,7 @@ func readBody(w http.ResponseWriter, r *http.Request, isNew bool) (name *string,
 	problem := ""
 	switch {
 	case body.Name != nil:
-		problem = cleanName(body.Name)
+		problem = textline.Clean(body.Name, 1, maxName)
 	case isNew:
 		problem = "wajib diisi"
 	case body.IsPublic == nil:
@@ -158,24 +155,6 @@ func readBody(w http.ResponseWriter, r *http.Request, isNew bool) (name *string,
 	}
 	return body.Name, body.IsPublic, true
 }
-
-// cleanName trims s and returns what is wrong with it, or "". Accents are stored
-// in one form, so that names that look equal are equal.
-func cleanName(s *string) string {
-	*s = strings.TrimSpace(norm.NFC.String(*s))
-	switch {
-	case strings.ContainsFunc(*s, unicode.IsControl):
-		return "tidak boleh berisi baris baru atau karakter kontrol"
-	case !strings.ContainsFunc(*s, visibleRune):
-		return "tidak boleh kosong"
-	case utf8.RuneCountInString(*s) > maxName:
-		return fmt.Sprintf("maksimal %d karakter", maxName)
-	}
-	return ""
-}
-
-// visibleRune reports false for spaces, zero-width characters and lone accents.
-func visibleRune(r rune) bool { return unicode.In(r, unicode.L, unicode.N, unicode.P, unicode.S) }
 
 // respond writes v, or the error response if err is not nil.
 func (h handlers) respond(w http.ResponseWriter, r *http.Request, err error, status int, v any) {

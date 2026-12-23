@@ -81,17 +81,17 @@ jobs:
         run: go test -race -coverprofile=coverage.out ./...
 
       # The race detector multiplies memory and time, so the run above has a looser
-      # limit for PDF parsing, and none for the time of decoding an annotation
-      # file or a Fetch Info response. This one has the real ones. -p 1: nothing
-      # else runs meanwhile.
+      # limit for PDF parsing and for loading annotations, and none for the time of
+      # decoding an annotation file or a Fetch Info response. This one has the real
+      # ones. -p 1: nothing else runs meanwhile.
       - name: memory and time limits (without -race)
         # `go test -run` also succeeds when no test has that name (any more) or
         # when it was skipped, so look for the result of each one.
         shell: bash # with pipefail
         run: |
-          go test -count=1 -p 1 -run '^(TestMemoryBigFiles|TestHostileInputIsCheap|TestHostileJSON)$' -v \
-            ./internal/pdfmeta ./internal/annotation/mdcodec ./internal/enrich | tee "$RUNNER_TEMP/limits.log"
-          for t in TestMemoryBigFiles TestHostileInputIsCheap TestHostileJSON; do
+          go test -count=1 -p 1 -run '^(TestMemoryBigFiles|TestHostileInputIsCheap|TestHostileJSON|TestLoadIsFast)$' -v \
+            ./internal/pdfmeta ./internal/annotation/... ./internal/enrich | tee "$RUNNER_TEMP/limits.log"
+          for t in TestMemoryBigFiles TestHostileInputIsCheap TestHostileJSON TestLoadIsFast; do
             grep -q "^--- PASS: $t " "$RUNNER_TEMP/limits.log" || { echo "::error::$t did not run"; exit 1; }
           done
 
