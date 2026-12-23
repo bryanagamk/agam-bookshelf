@@ -277,7 +277,7 @@ func TestOpenLibraryNothingFound(t *testing.T) {
 		{Query{Title: "Andrea Hirata - Laskar Pelangi"}, 1},
 		{Query{Title: "Andrea Hirata—Laskar Pelangi"}, 1},
 		{Query{Title: "Andrea Hirata - Laskar Pelangi", Author: "-"}, 1}, // no author either
-		{Query{Title: "Laskar Pelangi (!)"}, 1}, // the same words
+		{Query{Title: "Laskar Pelangi (!)"}, 1},                          // the same words
 		{Query{Title: "Laskar Pelangi", Author: "?"}, 1},
 		{Query{Title: "Perang 1945–1949", Author: "A"}, 2},
 		{Query{Title: "(500) Days"}, 1},
