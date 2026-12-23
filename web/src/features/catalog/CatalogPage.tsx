@@ -5,16 +5,8 @@ import {
   type UseInfiniteQueryResult,
 } from '@tanstack/react-query'
 import { BookOpen, CloudAlert, SearchX, Upload, X, type LucideIcon } from 'lucide-react'
-import {
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type ReactNode,
-} from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Link, useNavigationType, useSearchParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
@@ -28,6 +20,7 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import { useCurrentUser } from '@/features/auth/current-user'
+import type { Book } from '@/features/book/book'
 import { useLoadMore } from '@/lib/use-load-more'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
@@ -56,12 +49,12 @@ export function Component() {
   const params = useMemo(() => readParams(search), [search])
   const filtering = isFiltering(params)
   const [view, setView] = useCatalogView()
-  const continuing = useContinueReading()
   const list = useInfiniteQuery(booksQuery(params))
   const libraryIsEmpty =
     !filtering && !list.isPlaceholderData && list.data?.pages[0]?.items.length === 0
   // Setelah user mulai memakai kontrolnya, jangan pernah menggantinya dengan kerangka memuat.
   const [touched, setTouched] = useState(false)
+  const continuing = useContinueReading({ listReady: !list.isPending, skip: touched, filtering })
   const toolbar = useKeepInView(filtering)
 
   function change(next: Partial<CatalogParams>, options?: { replace: boolean }) {
@@ -76,7 +69,7 @@ export function Component() {
     <>
       <h1 className="sr-only">Katalog</h1>
       {/* "Lanjutkan membaca" ditunggu dulu, supaya grid tidak terdorong turun setelah tampil. */}
-      {!filtering && !touched && continuing.waiting ? (
+      {continuing.waiting ? (
         <SkeletonGroup label="Memuat katalog…">
           <ContinueReadingSkeleton />
           <div className="mb-6 h-12 max-w-md rounded-full bg-secondary" />
@@ -108,26 +101,39 @@ export function Component() {
 
 const MAX_WAIT_MS = 1000
 
-const watchScroll = (onChange: () => void) => {
-  window.addEventListener('scroll', onChange, { passive: true })
-  return () => window.removeEventListener('scroll', onChange)
-}
-
 /**
- * Halaman menunggu bagian ini sebentar. Yang datang setelah itu baru tampil saat user berada di
- * puncak halaman, supaya daftar yang sedang dilihat tidak melompat.
+ * Bagian di atas kolom cari: halaman baru tampil setelah isinya pasti, karena yang datang
+ * belakangan akan mendorong semua di bawahnya. Yang terlambat tampil saat katalog dibuka lagi.
  */
-function useContinueReading() {
+function useContinueReading({
+  listReady,
+  skip,
+  filtering,
+}: {
+  listReady: boolean
+  skip: boolean
+  filtering: boolean
+}) {
   const { data, isPending } = useQuery(continueReadingQuery)
-  const [late, setLate] = useState(false)
-  const [shown, setShown] = useState(data)
-  const scrolled = useSyncExternalStore(watchScroll, () => window.scrollY > 0)
+  // Kembali ke daftar yang sudah dimuat: tampil seketika, supaya posisi gulirnya bisa dipulihkan.
+  const isBack = useNavigationType() === 'POP'
+  const [late, setLate] = useState(listReady && isBack)
+  const [shown, setShown] = useState<Book[] | null>(null)
   useEffect(() => {
+    if (!listReady) return
     const timer = setTimeout(() => setLate(true), MAX_WAIT_MS)
     return () => clearTimeout(timer)
-  }, [])
-  if (data !== shown && (!scrolled || (!shown && !late))) setShown(data)
-  return { books: shown?.items ?? [], waiting: isPending && !late }
+  }, [listReady])
+
+  const waiting = !filtering && !skip && !shown && (!listReady || (isPending && !late))
+  const latest = data?.items ?? []
+  if (!filtering && !waiting) {
+    if (!shown) setShown(latest)
+    // Isi yang lebih baru hanya bila tingginya tetap sama.
+    else if (latest !== shown && latest.length > 0 && latest.length === shown.length)
+      setShown(latest)
+  }
+  return { books: shown ?? [], waiting }
 }
 
 /** "Lanjutkan membaca" di atasnya muncul dan hilang; kolom cari tidak boleh ikut keluar dari layar. */
