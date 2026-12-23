@@ -375,14 +375,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-022 · API anotasi publik & moderasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-021 · **Status** `In Progress` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-021 · **Status** `In Review` |
 | **Deskripsi** | `GET /api/books/{id}/annotations/public` mengembalikan highlight publik (beserta note-nya) dan note halaman publik dari user lain, lengkap dengan `display_name` pemilik. `DELETE` oleh admin untuk anotasi publik milik siapa pun. Note pada highlight mengikuti visibilitas highlight. |
 | **DoD** | • Anotasi privat tidak pernah bocor (test negatif).<br>• Reader tidak bisa mengubah atau menghapus anotasi publik orang lain (403).<br>• Admin bisa menghapus, dan tindakan tercatat di log audit. |
 
 #### AB-023 · API pencarian, export & import anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-009, AB-021 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** M · **Depends on** AB-009, AB-021 · **Status** `In Progress` |
 | **Deskripsi** | `GET /api/annotations?q=&book=&color=&type=&cursor=` (lintas buku milik user, FTS pada quote dan body). `GET /api/books/{id}/annotations/export` → file `.md` (AB-009). `POST /api/annotations/import?dry_run=true` → pratinjau (cocokkan `book_sha256`, hitung added/skipped/failed); `POST /api/annotations/import` → simpan dengan mode merge, menjadi milik pengimpor dan privat. **Import parsial:** item valid disimpan, item error dilewati dan dilaporkan per item (nomor baris + alasan). |
 | **DoD** | • Export lalu import ke user lain menghasilkan anotasi identik di posisi yang sama.<br>• Import ulang file yang sama → semua item `skipped` (idempoten).<br>• SHA-256 tidak cocok → 422 dengan pesan jelas.<br>• File dengan campuran item valid & error: item valid tersimpan, item error muncul di laporan `failed`.<br>• Seluruh item valid disimpan dalam 1 transaksi (tidak ada import setengah jadi jika server crash).<br>• Rate limit 30 request/menit per user; file > 5 MB → 413. |
 
@@ -547,8 +547,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Review |
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | In Review |
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | In Review |
-| AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | In Progress |
-| AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | To Do |
+| AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | In Review |
+| AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | In Progress |
 | AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Review |
 | AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | In Review |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | In Progress |
@@ -706,3 +706,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-036 (dari AB-018) | Pakai `cover_url` lengkap dengan `v`; tanpa itu sampul tidak di-cache. |
 | AB-039 (dari AB-016) | Bila server mati di antara penyimpanan dan commit, objek di `books/` atau `covers/` tertinggal. Cari manual dengan membandingkannya dengan DB; jangan dibuat otomatis, karena setelah restore bisa menghapus berkas yang masih dibutuhkan. |
 | Kontrak (dari AB-018) | Menunggu persetujuan pemilik: sampul hanya boleh di-cache bila `v` cocok dengan sampul saat ini, dan `filename*` pada unduhan berjudul non-ASCII. |
+| AB-034 (dari AB-022) | Layer publik tidak punya paginasi dan memakai `no-store`: ambil ulang saat layer dinyalakan, supaya anotasi yang ditarik ikut hilang. |
+| AB-037 (dari AB-022) | Penghapusan oleh admin sudah dicatat sebagai baris log `msg=audit` (tanpa tabel): pakai bentuk yang sama untuk aksi admin lain. |
