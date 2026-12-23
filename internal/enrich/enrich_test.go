@@ -698,7 +698,7 @@ func TestQueryEscaping(t *testing.T) {
 	}
 	want := []url.Values{
 		{"title": {"Go A B or x isbn 1 #é%"}, "author": {"O'Brien limit 99"}, "limit": {"10"}, "fields": {openLibraryFields}},
-		{"q": {"intitle:Go intitle:A intitle:B intitle:or intitle:x intitle:isbn intitle:1 intitle:#é% inauthor:O'Brien inauthor:limit inauthor:99"}, "maxResults": {"10"}},
+		{"q": {"intitle:Go intitle:A intitle:B intitle:or intitle:x intitle:isbn intitle:1 intitle:#é% inauthor:O'Brien inauthor:limit inauthor:99"}, "maxResults": {"10"}, "country": {"ID"}},
 	}
 	for i, r := range reqs {
 		if got := r.URL.Query(); !reflect.DeepEqual(got, want[i]) {

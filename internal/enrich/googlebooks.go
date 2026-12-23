@@ -78,7 +78,8 @@ func (c *Client) searchGoogleBooks(ctx context.Context, s *search) ([]Candidate,
 func (c *Client) queryGoogleBooks(ctx context.Context, q, isbn string, needISBN bool) ([]Candidate, error) {
 	// There is no printType: the documentation disagrees on the spelling of its
 	// values. Magazines are dropped below.
-	params := url.Values{"q": {q}, "maxResults": {strconv.Itoa(maxCandidates)}}
+	// Without a country, Google refuses servers whose address it cannot locate.
+	params := url.Values{"q": {q}, "maxResults": {strconv.Itoa(maxCandidates)}, "country": {"ID"}}
 	// In the URL the key would end up in errors and logs.
 	header := http.Header{"X-Goog-Api-Key": {c.GoogleAPIKey.Reveal()}}
 	var resp struct {
