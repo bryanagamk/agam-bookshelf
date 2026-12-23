@@ -312,7 +312,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-013 · Autentikasi backend
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** L · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
+| **Track** | BE-1 · **Estimasi** L · **Depends on** AB-003, AB-004 · **Status** `In Review` |
 | **Deskripsi** | Implementasi asli interface dari AB-004: argon2id, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/me/password`, session opaque di tabel `sessions` (**7 hari sliding**), bootstrap admin, rate limit login per IP (**5× gagal → kunci 15 menit**), helper Basic Auth untuk OPDS, job pembersihan session kedaluwarsa. |
 | **DoD** | • Cookie `HttpOnly`, `Secure` (prod), `SameSite=Lax`.<br>• Bootstrap admin hanya terjadi sekali; password tidak pernah masuk log.<br>• 5× login gagal → 429 selama 15 menit (test dengan jam palsu).<br>• Session tidak aktif > 7 hari ditolak; session aktif diperpanjang.<br>• Ganti password me-revoke semua session lain. |
 
@@ -538,7 +538,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | Done |
 | AB-043 | Penyesuaian kontrak & fondasi Wave 2 | BE-1 | 2 | S | 003, 007, 009 | Done |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Progress |
-| AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | In Progress |
+| AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | In Review |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
 | AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | To Do |
 | AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | To Do |
@@ -661,3 +661,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-015 (dari AB-024) | `TestHostileJSON/items` di `internal/enrich` memakai batas waktu 3 detik dan pernah gagal (3,6 detik) saat mesin sibuk: pisahkan batas waktunya dari `-race` dan beban mesin seperti pada test import AB-043, jangan sekadar dinaikkan. |
 | AB-031 (dari AB-024) | Reader, termasuk `/dev/reader`, sekarang menunggu `getMe`: jalankan dengan `dev:mock` atau server Go. |
 | AB-025, AB-026, AB-029, AB-030, AB-035 (dari AB-024) | Di dalam `RequireUser`, `useCurrentUser().data` sudah terisi. Halaman admin cukup dipasang di `adminRoutes`. `PasswordField` bisa dipakai ulang di AB-029. |
+| AB-014 (dari AB-013) | Pakai ulang `HashPassword`, `defaultDisplayName`, `validEmail`, `normalizeEmail`, dan `httpx.DecodeJSON`. Reset password menghapus session user di transaksi yang sama. `PATCH /api/auth/me` (`updateMe`) belum ada dan dikerjakan di sini. |
+| AB-036 (dari AB-013) | Pasang `d.Auth.BasicAuth`. E-reader yang terus memakai password lama ikut mengunci login web dari IP yang sama. |
+| AB-037 (dari AB-013) | Cek `Origin` belum ada, termasuk di login; sekarang hanya `SameSite=Lax` dan syarat `application/json`. Tebakan `current_password` lewat session curian belum dibatasi, dan kontraknya tidak punya 429. |
+| AB-039 (dari AB-013) | Pastikan entri paling kanan `X-Forwarded-For` di Railway adalah IP klien. Bila itu alamat proxy, 5 login gagal mengunci semua user. |
