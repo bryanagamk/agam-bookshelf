@@ -233,7 +233,31 @@ wait_healthy "$c"
 backed_up_to smoke-db "after returning to the old bucket"
 pass "back to the old bucket: refused at first, then the volume is backed up there"
 
-# --- 10. the replica has files but no snapshot, e.g. after an R2 lifecycle rule ---
+# --- 10. back to a bucket that has fewer changes than the one in between ---
+# In case 9 the old bucket has more, and Litestream finds its way even with the
+# files of the other bucket. Here it does not, and nothing says which bucket they
+# belong to: they must be moved without a record as well.
+docker exec "$s3" mkdir /srv/s3/few-db /srv/s3/many-db
+new_volume few
+app few -e LITESTREAM_BUCKET=few-db
+wait_healthy "$c"
+wait_uploaded few-db
+data write 5
+sleep 3
+stop_cleanly "$c"
+app many -e LITESTREAM_BUCKET=many-db
+wait_healthy "$c"
+wait_uploaded many-db
+data write 20
+write_and_forget
+docker run --rm --mount "$mount" --entrypoint /bin/rm "$image" /data/.backup-target
+docker start "$id-few" >/dev/null
+c=$id-few
+wait_healthy "$c"
+backed_up_to few-db "after returning to a bucket with fewer changes"
+pass "back to a bucket with fewer changes, without a record: the volume is backed up there"
+
+# --- 11. the replica has files but no snapshot, e.g. after an R2 lifecycle rule ---
 docker exec "$s3" rm -r /srv/s3/smoke-db/db/0009
 new_volume nosnapshot
 app nosnapshot

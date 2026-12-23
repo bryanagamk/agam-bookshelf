@@ -220,6 +220,9 @@ berikutnya mengambil keadaan terbaru dari backup:
 set_aside && run_server
 ```
 
+Tulisan yang hanya ada di volume lama itu, karena belum terunggah, kini tersimpan di `/data/old-<waktu>` dan **tidak**
+ikut aktif. Jangan langsung menghapus folder itu: periksa dulu apakah ada isinya yang masih dibutuhkan.
+
 Volume yang masih ada **jangan dihapus** untuk memicu restore: yang belum terunggah hanya ada di sana. Untuk berlatih,
 pakai [§4.3](#43-latihan-volume-hilang).
 
@@ -371,6 +374,9 @@ docker exec "$CONTAINER" du -ak /data | sort -n | tail -n 8
 
 1. Hapus `library.db.tmp` (sisa restore yang terputus) bila ada. Folder `/data/old-*` hanya boleh dihapus bila
    pemulihannya sudah selesai diperiksa ([caranya](#menghapus-folder-lama)). Jangan menghapus `library.db-wal`: isinya data.
+
+   Setelah pindah bucket ada juga `/data/old-<waktu>-litestream`, yang ukurannya bisa mendekati ukuran database. Hapus
+   dengan cara yang sama, hanya setelah backup di bucket **baru** terbukti mutakhir ([§2](#2-memantau-backup)).
 2. Bila tidak cukup, perbesar volume (di Railway: Settings volume **[AB-039]**).
 3. Server pulih sendiri begitu ada ruang; Litestream bisa butuh sampai 5 menit. Bila sudah terlanjur mati, start lagi.
 
