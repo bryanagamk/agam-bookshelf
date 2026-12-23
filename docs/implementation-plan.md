@@ -421,7 +421,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-028 · UI edit metadata + Fetch Info (admin)
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 (dipindah dari FE-1) · **Estimasi** M · **Depends on** AB-010 · **Status** `To Do` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `To Do` |
 | **Deskripsi** | Form edit metadata (penulis & tag multi-input dengan autocomplete, seri + nomor urut), ganti cover, tombol **Fetch Info** dengan pilihan field yang ingin diterapkan, hapus buku dengan dialog yang menampilkan **dampak penghapusan** (jumlah anotasi, user terdampak, shelf) dari `delete-impact`. |
 | **DoD** | • Peringatan perubahan belum disimpan saat meninggalkan halaman.<br>• Fetch Info tidak menimpa field tanpa konfirmasi user.<br>• Dialog hapus menampilkan angka dampak dan meminta user mengetik judul buku untuk konfirmasi jika ada anotasi. |
 
