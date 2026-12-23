@@ -103,7 +103,7 @@ export async function openPdf(
 
   const transport: PDFDataRangeTransport = new pdfjs.PDFDataRangeTransport(first.total, first.data)
   /** Ranges that failed for good, by their first byte. pdf.js does not ask for them again. */
-  const failed = new Map<number, number>()
+  const failed = new Map<number, { end: number; loading: boolean }>()
   const load = (begin: number, end: number) => {
     withRetry(signal, async () => {
       const response = await request(src, signal, `bytes=${begin}-${end - 1}`)
@@ -118,15 +118,19 @@ export async function openPdf(
       },
       (error: unknown) => {
         if (signal.aborted) return
-        failed.set(begin, end)
+        failed.set(begin, { end, loading: false })
         onRangeError(error)
       },
     )
   }
   transport.requestDataRange = load
-  globalThis.addEventListener?.('online', () => failed.forEach((end, begin) => load(begin, end)), {
-    signal,
-  })
+  const loadFailed = () =>
+    failed.forEach((range, begin) => {
+      if (range.loading) return // pdf.js accepts the data of a range only once
+      range.loading = true
+      load(begin, range.end)
+    })
+  globalThis.addEventListener?.('online', loadFailed, { signal })
   return pdfjs.getDocument({
     ...documentOptions(),
     range: transport,

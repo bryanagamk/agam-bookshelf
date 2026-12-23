@@ -160,9 +160,13 @@ describe('openPdf', () => {
     expect(recovered).not.toHaveBeenCalled()
 
     failWith = () => null
+    hits = []
     events.dispatchEvent(new Event('online'))
+    events.dispatchEvent(new Event('online')) // an unstable connection
     expect((await task!.promise).numPages).toBe(320)
     expect(recovered).toHaveBeenCalled()
+    const asked = hits.map((hit) => hit.range)
+    expect(new Set(asked).size).toBe(asked.length)
     vi.unstubAllGlobals()
     await task!.destroy()
   })
