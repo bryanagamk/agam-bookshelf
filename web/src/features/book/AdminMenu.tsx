@@ -15,6 +15,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
 import { cameFromApp } from '@/lib/came-from-app'
+import { matchesTitle, titleToType } from './confirm-title'
 import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
 
 /** Tindakan admin atas satu buku. "Edit" menyusul bersama halamannya (AB-028). */
@@ -45,9 +46,7 @@ export default function AdminMenu({ book }: { book: BookDetail }) {
   )
 }
 
-const simplify = (text: string) => text.trim().replace(/\s+/g, ' ').toLowerCase()
-
-/** Menampilkan dampaknya dulu; bila ada anotasi yang ikut hilang, judul buku harus diketik. */
+/** Menampilkan dampaknya dulu; bila ada anotasi yang ikut hilang, awal judulnya harus diketik. */
 function DeleteBookDialog({
   book,
   open,
@@ -88,7 +87,7 @@ function DeleteBookDialog({
       }
       confirmLabel="Hapus buku"
       destructive
-      confirmDisabled={!impact || (mustType && simplify(typed) !== simplify(book.title))}
+      confirmDisabled={!impact || (mustType && !matchesTitle(typed, book.title))}
       onConfirm={async () => {
         await deleteBook()
         toast.success('Buku dihapus')
@@ -118,8 +117,11 @@ function DeleteBookDialog({
       )}
       {mustType && (
         <TextField
-          label="Ketik judul buku untuk melanjutkan"
+          label={`Ketik “${titleToType(book.title)}” untuk melanjutkan`}
           autoComplete="off"
+          autoCapitalize="none"
+          autoCorrect="off"
+          spellCheck={false}
           value={typed}
           onChange={(event) => setTyped(event.target.value)}
         />

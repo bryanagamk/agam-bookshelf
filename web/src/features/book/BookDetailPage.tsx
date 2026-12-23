@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { BookX, CloudAlert } from 'lucide-react'
-import { Fragment, lazy, Suspense, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
@@ -13,7 +13,7 @@ import { useCurrentUser } from '@/features/auth/current-user'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
 import { bookQuery, type BookDetail } from './queries'
-import { DownloadButton, ReadButton, StatusControl } from './ReadingControls'
+import { DownloadButton, ReadButton, RestartButton, StatusControl } from './ReadingControls'
 
 /** Pembaca biasa tidak pernah membutuhkannya. */
 const AdminMenu = lazy(() => import('./AdminMenu'))
@@ -66,9 +66,21 @@ function Detail({ book }: { book: BookDetail }) {
             {book.title}
           </h1>
           {book.authors.length > 0 && (
-            <p className="mt-2 break-words text-muted-foreground md:text-lg">
-              <CatalogLinks filter="author" values={book.authors} />
-            </p>
+            <ul
+              aria-label="Penulis"
+              className="mt-1 flex flex-wrap gap-x-5 text-muted-foreground max-md:justify-center md:text-lg"
+            >
+              {book.authors.map((author) => (
+                <li key={author} className="min-w-0">
+                  <Link
+                    to={catalogPath('author', author)}
+                    className={cn(LINK, 'inline-flex min-h-11 items-center break-words')}
+                  >
+                    {author}
+                  </Link>
+                </li>
+              ))}
+            </ul>
           )}
           <div className="mx-auto mt-6 grid max-w-sm gap-4 md:mx-0">
             <StatusControl book={book} />
@@ -81,9 +93,11 @@ function Detail({ book }: { book: BookDetail }) {
                 </Suspense>
               )}
             </div>
+            <RestartButton book={book} />
           </div>
           <Description text={book.description.trim()} />
           <Facts book={book} />
+          <Tags tags={book.tags} />
         </div>
       </div>
     </article>
@@ -96,24 +110,27 @@ const Back = () => (
   </div>
 )
 
-function CatalogLinks({
-  filter,
-  values,
-}: {
-  filter: 'author' | 'tag' | 'series'
-  values: string[]
-}) {
-  return values.map((value, index) => (
-    <Fragment key={value}>
-      {index > 0 && ', '}
-      <Link
-        to={`/?${new URLSearchParams({ [filter]: value }).toString()}`}
-        className="underline decoration-border decoration-1 underline-offset-4 hover:decoration-current"
-      >
-        {value}
-      </Link>
-    </Fragment>
-  ))
+const catalogPath = (filter: 'author' | 'tag' | 'series', value: string) =>
+  `/?${new URLSearchParams({ [filter]: value }).toString()}`
+
+const LINK = 'underline decoration-border decoration-1 underline-offset-4 hover:decoration-current'
+
+/** Seperti filter aktif di katalog. Satu bentuk per tag, karena namanya boleh berisi koma. */
+function Tags({ tags }: { tags: string[] }) {
+  if (tags.length === 0) return null
+  return (
+    <ul aria-label="Tag" className="mt-6 flex flex-wrap gap-2">
+      {tags.map((tag) => (
+        <li key={tag} className="max-w-full">
+          <Button asChild variant="secondary" className="max-w-full rounded-full px-4">
+            <Link to={catalogPath('tag', tag)}>
+              <span className="truncate">{tag}</span>
+            </Link>
+          </Button>
+        </li>
+      ))}
+    </ul>
+  )
 }
 
 /** Kira-kira lebih dari enam baris di layar lebar. */
@@ -176,7 +193,13 @@ function Facts({ book }: { book: BookDetail }) {
       'Seri',
       book.series && (
         <>
-          <CatalogLinks filter="series" values={[book.series]} />
+          {/* Area sentuhnya lebih tinggi daripada tulisannya. */}
+          <Link
+            to={catalogPath('series', book.series)}
+            className={cn(LINK, 'relative after:absolute after:-inset-x-2 after:-inset-y-3.5')}
+          >
+            {book.series}
+          </Link>
           {number}
         </>
       ),
@@ -186,7 +209,6 @@ function Facts({ book }: { book: BookDetail }) {
     ['Bahasa', book.language && languageName(book.language)],
     ['ISBN', book.isbn],
     ['Ukuran PDF', `${megabytes.format(Math.max(0.1, book.file_size_bytes / 1024 / 1024))} MB`],
-    ['Tag', book.tags.length > 0 && <CatalogLinks filter="tag" values={book.tags} />],
     ['Yang Anda tandai', marks.join(', ')],
   ]
   return (

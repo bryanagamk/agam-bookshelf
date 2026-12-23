@@ -13,6 +13,7 @@ import { fromApp } from '@/lib/came-from-app'
 import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
 import { Component as BookDetailPage } from './BookDetailPage'
+import { matchesTitle, titleToType } from './confirm-title'
 import type { BookDetail } from './queries'
 
 const example = mockOperations.find((op) => op.operationId === 'getBook')!.responses[0]!.examples
@@ -101,30 +102,46 @@ describe('reading', () => {
     expect(screen.getByText('28%')).toBeTruthy()
   })
 
-  it('stores page 1 before reading a finished book again', async () => {
+  it('opens a finished book without touching its status or position', async () => {
+    book.progress = progress({ status: 'finished', page: 400 })
+    const { router } = open()
+    await userEvent.click(await screen.findByRole('link', { name: 'Buka buku' }))
+    expect(router.state.location.pathname).toBe('/read/1')
+    expect(writes).toEqual([])
+  })
+
+  it('starts over only when asked, and sends no status so that "finished" stays', async () => {
     book = { ...book, page_count: 400, progress: progress({ status: 'finished', page: 400 }) }
     const { router } = open()
-    await userEvent.click(await screen.findByRole('button', { name: 'Baca lagi' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Baca dari awal' }))
     await screen.findByRole('heading', { name: 'Reader' })
-    expect(writes).toMatchObject([{ status: 'reading', page: 1, percentage: 0.25 }])
+    expect(writes).toHaveLength(1)
+    expect(writes[0]).toMatchObject({ page: 1, percentage: 0.25 })
+    expect(writes[0]).not.toHaveProperty('status')
     expect(router.state.location.pathname).toBe('/read/1')
   })
 
-  it('stays on the page when that cannot be stored', async () => {
-    book.progress = progress({ status: 'finished' })
+  it('offers the stored position of a book marked as unread', async () => {
+    book = { ...book, page_count: 400, progress: progress({ status: 'unread' }) }
+    open()
+    await screen.findByRole('link', { name: 'Lanjutkan · hlm. 120' })
+    expect(screen.getByRole('button', { name: 'Baca dari awal' })).toBeTruthy()
+  })
+
+  it('stays on the page when starting over cannot be stored', async () => {
+    book = { ...book, page_count: 400, progress: progress({ status: 'finished' }) }
     server.use(http.put('*/api/books/:id/progress', () => HttpResponse.error()))
     const { router } = open()
-    await userEvent.click(await screen.findByRole('button', { name: 'Baca lagi' }))
+    await userEvent.click(await screen.findByRole('button', { name: 'Baca dari awal' }))
     await says(/Progres belum tersimpan\. Tidak dapat terhubung/)
     expect(router.state.location.pathname).toBe('/books/1')
   })
 
-  it('does not send a page for a book without a page count', async () => {
-    book = { ...book, page_count: 0, progress: progress({ status: 'finished', page: 1 }) }
+  it('cannot start over without a page count', async () => {
+    book = { ...book, page_count: 0, progress: progress({ status: 'finished' }) }
     open()
-    await userEvent.click(await screen.findByRole('button', { name: 'Baca lagi' }))
-    await screen.findByRole('heading', { name: 'Reader' })
-    expect(writes[0]).not.toHaveProperty('page')
+    await screen.findByRole('link', { name: 'Buka buku' })
+    expect(screen.queryByRole('button', { name: 'Baca dari awal' })).toBeNull()
   })
 })
 
@@ -136,7 +153,7 @@ describe('status', () => {
     const { client } = open()
     client.setQueryData(['books', 'list', {}], 'lama')
     await choose('Selesai')
-    await screen.findByRole('button', { name: 'Baca lagi' })
+    await screen.findByRole('link', { name: 'Buka buku' })
     expect(writes).toEqual([
       { status: 'finished', client_updated_at: new Date(+future + 1000).toISOString() },
     ])
@@ -153,7 +170,7 @@ describe('status', () => {
     book = { ...book, progress: progress({ page: 200, client_updated_at: elsewhere }) }
     await choose('Belum dibaca')
     await waitFor(() => expect(writes).toHaveLength(2))
-    await screen.findByRole('button', { name: 'Mulai membaca' })
+    await screen.findByRole('link', { name: /^Lanjutkan · hlm/ })
     expect(book.progress).toMatchObject({ status: 'unread', page: 200 })
   })
 
@@ -198,6 +215,27 @@ describe('download', () => {
     )
   })
 
+  it('shows that it is working, and starts only once', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    open()
+    await title()
+    let send = () => {}
+    const held = new Promise<void>((resolve) => (send = resolve))
+    server.use(
+      http.get('*/api/books/:id', async () => {
+        await held
+        return HttpResponse.json(book)
+      }),
+    )
+    const link = screen.getByRole('link', { name: 'Unduh PDF' })
+    await userEvent.click(link)
+    await waitFor(() => expect(link.getAttribute('aria-busy')).toBe('true'))
+    await userEvent.click(link)
+    act(() => send())
+    await waitFor(() => expect(link.getAttribute('aria-busy')).toBeNull())
+    expect(click).toHaveBeenCalledOnce()
+  })
+
   it('explains a failure instead of saving an error as a file', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     open()
@@ -240,7 +278,9 @@ describe('admin', () => {
     server.use(impact(3), http.delete('*/api/books/:id', deleted))
     const { router } = open('/books/1', 'admin')
     const dialog = await openDialog()
-    const field = await dialog.findByRole('textbox', { name: /Ketik judul/ })
+    const field = await dialog.findByRole('textbox', {
+      name: 'Ketik “Peta Rempah” untuk melanjutkan',
+    })
     const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Hapus buku' })
     expect(confirm.disabled).toBe(true)
     await userEvent.type(field, 'peta  rempah')
@@ -333,4 +373,31 @@ describe('content', () => {
     await act(() => client.invalidateQueries({ queryKey: ['books'] }))
     await screen.findByRole('heading', { name: 'Buku tidak ditemukan' })
   })
+})
+
+describe('the title to type', () => {
+  const LONG = 'Prosiding Seminar Nasional Pengelolaan Arsip Digital, Perpustakaan Komunitas'
+
+  it('is only the start of a long title', () => {
+    expect(titleToType('Peta Rempah')).toBe('Peta Rempah')
+    expect(titleToType(LONG)).toBe('Prosiding Seminar Nasional Pengelolaan')
+    expect(titleToType('Sejarah: Sebuah Pengantar Singkat – Edisi Kedua')).toBe(
+      'Sejarah: Sebuah Pengantar Singkat',
+    )
+    expect(titleToType('a'.repeat(80))).toBe('a'.repeat(12))
+  })
+
+  it.each([
+    ['prosiding seminar  nasional pengelolaan', LONG],
+    [LONG, LONG],
+    [`Kitab "Jum'at" - Edisi 2...`, 'Kitab “Jum’at” – Edisi 2…'],
+    ['Cafe\u0301 Senja', 'Caf\u00e9 Senja'],
+  ])('accepts %s', (typed, title) => expect(matchesTitle(typed, title)).toBe(true))
+
+  it.each([
+    ['', 'Peta Rempah'],
+    ['Peta', 'Peta Rempah'],
+    ['Peta Rempah Baru', 'Peta Rempah'],
+    ['Prosiding Seminar', LONG],
+  ])('refuses "%s"', (typed, title) => expect(matchesTitle(typed, title)).toBe(false))
 })
