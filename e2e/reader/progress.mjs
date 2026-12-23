@@ -1,7 +1,9 @@
 // Reading progress (AB-031) against the Go server and a real browser.
 //   USER_A=mail:password USER_B=mail:password node progress.mjs http://localhost:8080 <bookId>
 // The address must be APP_BASE_URL of the server, or it refuses the beacons. The book needs at
-// least 200 pages, a file of more than 256 KB, and no progress of these users yet.
+// least 200 pages, no progress of these users yet, and a file that is not loaded whole on opening:
+// more than 256 KB, with the page objects together and not spread between the page contents (see
+// `disableAutoFetch` in pdf/source.ts). The script stops when the book does not fit.
 import { check, run, sleep } from './lib.mjs'
 
 const [base, book = '1'] = process.argv.slice(2)
@@ -10,6 +12,7 @@ const [userA, userB] = [process.env.USER_A, process.env.USER_B].map((user = '') 
   return { email: user.slice(0, colon), password: user.slice(colon + 1) }
 })
 const PROGRESS = `/api/books/${book}/progress`
+const FILE = `/api/books/${book}/file`
 
 async function signIn(page, { email, password }) {
   await page.goto(`${base}/login`)
@@ -29,7 +32,20 @@ async function goTo(page, number) {
   await pageInput(page).press('Enter')
   await sleep(200)
 }
-const stored = (page) => page.evaluate((path) => fetch(path).then((r) => r.json()), PROGRESS)
+const get = (page, path) => page.evaluate((url) => fetch(url).then((r) => r.json()), path)
+const stored = (page) => get(page, PROGRESS)
+
+/** Counts the bytes of the file that a page asks for. */
+function countLoaded(page) {
+  const ranges = new Map()
+  page.on('request', (request) => {
+    const range = /bytes=(\d+)-(\d+)/.exec(request.headers().range ?? '')
+    if (request.url().endsWith(FILE) && range) ranges.set(range[1], range[2] - range[1] + 1)
+  })
+  return () => [...ranges.values()].reduce((sum, size) => sum + size, 0)
+}
+/** Without a fitting book some checks would fail, or pass, without saying anything. */
+const unfit = (reason) => check(`stopped: book ${book} does not fit these checks`, false, reason)
 
 await run(async (browser) => {
   const writes = []
@@ -50,9 +66,17 @@ await run(async (browser) => {
   }
 
   const contextA = await device(userA)
-  let a = await open(contextA)
+  let a = await contextA.newPage()
+  await a.goto(`${base}/healthz`)
+  const { page_count: pages, file_size_bytes: size } = await get(a, `/api/books/${book}`)
+  if (!(pages >= 200)) return unfit(`it needs at least 200 pages, not ${pages}`)
+  const loaded = countLoaded(a)
+  await read(a)
   check('a new book opens at page 1', (await shownPage(a)) === 1)
   await sleep(1000)
+  if (loaded() >= size) {
+    return unfit(`all ${size} bytes are loaded on opening, so nothing is left to lose offline`)
+  }
   await goTo(a, 42)
   await a.close({ runBeforeUnload: true })
   await sleep(700)
@@ -96,12 +120,17 @@ await run(async (browser) => {
   a = await open(contextA)
   check('also when the tab was closed offline', (await shownPage(a)) === 160)
 
-  const refuse = (route) => route.fulfill({ status: 403 })
-  const file = `**/api/books/${book}/file`
+  let refused = 0
+  const refuse = (route) => {
+    refused++
+    return route.fulfill({ status: 403 })
+  }
+  const file = `**${FILE}`
   await a.route(file, refuse)
   await goTo(a, 199)
   const warning = a.getByText('Sebagian halaman gagal dimuat')
   await sleep(2500)
+  if (!refused) return unfit('page 199 needed nothing that was not loaded yet')
   const warned = await warning.isVisible()
   await a.unroute(file, refuse)
   await a.evaluate(() => window.dispatchEvent(new Event('online')))
