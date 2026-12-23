@@ -19,6 +19,7 @@ import { serverFieldErrors } from '@/features/auth/account-fields'
 import { cameFromApp } from '@/lib/came-from-app'
 import { bookPath } from './book'
 import {
+  addName,
   changesOf,
   check,
   toValues,
@@ -93,9 +94,12 @@ function EditForm({ book }: { book: BookDetail }) {
   const [applied, setApplied] = useState(0)
   const form = useRef<HTMLFormElement>(null)
   const save = useSaveBook(book.id, () => setCover(null))
-  const changes = changesOf(before, values)
   const hasDraft = Object.values(drafts).some((text) => text.trim() !== '')
-  const isDirty = cover !== null || isReadingCover || hasDraft || Object.keys(changes).length > 0
+  const isDirty =
+    cover !== null ||
+    isReadingCover ||
+    hasDraft ||
+    Object.keys(changesOf(before, values)).length > 0
   const warning = useLeaveWarning(isDirty)
   const latest = useRef({ values, hasDraft })
   useEffect(() => {
@@ -143,7 +147,16 @@ function EditForm({ book }: { book: BookDetail }) {
   function submit(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     if (save.isPending || isReadingCover) return
-    const problems = check(values)
+    // Di Safari iOS, mengetuk Simpan tidak selalu memindahkan fokus dari kotak Penulis atau Tag.
+    const sent = {
+      ...values,
+      authors: addName(values.authors, drafts.authors),
+      tags: addName(values.tags, drafts.tags),
+    }
+    setValues(sent)
+    setDrafts({ authors: '', tags: '' })
+    const changes = changesOf(before, sent)
+    const problems = check(sent)
     setErrors(problems)
     save.reset()
     if (Object.keys(problems).length > 0) return
@@ -153,13 +166,13 @@ function EditForm({ book }: { book: BookDetail }) {
         onSuccess: () => {
           // Yang diketik selagi menyimpan belum ikut terkirim.
           const now = latest.current
-          if (now.hasDraft || Object.keys(changesOf(values, now.values)).length > 0) {
-            setBefore(values)
+          if (now.hasDraft || Object.keys(changesOf(sent, now.values)).length > 0) {
+            setBefore(sent)
             toast.info('Tersimpan, kecuali isian yang baru saja Anda ubah.')
             return
           }
           warning.allow()
-          if (isDirty) toast.success('Perubahan disimpan')
+          if (cover || Object.keys(changes).length > 0) toast.success('Perubahan disimpan')
           void leave()
         },
         onError: (error) => {

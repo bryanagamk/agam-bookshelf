@@ -65,6 +65,12 @@ export function changesOf(before: BookValues, now: BookValues): BookUpdate {
   return changes
 }
 
+/** Menambahkan satu nama yang diketik; yang kosong atau sudah ada diabaikan. */
+export function addName(names: string[], text: string): string[] {
+  const name = text.trim().replace(/\s+/g, ' ').normalize('NFC')
+  return name && !names.includes(name) ? [...names, name] : names
+}
+
 const LIMITS = { title: 500, series: 200, publisher: 200, description: 10_000 }
 const LISTS = {
   authors: { items: 20, length: 200, what: 'penulis' },

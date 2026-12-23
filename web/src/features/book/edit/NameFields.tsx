@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import type { FilterName } from '@/features/catalog/catalog-params'
 import { filterValuesQuery } from '@/features/catalog/queries'
 import { cn } from '@/lib/utils'
+import { addName } from './book-form'
 
 const MAX_SUGGESTIONS = 6
 
@@ -171,9 +172,9 @@ export function NamesField({
 }) {
   const field = useRef<HTMLDivElement>(null)
   function add(name: string) {
-    const clean = name.trim().replace(/\s+/g, ' ').normalize('NFC')
     onDraft('')
-    if (clean && !names.includes(clean)) onChange([...names, clean])
+    const added = addName(names, name)
+    if (added !== names) onChange(added)
   }
   return (
     <div ref={field}>

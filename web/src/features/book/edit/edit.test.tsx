@@ -7,6 +7,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
+import { toast } from '@/components/toast'
 import { useLogout } from '@/features/auth/use-logout'
 import { fromApp } from '@/lib/came-from-app'
 import { server } from '@/mocks/node'
@@ -302,6 +303,47 @@ describe('typing that is not saved yet', () => {
     await act(() => router.navigate(-1))
     await asked()
     expect(router.state.location.pathname).toBe('/books/7/edit')
+  })
+
+  // Safari iOS: ketukan pada Simpan tidak selalu memindahkan fokus dari kotaknya.
+  const submitWithoutBlur = async (label: string, text: string) => {
+    const field = screen.getByRole<HTMLInputElement>('combobox', { name: label })
+    await userEvent.type(field, text)
+    act(() => field.form!.requestSubmit())
+    return field
+  }
+
+  it.each([
+    ['Penulis', 'authors'],
+    ['Tag', 'tags'],
+  ] as const)('is saved from %s even when the field keeps the focus', async (label, name) => {
+    await open()
+    await submitWithoutBlur(label, '  Pramoedya   Ananta ')
+    await detail()
+    expect(sent).toEqual([{ [name]: [...BOOK[name], 'Pramoedya Ananta'] }])
+  })
+
+  it('is checked first when the field keeps the focus', async () => {
+    await open()
+    const field = await submitWithoutBlur('Tag', 'x'.repeat(51))
+    await screen.findByText('Setiap tag paling panjang 50 karakter.')
+    expect(sent).toEqual([])
+    expect(field.value).toBe('')
+    expect(reload()).toBe(true)
+    await click('button', `Hapus tag ${'x'.repeat(51)}`)
+    await save()
+    await detail()
+    expect(sent).toEqual([])
+  })
+
+  it('is not added twice when the field keeps the focus', async () => {
+    const success = vi.spyOn(toast, 'success')
+    await open()
+    await submitWithoutBlur('Tag', ` ${BOOK.tags[0]} `)
+    await detail()
+    expect(sent).toEqual([])
+    expect(success).not.toHaveBeenCalled()
+    success.mockRestore()
   })
 
   it('is asked about before logging out', async () => {
