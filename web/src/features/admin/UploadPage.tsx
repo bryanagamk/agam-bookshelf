@@ -15,8 +15,18 @@ import {
 import { useCurrentUser } from '@/features/auth/current-user'
 import { openQueue, setQueueWatched } from './upload/open-queue'
 import { UploadRow } from './upload/UploadRow'
+import type { UploadItem } from './upload/upload-queue'
 import { UploadSummary } from './upload/UploadSummary'
 import { useFileDrop } from './upload/use-file-drop'
+
+const LONG_LIST = 10
+
+/** Di antrean panjang yang gagal tampil lebih dulu, karena hanya itu yang perlu ditindaklanjuti. */
+function inListOrder(items: readonly UploadItem[]): readonly UploadItem[] {
+  if (items.length <= LONG_LIST) return items
+  const failed = items.filter(({ state }) => state.step === 'failed')
+  return [...failed, ...items.filter(({ state }) => state.step !== 'failed')]
+}
 
 export function Component() {
   const client = useQueryClient()
@@ -88,7 +98,7 @@ export function Component() {
         <>
           <UploadSummary snapshot={snapshot} queue={queue} />
           <ul aria-label="Daftar unggahan" className="divide-y">
-            {snapshot.items.map((item) => (
+            {inListOrder(snapshot.items).map((item) => (
               <UploadRow key={item.id} item={item} queue={queue} />
             ))}
           </ul>

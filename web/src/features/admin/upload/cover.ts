@@ -35,14 +35,15 @@ export async function renderCover(file: File, signal: AbortSignal): Promise<Blob
   })
   signal.throwIfAborted()
 
-  let stop!: (reason: unknown) => void
+  const reading = new AbortController()
+  const stop = (reason: unknown) => reading.abort(reason)
   const stopped = new Promise<never>((_, reject) => {
-    stop = reject
+    reading.signal.addEventListener('abort', () => reject(reading.signal.reason as Error))
   })
   const onAbort = () => stop(signal.reason)
   signal.addEventListener('abort', onAbort)
   const timer = setTimeout(() => stop(new Error('timeout')), TIMEOUT_MS)
-  const task = open(pdfjs, file, stop)
+  const task = open(pdfjs, file, reading)
   try {
     return await Promise.race([draw(task), stopped])
   } catch (error) {
@@ -56,6 +57,7 @@ export async function renderCover(file: File, signal: AbortSignal): Promise<Blob
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', onAbort)
+    stop(new Error('finished'))
     await task.destroy().catch(() => {})
   }
 }
@@ -69,13 +71,20 @@ export async function read(file: File, from: number, to: number): Promise<Uint8A
 }
 
 /** pdf.js meminta hanya bagian yang diperlukan, jadi berkas besar tidak dimuat utuh. */
-function open(pdfjs: PdfjsModule, file: File, stop: (reason: unknown) => void) {
+function open(pdfjs: PdfjsModule, file: File, reading: AbortController) {
   const transport = new pdfjs.PDFDataRangeTransport(file.size, null)
   let total = 0
   transport.requestDataRange = (begin: number, end: number) => {
     total += end - begin
-    if (total > MAX_READ) return stop(new Error('too much to read'))
-    read(file, begin, end).then((data) => transport.onDataRange(begin, data), stop)
+    if (total > MAX_READ) reading.abort(new Error('too much to read'))
+    if (reading.signal.aborted) return
+    read(file, begin, end).then(
+      (data) => {
+        // pdf.js melempar error di luar jangkauan kita bila dokumennya sudah dilepas.
+        if (!reading.signal.aborted) transport.onDataRange(begin, data)
+      },
+      (error: unknown) => reading.abort(error),
+    )
   }
   return pdfjs.getDocument({
     ...documentOptions(),

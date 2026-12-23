@@ -4,6 +4,7 @@ import type { Book } from '@/features/book/book'
 import { Slots } from './slots'
 import {
   invalidError,
+  notAdminError,
   passwordError,
   tooLargeError,
   unreadableError,
@@ -21,6 +22,8 @@ export type UploadState =
   /** Sudah terkirim, menunggu giliran diproses server. */
   | { step: 'uploaded' }
   | { step: 'processing' }
+  /** Jeda sebelum percobaan ulang otomatis. */
+  | { step: 'retrying'; loaded: number; disconnected: boolean }
   | { step: 'done'; book: Book; duplicate: boolean; withoutCover: boolean }
   | { step: 'failed'; message: string; retryable: boolean }
   | { step: 'cancelled' }
@@ -58,6 +61,8 @@ export interface UploadDeps {
   /** Apakah admin yang memilih berkasnya masih yang masuk di tab ini. */
   isCurrentUser: () => boolean
   onCreated: () => void
+  /** Server menolak karena user ini bukan admin lagi. */
+  onForbidden: () => void
 }
 
 interface Job {
@@ -100,6 +105,8 @@ export class UploadQueue {
   private readonly processing = new Slots(1)
   private snapshot: UploadSnapshot = { items: [], hold: null }
   private signedOut = false
+  /** Bertambah setiap kali admin masuk lagi. */
+  private session = 0
   private limitedUntil = 0
   private maxBytes: number | null = null
   private lastId = 0
@@ -123,7 +130,9 @@ export class UploadQueue {
     for (const file of files) {
       const same = [...this.jobs.values()].find((job) => isSameFile(job.file, file))
       if (same) {
-        if (canRetry(this.item(same.id))) this.retry(same.id)
+        // Belum tampil berarti kembarannya ada di pilihan yang sama ini.
+        const listed = this.snapshot.items.find(({ id }) => id === same.id)
+        if (listed && canRetry(listed)) this.retry(same.id)
         else skipped += 1
         continue
       }
@@ -175,6 +184,7 @@ export class UploadQueue {
   /** Admin yang sama sudah masuk lagi. */
   resume(): void {
     this.signedOut = false
+    this.session += 1
     this.wake()
   }
 
@@ -202,23 +212,29 @@ export class UploadQueue {
       this.set(job, { step: 'done', book, duplicate, withoutCover: cover_status !== 'ok' })
       if (!duplicate) this.deps.onCreated()
     } catch (error) {
-      if (signal.aborted) return this.set(job, { step: 'cancelled' })
-      const { message, retryable } = explain(error)
+      const reason: unknown = signal.aborted ? signal.reason : error
+      if (signal.aborted && !(reason instanceof UploadError))
+        return this.set(job, { step: 'cancelled' })
+      const { message, retryable } = explain(reason)
       this.set(job, { step: 'failed', message, retryable })
     }
   }
 
   private async prepare(job: Job): Promise<Blob | null> {
     const { file, abort } = job
-    this.set(job, { step: 'preparing' })
-    if (!isPdfName(file)) throw new UploadError('Bukan PDF. Hanya PDF yang bisa diunggah.', 'file')
-    if (file.size === 0) throw new UploadError('Berkas ini kosong.', 'file')
+    const attempt = <T>(work: () => Promise<T>) =>
+      this.persist(job, () => {
+        this.set(job, { step: 'preparing' })
+        return work()
+      })
+    if (!isPdfName(file)) throw new UploadError('Bukan PDF. Hanya PDF yang bisa diunggah.', 'permanent')
+    if (file.size === 0) throw new UploadError('Berkas ini kosong.', 'permanent')
     if (this.maxBytes !== null && file.size > this.maxBytes) throw tooLargeError(this.maxBytes)
     // Ditolak sekarang, bukan setelah sampulnya dibuat dan gilirannya tiba.
     if (this.maxBytes === null && file.size > USUAL_MAX_BYTES)
-      await this.persist(job, () => this.deps.createUpload(describe(file), abort.signal))
+      await attempt(() => this.deps.createUpload(describe(file), abort.signal))
     try {
-      return await this.persist(job, () => this.deps.renderCover(file, abort.signal))
+      return await attempt(() => this.deps.renderCover(file, abort.signal))
     } catch (error) {
       if (error instanceof UploadError && error.temporary) return null
       throw error
@@ -252,8 +268,15 @@ export class UploadQueue {
       abort.signal,
     )
     if (cover && session.cover) {
-      // Tanpa sampul pun bukunya tetap tersimpan.
-      await this.deps.put(session.cover, cover, abort.signal).catch(() => abort.signal.throwIfAborted())
+      const target = session.cover
+      const send = () => this.deps.put(target, cover, abort.signal)
+      await send()
+        .catch(() => {
+          abort.signal.throwIfAborted()
+          return send()
+        })
+        // Tanpa sampul pun bukunya tetap tersimpan.
+        .catch(() => abort.signal.throwIfAborted())
     }
     try {
       await this.deps.put(session.pdf, file, abort.signal, (loaded) =>
@@ -285,6 +308,7 @@ export class UploadQueue {
     const { signal } = job.abort
     for (let failures = 0; ; ) {
       await this.ready(signal)
+      const { session } = this
       try {
         return await work()
       } catch (error) {
@@ -295,13 +319,30 @@ export class UploadQueue {
           const seconds = error.retryAfterSeconds ?? DEFAULT_LIMIT_WAIT_SECONDS
           this.limitedUntil = Math.max(this.limitedUntil, Date.now() + seconds * 1000)
         } else if (isSignedOut(error)) {
-          this.signedOut = true
+          // Jawaban untuk sesi sebelumnya tidak berlaku lagi bila adminnya sudah masuk lagi.
+          if (session === this.session) this.signedOut = true
+        } else if (error instanceof ApiError && error.code === 'forbidden') {
+          this.stopAll()
+          throw notAdminError()
         } else if (isTemporary(error) && failures < RETRY_DELAYS_MS.length) {
+          this.set(job, {
+            step: 'retrying',
+            loaded: job.uploadId ? job.file.size : 0,
+            disconnected: isDisconnected(error),
+          })
           await this.sleep(signal, RETRY_DELAYS_MS[failures]!)
           failures += 1
         } else throw error
       }
     }
+  }
+
+  /** Setiap permintaan berikutnya akan ditolak juga. */
+  private stopAll(): void {
+    for (const item of this.snapshot.items) {
+      if (isActive(item)) this.jobs.get(item.id)!.abort.abort(notAdminError())
+    }
+    this.deps.onForbidden()
   }
 
   private async ready(signal: AbortSignal): Promise<void> {
@@ -386,7 +427,7 @@ function explain(error: unknown): Pick<UploadError, 'message' | 'retryable'> {
     case 'invalid_pdf':
       return invalidError()
     case 'pdf_too_complex':
-      return new UploadError('Halaman atau isinya terlalu banyak untuk diproses server.', 'file')
+      return new UploadError('Halaman atau isinya terlalu banyak untuk diproses server.', 'permanent')
   }
   return { message: error.message, retryable: true }
 }
@@ -400,6 +441,11 @@ function maxBytesOf(error: unknown): number | null {
 
 const isSignedOut = (error: unknown) =>
   error instanceof ApiError && (error.code === 'unauthorized' || error.code === 'session_changed')
+
+const isDisconnected = (error: unknown) =>
+  error instanceof UploadError
+    ? error.disconnected
+    : error instanceof ApiError && error.status === 0
 
 const isTemporary = (error: unknown) =>
   error instanceof UploadError

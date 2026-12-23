@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { bookPath } from '@/features/book/book'
 import { fromApp } from '@/lib/came-from-app'
+import { useKeepFocus } from './use-keep-focus'
 import { formatBytes, formatLoaded, percentOf } from './format'
 import { canCancel, canRetry, isActive, type UploadItem, type UploadQueue } from './upload-queue'
 
@@ -18,13 +19,14 @@ export const UploadRow = memo(function UploadRow({
   queue: UploadQueue
 }) {
   const close = useRef<HTMLButtonElement>(null)
+  const keepFocus = useKeepFocus<HTMLLIElement>()
   const { state } = item
   const name = item.name.replace(/\.pdf$/i, '')
 
   if (state.step === 'done') {
     const { book } = state
     return (
-      <li>
+      <li {...keepFocus}>
         <Link
           to={bookPath(book.id)}
           state={fromApp}
@@ -64,7 +66,7 @@ export const UploadRow = memo(function UploadRow({
   }
 
   return (
-    <li className="flex items-center gap-4 py-3">
+    <li {...keepFocus} className="flex items-center gap-4 py-3">
       {item.coverUrl === undefined ? (
         <span
           aria-hidden
@@ -89,7 +91,6 @@ export const UploadRow = memo(function UploadRow({
             className="mt-2 rounded-full"
             onClick={() => {
               queue.retry(item.id)
-              // Tombol ini hilang; fokus tidak boleh jatuh ke <body>.
               close.current?.focus()
             }}
           >
@@ -136,6 +137,8 @@ function Status({ item: { state, size }, name }: { item: UploadItem; name: strin
         </>
       )
     }
+    case 'retrying':
+      return <Line busy>{state.disconnected ? 'Terputus, mencoba lagi…' : 'Mencoba lagi…'}</Line>
     case 'uploaded':
       return <Line>Terkirim, menunggu diproses</Line>
     case 'processing':

@@ -49,7 +49,13 @@ it('fails on an error status', async () => {
   const sent = put(target, new Blob(['1']), abort.signal)
   FakeXhr.last.status = 403
   FakeXhr.last.onload!()
-  await expect(sent).rejects.toMatchObject({ temporary: true })
+  await expect(sent).rejects.toMatchObject({ temporary: true, disconnected: false, message: /403/ })
+})
+
+it('tells a lost connection apart', async () => {
+  const sent = put(target, new Blob(['1']), abort.signal)
+  FakeXhr.last.onerror!()
+  await expect(sent).rejects.toMatchObject({ temporary: true, disconnected: true })
 })
 
 it('gives up on a silent connection, but not on a slow one', async () => {

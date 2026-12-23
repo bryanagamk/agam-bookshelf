@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError, networkError } from '@/api/errors'
 import type { components } from '@/api/schema'
-import { disconnectedError, passwordError } from './upload-error'
+import { disconnectedError, passwordError, storageError } from './upload-error'
 import { UploadQueue, type UploadDeps, type UploadState } from './upload-queue'
 
 type Result = components['schemas']['UploadResult']
@@ -47,6 +47,7 @@ beforeEach(() => {
     }),
     isCurrentUser: vi.fn(() => signedIn),
     onCreated: vi.fn(),
+    onForbidden: vi.fn(),
   }
   queue = new UploadQueue(deps)
 })
@@ -205,6 +206,44 @@ describe('temporary failures', () => {
     expect(deps.renderCover).toHaveBeenCalledTimes(1)
   })
 
+  it('says that it tries again, and why', async () => {
+    deps.put.mockRejectedValue(disconnectedError())
+    deps.renderCover.mockResolvedValue(null)
+    queue.add([pdf('a.pdf')])
+    await seconds(1)
+    expect(only('retrying')).toMatchObject({ loaded: 0, disconnected: true })
+    queue.cancel(1)
+    await seconds(1)
+    only('cancelled')
+
+    deps.put.mockResolvedValue()
+    deps.completeUpload.mockRejectedValueOnce(failure(502, 'unknown_error'))
+    queue.retry(1)
+    await seconds(1)
+    expect(only('retrying')).toMatchObject({ loaded: 10, disconnected: false })
+    await seconds(5)
+    only('done')
+  })
+
+  it('does not blame the connection when the storage refuses the file', async () => {
+    deps.put.mockRejectedValue(storageError(403))
+    queue.add([pdf('a.pdf')])
+    await seconds(60)
+    expect(only('failed')).toMatchObject({ retryable: true, message: /menolak.*403/ })
+  })
+
+  it('sends a cover twice before giving up on it', async () => {
+    let covers = 0
+    deps.put.mockImplementation(async ({ url }) => {
+      if (url.endsWith('.jpg') && (covers += 1) === 1) throw disconnectedError()
+    })
+    queue.add([pdf('a.pdf')])
+    await seconds(1)
+    only('done')
+    expect(covers).toBe(2)
+    expect(deps.createUpload).toHaveBeenCalledTimes(1)
+  })
+
   it('says so when the chosen file is gone', async () => {
     const file = pdf('a.pdf')
     deps.renderCover.mockResolvedValue(null)
@@ -286,6 +325,33 @@ describe('waiting', () => {
   })
 })
 
+describe('an answer to a request from before signing in again', () => {
+  it.each(['unauthorized', 'session_changed'])('ignores %s and asks again', async (code) => {
+    deps.completeUpload.mockImplementationOnce(async () => {
+      await later(5000)
+      throw failure(401, code)
+    })
+    queue.add([pdf('a.pdf'), pdf('b.pdf')])
+    await seconds(1)
+    queue.resume()
+    await seconds(10)
+    expect(steps()).toEqual(['done', 'done'])
+    expect(queue.getSnapshot().hold).toBeNull()
+    expect(pdfPuts()).toHaveLength(2)
+  })
+})
+
+it('stops everything when the user is no admin any more', async () => {
+  deps.completeUpload.mockRejectedValueOnce(failure(403, 'forbidden'))
+  queue.add(Array.from({ length: 6 }, (_, index) => pdf(`${index}.pdf`)))
+  await seconds(60)
+  expect(states()).toEqual(
+    Array(6).fill({ step: 'failed', retryable: false, message: expect.stringMatching(/bukan admin/) }),
+  )
+  expect(deps.onForbidden).toHaveBeenCalledTimes(1)
+  expect(deps.completeUpload).toHaveBeenCalledTimes(1)
+})
+
 describe('cancelling', () => {
   it('stops a file at any point before the server processes it', async () => {
     queue.add([pdf('a.pdf'), pdf('b.pdf'), pdf('c.pdf'), pdf('d.pdf')])
@@ -316,7 +382,7 @@ describe('cancelling', () => {
 })
 
 it('skips files that are already listed, and retries them if they failed', async () => {
-  deps.completeUpload.mockRejectedValueOnce(failure(403, 'forbidden'))
+  deps.completeUpload.mockRejectedValueOnce(failure(400, 'bad_request'))
   queue.add([pdf('a.pdf'), pdf('b.pdf')])
   await seconds(1)
   expect(steps()).toEqual(['failed', 'done'])
@@ -325,4 +391,10 @@ it('skips files that are already listed, and retries them if they failed', async
   expect(steps()).toEqual(['done', 'done', 'done'])
   queue.clearFinished()
   expect(queue.getSnapshot().items).toEqual([])
+})
+
+it('lists identical files of one selection once', async () => {
+  expect(queue.add([pdf('a.pdf'), pdf('b.pdf'), pdf('a.pdf'), pdf('a.pdf')])).toBe(2)
+  await seconds(1)
+  expect(steps()).toEqual(['done', 'done'])
 })

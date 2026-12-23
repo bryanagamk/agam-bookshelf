@@ -40,6 +40,7 @@ export function openQueue(client: QueryClient, userId: number): UploadQueue {
         }),
       ),
     isCurrentUser: () => client.getQueryData(currentUserQuery.queryKey)?.id === userId,
+    onForbidden: () => void client.invalidateQueries({ queryKey: currentUserQuery.queryKey }),
     onCreated: () => void client.invalidateQueries({ queryKey: ['books'] }),
   })
   const stopGuarding = guardWhileBusy(queue)
@@ -47,7 +48,8 @@ export function openQueue(client: QueryClient, userId: number): UploadQueue {
   const stopWatching = client.getQueryCache().subscribe((event) => {
     if (event.type !== 'updated' || event.action.type !== 'success') return
     if (event.query.queryHash !== JSON.stringify(currentUserQuery.queryKey)) return
-    if (client.getQueryData(currentUserQuery.queryKey)?.id === userId) queue.resume()
+    const user = client.getQueryData(currentUserQuery.queryKey)
+    if (user?.id === userId && user.role === 'admin') queue.resume()
     else closeQueue()
   })
   const close = () => {
