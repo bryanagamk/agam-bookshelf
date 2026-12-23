@@ -1,0 +1,54 @@
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { describe, expect, it, vi } from 'vitest'
+import { renderCover } from './cover'
+
+const DIR = join(import.meta.dirname, '../../../../../testdata/pdf')
+
+function sample(name: string): File {
+  const bytes = new Uint8Array(readFileSync(join(DIR, name)))
+  return {
+    name,
+    size: bytes.length,
+    slice: (from: number, to: number) => ({
+      arrayBuffer: async () => bytes.slice(from, to).buffer,
+    }),
+  } as unknown as File
+}
+const signal = new AbortController().signal
+
+describe('renderCover', () => {
+  it.each([
+    ['encrypted-user-password.pdf', /kata sandi/],
+    ['corrupt-truncated.pdf', /rusak/],
+    ['not-a-pdf.pdf', /bukan PDF/],
+  ])('refuses %s', async (name, message) => {
+    await expect(renderCover(sample(name), signal)).rejects.toMatchObject({
+      name: 'UploadError',
+      message,
+      retryable: false,
+    })
+  })
+
+  // jsdom tidak bisa menggambar; hasil gambarnya diuji di Chromium dengan server asli.
+  it.each(['encrypted-owner-password-only.pdf', 'large-320-pages.pdf'])(
+    'accepts %s even if nothing can be drawn',
+    async (name) => {
+      vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null)
+      await expect(renderCover(sample(name), signal)).resolves.toBeNull()
+    },
+  )
+
+  it('says so when the file cannot be read', async () => {
+    const file = sample('large-320-pages.pdf')
+    file.slice = () => ({ arrayBuffer: () => Promise.reject(new Error('gone')) }) as unknown as Blob
+    await expect(renderCover(file, signal)).rejects.toMatchObject({ message: /tidak bisa dibaca/ })
+  })
+
+  it('stops when cancelled', async () => {
+    const abort = new AbortController()
+    const cover = renderCover(sample('large-320-pages.pdf'), abort.signal)
+    abort.abort()
+    await expect(cover).rejects.toMatchObject({ name: 'AbortError' })
+  })
+})
