@@ -112,6 +112,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -304,6 +333,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -382,6 +440,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -394,6 +481,24 @@ export const mockOperations: MockOperation[] = [
                 "fields": {
                   "current_password": "password saat ini salah"
                 }
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 429,
+        "contentType": "application/json",
+        "headers": {
+          "Retry-After": "900"
+        },
+        "examples": {
+          "locked": {
+            "error": {
+              "code": "rate_limited",
+              "message": "Password saat ini terlalu sering salah. Coba lagi dalam 15 menit.",
+              "details": {
+                "retry_after_seconds": 900
               }
             }
           }
@@ -595,6 +700,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -777,6 +911,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -936,6 +1099,35 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "not_found",
               "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
             }
           }
         }
@@ -1262,6 +1454,19 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
         "status": 401,
         "contentType": "application/json",
         "headers": {},
@@ -1476,6 +1681,35 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "not_found",
               "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
             }
           }
         }
@@ -1713,6 +1947,19 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
         "status": 401,
         "contentType": "application/json",
         "headers": {},
@@ -1765,7 +2012,7 @@ export const mockOperations: MockOperation[] = [
           "default": {
             "error": {
               "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 2 MB.",
+              "message": "Ukuran cover maksimal 2 MB.",
               "details": {
                 "max_bytes": 2097152
               }
@@ -1963,6 +2210,17 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "missing_query",
               "message": "Isi ISBN yang valid atau judul buku untuk mencari info."
+            }
+          },
+          "validationFailed": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "isbn": "maksimal 17 karakter"
+                }
+              }
             }
           }
         }
@@ -2327,6 +2585,19 @@ export const mockOperations: MockOperation[] = [
               "details": {
                 "max_bytes": 524288000
               }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
             }
           }
         }
@@ -2732,6 +3003,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -2818,6 +3118,35 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "not_found",
               "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
             }
           }
         }
@@ -2997,6 +3326,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -3164,6 +3522,35 @@ export const mockOperations: MockOperation[] = [
               "details": {
                 "field": "name"
               }
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
             }
           }
         }
@@ -4566,6 +4953,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -4709,6 +5125,35 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "not_found",
               "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
             }
           }
         }
@@ -4886,6 +5331,35 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "not_found",
               "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
             }
           }
         }
@@ -5074,6 +5548,35 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "not_found",
               "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
             }
           }
         }
@@ -5268,6 +5771,35 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
         "status": 422,
         "contentType": "application/json",
         "headers": {},
@@ -5418,6 +5950,35 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "not_found",
               "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
             }
           }
         }

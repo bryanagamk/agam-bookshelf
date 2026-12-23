@@ -89,8 +89,9 @@ paths:
       summary: Log in with email + password
       description: |
         On success sets the `ab_session` cookie (opaque token, 7-day sliding expiry) and returns the
-        user. Failed attempts are counted **per client IP**: after 5 failures the IP is locked for
-        15 minutes and every attempt (even with correct credentials) gets `429` + `Retry-After`.
+        user. Failed attempts are counted **per client IP** (IPv6: per /64 network, because one client
+        usually has a whole /64): after 5 failures the IP or network is locked for 15 minutes and every
+        attempt (even with correct credentials) gets `429` + `Retry-After`.
         The FE 401 interceptor must not redirect on this endpoint (`invalid_credentials`).
         Like every mutating request, `login` is subject to the `Origin` check (`403 origin_mismatch`).
       security: []
@@ -148,10 +149,14 @@ paths:
                 error:
                   code: origin_mismatch
                   message: Origin permintaan tidak diizinkan.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
         '429':
-          description: IP locked after 5 failed attempts (15 minutes).
+          description: IP (IPv6 /64 network) locked after 5 failed attempts (15 minutes).
           headers:
             Retry-After:
               description: Seconds until the lock expires.
@@ -240,6 +245,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/auth/me/password:
@@ -252,6 +261,17 @@ paths:
         Verifies `current_password`, stores the new argon2id hash and **revokes all other sessions**
         of the user (the current session stays valid). Clears `password_change_suggested`. A wrong current password is a `422`
         (not `401`, so the FE does not log the user out).
+
+        Wrong current passwords are counted **per user**, over all sessions: after 5 within 15 minutes
+        this operation is locked for 15 minutes and every valid request (even with the correct password)
+        gets `429` + `Retry-After`. The user stays logged in, and `login` is not locked. A successful
+        change resets the count.
+      x-rate-limit:
+        bucket: password_change_failures
+        limit: 5
+        window_seconds: 900
+        key: user
+        counts: failed_attempts_only
       requestBody:
         required: true
         content:
@@ -270,6 +290,10 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '403':
           $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           description: Validation failed or wrong current password.
           content:
@@ -279,6 +303,22 @@ paths:
               examples:
                 wrongCurrent:
                   $ref: '#/components/examples/ErrorWrongCurrentPassword'
+        '429':
+          description: Password change locked after 5 wrong current passwords (15 minutes). The session stays valid.
+          headers:
+            Retry-After:
+              description: Seconds until the lock expires.
+              schema:
+                type: integer
+                minimum: 1
+              example: 900
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                locked:
+                  $ref: '#/components/examples/ErrorPasswordChangeLocked'
   /api/users:
     get:
       operationId: listUsers
@@ -356,6 +396,10 @@ paths:
               examples:
                 duplicateEmail:
                   $ref: '#/components/examples/ErrorDuplicateEmail'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/users/{userId}:
@@ -430,6 +474,10 @@ paths:
               examples:
                 lastAdmin:
                   $ref: '#/components/examples/ErrorLastAdmin'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
@@ -492,6 +540,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/books:
@@ -562,6 +614,8 @@ paths:
               examples:
                 reading:
                   $ref: '#/components/examples/BookListContinueReading'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '422':
@@ -621,6 +675,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
@@ -653,7 +711,9 @@ paths:
       description: |
         Checks the session, then redirects to a presigned R2 GET URL (TTL 15 minutes) whose
         response carries `Content-Disposition: <disposition>; filename="<safe-title>.pdf"`
-        (illegal filename characters removed). HTTP Range requests (pdf.js) go straight to R2.
+        (illegal filename characters removed). `filename` is always ASCII; if the real name is not,
+        `filename*=UTF-8''<percent-encoded name>` (RFC 8187) follows with the real one, which browsers
+        prefer. HTTP Range requests (pdf.js) go straight to R2.
         Response is `Cache-Control: no-store`.
       parameters:
         - name: disposition
@@ -695,15 +755,16 @@ paths:
         - Books
       summary: Cover image (302 to presigned GET)
       description: |
-        Redirects to a presigned R2 GET for the cover JPEG. The redirect itself is cacheable by the
-        browser (`Cache-Control: private, max-age=600`, shorter than the 15-minute URL TTL); use the
-        versioned `cover_url` from `Book` so a replaced cover busts the cache. `404` when the book has
-        no cover (UI shows a placeholder).
+        Redirects to a presigned R2 GET for the cover JPEG. Use the versioned `cover_url` from `Book`:
+        only if `v` is the version of the **current** cover may the browser cache the redirect
+        (`Cache-Control: private, max-age=600`, shorter than the 15-minute URL TTL). With an outdated or
+        missing `v` the answer is still the current cover, but with `Cache-Control: no-store`. `404` when
+        the book has no cover (UI shows a placeholder).
       parameters:
         - name: v
           in: query
           required: false
-          description: Cache-busting version token copied from `cover_url`; ignored by the server.
+          description: Version token copied from `cover_url`. It only decides whether the redirect may be cached; any value is accepted.
           schema:
             type: string
             maxLength: 32
@@ -717,6 +778,7 @@ paths:
                 format: uri
               example: https://abc123.r2.cloudflarestorage.com/agam-bookshelf/covers/3f2b9c1e-6a7d-4f0e-8b5a-1c2d3e4f5a6b.jpg?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Expires=900&X-Amz-Signature=7f9a2b
             Cache-Control:
+              description: '`private, max-age=600` if `v` is the version of the current cover, else `no-store`.'
               schema:
                 type: string
               example: private, max-age=600
@@ -732,6 +794,10 @@ paths:
       description: |
         Raw JPEG body (the client converts/resizes to JPEG, max width 600 px). Max 2 MB.
         The old cover object is deleted. Returns the book with a new versioned `cover_url`.
+
+        * `400` — the body did not arrive completely (cut off or too slow).
+        * `415` — `Content-Type` is not `image/jpeg`, **or** the content is not an intact JPEG or has
+          more than 1.5 million pixels (width × height).
       x-required-role: admin
       requestBody:
         required: true
@@ -751,6 +817,8 @@ paths:
               examples:
                 bumiManusia:
                   $ref: '#/components/examples/BookDetailBumiManusiaUpdated'
+        '400':
+          $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -758,7 +826,17 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '413':
-          $ref: '#/components/responses/PayloadTooLarge'
+          description: Cover larger than 2 MB (`payload_too_large`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: payload_too_large
+                  message: Ukuran cover maksimal 2 MB.
+                  details:
+                    max_bytes: 2097152
         '415':
           $ref: '#/components/responses/UnsupportedMediaType'
   /api/books/{bookId}/delete-impact:
@@ -842,7 +920,9 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
-          description: Neither a valid ISBN nor a usable title to search for (`missing_query`).
+          description: |
+            Neither a valid ISBN nor a usable title to search for (`missing_query`), or a query parameter
+            is longer than its `maxLength` (`validation_failed`).
           content:
             application/json:
               schema:
@@ -850,6 +930,8 @@ paths:
               examples:
                 missingQuery:
                   $ref: '#/components/examples/ErrorEnrichMissingQuery'
+                validationFailed:
+                  $ref: '#/components/examples/ErrorEnrichValidationFailed'
         '502':
           description: All active metadata providers failed or timed out.
           content:
@@ -1011,7 +1093,7 @@ paths:
         '403':
           $ref: '#/components/responses/Forbidden'
         '413':
-          description: Declared PDF size exceeds `MAX_UPLOAD_MB` (or cover > 2 MB).
+          description: Declared PDF size exceeds `MAX_UPLOAD_MB`, declared cover size exceeds 2 MB, or the JSON body itself is too large.
           content:
             application/json:
               schema:
@@ -1022,6 +1104,8 @@ paths:
                   message: Ukuran file melebihi batas 500 MB.
                   details:
                     max_bytes: 524288000
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           description: Validation failed (e.g. file name does not end in `.pdf`).
           content:
@@ -1048,17 +1132,20 @@ paths:
       description: |
         The server streams the uploaded PDF object from R2 and:
 
-        1. if the PDF object does not exist yet → `409 upload_incomplete` (session **kept**, retryable);
+        1. if the PDF object does not exist yet → `409 upload_incomplete` (session **kept**, retryable).
+           The same answer means that the PDF was uploaded again while it was being processed: just call
+           `completeUpload` again;
         2. checks the actual size (≤ `MAX_UPLOAD_MB`, else `413`) and the magic bytes `%PDF-`
            (else `422 invalid_pdf`);
         3. rejects PDFs that need a **user password** → `422 password_protected` (owner-password-only
            PDFs are accepted), and PDFs with more objects or pages than the server can process →
-           `422 pdf_too_complex` (permanent: the same file never succeeds);
+           `422 pdf_too_complex` (permanent: the same file never succeeds). A PDF that runs into the time
+           or memory limit gets a `5xx` at first, and `422 pdf_too_complex` after 3 such attempts;
         4. computes SHA-256; if a book with that hash exists → `200 status: skipped_duplicate` +
            `existing_book_id`, and the uploaded objects are deleted. A concurrent upload of the same file
            that loses the race on the `UNIQUE(file_sha256)` constraint is also reported as
            `skipped_duplicate` (never a 5xx);
-        5. validates the cover object, if any (≤ 2 MB and starts with `FF D8 FF`). A missing or invalid
+        5. validates the cover object, if any (≤ 2 MB, intact JPEG, ≤ 1.5 million pixels). A missing or invalid
            cover **never fails the upload**: the book is created with `cover_url: null` and
            `cover_status: missing | invalid`;
         6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count, moves objects
@@ -1165,7 +1252,7 @@ paths:
         '404':
           $ref: '#/components/responses/NotFound'
         '409':
-          description: The PDF object was not found in storage yet (`upload_incomplete`). Session and objects are kept; PUT the PDF, then retry `completeUpload`.
+          description: The PDF object was not found in storage yet, or it was uploaded again while being processed (`upload_incomplete`). Session and objects are kept; PUT the PDF if it is missing, then retry `completeUpload`.
           content:
             application/json:
               schema:
@@ -1187,7 +1274,7 @@ paths:
                   details:
                     max_bytes: 524288000
         '422':
-          description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages (`pdf_too_complex`). Session consumed, objects deleted.
+          description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`). Session consumed, objects deleted.
           content:
             application/json:
               schema:
@@ -1339,6 +1426,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     post:
@@ -1377,6 +1468,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/shelves:
@@ -1476,6 +1571,10 @@ paths:
                   message: Anda sudah punya rak dengan nama ini.
                   details:
                     field: name
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/shelves/{shelfId}:
@@ -1545,6 +1644,10 @@ paths:
           $ref: '#/components/responses/NotFound'
         '409':
           $ref: '#/components/responses/Conflict'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
@@ -1906,6 +2009,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/bookmarks/{bookmarkId}:
@@ -1961,6 +2068,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
@@ -2015,6 +2126,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           description: Validation failed (page range, colour, rects incl. off-page rects).
           content:
@@ -2079,6 +2194,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
     delete:
@@ -2149,6 +2268,10 @@ paths:
               examples:
                 duplicate:
                   $ref: '#/components/examples/ErrorNoteDuplicate'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           description: Validation failed (length, page, visibility rules, unsafe content).
           content:
@@ -2213,6 +2336,10 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           description: Validation failed (length, page, visibility rules, unsafe content).
           content:
@@ -2539,7 +2666,7 @@ components:
         status:
           $ref: '#/components/schemas/ReadingStatus'
         client_updated_at:
-          description: Client clock of the write that produced this state (last-write-wins key).
+          description: Client clock of the write that produced this state (last-write-wins key), or the server time if that clock was more than 1 minute ahead.
           type:
             - string
             - 'null'
@@ -2738,6 +2865,10 @@ components:
             - number
             - 'null'
           minimum: 0
+          description: |
+            Only for a book in a series: a number for a book without one (and without a `series` in the
+            same request) → `422 validation_failed`, field `series_index`. If the request removes the
+            series, `series_index` is cleared whatever is sent.
         isbn:
           type: string
           pattern: ^$|^[0-9]{9}[0-9Xx]$|^[0-9]{13}$
@@ -2858,7 +2989,10 @@ components:
       properties:
         query:
           type: object
-          description: The effective query sent to the providers.
+          description: |
+            The search that was made. If `isbn` is not `null`, only the ISBN was searched; `title` and
+            `author` are then the values that would have been used without it. If `isbn` is `null`,
+            `title` and `author` were searched.
           required:
             - isbn
             - title
@@ -3048,8 +3182,8 @@ components:
         Outcome of the cover object of the upload session (cover problems never fail the upload):
         * `ok` — cover stored; `book.cover_url` is set.
         * `missing` — no cover was requested, or it was requested but never PUT; `cover_url: null`.
-        * `invalid` — cover object > 2 MB or does not start with the JPEG magic bytes `FF D8 FF`;
-          it was deleted and the book was created with `cover_url: null`.
+        * `invalid` — cover object > 2 MB, not an intact JPEG, or more than 1.5 million pixels
+          (width × height); it was deleted and the book was created with `cover_url: null`.
 
         For `skipped_duplicate` the value describes the uploaded cover (which is discarded either way);
         the existing book's cover is unchanged.
@@ -3127,6 +3261,9 @@ components:
         * **Last-write-wins:** the write is applied only if `client_updated_at` is strictly newer than
           the stored `client_updated_at`; otherwise nothing changes and the stored state is returned with
           `applied: false`.
+        * **Clock ahead:** a `client_updated_at` more than 1 minute ahead of the server clock is replaced by
+          the server time, so that a device with a wrong clock cannot block the others. Up to 1 minute
+          ahead it is used as sent. The rule above then compares the resulting time.
         * **Status:** if `status` is sent, it is stored as-is (manual choice, e.g. from the detail page).
           If omitted (position-only sync from the reader) the server derives it from the new percentage:
           `finished` when `percentage ≥ 99`, else `reading` when `percentage > 0`, else `unread` — except
@@ -3836,6 +3973,14 @@ components:
           details:
             fields:
               current_password: password saat ini salah
+    ErrorPasswordChangeLocked:
+      summary: Password change locked after 5 wrong current passwords
+      value:
+        error:
+          code: rate_limited
+          message: Password saat ini terlalu sering salah. Coba lagi dalam 15 menit.
+          details:
+            retry_after_seconds: 900
     UserPageAll:
       summary: All users
       value:
@@ -4191,6 +4336,15 @@ components:
         error:
           code: missing_query
           message: Isi ISBN yang valid atau judul buku untuk mencari info.
+    ErrorEnrichValidationFailed:
+      summary: A query parameter is too long
+      value:
+        error:
+          code: validation_failed
+          message: Beberapa field tidak valid.
+          details:
+            fields:
+              isbn: maksimal 17 karakter
     ErrorEnrichUpstream:
       summary: Every active provider failed
       value:
@@ -5005,6 +5159,28 @@ components:
             error:
               code: bad_request
               message: Permintaan tidak valid.
+    PayloadTooLarge:
+      description: Request body exceeds the limit. `details.max_bytes` gives the limit.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: payload_too_large
+              message: Data yang dikirim terlalu besar.
+              details:
+                max_bytes: 16384
+    UnsupportedMediaType:
+      description: Wrong `Content-Type` for this operation.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: unsupported_media_type
+              message: Tipe konten tidak didukung.
     ValidationFailed:
       description: Request was well-formed but failed validation. `details.fields` maps field → message.
       content:
@@ -5062,31 +5238,10 @@ components:
             error:
               code: not_found
               message: Data tidak ditemukan.
-    PayloadTooLarge:
-      description: Request body (or declared upload size) exceeds the limit. `details.max_bytes` gives the limit.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: payload_too_large
-              message: Ukuran file melebihi batas 2 MB.
-              details:
-                max_bytes: 2097152
-    UnsupportedMediaType:
-      description: Wrong `Content-Type` for this operation.
-      content:
-        application/json:
-          schema:
-            $ref: '#/components/schemas/Error'
-          example:
-            error:
-              code: unsupported_media_type
-              message: Tipe konten tidak didukung.
     RateLimited:
       description: |
-        Too many requests. Login: 5 failed attempts per IP → locked 15 minutes.
+        Too many requests. Login: 5 failed attempts per IP (IPv6: per /64) → locked 15 minutes.
+        Password change: 5 wrong current passwords per user → locked 15 minutes.
         Uploads & import: 30 requests/minute per user. `Retry-After` gives the wait in seconds.
       headers:
         Retry-After:

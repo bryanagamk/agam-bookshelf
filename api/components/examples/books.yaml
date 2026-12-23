@@ -332,6 +332,16 @@ ErrorEnrichMissingQuery:
       code: missing_query
       message: Isi ISBN yang valid atau judul buku untuk mencari info.
 
+ErrorEnrichValidationFailed:
+  summary: A query parameter is too long
+  value:
+    error:
+      code: validation_failed
+      message: Beberapa field tidak valid.
+      details:
+        fields:
+          isbn: maksimal 17 karakter
+
 ErrorEnrichUpstream:
   summary: Every active provider failed
   value:
