@@ -312,7 +312,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-013 · Autentikasi backend
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** L · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
+| **Track** | BE-1 · **Estimasi** L · **Depends on** AB-003, AB-004 · **Status** `In Review` |
 | **Deskripsi** | Implementasi asli interface dari AB-004: argon2id, `POST /api/auth/login`, `POST /api/auth/logout`, `GET /api/auth/me`, `PATCH /api/auth/me/password`, session opaque di tabel `sessions` (**7 hari sliding**), bootstrap admin, rate limit login per IP (**5× gagal → kunci 15 menit**), helper Basic Auth untuk OPDS, job pembersihan session kedaluwarsa. |
 | **DoD** | • Cookie `HttpOnly`, `Secure` (prod), `SameSite=Lax`.<br>• Bootstrap admin hanya terjadi sekali; password tidak pernah masuk log.<br>• 5× login gagal → 429 selama 15 menit (test dengan jam palsu).<br>• Session tidak aktif > 7 hari ditolak; session aktif diperpanjang.<br>• Ganti password me-revoke semua session lain. |
 
@@ -354,7 +354,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-019 · API progres baca
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-003, AB-004 · **Status** `In Progress` |
 | **Deskripsi** | `GET`/`PUT /api/books/{id}/progress` (`page`, `percentage`, `status`, `client_updated_at`), plus `POST` yang kompatibel dengan `sendBeacon`. Last-write-wins; status otomatis `reading` (> 0%) / `finished` (≥ 99%) kecuali di-set manual. |
 | **DoD** | • Update dengan timestamp lebih lama tidak menimpa yang lebih baru (test multi-device).<br>• Validasi `page` ≤ `page_count` dan rentang `percentage`. |
 
@@ -393,14 +393,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-024 · UI login & proteksi route
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-010 · **Status** `In Review` |
 | **Deskripsi** | Halaman login, auth context (`/api/auth/me`), guard route (kembali ke halaman asal setelah login), guard admin, logout, halaman **profil** (ubah display name & ganti password). |
 | **DoD** | • Pesan error untuk kredensial salah dan rate limit.<br>• Menu admin tersembunyi untuk reader. |
 
 #### AB-025 · UI katalog & pencarian
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `To Do` |
+| **Track** | FE-1 · **Estimasi** M · **Depends on** AB-010 · **Status** `In Progress` |
 | **Deskripsi** | Grid/list (awalnya grid, pilihan tersimpan), sorting, search debounce 300 ms tersinkron ke URL, filter penulis/tag/seri, infinite scroll, badge progres, bagian "Lanjutkan membaca". |
 | **DoD** | • State pencarian bertahan saat refresh.<br>• Cover memakai lazy-load dan placeholder.<br>• Empty state dan error state tersedia. |
 
@@ -538,19 +538,19 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-042 | Design system shadcn/ui | FE-1 | 1 | M | 010, 011 | Done |
 | AB-043 | Penyesuaian kontrak & fondasi Wave 2 | BE-1 | 2 | S | 003, 007, 009 | Done |
 | AB-012 | Litestream & uji restore | OPS | 2 | S | 008 | In Progress |
-| AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | In Progress |
+| AB-013 | Autentikasi backend | BE-1 | 2 | L | 003, 004 | In Review |
 | AB-014 | API manajemen user | BE-1 | 2 | S | 013 | To Do |
 | AB-015 | API CRUD buku & metadata | BE-2 | 2 | M | 003, 004, 005, 007 | To Do |
 | AB-016 | API upload PDF (presigned) | BE-2 | 2 | L | 005, 006, 015 | To Do |
 | AB-017 | API katalog & FTS5 | BE-2 | 2 | M | 003, 004 | In Progress |
 | AB-018 | Download & akses cover | BE-2 | 2 | S | 005, 015 | To Do |
-| AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | To Do |
+| AB-019 | API progres baca | BE-1 | 2 | S | 003, 004 | In Progress |
 | AB-020 | API shelves | OPS | 2 | S | 003, 004 | To Do |
 | AB-021 | API bookmark, highlight & notes | BE-1 | 2 | M | 003, 004 | To Do |
 | AB-022 | API anotasi publik & moderasi | BE-1 | 2 | S | 021 | To Do |
 | AB-023 | API pencarian, export & import anotasi | BE-1 | 2 | M | 009, 021 | To Do |
-| AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Progress |
-| AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | To Do |
+| AB-024 | UI login & proteksi route | FE-1 | 2 | S | 010 | In Review |
+| AB-025 | UI katalog & pencarian | FE-1 | 2 | M | 010 | In Progress |
 | AB-026 | UI detail buku | FE-1 | 2 | S | 010 | To Do |
 | AB-027 | UI upload PDF + cover client | FE-1 | 2 | M | 010 | To Do |
 | AB-028 | UI edit metadata + Fetch Info | FE-1 | 2 | M | 010 | To Do |
@@ -658,3 +658,16 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-015, AB-039 (dari AB-043) | Key Google Books yang salah hanya terlihat sebagai `google_books: status 400` di `Result.Warnings`: AB-015 wajib mencatatnya ke log. AB-039 mengisi `GOOGLE_BOOKS_API_KEY` di Railway. |
 | AB-012 (dari review AB-043) | `go test -run` pada langkah "memory and time limits" di `ci.yml` tetap hijau bila salah satu test diganti nama: periksa bahwa kedua test benar-benar lulus (`--- PASS:`). |
 | AB-015 (dari review AB-043) | Schema menyebut `query` pada respons `enrichBook` sebagai query yang dikirim ke provider, padahal bila ISBN valid, `title`/`author` tetap terisi walau tidak dicari: usulkan perjelasan teks kontrak ke koordinator. |
+| AB-015 (dari AB-024) | `TestHostileJSON/items` di `internal/enrich` memakai batas waktu 3 detik dan pernah gagal (3,6 detik) saat mesin sibuk: pisahkan batas waktunya dari `-race` dan beban mesin seperti pada test import AB-043, jangan sekadar dinaikkan. |
+| AB-031 (dari AB-024) | Reader, termasuk `/dev/reader`, sekarang menunggu `getMe`: jalankan dengan `dev:mock` atau server Go. |
+| AB-025, AB-026, AB-029, AB-030, AB-035 (dari AB-024) | Di dalam `RequireUser`, `useCurrentUser().data` sudah terisi. Halaman admin cukup dipasang di `adminRoutes`. `PasswordField` bisa dipakai ulang di AB-029. |
+| AB-014 (dari AB-013) | Pakai ulang `HashPassword`, `defaultDisplayName`, `validEmail`, `normalizeEmail`, dan `httpx.DecodeJSON`. Reset password menghapus session user di transaksi yang sama. `PATCH /api/auth/me` (`updateMe`) belum ada dan dikerjakan di sini. |
+| AB-036 (dari AB-013) | Pasang `d.Auth.BasicAuth`. E-reader yang terus memakai password lama ikut mengunci login web dari IP yang sama. |
+| AB-037 (dari AB-013) | Cek `Origin` belum ada, termasuk di login; sekarang hanya `SameSite=Lax` dan syarat `application/json`. Tebakan `current_password` lewat session curian belum dibatasi, dan kontraknya tidak punya 429. |
+| AB-039 (dari AB-013) | Pastikan entri paling kanan `X-Forwarded-For` di Railway adalah IP klien. Bila itu alamat proxy, 5 login gagal mengunci semua user. |
+| AB-037 (dari review AB-013) | Antrean hash password bisa dipenuhi dari banyak alamat IPv6 (300 koneksi yang berganti blok /64 menunda login lain 10 detik): batasi jumlah penunggu dan tolak cepat, atau catat sebagai risiko yang diterima. |
+| AB-015 (dari AB-017) | Pakai `catalog.Books` dan `catalog.CoverURL` untuk kartu buku. `updated_at` wajib diperbarui setiap edit karena cursor relevansi bergantung padanya. `book_authors` tidak punya kolom urutan: hapus semua lalu insert sesuai urutan tampil. `cover_key` baru untuk tiap cover. |
+| AB-020 (dari AB-017) | `catalog.ServeBooks(w, r, d, shelfID)` sudah melayani `listShelfBooks`; periksa hak akses shelf sebelum memanggilnya. |
+| AB-036 (dari AB-017) | `catalog.List` bisa dipakai untuk feed OPDS. |
+| AB-025 (dari AB-017) | Beri debounce pada pencarian. Bila menerima 400 karena cursor, mulai lagi dari halaman pertama. |
+| AB-039 (dari AB-017) | `mmap_size` 64 MB pada koneksi baca mempercepat pencarian paralel, tetapi menaikkan RSS sekitar 30 MB (halaman file). Periksa cara Railway menghitung memori itu, lalu ukur p95 dan putuskan. |
