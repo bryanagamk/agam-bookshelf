@@ -14,6 +14,7 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
+	"github.com/bryanagamk/agam-bookshelf/internal/textline"
 )
 
 // coverCacheControl lets the browser reuse the redirect to a cover for a shorter
@@ -142,7 +143,7 @@ func safeFilename(title string) string {
 	}
 	// Leading dots hide a file on Unix, trailing ones are dropped by Windows.
 	s = strings.Trim(s, ". \u200c\u200d")
-	if !strings.ContainsFunc(s, visible) {
+	if !strings.ContainsFunc(s, textline.Visible) {
 		return ""
 	}
 	if reservedName.MatchString(s) {
