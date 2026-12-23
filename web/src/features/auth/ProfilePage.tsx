@@ -79,16 +79,22 @@ function FormError({ children }: { children: string | false }) {
 }
 
 /** Request `getMe` yang masih berjalan tidak boleh menimpa hasil perubahan ini. */
-function useSetUser() {
+function useSetUser({ id }: User) {
   const queryClient = useQueryClient()
   return async (update: (user: User) => User) => {
+    const checking = queryClient.isFetching(currentUserQuery) > 0
     await queryClient.cancelQueries(currentUserQuery)
-    queryClient.setQueryData(currentUserQuery.queryKey, (old) => old && update(old))
+    const old = queryClient.getQueryData(currentUserQuery.queryKey)
+    const next = old && update(old)
+    const sameUser = old?.id === id && next?.id === id
+    if (sameUser) queryClient.setQueryData(currentUserQuery.queryKey, next)
+    // Pengecekan identitas yang dibatalkan di atas tetap harus terjadi.
+    if (checking || !sameUser) await queryClient.invalidateQueries(currentUserQuery)
   }
 }
 
 function NameForm({ user }: { user: User }) {
-  const setUser = useSetUser()
+  const setUser = useSetUser(user)
   const [draft, setDraft] = useState<string | null>(null)
   const value = draft ?? user.display_name
   const name = value.trim()
@@ -148,7 +154,7 @@ interface PasswordErrors {
 }
 
 function PasswordForm({ user }: { user: User }) {
-  const setUser = useSetUser()
+  const setUser = useSetUser(user)
   const form = useRef<HTMLFormElement>(null)
   const [errors, setErrors] = useState<PasswordErrors>({})
 
@@ -207,7 +213,7 @@ function PasswordForm({ user }: { user: User }) {
         label="Kata sandi baru"
         name="new_password"
         autoComplete="new-password"
-        hint={`Minimal ${PASSWORD_MIN} karakter.`}
+        hint={errors.new_password ? undefined : `Minimal ${PASSWORD_MIN} karakter.`}
         error={errors.new_password}
       />
       <FormError>

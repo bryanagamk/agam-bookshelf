@@ -44,6 +44,12 @@ useQuery({
 401 dengan `code: unauthorized` otomatis mengarah ke `/login?next=…`. 401 lain (mis.
 `invalid_credentials`) tidak, begitu juga 401 dari request yang dimulai sebelum login terakhir.
 
+Cookie sesi dipakai bersama semua tab, jadi `connectSession` menjaga satu user per tab tanpa kode
+tambahan di halaman: bila akun berganti di tab lain, cache dibuang dan halaman dipasang ulang untuk
+user yang baru; request yang mengubah data dari tab usang dan respons milik sesi sebelumnya ditolak
+dengan `code: session_changed`. Ini hanya berlaku untuk panggilan lewat `api`; `sendBeacon` atau
+`fetch` langsung harus memanggil `confirmSession` sendiri.
+
 Semua route di dalam `RequireUser` (lihat `src/app/routes.tsx`) baru tampil setelah user diketahui,
 jadi `useCurrentUser().data` sudah terisi di sana. Halaman admin dibungkus `RequireAdmin`; keduanya
 ada di `src/features/auth/guards.tsx`.

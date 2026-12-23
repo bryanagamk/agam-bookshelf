@@ -13,7 +13,8 @@ import { useCurrentUser } from './current-user'
  */
 export function RequireUser({ fullScreen = false }: { fullScreen?: boolean }) {
   const { data: user, error, isFetching, refetch } = useCurrentUser()
-  if (user) return <Outlet />
+  // Berganti user memasang ulang halamannya: isian dan data yang tampil milik user sebelumnya.
+  if (user) return <Outlet key={user.id} />
 
   const failed = error && !(error instanceof ApiError && error.code === 'unauthorized')
   const content = failed ? (

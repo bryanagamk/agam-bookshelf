@@ -100,7 +100,7 @@ describe('session in <App />', () => {
     server.use(http.get('*/api/auth/me', UNAUTHORIZED))
     await act(async () => {
       answer()
-      expect((await late).response.status).toBe(401)
+      await expect(late).rejects.toMatchObject({ code: 'session_changed' })
       await delay(200)
     })
     expect(here()).toBe('/')
@@ -147,5 +147,149 @@ describe('session in <App />', () => {
       expect(screen.getAllByRole('alert').some((el) => /Belum keluar/.test(el.textContent))).toBe(true),
     )
     expect(here()).toBe('/shelves')
+  })
+})
+
+describe('account switched outside this tab', () => {
+  const user = (name: string) => example('getMe', 200, name)
+  /** Server dengan satu cookie, dipakai bersama semua tab. */
+  function sharedCookie(initial: string) {
+    const state = { user: initial, writes: [] as string[], slow: 0 }
+    server.use(
+      http.get('*/api/auth/me', async () => {
+        await delay(state.slow)
+        return state.user ? HttpResponse.json(user(state.user)) : UNAUTHORIZED()
+      }),
+      http.patch('*/api/auth/me', async ({ request }) => {
+        state.writes.push(state.user)
+        return HttpResponse.json({ ...user(state.user), ...((await request.json()) as object) })
+      }),
+    )
+    /** Tab lain masuk (atau keluar, dengan ''). Tab yang dibekukan tidak menerima siarannya. */
+    function switchTo(next: string, { frozen = false } = {}) {
+      state.user = next
+      const id = next ? String(user(next).id) : ''
+      localStorage.setItem('agam.session', id)
+      if (!frozen)
+        window.dispatchEvent(new StorageEvent('storage', { key: 'agam.session', newValue: id }))
+    }
+    return { state, switchTo }
+  }
+  const account = (name: string) =>
+    screen.findByRole('button', { name: `Akun ${name}` }, { timeout: 5000 })
+  const becomeVisible = () => act(() => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+
+  it('does not write to the new account from a tab that slept through the switch', async () => {
+    const { state, switchTo } = sharedCookie('admin')
+    await renderApp('/profile')
+    await account('Admin')
+    switchTo('budi', { frozen: true })
+    await userEvent.type(screen.getByLabelText('Nama tampilan'), ' Baru{Enter}')
+    await account('Budi')
+    expect(state.writes).toEqual([])
+    // Isian milik admin tidak terbawa ke formulir Budi.
+    expect(screen.getByLabelText<HTMLInputElement>('Nama tampilan').value).toBe('Budi')
+    await userEvent.type(screen.getByLabelText('Nama tampilan'), ' Baru{Enter}')
+    await account('Budi Baru')
+    expect(state.writes).toEqual(['budi'])
+  })
+
+  it('checks the account again before a write when the tab becomes visible', async () => {
+    const { state } = sharedCookie('admin')
+    await renderApp('/profile')
+    await account('Admin')
+    const name = screen.getByLabelText('Nama tampilan')
+    await userEvent.type(name, ' Baru')
+    state.user = 'budi' // di luar aplikasi: penandanya tidak ikut berubah
+    state.slow = 300
+    await becomeVisible()
+    await userEvent.type(name, '{Enter}')
+    await account('Budi')
+    expect(state.writes).toEqual([])
+  })
+
+  it('asks the server before a write when the browser blocks storage', async () => {
+    const { state } = sharedCookie('admin')
+    await renderApp('/profile')
+    await account('Admin')
+    localStorage.removeItem('agam.session')
+    state.user = 'budi'
+    await userEvent.type(screen.getByLabelText('Nama tampilan'), ' Baru{Enter}')
+    await account('Budi')
+    expect(state.writes).toEqual([])
+  })
+
+  it('drops everything cached for the previous user', async () => {
+    const { switchTo } = sharedCookie('admin')
+    await renderApp('/admin/users')
+    await heading('Pengguna')
+    await act(async () => switchTo('budi'))
+    await account('Budi')
+    expect(await screen.findByRole('heading', { name: 'Khusus admin' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Unggah buku' })).toBeNull()
+  })
+
+  it('ignores a slow answer for the previous user after someone else logs in', async () => {
+    const { state } = sharedCookie('admin')
+    let answer!: () => void
+    const held = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.patch('*/api/auth/me', async () => {
+        await held
+        return HttpResponse.json({ ...user('admin'), display_name: 'Admin Baru' })
+      }),
+      http.post('*/api/auth/logout', () => {
+        state.user = ''
+        return new HttpResponse(null, { status: 204 })
+      }),
+      http.post('*/api/auth/login', () => {
+        state.user = 'budi'
+        return HttpResponse.json(example('login', 200, 'budi'))
+      }),
+    )
+    await renderApp('/profile')
+    const menu = await account('Admin')
+    await userEvent.type(screen.getByLabelText('Nama tampilan'), ' Baru{Enter}')
+    await userEvent.click(menu)
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Keluar' }))
+    await heading('Masuk')
+    await logIn()
+    await account('Budi')
+    await act(async () => {
+      answer()
+      await delay(200)
+    })
+    expect(await account('Budi')).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'Unggah buku' })).toBeNull()
+  })
+
+  it('leaves the page when another tab logs out', async () => {
+    const { switchTo } = sharedCookie('budi')
+    await renderApp('/shelves')
+    await account('Budi')
+    await act(async () => switchTo(''))
+    await heading('Masuk')
+    expect(here()).toBe('/login?next=%2Fshelves')
+  })
+
+  it('leaves the page when a sleeping tab becomes visible after a logout elsewhere', async () => {
+    const { switchTo } = sharedCookie('budi')
+    await renderApp('/shelves')
+    await account('Budi')
+    switchTo('', { frozen: true })
+    await becomeVisible()
+    await heading('Masuk')
+  })
+
+  it('tells other tabs about its own login and logout', async () => {
+    await renderApp('/shelves')
+    await userEvent.click(await account('Budi'))
+    expect(localStorage.getItem('agam.session')).toBe('2')
+    await userEvent.click(await screen.findByRole('menuitem', { name: 'Keluar' }))
+    await heading('Masuk')
+    expect(localStorage.getItem('agam.session')).toBe('')
+    await logIn()
+    await heading('Katalog')
+    expect(localStorage.getItem('agam.session')).toBe('2')
   })
 })

@@ -3,12 +3,12 @@ import { useCallback, useEffect, useRef, useState, type SubmitEvent } from 'reac
 import { useLocation, useNavigate } from 'react-router'
 import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
-import { returnPath, startSession, type LoginState } from '@/app/session'
+import { returnPath, type LoginState } from '@/app/session'
 import { PasswordField } from '@/components/PasswordField'
 import { TextField } from '@/components/TextField'
 import { Button } from '@/components/ui/button'
 import { usePageTitle } from '@/lib/use-page-title'
-import type { User } from './current-user'
+import { startSession, type User } from './current-user'
 import { resetPasswordSuggestion } from './password-suggestion'
 import { formatCountdown, useCountdown } from './use-countdown'
 
@@ -119,7 +119,6 @@ export function Component() {
             label="Kata sandi"
             name="password"
             autoComplete="current-password"
-            maxLength={128}
             error={fieldErrors.password}
           />
           <LoginError error={login.error} lockedUntil={locked ? lock.until : 0} />

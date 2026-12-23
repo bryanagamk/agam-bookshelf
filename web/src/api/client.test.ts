@@ -72,6 +72,23 @@ describe('API client', () => {
     expect(error).toMatchObject({ code: 'rate_limited', retryAfterSeconds: 900 })
   })
 
+  it.each(['-5', '0', 'abc', '99999999999999', 'Wed, 23 Dec 2026 10:00:00 GMT'])(
+    'ignores an unusable Retry-After (%s)',
+    async (value) => {
+      server.use(
+        http.post('*/api/auth/login', () =>
+          HttpResponse.json(
+            { error: { code: 'rate_limited', message: 'x' } },
+            { status: 429, headers: { 'Retry-After': value } },
+          ),
+        ),
+      )
+      const error = await failure(unwrap(api.POST('/api/auth/login', { body: credentials })))
+      expect(error.code).toBe('rate_limited')
+      expect(error.retryAfterSeconds).toBeUndefined()
+    },
+  )
+
   it('handles error bodies that are not our envelope', async () => {
     server.use(
       http.get('*/api/auth/me', () => HttpResponse.html('<h1>Bad gateway</h1>', { status: 502 })),

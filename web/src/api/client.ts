@@ -4,14 +4,30 @@ import type { paths } from './schema'
 
 let onUnauthorized: (() => void) | null = null
 
-/** Bertambah setiap login, supaya 401 dari request yang lebih lama bisa dikenali. */
+/** Bertambah setiap kali user di tab ini berganti, supaya sisa request user sebelumnya dikenali. */
 let session = 0
 const startedIn = new WeakMap<Request, number>()
+let confirmSession: (() => Promise<boolean>) | null = null
 
-/** Panggil setelah login berhasil: 401 dari request yang dimulai sebelumnya tidak berlaku lagi. */
-export function markLoggedIn(): void {
+/** Setelah ini, respons dari request yang sudah berjalan ditolak dengan `session_changed`. */
+export function beginSession(): void {
   session += 1
 }
+
+/** Dijalankan sebelum setiap request yang mengubah data; `false` membatalkannya. */
+export function setSessionCheck(check: () => Promise<boolean>): () => void {
+  confirmSession = check
+  return () => {
+    if (confirmSession === check) confirmSession = null
+  }
+}
+
+const sessionChanged = () =>
+  new ApiError({
+    status: 401,
+    code: 'session_changed',
+    message: 'Akun di browser ini sudah berganti, jadi permintaan ini dibatalkan.',
+  })
 
 /** Didaftarkan sekali oleh app (lihat `app/session.ts`). Mengembalikan fungsi untuk melepasnya. */
 export function setUnauthorizedHandler(handler: () => void): () => void {
@@ -21,19 +37,29 @@ export function setUnauthorizedHandler(handler: () => void): () => void {
   }
 }
 
+const LOGIN = '/api/auth/login'
+
 const errorMiddleware: Middleware = {
-  onRequest({ request }) {
+  async onRequest({ request, schemaPath }) {
     startedIn.set(request, session)
+    // Cookie dipakai bersama semua tab: tanpa ini, tab yang usang menulis ke akun orang lain.
+    if (request.method === 'GET' || schemaPath === LOGIN) return
+    const confirmed = confirmSession === null || (await confirmSession())
+    if (!confirmed || startedIn.get(request) !== session) throw sessionChanged()
   },
-  async onResponse({ request, response }) {
-    if (response.status !== 401) return
-    // Hanya session yang hilang/kedaluwarsa. Login salah juga 401, tetapi `invalid_credentials`.
-    const body: unknown = await response
-      .clone()
-      .json()
-      .catch(() => null)
-    if (!isErrorEnvelope(body) || body.error.code !== 'unauthorized') return
-    if (startedIn.get(request) === session) onUnauthorized?.()
+  async onResponse({ request, response, schemaPath }) {
+    // Login justru memulai sesi baru, jadi jawabannya selalu berlaku.
+    if (schemaPath === LOGIN) return
+    // Hanya session yang hilang/kedaluwarsa; 401 lain punya kode sendiri.
+    const body: unknown =
+      response.status === 401
+        ? await response
+            .clone()
+            .json()
+            .catch(() => null)
+        : null
+    if (startedIn.get(request) !== session) throw sessionChanged()
+    if (isErrorEnvelope(body) && body.error.code === 'unauthorized') onUnauthorized?.()
   },
   onError({ error }) {
     // Pembatalan (unmount, query diganti) bukan kegagalan jaringan.
