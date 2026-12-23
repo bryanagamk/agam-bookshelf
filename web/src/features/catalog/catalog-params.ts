@@ -17,6 +17,8 @@ export interface CatalogParams extends Partial<Record<FilterName, string>> {
 
 /** Batas dari api/components/parameters.yaml; yang lebih panjang ditolak server dengan 422. */
 export const Q_MAX = 200
+/** Juga dari kontrak, dalam karakter. Nama sepanjang ini tidak ada, jadi filternya diabaikan. */
+const FILTER_MAX: Record<FilterName, number> = { tag: 50, author: 200, series: 200 }
 const SORTS: readonly string[] = ['relevance', 'newest', 'title', 'last_read'] satisfies BookSort[]
 
 /** Halaman lain boleh menautkan ke `/?author=…`, `/?tag=…`, atau `/?series=…`. */
@@ -26,7 +28,7 @@ export function readParams(search: URLSearchParams): CatalogParams {
   if (q) params.q = q
   for (const name of FILTERS) {
     const value = search.get(name)
-    if (value) params[name] = value
+    if (value && [...value].length <= FILTER_MAX[name]) params[name] = value
   }
   const sort = search.get('sort')
   if (sort && SORTS.includes(sort) && (sort !== 'relevance' || q)) params.sort = sort as BookSort

@@ -76,6 +76,8 @@ async function askServer(client: QueryClient): Promise<void> {
   try {
     await Promise.race([client.fetchQuery({ ...currentUserQuery, staleTime: 0 }), timeout])
   } catch (error) {
+    // Request yang macet tidak boleh ditunggu lagi oleh percobaan berikutnya.
+    void client.cancelQueries({ queryKey })
     throw error instanceof ApiError ? error : networkError()
   } finally {
     clearTimeout(timer)
