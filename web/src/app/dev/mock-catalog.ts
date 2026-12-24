@@ -440,6 +440,7 @@ export function catalogHandlers(isAdmin: () => boolean) {
         bookmark_count: counts.bookmarks,
         highlight_count: counts.highlights,
         note_count: counts.notes,
+        review_count: item.progress ? 2 : 0,
         affected_user_count: item.progress ? 2 : 0,
         shelf_count: item.progress ? 1 : 0,
       })

@@ -1,0 +1,118 @@
+# Owner: BE-1 (AB-046).
+#
+# Reviews are readable by every user. Readers and contributors write at most one per book;
+# admins write none, but may delete those of others (moderation).
+
+book-reviews:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: listBookReviews
+    tags: [Reviews]
+    summary: List the reviews of a book, newest first
+    description: |
+      Sorted by the time of the first save: a changed review keeps its place. Every page also has the
+      summary of all reviews and the current user's own review, wherever that is in the list.
+    parameters:
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: A page of reviews.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/reviews.yaml#/ReviewPage
+            examples:
+              cleanArchitecture:
+                $ref: ../components/examples/reviews.yaml#/ReviewPageCleanArchitecture
+              none:
+                $ref: ../components/examples/reviews.yaml#/ReviewPageEmpty
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+my-book-review:
+  parameters:
+    - $ref: ../components/parameters.yaml#/BookId
+  put:
+    operationId: saveMyReview
+    tags: [Reviews]
+    summary: Create or replace my review of a book (readers and contributors)
+    description: |
+      One review per user and book. It replaces all of an existing review: without `comment`, the
+      comment is removed. Admins get `403 forbidden`.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/reviews.yaml#/ReviewSave
+          example:
+            rating: 4
+            comment: Padat, tetapi contohnya jelas.
+    responses:
+      '200':
+        description: The review that was there is replaced.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/reviews.yaml#/Review
+            examples:
+              budi:
+                $ref: ../components/examples/reviews.yaml#/ReviewBudi
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/reviews.yaml#/Review
+            examples:
+              budi:
+                $ref: ../components/examples/reviews.yaml#/ReviewBudi
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+review:
+  parameters:
+    - name: reviewId
+      in: path
+      required: true
+      description: Review id.
+      schema:
+        $ref: ../components/schemas/common.yaml#/Id
+      example: 1
+  delete:
+    operationId: deleteReview
+    tags: [Reviews]
+    summary: Delete my review (or moderate one as admin)
+    description: |
+      Owners can always delete. Admins may also delete the review of another user (moderation,
+      recorded in the audit log). Others get `403`.
+    x-moderation: admin may delete the reviews of other users
+    responses:
+      '204':
+        description: Deleted.
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound

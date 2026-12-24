@@ -78,6 +78,7 @@ beforeEach(() => {
       return HttpResponse.json({
         book_count: ids.length,
         annotation_count: 7,
+        review_count: 3,
         affected_user_count: 2,
         shelf_count: 1,
       })
@@ -154,7 +155,7 @@ it('deletes the selected books only after the impact and the typed number', asyn
   await click('checkbox', 'Pilih Botani')
   await click('button', 'Hapus…')
   const dialog = within(await screen.findByRole('alertdialog', { name: 'Hapus 2 buku?' }))
-  await dialog.findByText(/7 bookmark, highlight, dan catatan.*2 orang.*1 rak/)
+  await dialog.findByText(/7 bookmark, highlight, dan catatan; 3 ulasan;.*2 orang.*1 rak/)
   const confirm = dialog.getByRole<HTMLButtonElement>('button', { name: 'Hapus 2 buku' })
   const field = dialog.getByRole('textbox')
   await userEvent.type(field, 'hapus 3')

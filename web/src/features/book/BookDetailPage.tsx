@@ -15,6 +15,7 @@ import { BookAnnotations } from '@/features/annotations-page/BookAnnotations'
 import { bookAnnotationsPath } from '@/features/annotations-page/params'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { canUpload } from '@/features/auth/roles'
+import { BookReviews } from '@/features/reviews/BookReviews'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
 import { openedFrom, originOf } from '@/lib/came-from-app'
@@ -134,6 +135,7 @@ function Detail({ book }: { book: BookDetail }) {
           <BookAnnotations book={book} />
         </div>
       </div>
+      <BookReviews bookId={book.id} className={LAYOUT} />
     </article>
   )
 }

@@ -153,6 +153,7 @@ func (h *handlers) deleteMany(w http.ResponseWriter, r *http.Request) {
 type ManyImpact struct {
 	BookCount         int64 `json:"book_count"`
 	AnnotationCount   int64 `json:"annotation_count"`
+	ReviewCount       int64 `json:"review_count"`
 	AffectedUserCount int64 `json:"affected_user_count"`
 	ShelfCount        int64 `json:"shelf_count"`
 }
@@ -172,10 +173,12 @@ func (h *handlers) deleteManyImpact(w http.ResponseWriter, r *http.Request) {
 		SELECT (SELECT count(*) FROM books WHERE id IN ids),
 			(SELECT count(*) FROM bookmarks WHERE book_id IN ids) + (SELECT count(*) FROM highlights WHERE book_id IN ids) +
 				(SELECT count(*) FROM notes WHERE book_id IN ids),
+			(SELECT count(*) FROM reviews WHERE book_id IN ids),
 			(SELECT count(*) FROM (SELECT user_id FROM bookmarks WHERE book_id IN ids UNION SELECT user_id FROM highlights WHERE book_id IN ids
-				UNION SELECT user_id FROM notes WHERE book_id IN ids UNION SELECT user_id FROM reading_progress WHERE book_id IN ids)),
+				UNION SELECT user_id FROM notes WHERE book_id IN ids UNION SELECT user_id FROM reading_progress WHERE book_id IN ids
+				UNION SELECT user_id FROM reviews WHERE book_id IN ids)),
 			(SELECT count(DISTINCT shelf_id) FROM shelf_books WHERE book_id IN ids)`, ids).
-		Scan(&i.BookCount, &i.AnnotationCount, &i.AffectedUserCount, &i.ShelfCount)
+		Scan(&i.BookCount, &i.AnnotationCount, &i.ReviewCount, &i.AffectedUserCount, &i.ShelfCount)
 	if err != nil {
 		h.writeError(w, r, err)
 		return

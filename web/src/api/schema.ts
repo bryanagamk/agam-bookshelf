@@ -162,8 +162,8 @@ export interface paths {
         post?: never;
         /**
          * Delete a user and all their data (admin)
-         * @description Permanently deletes the user with sessions, progress, shelves, bookmarks, highlights and
-         *     notes — **including public annotations** (PRD D20). Deleting the last admin → `409 last_admin`.
+         * @description Permanently deletes the user with sessions, progress, shelves, reviews, bookmarks, highlights
+         *     and notes — **including public annotations** (PRD D20). Deleting the last admin → `409 last_admin`.
          */
         delete: operations["deleteUser"];
         options?: never;
@@ -1172,6 +1172,87 @@ export interface paths {
         patch: operations["updateNote"];
         trace?: never;
     };
+    "/api/books/{bookId}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Book id (`books.id`).
+                 * @example 1
+                 */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the reviews of a book, newest first
+         * @description Sorted by the time of the first save: a changed review keeps its place. Every page also has the
+         *     summary of all reviews and the current user's own review, wherever that is in the list.
+         */
+        get: operations["listBookReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/{bookId}/reviews/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Book id (`books.id`).
+                 * @example 1
+                 */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or replace my review of a book (readers and contributors)
+         * @description One review per user and book. It replaces all of an existing review: without `comment`, the
+         *     comment is removed. Admins get `403 forbidden`.
+         */
+        put: operations["saveMyReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reviews/{reviewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Review id.
+                 * @example 1
+                 */
+                reviewId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete my review (or moderate one as admin)
+         * @description Owners can always delete. Admins may also delete the review of another user (moderation,
+         *     recorded in the audit log). Others get `403`.
+         */
+        delete: operations["deleteReview"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1416,7 +1497,8 @@ export interface components {
             book_count: number;
             /** @description Bookmarks, highlights and notes of all users. */
             annotation_count: number;
-            /** @description Distinct users owning at least one annotation or progress row for any of the books. */
+            review_count: number;
+            /** @description Distinct users owning at least one annotation, review or progress row for any of the books. */
             affected_user_count: number;
             /** @description Distinct shelves (any owner) that contain any of the books. */
             shelf_count: number;
@@ -1484,7 +1566,8 @@ export interface components {
             bookmark_count: number;
             highlight_count: number;
             note_count: number;
-            /** @description Distinct users owning at least one annotation or progress row for the book. */
+            review_count: number;
+            /** @description Distinct users owning at least one annotation, review or progress row for the book. */
             affected_user_count: number;
             /** @description Shelves (any owner) that contain the book. */
             shelf_count: number;
@@ -1981,6 +2064,43 @@ export interface components {
         NoteUpdate: {
             body?: components["schemas"]["NoteBody"];
             is_public?: boolean;
+        };
+        /** @description All reviews of the book, not only those of this page. */
+        ReviewSummary: {
+            /** @description Rounded to 2 decimals; `null` without reviews. */
+            average: number | null;
+            count: number;
+            /** @description How many reviews gave 1, 2, 3, 4 and 5 stars, in this order. */
+            rating_counts: number[];
+        };
+        /** @description Stars. */
+        Rating: number;
+        /**
+         * @description Plain text, may have several lines; show it as text, never as HTML or Markdown. `""` = no comment.
+         *     The server trims it, turns all line breaks into `\n` and removes control characters. The limit is
+         *     checked after that.
+         */
+        ReviewComment: string;
+        Review: {
+            id: components["schemas"]["Id"];
+            book_id: components["schemas"]["Id"];
+            owner: components["schemas"]["UserRef"];
+            rating: components["schemas"]["Rating"];
+            comment: components["schemas"]["ReviewComment"];
+            created_at: components["schemas"]["Timestamp"];
+            /** @description Later than `created_at` if the review was changed. */
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        ReviewPage: {
+            summary: components["schemas"]["ReviewSummary"];
+            /** @description The current user's own review, `null` if there is none. It is also in the list. */
+            mine: components["schemas"]["Review"] | null;
+            items: components["schemas"]["Review"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        ReviewSave: {
+            rating: components["schemas"]["Rating"];
+            comment?: components["schemas"]["ReviewComment"];
         };
     };
     responses: {
@@ -4947,6 +5067,128 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    listBookReviews: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
+                 *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
+                 *     mismatched cursor yields `400 bad_request`.
+                 * @example eyJpZCI6MjQsInNvcnQiOiJuZXdlc3QifQ
+                 */
+                cursor?: components["parameters"]["Cursor"];
+                /**
+                 * @description Page size. Values outside 1–100 are rejected with `422 validation_failed`.
+                 * @example 24
+                 */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Book id (`books.id`).
+                 * @example 1
+                 */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of reviews. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    saveMyReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Book id (`books.id`).
+                 * @example 1
+                 */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "rating": 4,
+                 *       "comment": "Padat, tetapi contohnya jelas."
+                 *     }
+                 */
+                "application/json": components["schemas"]["ReviewSave"];
+            };
+        };
+        responses: {
+            /** @description The review that was there is replaced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Review id.
+                 * @example 1
+                 */
+                reviewId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

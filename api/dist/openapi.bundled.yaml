@@ -49,6 +49,8 @@ tags:
     description: Virtual shelves (private or public read-only). Owner track OPS (AB-020).
   - name: Annotations
     description: Bookmarks, highlights, notes, public layer, moderation, search, Markdown export/import. Owner track BE-1 (AB-021, AB-022, AB-023).
+  - name: Reviews
+    description: Rating and comment of the users per book, moderation. Owner track BE-1 (AB-046).
 paths:
   /healthz:
     get:
@@ -494,8 +496,8 @@ paths:
         - Users
       summary: Delete a user and all their data (admin)
       description: |
-        Permanently deletes the user with sessions, progress, shelves, bookmarks, highlights and
-        notes — **including public annotations** (PRD D20). Deleting the last admin → `409 last_admin`.
+        Permanently deletes the user with sessions, progress, shelves, reviews, bookmarks, highlights
+        and notes — **including public annotations** (PRD D20). Deleting the last admin → `409 last_admin`.
       x-required-role: admin
       responses:
         '204':
@@ -2765,6 +2767,120 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/books/{bookId}/reviews:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: listBookReviews
+      tags:
+        - Reviews
+      summary: List the reviews of a book, newest first
+      description: |
+        Sorted by the time of the first save: a changed review keeps its place. Every page also has the
+        summary of all reviews and the current user's own review, wherever that is in the list.
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of reviews.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ReviewPage'
+              examples:
+                cleanArchitecture:
+                  $ref: '#/components/examples/ReviewPageCleanArchitecture'
+                none:
+                  $ref: '#/components/examples/ReviewPageEmpty'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/books/{bookId}/reviews/mine:
+    parameters:
+      - $ref: '#/components/parameters/BookId'
+    put:
+      operationId: saveMyReview
+      tags:
+        - Reviews
+      summary: Create or replace my review of a book (readers and contributors)
+      description: |
+        One review per user and book. It replaces all of an existing review: without `comment`, the
+        comment is removed. Admins get `403 forbidden`.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReviewSave'
+            example:
+              rating: 4
+              comment: Padat, tetapi contohnya jelas.
+      responses:
+        '200':
+          description: The review that was there is replaced.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+              examples:
+                budi:
+                  $ref: '#/components/examples/ReviewBudi'
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+              examples:
+                budi:
+                  $ref: '#/components/examples/ReviewBudi'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/reviews/{reviewId}:
+    parameters:
+      - name: reviewId
+        in: path
+        required: true
+        description: Review id.
+        schema:
+          $ref: '#/components/schemas/Id'
+        example: 1
+    delete:
+      operationId: deleteReview
+      tags:
+        - Reviews
+      summary: Delete my review (or moderate one as admin)
+      description: |
+        Owners can always delete. Admins may also delete the review of another user (moderation,
+        recorded in the audit log). Others get `403`.
+      x-moderation: admin may delete the reviews of other users
+      responses:
+        '204':
+          description: Deleted.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
 components:
   securitySchemes:
     cookieAuth:
@@ -3302,6 +3418,7 @@ components:
       required:
         - book_count
         - annotation_count
+        - review_count
         - affected_user_count
         - shelf_count
       properties:
@@ -3313,10 +3430,13 @@ components:
           type: integer
           minimum: 0
           description: Bookmarks, highlights and notes of all users.
+        review_count:
+          type: integer
+          minimum: 0
         affected_user_count:
           type: integer
           minimum: 0
-          description: Distinct users owning at least one annotation or progress row for any of the books.
+          description: Distinct users owning at least one annotation, review or progress row for any of the books.
         shelf_count:
           type: integer
           minimum: 0
@@ -3464,6 +3584,7 @@ components:
         - bookmark_count
         - highlight_count
         - note_count
+        - review_count
         - affected_user_count
         - shelf_count
       properties:
@@ -3482,10 +3603,13 @@ components:
         note_count:
           type: integer
           minimum: 0
+        review_count:
+          type: integer
+          minimum: 0
         affected_user_count:
           type: integer
           minimum: 0
-          description: Distinct users owning at least one annotation or progress row for the book.
+          description: Distinct users owning at least one annotation, review or progress row for the book.
         shelf_count:
           type: integer
           minimum: 0
@@ -4532,6 +4656,101 @@ components:
           $ref: '#/components/schemas/NoteBody'
         is_public:
           type: boolean
+    ReviewSummary:
+      type: object
+      description: All reviews of the book, not only those of this page.
+      required:
+        - average
+        - count
+        - rating_counts
+      properties:
+        average:
+          type:
+            - number
+            - 'null'
+          minimum: 1
+          maximum: 5
+          description: Rounded to 2 decimals; `null` without reviews.
+        count:
+          type: integer
+          minimum: 0
+        rating_counts:
+          type: array
+          description: How many reviews gave 1, 2, 3, 4 and 5 stars, in this order.
+          minItems: 5
+          maxItems: 5
+          items:
+            type: integer
+            minimum: 0
+    Rating:
+      type: integer
+      minimum: 1
+      maximum: 5
+      description: Stars.
+    ReviewComment:
+      type: string
+      maxLength: 2000
+      description: |
+        Plain text, may have several lines; show it as text, never as HTML or Markdown. `""` = no comment.
+        The server trims it, turns all line breaks into `\n` and removes control characters. The limit is
+        checked after that.
+    Review:
+      type: object
+      required:
+        - id
+        - book_id
+        - owner
+        - rating
+        - comment
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        book_id:
+          $ref: '#/components/schemas/Id'
+        owner:
+          $ref: '#/components/schemas/UserRef'
+        rating:
+          $ref: '#/components/schemas/Rating'
+        comment:
+          $ref: '#/components/schemas/ReviewComment'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          description: Later than `created_at` if the review was changed.
+          $ref: '#/components/schemas/Timestamp'
+    ReviewPage:
+      type: object
+      required:
+        - summary
+        - mine
+        - items
+        - next_cursor
+      properties:
+        summary:
+          $ref: '#/components/schemas/ReviewSummary'
+        mine:
+          description: The current user's own review, `null` if there is none. It is also in the list.
+          oneOf:
+            - $ref: '#/components/schemas/Review'
+            - type: 'null'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    ReviewSave:
+      type: object
+      additionalProperties: false
+      required:
+        - rating
+      properties:
+        rating:
+          $ref: '#/components/schemas/Rating'
+        comment:
+          $ref: '#/components/schemas/ReviewComment'
   examples:
     LoginBudi:
       summary: Budi logged in
@@ -4848,6 +5067,7 @@ components:
       value:
         book_count: 2
         annotation_count: 9
+        review_count: 2
         affected_user_count: 2
         shelf_count: 1
     BookListContinueReading:
@@ -4965,6 +5185,7 @@ components:
         bookmark_count: 2
         highlight_count: 3
         note_count: 4
+        review_count: 2
         affected_user_count: 2
         shelf_count: 1
     EnrichBumiManusia:
@@ -5832,6 +6053,78 @@ components:
             reason_code: unsafe_content
             fields:
               body: 'tautan "javascript:alert(1)" tidak diizinkan; gunakan http:, https:, mailto:, atau #'
+    ReviewPageCleanArchitecture:
+      summary: Reviews of book 1
+      value:
+        summary:
+          average: 4.5
+          count: 2
+          rating_counts:
+            - 0
+            - 0
+            - 0
+            - 1
+            - 1
+        mine:
+          id: 1
+          book_id: 1
+          owner:
+            id: 2
+            display_name: Budi
+          rating: 4
+          comment: Padat, tetapi contohnya jelas.
+          created_at: '2026-12-20T08:00:00Z'
+          updated_at: '2026-12-21T09:30:00Z'
+        items:
+          - id: 2
+            book_id: 1
+            owner:
+              id: 3
+              display_name: Siti Rahma
+            rating: 5
+            comment: |-
+              Buku wajib untuk pengembang.
+
+              Bab tentang batas arsitektur paling berguna.
+            created_at: '2026-12-22T10:00:00Z'
+            updated_at: '2026-12-22T10:00:00Z'
+          - id: 1
+            book_id: 1
+            owner:
+              id: 2
+              display_name: Budi
+            rating: 4
+            comment: Padat, tetapi contohnya jelas.
+            created_at: '2026-12-20T08:00:00Z'
+            updated_at: '2026-12-21T09:30:00Z'
+        next_cursor: null
+    ReviewPageEmpty:
+      summary: Nobody has reviewed the book yet
+      value:
+        summary:
+          average: null
+          count: 0
+          rating_counts:
+            - 0
+            - 0
+            - 0
+            - 0
+            - 0
+        mine: null
+        items: []
+        next_cursor: null
+    ReviewBudi:
+      summary: Budi's review of book 1
+      value:
+        id: 1
+        book_id: 1
+        owner:
+          id: 2
+          display_name: Budi
+        rating: 4
+        comment: Padat, tetapi contohnya jelas.
+        created_at: '2026-12-20T08:00:00Z'
+        updated_at: '2026-12-21T09:30:00Z'
   responses:
     BadRequest:
       description: Malformed request (unparsable JSON, bad cursor, wrong parameter type).
