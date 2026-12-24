@@ -11,8 +11,9 @@ import { fromApp } from '@/lib/came-from-app'
 import { cn } from '@/lib/utils'
 import type { CatalogView } from './catalog-view'
 
+/** Kolom kelima bergantung pada ruangnya, bukan layarnya: di samping grid bisa ada panel filter. */
 const GRID =
-  'grid grid-cols-2 gap-x-5 gap-y-7 min-[26rem]:gap-x-6 sm:grid-cols-3 sm:gap-x-7 lg:grid-cols-4 xl:grid-cols-5 xl:gap-x-8 xl:gap-y-10'
+  'grid grid-cols-2 gap-x-5 gap-y-7 min-[26rem]:gap-x-6 sm:grid-cols-3 sm:gap-x-7 lg:grid-cols-4 xl:gap-y-10 @min-[56rem]:grid-cols-5 @min-[56rem]:gap-x-8'
 /** Kira-kira yang muat di layar pertama. */
 const EAGER = 6
 
@@ -30,11 +31,19 @@ export function BookItems({
 }) {
   const Item = view === 'list' ? Row : Card
   return (
-    <ul aria-label="Buku" className={view === 'list' ? '-my-3 divide-y' : GRID}>
-      {books.map((book, index) => (
-        <Item key={book.id} book={book} eager={index < EAGER} shelf={shelf} linkState={linkState} />
-      ))}
-    </ul>
+    <div className="@container">
+      <ul aria-label="Buku" className={view === 'list' ? '-my-3 divide-y' : GRID}>
+        {books.map((book, index) => (
+          <Item
+            key={book.id}
+            book={book}
+            eager={index < EAGER}
+            shelf={shelf}
+            linkState={linkState}
+          />
+        ))}
+      </ul>
+    </div>
   )
 }
 
@@ -179,14 +188,16 @@ export function BookItemsSkeleton({ view, count = 10 }: { view: CatalogView; cou
     )
   }
   return (
-    <div className={GRID}>
-      {items.map((index) => (
-        <div key={index}>
-          <Skeleton className="aspect-2/3 rounded-md" />
-          <Skeleton className="mt-3 h-4 w-4/5" />
-          <Skeleton className="mt-2 h-3 w-1/2" />
-        </div>
-      ))}
+    <div className="@container">
+      <div className={GRID}>
+        {items.map((index) => (
+          <div key={index}>
+            <Skeleton className="aspect-2/3 rounded-md" />
+            <Skeleton className="mt-3 h-4 w-4/5" />
+            <Skeleton className="mt-2 h-3 w-1/2" />
+          </div>
+        ))}
+      </div>
     </div>
   )
 }

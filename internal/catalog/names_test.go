@@ -50,8 +50,66 @@ func TestNames(t *testing.T) {
 	dbtest.CheckFTS(t, d)
 }
 
+func TestPublishersAndLanguages(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	addBooks(t, d, testBook{Publisher: "Mizan", Language: "id"}, testBook{Publisher: `A, "B" & C`, Language: "en"},
+		testBook{Publisher: "Mizan", Language: "und"}, testBook{Publisher: "mizan", Language: "id"}, testBook{Language: "x"}, testBook{Language: "y"})
+	exec(t, d, "UPDATE books SET language = '' WHERE language = 'x'")
+	exec(t, d, "UPDATE books SET language = NULL, publisher = NULL WHERE language = 'y'")
+	for target, want := range map[string]string{
+		"/publishers?q=a":            `{"items":[{"name":"A, \"B\" \u0026 C","book_count":1}],"next_cursor":null}`,
+		"/languages":                 `{"items":[{"name":"en","book_count":1},{"name":"id","book_count":2},{"name":"und","book_count":1}],"next_cursor":null}`,
+		"/languages?sort=name&q=U":   `{"items":[{"name":"und","book_count":1}],"next_cursor":null}`,
+		"/languages?sort=book_count": `{"items":[{"name":"id","book_count":2},{"name":"en","book_count":1},{"name":"und","book_count":1}],"next_cursor":null}`,
+	} {
+		if got := strings.TrimSpace(get(t, h, 1, target).Body.String()); got != want {
+			t.Errorf("%s: %s\nwant %s", target, got, want)
+		}
+	}
+	all := namesOf(decode[NamePage](t, get(t, h, 1, "/publishers?sort=book_count")).Items)
+	if len(all) != 3 || all[0] != "Mizan" || all[1] != `A, "B" & C` || all[2] != "mizan" {
+		t.Errorf("publishers, most used first: %q", all)
+	}
+	dbtest.CheckFTS(t, d)
+}
+
+func TestNamesByNumberOfBooks(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	for i, name := range []string{"c", "A", "b", strings.Repeat("😀", 200), "d", "É"} {
+		for range []int{300, 2, 2, 1, 10, 1}[i] {
+			addBooks(t, d, testBook{Title: "x", Tags: []string{name}, Publisher: name})
+		}
+	}
+	want := []string{"c", "d", "A", "b", "É", strings.Repeat("😀", 200)}
+	for _, path := range []string{"/tags", "/publishers"} {
+		for _, limit := range []int{1, 2, 4, 6} {
+			var got []string
+			for cursor, n := "", 0; n < 10; n++ {
+				p := decode[NamePage](t, get(t, h, 1, fmt.Sprintf("%s?sort=book_count&limit=%d&cursor=%s", path, limit, cursor)))
+				got = append(got, namesOf(p.Items)...)
+				if p.NextCursor == nil {
+					break
+				}
+				if cursor = *p.NextCursor; len(cursor) > maxCursorLen {
+					t.Fatalf("cursor of %d characters", len(cursor))
+				}
+			}
+			if !slices.Equal(got, want) {
+				t.Errorf("%s in pages of %d: %.60q, want %.60q", path, limit, got, want)
+			}
+		}
+		p := decode[NamePage](t, get(t, h, 1, path+"?sort=book_count&limit=1"))
+		if rec := get(t, h, 1, path+"?limit=1&cursor="+*p.NextCursor); rec.Code != 400 {
+			t.Errorf("%s: cursor of the other order: status %d", path, rec.Code)
+		}
+	}
+	dbtest.CheckFTS(t, d)
+}
+
 func TestNamePages(t *testing.T) {
-	for _, path := range []string{"/authors", "/series"} {
+	for _, path := range []string{"/authors", "/series", "/publishers"} {
 		t.Run(path, func(t *testing.T) { testNamePages(t, path) })
 	}
 }
@@ -67,7 +125,7 @@ func testNamePages(t *testing.T, path string) {
 			name = fmt.Sprintf("nama %02d", i)
 		}
 		want = append(want, name)
-		addBooks(t, d, testBook{Title: "x", Authors: []string{name}, Series: name})
+		addBooks(t, d, testBook{Title: "x", Authors: []string{name}, Series: name, Publisher: name})
 	}
 	slices.Sort(want)
 	var got []string
@@ -81,7 +139,7 @@ func testNamePages(t *testing.T, path string) {
 			t.Fatalf("cursor of %d characters", len(cursor))
 		}
 		// New names before the cursor do not shift the pages.
-		addBooks(t, d, testBook{Title: "x", Authors: []string{fmt.Sprint("a", n)}, Series: fmt.Sprint("a", n)})
+		addBooks(t, d, testBook{Title: "x", Authors: []string{fmt.Sprint("a", n)}, Series: fmt.Sprint("a", n), Publisher: fmt.Sprint("a", n)})
 	}
 	if slices.Sort(got); !slices.Equal(got, want) {
 		t.Errorf("%s: %d names %q, want each of %d once", path, len(got), got, len(want))

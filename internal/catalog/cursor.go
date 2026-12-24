@@ -13,7 +13,7 @@ import (
 var ErrCursor = errors.New("invalid cursor")
 
 // maxCursorLen is the limit of the API contract. Sort keys are at most keyRunes
-// characters (320 bytes), so issued cursors stay below it.
+// characters (320 bytes) and a number of books, so issued cursors stay below it.
 const maxCursorLen = 512
 
 // keyRunes is how many characters of a title or name take part in sorting. Rows

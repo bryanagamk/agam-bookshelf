@@ -208,7 +208,14 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
   },
 
   // ---- Books ----
-  listBooks: async () => ({ success: [{ query: 'q=kontrak' }, { query: 'limit=1' }] }),
+  listBooks: async () => ({
+    success: [
+      { query: 'q=kontrak' },
+      { query: 'limit=1' },
+      { query: 'language=id&language=en&tag=kontrak&tag=lain&author=Penulis%20Kontrak&publisher=Penerbit' },
+    ],
+    errors: { 422: { query: 'tag=a&'.repeat(21) } },
+  }),
   listContinueReading: async () => ({ success: {} }),
   getBook: async ({ book }) => ({ success: { path: { bookId: book.id } } }),
   updateBook: async ({ book }) => ({ success: { path: { bookId: book.id }, body: METADATA } }),
@@ -254,9 +261,14 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
       skipped: { 200: 'needs a provider, and the tests must not reach any: see internal/book/enrich_test.go' },
     }
   },
-  listAuthors: async () => ({ success: [{ query: 'q=penulis' }, { query: 'limit=1' }] }),
+  listAuthors: async () => ({
+    success: [{ query: 'q=penulis' }, { query: 'limit=1&sort=book_count' }],
+    errors: { 422: { query: 'sort=lain' } },
+  }),
   listTags: async () => ({ success: { query: 'q=kontrak' } }),
   listSeries: async () => ({ success: { query: 'q=seri' } }),
+  listPublishers: async () => ({ success: [{ query: 'q=penerbit' }, { query: 'sort=book_count' }] }),
+  listLanguages: async () => ({ success: [{}, { query: 'sort=book_count' }] }),
 
   // ---- Uploads ----
   createUpload: async ({ newUser }) => {

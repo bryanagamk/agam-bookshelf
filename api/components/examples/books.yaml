@@ -364,6 +364,26 @@ SeriesPageAll:
         book_count: 2
     next_cursor: null
 
+PublisherPageAll:
+  summary: All publishers
+  value:
+    items:
+      - name: Bentang Pustaka
+        book_count: 1
+      - name: Hasta Mitra
+        book_count: 2
+    next_cursor: null
+
+LanguagePageAll:
+  summary: All languages
+  value:
+    items:
+      - name: en
+        book_count: 1
+      - name: id
+        book_count: 4
+    next_cursor: null
+
 ErrorEnrichMissingQuery:
   summary: Nothing to search for
   value:

@@ -1,34 +1,63 @@
 import type { components } from '@/api/schema'
+import { Q_MAX } from './q-max'
 
 export type BookSort = components['schemas']['BookSort']
-export const FILTERS = ['tag', 'author', 'series'] as const
+/** Boleh beberapa nilai sekaligus; di layar lebar menjadi kartu di samping katalog, urut seperti ini. */
+export const PANEL_FILTERS = ['language', 'tag', 'author', 'publisher'] as const
+export const FILTERS = [...PANEL_FILTERS, 'series'] as const
 export type FilterName = (typeof FILTERS)[number]
 export const FILTER_LABELS: Record<FilterName, string> = {
+  language: 'Bahasa',
   tag: 'Tag',
   author: 'Penulis',
+  publisher: 'Penerbit',
   series: 'Seri',
 }
 
-export interface CatalogParams extends Partial<Record<FilterName, string>> {
+export interface CatalogParams extends Partial<Record<(typeof PANEL_FILTERS)[number], string[]>> {
   q?: string
+  series?: string
   /** Kosong berarti urutan bawaan server: paling cocok bila mencari, selain itu terbaru. */
   sort?: BookSort
 }
 
-/** Batas dari api/components/parameters.yaml; yang lebih panjang ditolak server dengan 422. */
-export const Q_MAX = 200
-/** Juga dari kontrak, dalam karakter. Nama sepanjang ini tidak ada, jadi filternya diabaikan. */
-const FILTER_MAX: Record<FilterName, number> = { tag: 50, author: 200, series: 200 }
+/** Dari api/components/parameters.yaml, dalam karakter. Nama sepanjang ini tidak ada, jadi filternya diabaikan. */
+const FILTER_MAX: Record<FilterName, number> = {
+  language: 200,
+  tag: 50,
+  author: 200,
+  publisher: 200,
+  series: 200,
+}
+/** Juga dari kontrak: nilai dalam satu filter. */
+export const MAX_VALUES = 20
 const SORTS: readonly string[] = ['relevance', 'newest', 'title', 'last_read'] satisfies BookSort[]
 
-/** Halaman lain boleh menautkan ke `/?author=…`, `/?tag=…`, atau `/?series=…`. */
+/** Nilai aktif satu filter; kosong bila tidak dipakai. */
+export const valuesOf = (params: CatalogParams, name: FilterName): string[] =>
+  [params[name] ?? []].flat()
+
+/** Perubahan yang memasang `values`; daftar kosong melepas filternya. */
+export const withValues = (name: FilterName, values: string[]): Partial<CatalogParams> =>
+  name === 'series'
+    ? { series: values[0] }
+    : { [name]: values.length > 0 ? values : undefined }
+
+export const NO_FILTERS: Partial<CatalogParams> = Object.fromEntries(
+  FILTERS.map((name) => [name, undefined]),
+)
+
+/** Halaman lain boleh menautkan ke `/?author=…`, `/?tag=…`, dan seterusnya. */
 export function readParams(search: URLSearchParams): CatalogParams {
   const params: CatalogParams = {}
   const q = search.get('q')?.slice(0, Q_MAX).trim()
   if (q) params.q = q
   for (const name of FILTERS) {
-    const value = search.get(name)
-    if (value && [...value].length <= FILTER_MAX[name]) params[name] = value
+    const values = search
+      .getAll(name)
+      .filter((value) => value !== '' && [...value].length <= FILTER_MAX[name])
+    if (values.length > 0)
+      Object.assign(params, withValues(name, [...new Set(values)].slice(0, MAX_VALUES)))
   }
   const sort = search.get('sort')
   if (sort && SORTS.includes(sort) && (sort !== 'relevance' || q)) params.sort = sort as BookSort
@@ -37,10 +66,11 @@ export function readParams(search: URLSearchParams): CatalogParams {
 
 export function writeParams(params: CatalogParams): URLSearchParams {
   const search = new URLSearchParams()
-  for (const [name, value] of Object.entries(params)) if (value) search.set(name, value)
+  for (const [name, value] of Object.entries(params))
+    for (const item of [value ?? []].flat()) if (item) search.append(name, item)
   return search
 }
 
 /** Urutan bukan saringan: mengubahnya tidak mengurangi buku yang tampil. */
-export const isFiltering = ({ q, tag, author, series }: CatalogParams) =>
-  Boolean(q || tag || author || series)
+export const isFiltering = (params: CatalogParams) =>
+  Boolean(params.q || FILTERS.some((name) => params[name]))

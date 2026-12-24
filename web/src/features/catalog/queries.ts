@@ -36,20 +36,29 @@ export const continueReadingQuery = queryOptions({
   staleTime: 0,
 })
 
+const VALUE_PATHS = {
+  language: '/api/languages',
+  tag: '/api/tags',
+  author: '/api/authors',
+  publisher: '/api/publishers',
+  series: '/api/series',
+} as const
+
 /** Nilai yang bisa dipilih untuk satu filter; `q` mencocokkan awal nama. */
-export const filterValuesQuery = (name: FilterName, q: string) =>
+export const filterValuesQuery = (name: FilterName, q: string, sort?: 'book_count') =>
   infiniteQueryOptions({
-    queryKey: ['books', 'filter-values', name, q],
+    queryKey: ['books', 'filter-values', name, q, sort],
     queryFn: ({ pageParam, signal }) => {
       const init = {
-        params: { query: { q: q || undefined, limit: 100, cursor: pageParam } },
+        params: { query: { q: q || undefined, sort, limit: 100, cursor: pageParam } },
         signal,
       }
-      if (name === 'tag') return unwrap(api.GET('/api/tags', init))
-      if (name === 'author') return unwrap(api.GET('/api/authors', init))
-      return unwrap(api.GET('/api/series', init))
+      return unwrap(api.GET(VALUE_PATHS[name], init))
     },
     initialPageParam: undefined as string | undefined,
     getNextPageParam: (page) => page.next_cursor ?? undefined,
     placeholderData: keepPreviousData,
   })
+
+/** Untuk memilih filter: yang paling banyak bukunya lebih dulu. */
+export const mostUsedQuery = (name: FilterName, q = '') => filterValuesQuery(name, q, 'book_count')

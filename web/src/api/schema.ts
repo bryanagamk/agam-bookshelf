@@ -304,7 +304,8 @@ export interface paths {
         /**
          * List / search the catalog
          * @description Catalog grid/list and search (AB-017, AB-025). FTS5 prefix match over title, description,
-         *     authors, tags and series, ranked by `bm25` when `sort=relevance`. Filters combine with AND.
+         *     authors, tags and series, ranked by `bm25` when `sort=relevance`. The values of one
+         *     filter combine with OR, different filters with AND.
          *     Each item embeds the current user's `progress` for the badge.
          *     Pagination is keyset-based and stable (no duplicates/gaps while paging).
          */
@@ -557,7 +558,7 @@ export interface paths {
         };
         /**
          * List authors (filter & autocomplete)
-         * @description Sorted by name (case-insensitive). Only authors with at least one book.
+         * @description Only authors with at least one book.
          */
         get: operations["listAuthors"];
         put?: never;
@@ -577,7 +578,7 @@ export interface paths {
         };
         /**
          * List tags (filter & autocomplete)
-         * @description Sorted by name. Only tags with at least one book.
+         * @description Only tags with at least one book.
          */
         get: operations["listTags"];
         put?: never;
@@ -597,9 +598,49 @@ export interface paths {
         };
         /**
          * List series (filter & autocomplete)
-         * @description Distinct non-empty `books.series` values, sorted by name.
+         * @description Distinct non-empty `books.series` values.
          */
         get: operations["listSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/publishers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List publishers (filter)
+         * @description Distinct non-empty `books.publisher` values.
+         */
+        get: operations["listPublishers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List languages (filter)
+         * @description Distinct non-empty `books.language` values. `name` is the code (BCP 47); `und` is an unknown language.
+         */
+        get: operations["listLanguages"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1559,6 +1600,24 @@ export interface components {
             items: components["schemas"]["Series"][];
             next_cursor: components["schemas"]["NextCursor"];
         };
+        /** @description Publishers are free text on `books.publisher` (no id). */
+        Publisher: {
+            name: string;
+            book_count: number;
+        };
+        PublisherPage: {
+            items: components["schemas"]["Publisher"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description A language that books have (no id). `name` is its BCP 47 tag. */
+        Language: {
+            name: string;
+            book_count: number;
+        };
+        LanguagePage: {
+            items: components["schemas"]["Language"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
         /**
          * @description One upload session = one PDF (+ optional cover). For a multi-file drop the client calls
          *     `createUpload` once per file (max 3 in parallel, AB-027).
@@ -2231,15 +2290,35 @@ export interface components {
          */
         BookSort: components["schemas"]["BookSort"];
         /**
-         * @description Exact author name (as returned by `listAuthors`).
-         * @example Pramoedya Ananta Toer
+         * @description Exact language codes (as returned by `listLanguages`). Repeat it for books in any of them.
+         * @example [
+         *       "id",
+         *       "en"
+         *     ]
          */
-        AuthorFilter: string;
+        LanguageFilter: string[];
         /**
-         * @description Exact tag name (as returned by `listTags`).
-         * @example sastra
+         * @description Exact tag names (as returned by `listTags`). Repeat it (`?tag=a&tag=b`) for books with any of them.
+         * @example [
+         *       "sastra",
+         *       "sejarah"
+         *     ]
          */
-        TagFilter: string;
+        TagFilter: string[];
+        /**
+         * @description Exact author names (as returned by `listAuthors`). Repeat it for books of any of them.
+         * @example [
+         *       "Pramoedya Ananta Toer"
+         *     ]
+         */
+        AuthorFilter: string[];
+        /**
+         * @description Exact publisher names (as returned by `listPublishers`). Repeat it for books of any of them.
+         * @example [
+         *       "Hasta Mitra"
+         *     ]
+         */
+        PublisherFilter: string[];
         /**
          * @description Exact series name (as returned by `listSeries`).
          * @example Tetralogi Buru
@@ -2255,6 +2334,11 @@ export interface components {
          * @example pram
          */
         NameQ: string;
+        /**
+         * @description * `name` — by name (case-insensitive).
+         *     * `book_count` — most books first, then by name.
+         */
+        NameSort: "name" | "book_count";
         /**
          * @description Upload session id returned by `createUpload`.
          * @example 0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90
@@ -3073,15 +3157,35 @@ export interface operations {
                  */
                 sort?: components["parameters"]["BookSort"];
                 /**
-                 * @description Exact author name (as returned by `listAuthors`).
-                 * @example Pramoedya Ananta Toer
+                 * @description Exact language codes (as returned by `listLanguages`). Repeat it for books in any of them.
+                 * @example [
+                 *       "id",
+                 *       "en"
+                 *     ]
+                 */
+                language?: components["parameters"]["LanguageFilter"];
+                /**
+                 * @description Exact tag names (as returned by `listTags`). Repeat it (`?tag=a&tag=b`) for books with any of them.
+                 * @example [
+                 *       "sastra",
+                 *       "sejarah"
+                 *     ]
+                 */
+                tag?: components["parameters"]["TagFilter"];
+                /**
+                 * @description Exact author names (as returned by `listAuthors`). Repeat it for books of any of them.
+                 * @example [
+                 *       "Pramoedya Ananta Toer"
+                 *     ]
                  */
                 author?: components["parameters"]["AuthorFilter"];
                 /**
-                 * @description Exact tag name (as returned by `listTags`).
-                 * @example sastra
+                 * @description Exact publisher names (as returned by `listPublishers`). Repeat it for books of any of them.
+                 * @example [
+                 *       "Hasta Mitra"
+                 *     ]
                  */
-                tag?: components["parameters"]["TagFilter"];
+                publisher?: components["parameters"]["PublisherFilter"];
                 /**
                  * @description Exact series name (as returned by `listSeries`).
                  * @example Tetralogi Buru
@@ -3551,6 +3655,11 @@ export interface operations {
                  */
                 q?: components["parameters"]["NameQ"];
                 /**
+                 * @description * `name` — by name (case-insensitive).
+                 *     * `book_count` — most books first, then by name.
+                 */
+                sort?: components["parameters"]["NameSort"];
+                /**
                  * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
                  *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
                  *     mismatched cursor yields `400 bad_request`.
@@ -3591,6 +3700,11 @@ export interface operations {
                  * @example pram
                  */
                 q?: components["parameters"]["NameQ"];
+                /**
+                 * @description * `name` — by name (case-insensitive).
+                 *     * `book_count` — most books first, then by name.
+                 */
+                sort?: components["parameters"]["NameSort"];
                 /**
                  * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
                  *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
@@ -3633,6 +3747,11 @@ export interface operations {
                  */
                 q?: components["parameters"]["NameQ"];
                 /**
+                 * @description * `name` — by name (case-insensitive).
+                 *     * `book_count` — most books first, then by name.
+                 */
+                sort?: components["parameters"]["NameSort"];
+                /**
                  * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
                  *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
                  *     mismatched cursor yields `400 bad_request`.
@@ -3658,6 +3777,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SeriesPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listPublishers: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Case-insensitive name prefix filter (for autocomplete).
+                 * @example pram
+                 */
+                q?: components["parameters"]["NameQ"];
+                /**
+                 * @description * `name` — by name (case-insensitive).
+                 *     * `book_count` — most books first, then by name.
+                 */
+                sort?: components["parameters"]["NameSort"];
+                /**
+                 * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
+                 *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
+                 *     mismatched cursor yields `400 bad_request`.
+                 * @example eyJpZCI6MjQsInNvcnQiOiJuZXdlc3QifQ
+                 */
+                cursor?: components["parameters"]["Cursor"];
+                /**
+                 * @description Page size. Values outside 1–100 are rejected with `422 validation_failed`.
+                 * @example 24
+                 */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Publishers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublisherPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listLanguages: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Case-insensitive name prefix filter (for autocomplete).
+                 * @example pram
+                 */
+                q?: components["parameters"]["NameQ"];
+                /**
+                 * @description * `name` — by name (case-insensitive).
+                 *     * `book_count` — most books first, then by name.
+                 */
+                sort?: components["parameters"]["NameSort"];
+                /**
+                 * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
+                 *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
+                 *     mismatched cursor yields `400 bad_request`.
+                 * @example eyJpZCI6MjQsInNvcnQiOiJuZXdlc3QifQ
+                 */
+                cursor?: components["parameters"]["Cursor"];
+                /**
+                 * @description Page size. Values outside 1–100 are rejected with `422 validation_failed`.
+                 * @example 24
+                 */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Languages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguagePage"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -4186,15 +4397,35 @@ export interface operations {
                  */
                 sort?: components["parameters"]["BookSort"];
                 /**
-                 * @description Exact author name (as returned by `listAuthors`).
-                 * @example Pramoedya Ananta Toer
+                 * @description Exact language codes (as returned by `listLanguages`). Repeat it for books in any of them.
+                 * @example [
+                 *       "id",
+                 *       "en"
+                 *     ]
+                 */
+                language?: components["parameters"]["LanguageFilter"];
+                /**
+                 * @description Exact tag names (as returned by `listTags`). Repeat it (`?tag=a&tag=b`) for books with any of them.
+                 * @example [
+                 *       "sastra",
+                 *       "sejarah"
+                 *     ]
+                 */
+                tag?: components["parameters"]["TagFilter"];
+                /**
+                 * @description Exact author names (as returned by `listAuthors`). Repeat it for books of any of them.
+                 * @example [
+                 *       "Pramoedya Ananta Toer"
+                 *     ]
                  */
                 author?: components["parameters"]["AuthorFilter"];
                 /**
-                 * @description Exact tag name (as returned by `listTags`).
-                 * @example sastra
+                 * @description Exact publisher names (as returned by `listPublishers`). Repeat it for books of any of them.
+                 * @example [
+                 *       "Hasta Mitra"
+                 *     ]
                  */
-                tag?: components["parameters"]["TagFilter"];
+                publisher?: components["parameters"]["PublisherFilter"];
                 /**
                  * @description Exact series name (as returned by `listSeries`).
                  * @example Tetralogi Buru

@@ -493,6 +493,50 @@ SeriesPage:
     next_cursor:
       $ref: ./common.yaml#/NextCursor
 
+Publisher:
+  type: object
+  description: Publishers are free text on `books.publisher` (no id).
+  required: [name, book_count]
+  properties:
+    name:
+      type: string
+    book_count:
+      type: integer
+      minimum: 0
+
+PublisherPage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Publisher'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor
+
+Language:
+  type: object
+  description: A language that books have (no id). `name` is its BCP 47 tag.
+  required: [name, book_count]
+  properties:
+    name:
+      type: string
+    book_count:
+      type: integer
+      minimum: 0
+
+LanguagePage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Language'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor
+
 BookRef:
   type: object
   description: Minimal book identity embedded in annotation search results and import reports.

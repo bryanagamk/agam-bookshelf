@@ -469,14 +469,17 @@ describe('content', () => {
     expect(screen.getAllByRole('term').map((term) => term.textContent)).toEqual(['Ukuran PDF'])
   })
 
-  it('links authors, tags and series to the catalog', async () => {
+  it('links authors, tags, series, publisher and language to the catalog', async () => {
     book = { ...book, authors: ['A & B'], tags: ['puisi'], series: 'Pesisir', series_index: 2 }
+    book = { ...book, publisher: 'Media, Inc.', language: 'en' }
     open()
     const href = async (name: string) =>
       (await screen.findByRole('link', { name })).getAttribute('href')
     expect(await href('A & B')).toBe('/?author=A+%26+B')
     expect(await href('puisi')).toBe('/?tag=puisi')
     expect(await href('Pesisir')).toBe('/?series=Pesisir')
+    expect(await href('Media, Inc.')).toBe('/?publisher=Media%2C+Inc.')
+    expect(await href('Inggris')).toBe('/?language=en')
   })
 
   it('shortens a very long description until asked', async () => {

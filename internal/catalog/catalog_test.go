@@ -6,6 +6,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
@@ -88,7 +89,7 @@ func search(t testing.TB, h http.Handler, params ...string) []int64 {
 func query(params ...string) string {
 	v := url.Values{}
 	for i := 0; i < len(params); i += 2 {
-		v.Set(params[i], params[i+1])
+		v.Add(params[i], params[i+1])
 	}
 	return v.Encode()
 }
@@ -139,7 +140,7 @@ func TestCoverURLChangesWithTheCover(t *testing.T) {
 
 func TestEmptyLibrary(t *testing.T) {
 	h := newHandler(dbtest.New(t))
-	for _, target := range []string{"/books", "/books?sort=title", "/books?sort=last_read", "/books?q=x", "/authors", "/tags", "/series"} {
+	for _, target := range []string{"/books", "/books?sort=title", "/books?sort=last_read", "/books?q=x", "/authors", "/tags", "/series", "/publishers", "/languages"} {
 		if got := strings.TrimSpace(get(t, h, 1, target).Body.String()); got != `{"items":[],"next_cursor":null}` {
 			t.Errorf("%s: %s", target, got)
 		}
@@ -164,6 +165,8 @@ func TestErrors(t *testing.T) {
 		{0, "/authors", 401, "unauthorized", ""},
 		{0, "/tags", 401, "unauthorized", ""},
 		{0, "/series", 401, "unauthorized", ""},
+		{0, "/publishers", 401, "unauthorized", ""},
+		{0, "/languages", 401, "unauthorized", ""},
 		{1, "/books?limit=0", 422, "validation_failed", "limit"},
 		{1, "/books?limit=101", 422, "validation_failed", "limit"},
 		{1, "/books?limit=99999999999999999999", 422, "validation_failed", "limit"},
@@ -174,6 +177,10 @@ func TestErrors(t *testing.T) {
 		{1, "/books?" + query("author", strings.Repeat("a", 201)), 422, "validation_failed", "author"},
 		{1, "/books?" + query("tag", strings.Repeat("a", 51)), 422, "validation_failed", "tag"},
 		{1, "/books?" + query("series", strings.Repeat("a", 201)), 422, "validation_failed", "series"},
+		{1, "/books?" + query("language", strings.Repeat("a", 201)), 422, "validation_failed", "language"},
+		{1, "/books?" + query("publisher", "a", "publisher", strings.Repeat("a", 201)), 422, "validation_failed", "publisher"},
+		{1, "/books?" + strings.Repeat("tag=a&", 21), 422, "validation_failed", "tag"},
+		{1, "/books?" + strings.Repeat("language=a&", 21), 422, "validation_failed", "language"},
 		{1, "/books?cursor=!!", 400, "bad_request", ""},
 		{1, "/books?cursor=AAAA", 400, "bad_request", ""},
 		{1, "/books?cursor=" + strings.Repeat("A", 513), 400, "bad_request", ""},
@@ -181,6 +188,7 @@ func TestErrors(t *testing.T) {
 		{1, "/authors?" + query("q", strings.Repeat("a", 101)), 422, "validation_failed", "q"},
 		{1, "/tags?limit=0", 422, "validation_failed", "limit"},
 		{1, "/series?cursor=AAAA", 400, "bad_request", ""},
+		{1, "/publishers?sort=newest", 422, "validation_failed", "sort"},
 	}
 	check := func(userID int64, target string, status int, code, field string) {
 		t.Helper()
@@ -240,6 +248,54 @@ func TestFilters(t *testing.T) {
 	if rec := get(t, h, 1, "/books?limit=1&cursor="+first.next()); rec.Code != http.StatusBadRequest {
 		t.Errorf("cursor of a shelf used for the catalog: status %d", rec.Code)
 	}
+	dbtest.CheckFTS(t, d)
+}
+
+func TestFiltersWithManyValues(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	list := addBooks(t, d,
+		testBook{Title: "Satu", Language: "id", Publisher: "Gramedia", Authors: []string{"Ani", "Budi"}, Tags: []string{"novel", "lama"}},
+		testBook{Title: "Dua", Language: "en", Publisher: `O'Reilly, "Media" & Co`, Authors: []string{"Budi"}, Tags: []string{"novel"}},
+		testBook{Title: "Tiga", Language: "en-US", Publisher: "Media", Authors: []string{"King, Jr."}, Tags: []string{"a,b"}},
+		testBook{Title: "Empat", Language: "und", Tags: []string{"a"}})
+	a, b, c, e := list[0], list[1], list[2], list[3]
+	for _, tc := range []struct {
+		params []string
+		want   []int64
+	}{
+		{[]string{"language", "en"}, []int64{b}},
+		{[]string{"language", "en", "language", "id"}, []int64{b, a}},
+		{[]string{"publisher", "Media"}, []int64{c}},
+		{[]string{"publisher", `O'Reilly, "Media" & Co`, "publisher", "Gramedia"}, []int64{b, a}},
+		{[]string{"publisher", "gramedia"}, nil},
+		{[]string{"tag", "novel", "tag", "lama"}, []int64{b, a}}, // a book with both appears once
+		{[]string{"tag", "a,b"}, []int64{c}},
+		{[]string{"tag", "a", "tag", "b"}, []int64{e}},
+		{[]string{"author", "King, Jr.", "author", "Ani"}, []int64{c, a}},
+		{[]string{"author", "Budi", "language", "id", "language", "und"}, []int64{a}},
+		{[]string{"tag", "novel", "tag", "a", "language", "en", "language", "und", "publisher", "Gramedia"}, nil},
+		{[]string{"tag", "novel", "language", "en", "author", "Budi", "publisher", `O'Reilly, "Media" & Co`}, []int64{b}},
+		{[]string{"tag", "", "tag", "a"}, []int64{e}},
+		{[]string{"tag", "novel", "tag", "a", "q", "dua"}, []int64{b}},
+		{[]string{"language", "en", "language", "id", "sort", "title"}, []int64{b, a}},
+		{[]string{"language", "en", "language", "id", "sort", "last_read"}, []int64{b, a}},
+	} {
+		wantIDs(t, fmt.Sprint(tc.params), search(t, h, tc.params...), tc.want...)
+	}
+	var many []string
+	for i := range maxValues - 1 {
+		many = append(many, "tag", fmt.Sprint(i))
+	}
+	wantIDs(t, "as many values as allowed", search(t, h, append(many, "tag", "novel")...), b, a)
+
+	addUser(t, d, 1)
+	exec(t, d, "INSERT INTO shelves (id, user_id, name) VALUES (1, 1, 'a')")
+	exec(t, d, "INSERT INTO shelf_books (shelf_id, book_id) VALUES (1, ?), (1, ?)", a, c)
+	rec := httptest.NewRecorder()
+	_ = ServeBooks(rec, request(1, "/x?language=en&language=en-US&publisher=Media&publisher=Gramedia"), &app.Deps{DB: d, Logger: slog.New(slog.DiscardHandler)}, 1,
+		func(context.Context, *sql.Tx) error { return nil })
+	wantIDs(t, "shelf", ids(decode[page](t, rec).Items), c)
 	dbtest.CheckFTS(t, d)
 }
 
@@ -316,7 +372,7 @@ func TestClientGoneIsNotAnError(t *testing.T) {
 	var log bytes.Buffer
 	r := chi.NewRouter()
 	Register(r, &app.Deps{DB: dbtest.New(t), Logger: slog.New(slog.NewTextHandler(&log, nil))})
-	for _, target := range []string{"/books", "/books?q=bumi", "/books/continue-reading", "/authors", "/tags", "/series"} {
+	for _, target := range []string{"/books", "/books?q=bumi", "/books/continue-reading", "/authors", "/tags", "/series", "/publishers", "/languages"} {
 		req := request(1, target)
 		ctx, cancel := context.WithCancel(req.Context())
 		cancel()

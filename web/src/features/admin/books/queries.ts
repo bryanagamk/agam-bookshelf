@@ -1,7 +1,7 @@
 import { infiniteQueryOptions, keepPreviousData } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
-import { Q_MAX } from '@/features/catalog/catalog-params'
+import { Q_MAX } from '@/features/catalog/q-max'
 
 export type Book = components['schemas']['Book']
 

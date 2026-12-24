@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from 'react'
 import { SearchField } from '@/components/SearchField'
-import { Q_MAX } from './catalog-params'
+import { Q_MAX } from './q-max'
 
 const DEBOUNCE_MS = 300
 

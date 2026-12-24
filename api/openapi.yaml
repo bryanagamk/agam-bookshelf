@@ -107,6 +107,10 @@ paths:
     $ref: ./paths/books.yaml#/tags
   /api/series:
     $ref: ./paths/books.yaml#/series
+  /api/publishers:
+    $ref: ./paths/books.yaml#/publishers
+  /api/languages:
+    $ref: ./paths/books.yaml#/languages
 
   # ---- Uploads (paths/uploads.yaml) ----
   /api/uploads:
