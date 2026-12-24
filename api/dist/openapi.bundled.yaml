@@ -777,6 +777,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Q'
         - $ref: '#/components/parameters/BookSort'
+        - $ref: '#/components/parameters/MinRatingFilter'
         - $ref: '#/components/parameters/LanguageFilter'
         - $ref: '#/components/parameters/TagFilter'
         - $ref: '#/components/parameters/AuthorFilter'
@@ -2115,6 +2116,7 @@ paths:
       parameters:
         - $ref: '#/components/parameters/Q'
         - $ref: '#/components/parameters/BookSort'
+        - $ref: '#/components/parameters/MinRatingFilter'
         - $ref: '#/components/parameters/LanguageFilter'
         - $ref: '#/components/parameters/TagFilter'
         - $ref: '#/components/parameters/AuthorFilter'
@@ -6468,6 +6470,18 @@ components:
       schema:
         $ref: '#/components/schemas/BookSort'
       example: newest
+    MinRatingFilter:
+      name: min_rating
+      in: query
+      required: false
+      description: |
+        Only books whose average rating, rounded to one decimal as the UI shows it, is at least this.
+        Books without reviews never match.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 5
+      example: 4
     LanguageFilter:
       name: language
       in: query

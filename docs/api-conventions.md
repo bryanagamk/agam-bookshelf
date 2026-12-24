@@ -85,7 +85,8 @@ Per-item import failures are **not** HTTP errors: they appear in the `200` impor
 ## 4. Pagination
 
 Cursor (keyset) pagination for unbounded collections: `listBooks`, `listShelfBooks`, `listAuthors`,
-`listTags`, `listSeries`, `listUsers`, `searchAnnotations`.
+`listTags`, `listSeries`, `listPublishers`, `listLanguages`, `listBookReviews`, `listUsers`,
+`searchAnnotations`.
 
 * Request: `?cursor=<opaque>&limit=<n>`; `limit` default **24**, min 1, max **100** (out of range → `422`).
 * Response: `{"items": [...], "next_cursor": "<opaque>" | null}`; `null` = last page.
@@ -121,6 +122,7 @@ Cursor (keyset) pagination for unbounded collections: `listBooks`, `listShelfBoo
   * Other users' **public shelves** are readable (`getShelf`, `listShelfBooks`); mutating them → `403`.
   * Admin moderation: admins may `DELETE` other users' **public** highlights/notes (`deleteHighlight`,
     `deleteNote`, marked `x-moderation`); this is audit-logged. Admins cannot edit them.
+    The same holds for reviews (`deleteReview`).
 * **Dev stub (AB-004):** builds with tag `dev` accept `X-Dev-User: <id>:<role>` instead of the cookie.
   Not part of the contract; absent in production builds.
 * **CSRF:** `SameSite=Lax` + `Origin` check on every mutating request (must equal `APP_BASE_URL`,
@@ -177,6 +179,8 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | `series_index` needs a series: a number for a book without one → `422 validation_failed`; removing the series clears it | `BookUpdate` |
 | Cover problems never fail an upload: > 2 MB, not an intact JPEG or more than 1.5 million pixels → `cover_status: invalid`, book without cover | `CoverStatus` |
 | Bulk actions of admins: 1–1000 `ids`, unknown ones are ignored, all or nothing; `changed_count` counts only what really changed | `updateBooks`, `deleteBooks` |
+| Reviews: one per (user, book); `rating` 1–5, `comment` optional plain text ≤ 2000 chars. `reader` and `contributor` write them, `admin` → `403 forbidden`; every logged-in user reads them. `saveMyReview` replaces the whole review (`201` new / `200` existing) | `saveMyReview`, `listBookReviews` |
+| Catalog filters: `language`, `tag`, `author` and `publisher` may be repeated, up to 20 values each: OR within a filter, AND between filters. `min_rating` compares with the average rounded to one decimal; books without reviews never match | `listBooks`, `listShelfBooks` |
 | Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
 
 ## 8. Files, covers & caching

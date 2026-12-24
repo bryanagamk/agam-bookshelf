@@ -3,7 +3,7 @@ import { X } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type ComponentProps, type KeyboardEvent } from 'react'
 import { TextField } from '@/components/TextField'
 import { Button } from '@/components/ui/button'
-import type { FilterName } from '@/features/catalog/catalog-params'
+import type { NameFilter } from '@/features/catalog/catalog-params'
 import { filterValuesQuery } from '@/features/catalog/queries'
 import { cn } from '@/lib/utils'
 import { addName } from './book-form'
@@ -12,7 +12,7 @@ const MAX_SUGGESTIONS = 6
 
 interface SuggestInputProps extends Omit<ComponentProps<typeof TextField>, 'onChange'> {
   /** Sumber usulannya: nama yang sudah dipakai buku lain. */
-  source: FilterName
+  source: NameFilter
   value: string
   onChange: (text: string) => void
   onPick: (name: string) => void
@@ -162,7 +162,7 @@ export function NamesField({
   label: string
   /** Satu isinya, mis. "penulis". */
   itemLabel: string
-  source: FilterName
+  source: NameFilter
   names: string[]
   onChange: (names: string[]) => void
   /** Teks yang belum ditambahkan; juga belum tersimpan, jadi halamannya harus tahu. */

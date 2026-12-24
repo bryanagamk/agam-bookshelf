@@ -111,7 +111,7 @@ Every endpoint named in tickets AB-004 and AB-013…AB-023. `A` = `x-required-ro
 | AB-015 | `GET /api/books/{bookId}/enrich` | `enrichBook` | A, Fetch Info, `missing_query` |
 | AB-016 | `POST /api/uploads` | `createUpload` | A, 30/min |
 | AB-016 | `POST /api/uploads/{uploadId}/complete` | `completeUpload` | A, `created` / `skipped_duplicate`, `password_protected`, `pdf_too_complex` |
-| AB-017 | `GET /api/books` | `listBooks` | q, sort, author, tag, series, cursor, limit |
+| AB-017 | `GET /api/books` | `listBooks` | q, sort, min_rating, language, tag, author, publisher, series, cursor, limit |
 | AB-017 | `GET /api/books/continue-reading` | `listContinueReading` | |
 | AB-017 | `GET /api/authors` | `listAuthors` | |
 | AB-017 | `GET /api/tags` | `listTags` | |

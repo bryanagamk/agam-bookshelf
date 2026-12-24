@@ -1,5 +1,5 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
 import {
   FILTER_LABELS,
@@ -8,10 +8,12 @@ import {
   withValues,
   type CatalogParams,
   type FilterName,
+  type NameFilter,
 } from './catalog-params'
 import { FilterPanelSkeleton } from './FilterPanelFallback'
 import { FilterValues } from './FilterValues'
 import { mostUsedQuery } from './queries'
+import { RatingValues } from './RatingValues'
 
 /** Satu kartu per filter, di samping katalog. */
 export default function FilterPanel({
@@ -36,6 +38,15 @@ export default function FilterPanel({
   }
   return (
     <div className="grid gap-4">
+      <Card
+        name="min_rating"
+        onClear={params.min_rating !== undefined && (() => onChange({ min_rating: undefined }))}
+      >
+        <RatingValues
+          selected={params.min_rating}
+          onSelect={(min_rating) => onChange({ min_rating })}
+        />
+      </Card>
       {PANEL_FILTERS.map((name) => (
         <NamesCard
           key={name}
@@ -48,21 +59,38 @@ export default function FilterPanel({
   )
 }
 
-const useMostUsed = (name: FilterName) => useInfiniteQuery(mostUsedQuery(name))
+const useMostUsed = (name: NameFilter) => useInfiniteQuery(mostUsedQuery(name))
 
 function NamesCard({
   name,
   selected,
   onSelect,
 }: {
-  name: FilterName
+  name: NameFilter
   selected: string[]
   onSelect: (values: string[]) => void
 }) {
-  const id = useId()
-  const card = useRef<HTMLElement>(null)
   const { data } = useMostUsed(name)
   if (data?.pages[0]?.items.length === 0 && selected.length === 0) return null
+  return (
+    <Card name={name} onClear={selected.length > 0 && (() => onSelect([]))}>
+      <FilterValues collapsible name={name} selected={selected} onSelect={onSelect} />
+    </Card>
+  )
+}
+
+function Card({
+  name,
+  onClear,
+  children,
+}: {
+  name: FilterName
+  /** `false` bila tidak ada yang bisa dihapus. */
+  onClear: false | (() => void)
+  children: ReactNode
+}) {
+  const id = useId()
+  const card = useRef<HTMLElement>(null)
   return (
     <section
       ref={card}
@@ -74,12 +102,12 @@ function NamesCard({
         <h2 id={id} className="font-semibold">
           {FILTER_LABELS[name]}
         </h2>
-        {selected.length > 0 && (
+        {onClear && (
           <Button
             variant="link"
             className="px-0 dense:px-0"
             onClick={() => {
-              onSelect([])
+              onClear()
               card.current?.focus({ preventScroll: true })
             }}
           >
@@ -87,7 +115,7 @@ function NamesCard({
           </Button>
         )}
       </div>
-      <FilterValues collapsible name={name} selected={selected} onSelect={onSelect} />
+      {children}
     </section>
   )
 }

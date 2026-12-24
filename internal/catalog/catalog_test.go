@@ -181,6 +181,9 @@ func TestErrors(t *testing.T) {
 		{1, "/books?" + query("publisher", "a", "publisher", strings.Repeat("a", 201)), 422, "validation_failed", "publisher"},
 		{1, "/books?" + strings.Repeat("tag=a&", 21), 422, "validation_failed", "tag"},
 		{1, "/books?" + strings.Repeat("language=a&", 21), 422, "validation_failed", "language"},
+		{1, "/books?min_rating=0", 422, "validation_failed", "min_rating"},
+		{1, "/books?min_rating=6", 422, "validation_failed", "min_rating"},
+		{1, "/books?min_rating=4.5", 422, "validation_failed", "min_rating"},
 		{1, "/books?cursor=!!", 400, "bad_request", ""},
 		{1, "/books?cursor=AAAA", 400, "bad_request", ""},
 		{1, "/books?cursor=" + strings.Repeat("A", 513), 400, "bad_request", ""},
@@ -296,6 +299,52 @@ func TestFiltersWithManyValues(t *testing.T) {
 	_ = ServeBooks(rec, request(1, "/x?language=en&language=en-US&publisher=Media&publisher=Gramedia"), &app.Deps{DB: d, Logger: slog.New(slog.DiscardHandler)}, 1,
 		func(context.Context, *sql.Tx) error { return nil })
 	wantIDs(t, "shelf", ids(decode[page](t, rec).Items), c)
+	dbtest.CheckFTS(t, d)
+}
+
+func TestMinRating(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	list := addBooks(t, d,
+		testBook{Title: "Lima", Language: "id"}, testBook{Title: "Empat", Language: "en"}, testBook{Title: "Hampir empat"},
+		testBook{Title: "Tiga setengah"}, testBook{Title: "Satu"}, testBook{Title: "Tanpa ulasan"})
+	for id := range int64(20) {
+		addUser(t, d, id+1)
+	}
+	rate := func(book int64, ratings ...int) {
+		for i, rating := range ratings {
+			exec(t, d, "INSERT INTO reviews (user_id, book_id, rating) VALUES (?, ?, ?)", i+1, book, rating)
+		}
+	}
+	rate(list[0], 5)
+	rate(list[1], 5, 3)
+	rate(list[2], append(slices.Repeat([]int{4}, 19), 3)...) // 3.95 is shown as 4
+	rate(list[3], 5, 2)
+	rate(list[4], 1)
+	for _, tc := range []struct {
+		params []string
+		want   []int64
+	}{
+		{[]string{"min_rating", "5"}, []int64{list[0]}},
+		{[]string{"min_rating", "4"}, []int64{list[2], list[1], list[0]}},
+		{[]string{"min_rating", "3"}, []int64{list[3], list[2], list[1], list[0]}},
+		{[]string{"min_rating", "1"}, []int64{list[4], list[3], list[2], list[1], list[0]}},
+		{[]string{"min_rating", ""}, []int64{list[5], list[4], list[3], list[2], list[1], list[0]}},
+		{[]string{"min_rating", "4", "language", "en"}, []int64{list[1]}},
+		{[]string{"min_rating", "4", "q", "empat"}, []int64{list[1], list[2]}},
+		{[]string{"min_rating", "4", "sort", "title"}, []int64{list[1], list[2], list[0]}},
+		{[]string{"min_rating", "4", "sort", "last_read"}, []int64{list[2], list[1], list[0]}},
+	} {
+		wantIDs(t, fmt.Sprint(tc.params), search(t, h, tc.params...), tc.want...)
+	}
+	for _, target := range []string{"/books?min_rating=3", "/books?min_rating=3&sort=title"} {
+		whole := ids(decode[page](t, get(t, h, 1, target)).Items)
+		wantIDs(t, target+" page by page", ids(pages(t, h, target, 1)), whole...)
+	}
+	next := decode[page](t, get(t, h, 1, "/books?min_rating=3&limit=1")).next()
+	if rec := get(t, h, 1, "/books?min_rating=4&limit=1&cursor="+next); rec.Code != http.StatusBadRequest {
+		t.Errorf("cursor of another rating: status %d", rec.Code)
+	}
 	dbtest.CheckFTS(t, d)
 }
 

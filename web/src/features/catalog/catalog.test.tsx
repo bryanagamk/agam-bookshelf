@@ -340,6 +340,7 @@ describe('filter panel', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Penerbit' })).toBeNull())
     const panel = within(screen.getByRole('complementary', { name: 'Filter' }))
     expect(panel.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Rating',
       'Bahasa',
       'Tag',
       'Penulis',
@@ -419,6 +420,25 @@ describe('filter panel', () => {
     )
     await userEvent.click(tags.getByRole('button', { name: 'Coba lagi' }))
     await tags.findByRole('checkbox', { name: 'puisi 3 buku' })
+  })
+
+  it('filters by the lowest average rating, one at a time', async () => {
+    const router = renderCatalog('/?language=id')
+    const ratings = await group('Rating')
+    const four = ratings.getByRole('button', { name: '4 bintang ke atas' })
+    await userEvent.click(four)
+    expect(four.getAttribute('aria-pressed')).toBe('true')
+    expect(router.state.location.search).toBe('?language=id&min_rating=4')
+    await waitFor(() => expect(requests.at(-1)).toBe('min_rating=4&language=id'))
+    screen.getByRole('button', { name: 'Hapus filter Rating: 4 ke atas' })
+    await userEvent.click(ratings.getByRole('button', { name: '3 bintang ke atas' }))
+    expect(router.state.location.search).toBe('?language=id&min_rating=3')
+    expect(four.getAttribute('aria-pressed')).toBe('false')
+    await userEvent.click(ratings.getByRole('button', { name: '3 bintang ke atas' }))
+    expect(router.state.location.search).toBe('?language=id')
+    await userEvent.click(four)
+    await userEvent.click(screen.getByRole('button', { name: 'Hapus filter rating' }))
+    expect(router.state.location.search).toBe('?language=id')
   })
 
   it('leaves the options with series only', async () => {
@@ -587,6 +607,10 @@ describe('parameters', () => {
     [`tag=${'😀'.repeat(50)}`, { tag: ['😀'.repeat(50)] }],
     ['tag=a%2Cb&tag=c&tag=&tag=c', { tag: ['a,b', 'c'] }],
     [`tag=a&tag=${'x'.repeat(51)}`, { tag: ['a'] }],
+    ['min_rating=4', { min_rating: 4 }],
+    ['min_rating=0', {}],
+    ['min_rating=4.5', {}],
+    ['min_rating=x', {}],
     ['language=en&publisher=A&series=S&series=T', { language: ['en'], publisher: ['A'], series: 'S' }],
     [
       Array.from({ length: 25 }, (_, index) => `author=${index}`).join('&'),

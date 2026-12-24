@@ -38,6 +38,7 @@ type Query struct {
 	// Exact names, of which a book needs one per filter. Empty ones are ignored.
 	Languages, Tags, Authors, Publishers []string
 	Series                               string // exact name
+	MinRating                            int64  // lowest average rating, 0 for all books
 	DownloadAllowed                      *bool  // only books that readers may, or may not, download
 	Sort                                 Sort   // default: SortRelevance with Text, else SortNewest
 	Cursor                               string // Page.NextCursor of the previous page
@@ -47,7 +48,8 @@ type Query struct {
 // fingerprint is the same for queries that differ only in the order or the
 // repetition of the values of a filter.
 func (q Query) fingerprint(order Sort, searching bool, match string) string {
-	parts := []string{"books", string(order), strconv.FormatBool(searching), match, q.Series, strconv.FormatInt(q.ShelfID, 10)}
+	parts := []string{"books", string(order), strconv.FormatBool(searching), match, q.Series, strconv.FormatInt(q.ShelfID, 10),
+		strconv.FormatInt(q.MinRating, 10)}
 	for _, values := range [][]string{q.Languages, q.Tags, q.Authors, q.Publishers} {
 		values = distinct(values)
 		// The number keeps the values of one filter apart from those of the next.
@@ -112,6 +114,9 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	}
 
 	var f filter
+	if q.MinRating != 0 { // rounded as it is shown
+		f.add("b.id IN (SELECT book_id FROM reviews GROUP BY book_id HAVING round(avg(rating), 1) >= ?)", q.MinRating)
+	}
 	f.addAny("b.language IN (?)", q.Languages)
 	f.addAny("b.id IN (SELECT bt.book_id FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.name IN (?))", q.Tags)
 	f.addAny("b.id IN (SELECT ba.book_id FROM book_authors ba JOIN authors a ON a.id = ba.author_id WHERE a.name IN (?))", q.Authors)

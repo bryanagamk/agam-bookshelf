@@ -9,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useLoadMore } from '@/lib/use-load-more'
 import { cn } from '@/lib/utils'
-import { FILTER_LABELS, MAX_VALUES, type FilterName } from './catalog-params'
+import { FILTER_LABELS, MAX_VALUES, type NameFilter } from './catalog-params'
 import { filterValueLabel } from './filter-value-label'
 import { mostUsedQuery } from './queries'
 
@@ -19,7 +19,7 @@ const SHORT_LIST = 12
 const TOP = 6
 
 interface FilterValuesProps {
-  name: FilterName
+  name: NameFilter
   selected: string[]
   onSelect: (values: string[]) => void
   /** Mulai dari beberapa yang paling banyak dipakai. */

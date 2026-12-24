@@ -104,6 +104,43 @@ test('readers find books by language, tag, author and publisher', async ({
   await expectBooks(page, word, 'dua')
 })
 
+test('readers find books by rating', async ({ openAs, newUser, newBook, librarian, isMobile }) => {
+  const { word, books } = await library(newBook, librarian)
+  const [reader, other] = [await newUser(), await newUser()]
+  const rate = async (user: typeof reader, book: Book, rating: number) =>
+    json(await user.api.put(`/api/books/${book.id}/reviews/mine`, { data: { rating } }))
+  await rate(reader, books.satu, 5)
+  await rate(other, books.satu, 4)
+  await rate(other, books.dua, 3)
+  const page = await openAs(reader)
+  if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 })
+  const pick = async (rating: number) => {
+    const name = `${rating} bintang ke atas`
+    if (!isMobile) return page.getByRole('region', { name: 'Rating' }).getByRole('button', { name }).click()
+    await optionsButton(page).click()
+    await page.getByRole('dialog', { name: 'Tampilan dan filter' }).getByRole('button', { name }).click()
+    await page.keyboard.press('Escape')
+  }
+  await page.goto(`/?q=${word}`)
+  await expectBooks(page, word, 'satu', 'dua', 'tiga')
+  await pick(3)
+  await expectBooks(page, word, 'satu', 'dua') // the third has no reviews
+  await pick(4)
+  await expectBooks(page, word, 'satu')
+  await expect(chips(page)).toHaveText(/Rating: 4 ke atas/)
+
+  // A new review counts at once.
+  await page.getByRole('link', { name: books.satu.title }).click()
+  await page.getByRole('button', { name: 'Ubah ulasan' }).click()
+  await page.getByRole('radio', { name: /^1 bintang/ }).check({ force: true })
+  await page.getByRole('button', { name: 'Simpan perubahan' }).click()
+  await expect(page.getByText('Ulasan disimpan').first()).toBeVisible()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Tidak ada buku yang cocok' })).toBeVisible()
+  await chips(page).click()
+  await expectBooks(page, word, 'satu', 'dua', 'tiga')
+})
+
 test('links with a filter work, also those of a book', async ({ openAs, newUser, newBook, librarian }) => {
   const { word, tags, authors, publishers, books } = await library(newBook, librarian)
   const series = unique('Seri')
@@ -164,11 +201,11 @@ test('the panel is there only if it fits, and is not needed for the catalog', as
   await expect(panel).toBeHidden()
 
   await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(panel.getByRole('heading').first()).toHaveText('Bahasa')
+  await expect(panel.getByRole('heading').first()).toHaveText('Rating')
   await page.getByRole('button', { name: 'Lompat ke filter' }).press('Enter')
   await page.keyboard.press('Tab')
-  await expect(panel.getByRole('checkbox').first()).toBeFocused()
-  await page.keyboard.press('Space')
+  await expect(panel.getByRole('button', { name: '4 bintang ke atas' })).toBeFocused()
+  await panel.getByRole('checkbox').first().press('Space')
   await expect(chips(page)).toHaveCount(1)
   await optionsButton(page).click()
   await expect(page.getByRole('dialog').getByRole('tab')).toHaveCount(0)

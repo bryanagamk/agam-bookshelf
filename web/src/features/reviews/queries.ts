@@ -46,6 +46,9 @@ function useChangePages(bookId: number) {
         old && { ...old, pages: old.pages.map(change) },
     )
     void client.invalidateQueries({ queryKey })
+    // Bisa disaring menurut rata-ratanya.
+    void client.invalidateQueries({ queryKey: ['books', 'list'] })
+    void client.invalidateQueries({ queryKey: ['books', 'shelf'] })
   }
 }
 

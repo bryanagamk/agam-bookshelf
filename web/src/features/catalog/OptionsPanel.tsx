@@ -8,12 +8,14 @@ import {
   type BookSort,
   type CatalogParams,
   type FilterName,
+  type NameFilter,
 } from './catalog-params'
 import type { CatalogView } from './catalog-view'
 import { FilterValues } from './FilterValues'
+import { RatingValues } from './RatingValues'
 
 export interface CatalogOptionsProps {
-  /** Yang bisa dipilih di sini, minimal satu. */
+  /** Yang bisa dipilih di sini, minimal satu nama. */
   filters: readonly FilterName[]
   params: CatalogParams
   onChange: (change: Partial<CatalogParams>) => void
@@ -49,7 +51,8 @@ const SORTS: { value: BookSort; label: string }[] = [
 
 function OptionFields({ filters, params, onChange, view, onView }: CatalogOptionsProps) {
   const usual: BookSort = params.q ? 'relevance' : 'newest'
-  const values = (name: FilterName) => (
+  const names = filters.filter((name): name is NameFilter => name !== 'min_rating')
+  const values = (name: NameFilter) => (
     <FilterValues
       name={name}
       selected={valuesOf(params, name)}
@@ -66,14 +69,24 @@ function OptionFields({ filters, params, onChange, view, onView }: CatalogOption
         // Urutan bawaan tidak ditulis di URL, jadi pencarian berikutnya mulai dari yang paling cocok.
         onChange={(sort) => onChange({ sort: sort === usual ? undefined : sort })}
       />
+      {filters.includes('min_rating') && (
+        <div>
+          <h3 className="mb-1 text-sm font-semibold">{FILTER_LABELS.min_rating}</h3>
+          <RatingValues
+            selected={params.min_rating}
+            onSelect={(min_rating) => onChange({ min_rating })}
+            className="grid grid-cols-2"
+          />
+        </div>
+      )}
       <div>
         <h3 className="mb-2.5 text-sm font-semibold">
-          {filters.length > 1 ? 'Filter' : FILTER_LABELS[filters[0]!]}
+          {names.length > 1 ? 'Filter' : FILTER_LABELS[names[0]!]}
         </h3>
-        {filters.length > 1 ? (
-          <Tabs defaultValue={filters.find((name) => params[name]) ?? filters[0]}>
+        {names.length > 1 ? (
+          <Tabs defaultValue={names.find((name) => params[name]) ?? names[0]}>
             <TabsList className="w-full" aria-label="Filter">
-              {filters.map((name) => (
+              {names.map((name) => (
                 <TabsTrigger key={name} value={name} className="px-1.5">
                   {FILTER_LABELS[name]}
                   {params[name] && (
@@ -85,14 +98,14 @@ function OptionFields({ filters, params, onChange, view, onView }: CatalogOption
                 </TabsTrigger>
               ))}
             </TabsList>
-            {filters.map((name) => (
+            {names.map((name) => (
               <TabsContent key={name} value={name}>
                 {values(name)}
               </TabsContent>
             ))}
           </Tabs>
         ) : (
-          values(filters[0]!)
+          values(names[0]!)
         )}
       </div>
     </div>

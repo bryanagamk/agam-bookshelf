@@ -6,7 +6,7 @@ import { PANEL_FILTERS } from './catalog-params'
 export function FilterPanelSkeleton() {
   return (
     <SkeletonGroup label="Memuat filter…" className="grid gap-4">
-      {PANEL_FILTERS.map((name) => (
+      {['min_rating', ...PANEL_FILTERS].map((name) => (
         <div key={name} className="grid gap-4 rounded-2xl border bg-card p-4">
           <Skeleton className="h-5 w-20" />
           {[0, 1, 2, 3].map((index) => (

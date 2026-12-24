@@ -330,6 +330,8 @@ export function catalogHandlers(isAdmin: () => boolean) {
         .split(/[^\p{L}\p{N}]+/u)
       return (
         terms.every((term) => words.some((word) => word.startsWith(term))) &&
+        // Buku tiruan tidak punya rata-rata; sebagian belum diulas.
+        (item.id % 6) >= Number(search.get('min_rating') ?? 0) &&
         matches('language', [item.language]) &&
         matches('tag', item.tags) &&
         matches('author', item.authors) &&

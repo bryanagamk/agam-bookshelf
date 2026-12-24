@@ -54,6 +54,7 @@ func ServeBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, shelfID int
 	q := Query{
 		ShelfID:    shelfID,
 		Text:       p.text("q", 200),
+		MinRating:  p.rating("min_rating"),
 		Languages:  p.texts("language", 200),
 		Tags:       p.texts("tag", 50),
 		Authors:    p.texts("author", 200),
@@ -181,6 +182,19 @@ func (p *params) texts(name string, maxRunes int) []string {
 		}
 	}
 	return list
+}
+
+// rating returns 0 if the parameter is not there.
+func (p *params) rating(name string) int64 {
+	s := p.values.Get(name)
+	if s == "" {
+		return 0
+	}
+	n, err := strconv.ParseInt(s, 10, 64)
+	if err != nil || n < 1 || n > 5 {
+		p.invalid(name, "harus antara 1 dan 5")
+	}
+	return n
 }
 
 // boolean returns nil if the parameter is not there.

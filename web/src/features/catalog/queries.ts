@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
-import type { CatalogParams, FilterName } from './catalog-params'
+import type { CatalogParams, NameFilter } from './catalog-params'
 
 const PAGE_SIZE = 48
 
@@ -45,7 +45,7 @@ const VALUE_PATHS = {
 } as const
 
 /** Nilai yang bisa dipilih untuk satu filter; `q` mencocokkan awal nama. */
-export const filterValuesQuery = (name: FilterName, q: string, sort?: 'book_count') =>
+export const filterValuesQuery = (name: NameFilter, q: string, sort?: 'book_count') =>
   infiniteQueryOptions({
     queryKey: ['books', 'filter-values', name, q, sort],
     queryFn: ({ pageParam, signal }) => {
@@ -61,4 +61,4 @@ export const filterValuesQuery = (name: FilterName, q: string, sort?: 'book_coun
   })
 
 /** Untuk memilih filter: yang paling banyak bukunya lebih dulu. */
-export const mostUsedQuery = (name: FilterName, q = '') => filterValuesQuery(name, q, 'book_count')
+export const mostUsedQuery = (name: NameFilter, q = '') => filterValuesQuery(name, q, 'book_count')

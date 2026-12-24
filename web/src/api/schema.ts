@@ -2410,6 +2410,12 @@ export interface components {
          */
         BookSort: components["schemas"]["BookSort"];
         /**
+         * @description Only books whose average rating, rounded to one decimal as the UI shows it, is at least this.
+         *     Books without reviews never match.
+         * @example 4
+         */
+        MinRatingFilter: number;
+        /**
          * @description Exact language codes (as returned by `listLanguages`). Repeat it for books in any of them.
          * @example [
          *       "id",
@@ -3276,6 +3282,12 @@ export interface operations {
                  * @example newest
                  */
                 sort?: components["parameters"]["BookSort"];
+                /**
+                 * @description Only books whose average rating, rounded to one decimal as the UI shows it, is at least this.
+                 *     Books without reviews never match.
+                 * @example 4
+                 */
+                min_rating?: components["parameters"]["MinRatingFilter"];
                 /**
                  * @description Exact language codes (as returned by `listLanguages`). Repeat it for books in any of them.
                  * @example [
@@ -4516,6 +4528,12 @@ export interface operations {
                  * @example newest
                  */
                 sort?: components["parameters"]["BookSort"];
+                /**
+                 * @description Only books whose average rating, rounded to one decimal as the UI shows it, is at least this.
+                 *     Books without reviews never match.
+                 * @example 4
+                 */
+                min_rating?: components["parameters"]["MinRatingFilter"];
                 /**
                  * @description Exact language codes (as returned by `listLanguages`). Repeat it for books in any of them.
                  * @example [

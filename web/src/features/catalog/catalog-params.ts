@@ -4,9 +4,13 @@ import { Q_MAX } from './q-max'
 export type BookSort = components['schemas']['BookSort']
 /** Boleh beberapa nilai sekaligus; di layar lebar menjadi kartu di samping katalog, urut seperti ini. */
 export const PANEL_FILTERS = ['language', 'tag', 'author', 'publisher'] as const
-export const FILTERS = [...PANEL_FILTERS, 'series'] as const
+/** Nilainya nama dari server, dengan jumlah bukunya. */
+export const NAME_FILTERS = [...PANEL_FILTERS, 'series'] as const
+export type NameFilter = (typeof NAME_FILTERS)[number]
+export const FILTERS = ['min_rating', ...NAME_FILTERS] as const
 export type FilterName = (typeof FILTERS)[number]
 export const FILTER_LABELS: Record<FilterName, string> = {
+  min_rating: 'Rating',
   language: 'Bahasa',
   tag: 'Tag',
   author: 'Penulis',
@@ -16,13 +20,15 @@ export const FILTER_LABELS: Record<FilterName, string> = {
 
 export interface CatalogParams extends Partial<Record<(typeof PANEL_FILTERS)[number], string[]>> {
   q?: string
+  /** Rata-rata rating minimal, salah satu dari `RATINGS`. */
+  min_rating?: number
   series?: string
   /** Kosong berarti urutan bawaan server: paling cocok bila mencari, selain itu terbaru. */
   sort?: BookSort
 }
 
 /** Dari api/components/parameters.yaml, dalam karakter. Nama sepanjang ini tidak ada, jadi filternya diabaikan. */
-const FILTER_MAX: Record<FilterName, number> = {
+const FILTER_MAX: Record<NameFilter, number> = {
   language: 200,
   tag: 50,
   author: 200,
@@ -31,17 +37,20 @@ const FILTER_MAX: Record<FilterName, number> = {
 }
 /** Juga dari kontrak: nilai dalam satu filter. */
 export const MAX_VALUES = 20
+export const RATINGS = [4, 3, 2, 1]
 const SORTS: readonly string[] = ['relevance', 'newest', 'title', 'last_read'] satisfies BookSort[]
 
 /** Nilai aktif satu filter; kosong bila tidak dipakai. */
 export const valuesOf = (params: CatalogParams, name: FilterName): string[] =>
-  [params[name] ?? []].flat()
+  [params[name] ?? []].flat().map(String)
 
 /** Perubahan yang memasang `values`; daftar kosong melepas filternya. */
 export const withValues = (name: FilterName, values: string[]): Partial<CatalogParams> =>
-  name === 'series'
-    ? { series: values[0] }
-    : { [name]: values.length > 0 ? values : undefined }
+  name === 'min_rating'
+    ? { min_rating: values[0] ? Number(values[0]) : undefined }
+    : name === 'series'
+      ? { series: values[0] }
+      : { [name]: values.length > 0 ? values : undefined }
 
 export const NO_FILTERS: Partial<CatalogParams> = Object.fromEntries(
   FILTERS.map((name) => [name, undefined]),
@@ -52,7 +61,9 @@ export function readParams(search: URLSearchParams): CatalogParams {
   const params: CatalogParams = {}
   const q = search.get('q')?.slice(0, Q_MAX).trim()
   if (q) params.q = q
-  for (const name of FILTERS) {
+  const rating = Number(search.get('min_rating'))
+  if (RATINGS.includes(rating)) params.min_rating = rating
+  for (const name of NAME_FILTERS) {
     const values = search
       .getAll(name)
       .filter((value) => value !== '' && [...value].length <= FILTER_MAX[name])
@@ -67,7 +78,7 @@ export function readParams(search: URLSearchParams): CatalogParams {
 export function writeParams(params: CatalogParams): URLSearchParams {
   const search = new URLSearchParams()
   for (const [name, value] of Object.entries(params))
-    for (const item of [value ?? []].flat()) if (item) search.append(name, item)
+    for (const item of [value ?? []].flat()) if (item) search.append(name, String(item))
   return search
 }
 
