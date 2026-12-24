@@ -523,14 +523,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-047 · Panel filter katalog
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** M · **Depends on** AB-017, AB-025 · **Status** `In Progress` |
+| **Track** | BE-2 + FE-1 · **Estimasi** M · **Depends on** AB-017, AB-025 · **Status** `In Review` |
 | **Deskripsi** | Saring katalog menurut bahasa, tag, penulis, dan penerbit, beberapa nilai sekaligus: kartu di kanan katalog pada layar lebar, lembar filter yang sudah ada pada layar lebih sempit (PRD D42, `contract-change`). |
 | **DoD** | • Nilai dalam satu filter digabung ATAU, antarfilter DAN; paginasi tetap tanpa duplikat (test).<br>• Tautan lama `/?tag=…`, `/?author=…`, dan `/?series=…` tetap berfungsi (test).<br>• Alur filter hijau di browser, desktop dan mobile. |
 
 #### AB-048 · Filter rating di katalog
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-046, AB-047 · **Status** `To Do` |
+| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-046, AB-047 · **Status** `In Progress` |
 | **Deskripsi** | Saring katalog menurut rata-rata rating ("4 ke atas") di panel dan lembar filter (PRD D42, `contract-change`). |
 | **DoD** | • Hanya buku dengan rata-rata minimal nilai yang dipilih; buku tanpa ulasan tidak ikut (test).<br>• Bisa digabung dengan filter lain; paginasi tetap tanpa duplikat (test).<br>• Alur filter hijau di browser, desktop dan mobile. |
 
@@ -604,8 +604,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-044 | Link undangan | BE-1 + FE-1 | 3 | M | 014, 024, 029 | Done |
 | AB-045 | Peran kontributor | BE-1 + BE-2 + FE-1 | 3 | M | 014, 016, 028, 029 | Done |
 | AB-046 | Ulasan buku: rating & komentar | BE-1 + FE-1 | 3 | M | 015, 026, 045 | In Review |
-| AB-047 | Panel filter katalog | BE-2 + FE-1 | 3 | M | 017, 025 | In Progress |
-| AB-048 | Filter rating di katalog | BE-2 + FE-1 | 3 | S | 046, 047 | To Do |
+| AB-047 | Panel filter katalog | BE-2 + FE-1 | 3 | M | 017, 025 | In Review |
+| AB-048 | Filter rating di katalog | BE-2 + FE-1 | 3 | S | 046, 047 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
