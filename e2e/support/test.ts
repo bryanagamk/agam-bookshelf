@@ -27,6 +27,8 @@ interface TestFixtures {
   newUser: (role?: Role, name?: string) => Promise<User>
   /** A page in a browser of its own, in which `user` is signed in. */
   openAs: (user: User) => Promise<Page>
+  /** An admin of this test alone, because the server limits the uploads of each user per minute. */
+  librarian: APIRequestContext
   /** A book that is already in the library. */
   newBook: (book?: Sample) => Promise<Book>
   /** The reader, opened at the position of the user. */
@@ -36,8 +38,6 @@ interface TestFixtures {
 interface WorkerFixtures {
   /** The admin that the server created on its first start. */
   root: APIRequestContext
-  /** Another one, because the server limits the uploads of each user per minute. */
-  librarian: APIRequestContext
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({
@@ -73,14 +73,11 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
     { scope: 'worker' },
   ],
 
-  librarian: [
-    async ({ playwright, root }, use) => {
-      const api = await signIn(playwright, await createUser(root, 'admin', 'Pustakawan'))
-      await use(api)
-      await api.dispose()
-    },
-    { scope: 'worker' },
-  ],
+  librarian: async ({ playwright, root }, use) => {
+    const api = await signIn(playwright, await createUser(root, 'admin', 'Pustakawan'))
+    await use(api)
+    await api.dispose()
+  },
 
   newUser: async ({ playwright, root }, use) => {
     const users: User[] = []

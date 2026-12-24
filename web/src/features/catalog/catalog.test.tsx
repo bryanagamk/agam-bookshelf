@@ -432,7 +432,7 @@ describe('filter panel', () => {
     await waitFor(() => expect(requests.at(-1)).toBe('min_rating=4&language=id'))
     screen.getByRole('button', { name: /Rating: 4 ke atas$/ })
     await userEvent.click(ratings.getByRole('button', { name: '3 bintang ke atas' }))
-    expect(router.state.location.search).toBe('?language=id&min_rating=3')
+    expect(router.state.location.search).toBe('?min_rating=3&language=id')
     expect(four.getAttribute('aria-pressed')).toBe('false')
     await userEvent.click(ratings.getByRole('button', { name: '3 bintang ke atas' }))
     expect(router.state.location.search).toBe('?language=id')
