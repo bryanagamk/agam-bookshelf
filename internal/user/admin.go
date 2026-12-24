@@ -15,6 +15,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
+	"github.com/bryanagamk/agam-bookshelf/internal/audit"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
@@ -129,6 +130,7 @@ func (h adminHandlers) create(w http.ResponseWriter, r *http.Request) {
 		})
 	}
 	if err == nil {
+		audit.Log(r.Context(), h.Logger, "create_user", "user_id", u.ID, "role", u.Role)
 		w.Header().Set("Location", fmt.Sprintf("/api/users/%d", u.ID))
 	}
 	h.respond(w, r, err, http.StatusCreated, u)
@@ -157,30 +159,33 @@ func (h adminHandlers) update(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteValidationError(w, invalid)
 		return
 	}
-	var u User
+	var old, u User
 	err := h.write(r.Context(), func(tx *sql.Tx) (err error) {
-		if u, err = target(r.Context(), tx, pathID(r)); err != nil {
+		if old, err = target(r.Context(), tx, pathID(r)); err != nil {
 			return err
 		}
 		if body.Role != nil && *body.Role != auth.RoleAdmin {
-			if err := checkNotLastAdmin(r.Context(), tx, u); err != nil {
+			if err := checkNotLastAdmin(r.Context(), tx, old); err != nil {
 				return err
 			}
 		}
 		if _, err := tx.ExecContext(r.Context(), `UPDATE users SET display_name = coalesce(?, display_name), role = coalesce(?, role)
-			WHERE id = ?`, body.DisplayName, body.Role, u.ID); err != nil {
+			WHERE id = ?`, body.DisplayName, body.Role, old.ID); err != nil {
 			return err
 		}
-		u, err = get(r.Context(), tx, u.ID)
+		u, err = get(r.Context(), tx, old.ID)
 		return err
 	})
+	if err == nil {
+		h.auditUpdate(r, old, u)
+	}
 	h.respond(w, r, err, http.StatusOK, u)
 }
 
 func (h adminHandlers) remove(w http.ResponseWriter, r *http.Request) {
-	err := h.write(r.Context(), func(tx *sql.Tx) error {
-		u, err := target(r.Context(), tx, pathID(r))
-		if err != nil {
+	var u User
+	err := h.write(r.Context(), func(tx *sql.Tx) (err error) {
+		if u, err = target(r.Context(), tx, pathID(r)); err != nil {
 			return err
 		}
 		if err := checkNotLastAdmin(r.Context(), tx, u); err != nil {
@@ -188,6 +193,9 @@ func (h adminHandlers) remove(w http.ResponseWriter, r *http.Request) {
 		}
 		return db.DeleteUser(r.Context(), tx, u.ID)
 	})
+	if err == nil {
+		audit.Log(r.Context(), h.Logger, "delete_user", "user_id", u.ID)
+	}
 	h.respond(w, r, err, http.StatusNoContent, nil)
 }
 
@@ -223,6 +231,9 @@ func (h adminHandlers) resetPassword(w http.ResponseWriter, r *http.Request) {
 			_, err := tx.ExecContext(r.Context(), "DELETE FROM sessions WHERE user_id = ?", u.ID)
 			return err
 		})
+	}
+	if err == nil {
+		audit.Log(r.Context(), h.Logger, "reset_password", "user_id", u.ID)
 	}
 	h.respond(w, r, err, http.StatusNoContent, nil)
 }

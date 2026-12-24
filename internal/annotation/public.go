@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/audit"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
@@ -91,7 +92,7 @@ func orModerate(ctx context.Context, tx *sql.Tx, userID int64, err error) error 
 // audit logs that an admin deleted an annotation of somebody else. It has no
 // text of the annotation, because logs are kept elsewhere and longer.
 func (h handlers) audit(r *http.Request, action string, ownerID, bookID, id int64) {
-	if actor := userID(r); actor != ownerID {
-		h.Logger.InfoContext(r.Context(), "audit", "action", action, "actor_id", actor, "owner_id", ownerID, "book_id", bookID, "annotation_id", id)
+	if userID(r) != ownerID {
+		audit.Log(r.Context(), h.Logger, action, "owner_id", ownerID, "book_id", bookID, "annotation_id", id)
 	}
 }

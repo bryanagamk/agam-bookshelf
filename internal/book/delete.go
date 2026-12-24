@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
+	"github.com/bryanagamk/agam-bookshelf/internal/audit"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
 )
@@ -52,6 +53,7 @@ func (h *handlers) delete(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
+	audit.Log(r.Context(), h.Logger, "delete_book", "book_id", id)
 	h.purge(r.Context())
 	w.WriteHeader(http.StatusNoContent)
 }
