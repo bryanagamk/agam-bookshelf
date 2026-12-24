@@ -60,6 +60,12 @@ it.each(['before', 'after'])('is not misled by an upright label %s the text', (o
   expect(sides(0, all, [LINE])).toEqual(['b'])
 })
 
+it('draws what was imported for a page without text, next to the notice', () => {
+  expect(sides(0, [], [LINE, LABEL], 'empty')).toEqual(['b', 'b'])
+  expect(document.body.textContent).toContain('Tanpa teks, tidak bisa di-highlight')
+  expect(sides(90, [], [LINE], 'empty')).toEqual(['l'])
+})
+
 it('waits for the text of a turned page', () => {
   expect(sides(90, [], [LINE], 'loading')).toEqual([])
   expect(sides(90, [], [LINE], 'error')).toEqual(['l'])

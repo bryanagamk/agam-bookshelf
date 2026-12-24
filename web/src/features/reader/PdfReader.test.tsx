@@ -458,6 +458,27 @@ describe('PdfReader on phones', () => {
     expect(width()).toBe(390)
   })
 
+  it('enlarges a page that is smaller than the fitted one from its own size', async () => {
+    localStorage.setItem('agam.reader.preferences', JSON.stringify({ zoom: 0.25 }))
+    await open()
+    const width = () =>
+      parseInt(document.querySelector<HTMLElement>('[data-page-number="1"]')!.style.width)
+    expect(width()).toBe(200)
+    fingers('touchstart', 100)
+    fingers('touchmove', 101)
+    expect(width()).toBe(202)
+    fingers('touchmove', 50) // not smaller than it was
+    expect(width()).toBe(200)
+    fingers('touchend', 50)
+    expect(width()).toBe(200)
+
+    fingers('touchstart', 100)
+    fingers('touchmove', 200)
+    expect(width()).toBe(400)
+    fingers('touchend', 200)
+    expect(width()).toBe(400)
+  })
+
   it('has no buttons for what is a gesture there', async () => {
     await open()
     for (const name of ['Perbesar', 'Perkecil', 'Halaman berikutnya', 'Halaman sebelumnya']) {

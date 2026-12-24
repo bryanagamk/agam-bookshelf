@@ -4,14 +4,21 @@ export type Stretch = [from: number, to: number]
 /** A colour channel further than this from the background is ink. */
 const INK_CONTRAST = 40
 
-/**
- * What is painted in each column (or row, for vertical text) of a line, given its RGBA pixels.
- * `flipped`: the letters stand with their tops towards the bottom or the right of the image.
- */
+interface InkOptions {
+  /** The letters stand with their tops towards the bottom or the right of the image. */
+  flipped?: boolean
+  /**
+   * Looks only at the middle of the line. Misses quotation marks and the ends of some letters, but
+   * also the tails of the line above where they touch letters of this one.
+   */
+  middleOnly?: boolean
+}
+
+/** What is painted in each column (or row, for vertical text) of a line, given its RGBA pixels. */
 export function inkProfile(
   { data, width, height }: Pick<ImageData, 'data' | 'width' | 'height'>,
   vertical: boolean,
-  flipped = false,
+  { flipped = false, middleOnly = false }: InkOptions = {},
 ): boolean[] {
   // The most common colour is the paper, also on a tinted box or a dark page.
   const counts = new Map<number, number>()
@@ -36,10 +43,17 @@ export function inkProfile(
       ink[i / 4] = 1
     }
   }
-  eraseNeighbours(ink, width, height, vertical, flipped)
+  const thickness = vertical ? width : height
+  const isMiddle = (pixel: number) => {
+    const at = ((vertical ? pixel % width : Math.floor(pixel / width)) + 0.5) / thickness
+    const depth = flipped ? 1 - at : at
+    return depth > MIDDLE[0] && depth < MIDDLE[1]
+  }
+  if (!middleOnly) eraseNeighbours(ink, width, height, vertical, isMiddle)
   const profile = new Array<boolean>(vertical ? height : width).fill(false)
   ink.forEach((painted, pixel) => {
-    if (painted) profile[vertical ? Math.floor(pixel / width) : pixel % width] = true
+    if (painted && (!middleOnly || isMiddle(pixel)))
+      profile[vertical ? Math.floor(pixel / width) : pixel % width] = true
   })
   return profile
 }
@@ -56,14 +70,8 @@ function eraseNeighbours(
   width: number,
   height: number,
   vertical: boolean,
-  flipped: boolean,
+  isMiddle: (pixel: number) => boolean,
 ): void {
-  const thickness = vertical ? width : height
-  const isMiddle = (pixel: number) => {
-    const at = ((vertical ? pixel % width : Math.floor(pixel / width)) + 0.5) / thickness
-    const depth = flipped ? 1 - at : at
-    return depth > MIDDLE[0] && depth < MIDDLE[1]
-  }
   const seen = new Uint8Array(ink.length)
   const eraseShapeAt = (start: number) => {
     if (!ink[start] || seen[start]) return

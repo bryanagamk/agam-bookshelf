@@ -79,16 +79,22 @@ function fitToInk(
   })
   const pixels = context.getImageData(x, y, width, height)
   const flipped = angle === 90 || angle === 180
-  const stretches = splitWords(inkProfile(pixels, vertical, flipped), words.length)
-  if (!stretches) return
-  if (angle >= 180) stretches.reverse() // read from right to left or from bottom to top
   const origin = vertical ? page.top + y / scale : page.left + x / scale
-  const painted = stretches.map(([start, end]) => ({
-    from: origin + start / scale - PADDING * size,
-    to: origin + end / scale + PADDING * size,
-  }))
   const widthOf = ({ from, to }: { from: number; to: number }) => to - from
-  if (!isSameLine(words.map(widthOf), painted.map(widthOf), size)) return
+  const findWords = (middleOnly: boolean) => {
+    const profile = inkProfile(pixels, vertical, { flipped, middleOnly })
+    const stretches = splitWords(profile, words.length)
+    if (!stretches) return null
+    if (angle >= 180) stretches.reverse() // read from right to left or from bottom to top
+    const painted = stretches.map(([start, end]) => ({
+      from: origin + start / scale - PADDING * size,
+      to: origin + end / scale + PADDING * size,
+    }))
+    return isSameLine(words.map(widthOf), painted.map(widthOf), size) ? painted : null
+  }
+  // In very tight lines a tail from above can touch a letter and fill the space next to it.
+  const painted = findWords(false) ?? findWords(true)
+  if (!painted) return
 
   /** Moves a position in the word that holds character `at` along with that word. */
   const shift = (position: number, at: number): number => {
