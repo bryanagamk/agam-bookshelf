@@ -93,7 +93,12 @@ func TestMatchByISBN(t *testing.T) {
 	edition := `{"items":[{"id":"g","volumeInfo":{"title":"Buildings for Education","industryIdentifiers":[{"identifier":"` + isbn + `"}]}}]}`
 	gb := newProvider(t, reply(200, edition))
 	ol := newProvider(t, reply(200, olEmpty))
-	c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: "k"}
+	// A new one each time: the second query to Google may still be ending when
+	// Match returns, so the fields of a Client must not change.
+	client := func(openLibrary, google string) *Client {
+		return &Client{OpenLibraryURL: openLibrary, GoogleBooksURL: google, GoogleAPIKey: "k"}
+	}
+	c := client(ol.URL, gb.URL)
 	// The title of the file does not matter then, and may be the ISBN itself.
 	for _, q := range []Query{{ISBN: isbn, Title: "scan001"}, {Title: "978-3-030-33687-5"}} {
 		if got, _, err := c.Match(context.Background(), q); err != nil || got == nil || got.SourceID != "g" {
@@ -102,18 +107,17 @@ func TestMatchByISBN(t *testing.T) {
 	}
 	// A volume that does not say its ISBN is not certain enough.
 	gb = newProvider(t, reply(200, gbOne))
-	c.GoogleBooksURL = gb.URL
+	c = client(ol.URL, gb.URL)
 	if got, _, err := c.Match(context.Background(), Query{ISBN: isbn}); err != nil || got != nil {
 		t.Errorf("got %+v, %v", got, err)
 	}
 	// Not found by ISBN: by title, in Open Library if Google does not have it.
-	c.OpenLibraryURL = newProvider(t, openLibraryFixture(t)).URL
-	c.GoogleBooksURL = newProvider(t, reply(200, gbEmpty)).URL
+	c = client(newProvider(t, openLibraryFixture(t)).URL, newProvider(t, reply(200, gbEmpty)).URL)
 	got, _, err := c.Match(context.Background(), Query{ISBN: "123", Title: "Bumi Manusia", Author: "Pramoedya Ananta Toer"})
 	if err != nil || got == nil || got.Source != OpenLibrary {
 		t.Errorf("got %+v, %v", got, err)
 	}
-	c.OpenLibraryURL, c.GoogleBooksURL = "http://127.0.0.1:1", "http://127.0.0.1:1"
+	c = client("http://127.0.0.1:1", "http://127.0.0.1:1")
 	if got, _, err := c.Match(context.Background(), Query{Title: "x"}); got != nil || !errors.Is(err, ErrUnavailable) {
 		t.Errorf("got %+v, %v", got, err)
 	}
