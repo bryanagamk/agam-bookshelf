@@ -15,6 +15,7 @@
 *.test
 *.out
 coverage.*
+promo/
 
 # Local data (SQLite, uploads in LocalFS storage)
 /data/
