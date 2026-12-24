@@ -502,7 +502,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-044 · Link undangan
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 + FE-1 · **Estimasi** M · **Depends on** AB-014, AB-024, AB-029 · **Status** `In Progress` |
+| **Track** | BE-1 + FE-1 · **Estimasi** M · **Depends on** AB-014, AB-024, AB-029 · **Status** `Done` |
 | **Deskripsi** | Admin membuat link undangan sekali pakai (7 hari) di halaman Pengguna; yang membukanya membuat akun `reader` sendiri di `/invite` (PRD D38, `contract-change`). |
 | **DoD** | • Link terpakai, dibatalkan, atau kedaluwarsa ditolak; satu link hanya menghasilkan satu akun walau dipakai bersamaan (test).<br>• Token tidak tersimpan dan tidak muncul di log atau URL permintaan (test).<br>• Alur lengkap hijau di browser, desktop dan mobile. |
 
@@ -573,7 +573,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | In Progress |
 | AB-039 | Deploy ke Railway | OPS | 3 | M | 012, 038 | To Do |
 | AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | To Do |
-| AB-044 | Link undangan | BE-1 + FE-1 | 3 | M | 014, 024, 029 | In Progress |
+| AB-044 | Link undangan | BE-1 + FE-1 | 3 | M | 014, 024, 029 | Done |
 
 ### Beban per Track (1 agent per track)
 
