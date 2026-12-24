@@ -24,9 +24,10 @@ import { bookPath, editPath } from '@/features/book/book'
 import { MAX_SELECTED, useAllowDownload } from '@/features/book/bulk-queries'
 import { CatalogSearch } from '@/features/catalog/CatalogSearch'
 import { Notice } from '@/features/catalog/Notice'
-import { fromApp } from '@/lib/came-from-app'
+import { openedFrom } from '@/lib/came-from-app'
 import { useLoadMore } from '@/lib/use-load-more'
 import { cn } from '@/lib/utils'
+import { collectionPath, uploadPath } from './paths'
 import { DeleteBooksDialog } from './books/DeleteBooksDialog'
 import { collectionQuery, readParams, type Book, type CollectionParams } from './books/queries'
 
@@ -91,7 +92,7 @@ export function Component() {
         description="Pembaca hanya bisa mengunduh buku yang Anda izinkan. Admin selalu bisa."
         actions={
           <Button asChild className="rounded-full">
-            <Link to="/admin/upload">
+            <Link to={uploadPath}>
               <Upload aria-hidden />
               Unggah buku
             </Link>
@@ -377,7 +378,7 @@ function BookRow({
           <div className="min-w-0">
             <Link
               to={bookPath(book.id)}
-              state={fromApp}
+              state={openedFrom(collectionPath)}
               title={book.title}
               className="block truncate font-semibold hover:underline"
             >
@@ -401,7 +402,7 @@ function BookRow({
       </TableCell>
       <TableCell className={WIDE}>
         <Button asChild variant="ghost" size="icon" className="rounded-full">
-          <Link to={editPath(book.id)} state={fromApp} aria-label={`Edit ${book.title}`}>
+          <Link to={editPath(book.id)} state={openedFrom(collectionPath)} aria-label={`Edit ${book.title}`}>
             <Pencil aria-hidden />
           </Link>
         </Button>

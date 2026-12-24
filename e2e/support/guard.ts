@@ -36,3 +36,9 @@ export async function watch(context: BrowserContext, problems: string[]): Promis
     problems.push(`${response.status()} for ${response.request().method()} ${response.url()}`)
   })
 }
+
+/** Removes what Chromium says about requests while the test had cut the connection. */
+export function ignoreOffline(problems: string[]): void {
+  const others = problems.filter((problem) => !problem.includes('net::ERR_INTERNET_DISCONNECTED'))
+  problems.splice(0, problems.length, ...others)
+}

@@ -9,7 +9,8 @@ import { Button } from '@/components/ui/button'
 import { AnnotatedReader } from '@/features/annotations/AnnotatedReader'
 import { readReaderLink } from '@/features/annotations/reader-link'
 import { currentUserQuery, useCurrentUser } from '@/features/auth/current-user'
-import { cameFromApp } from '@/lib/came-from-app'
+import { bookPath } from '@/features/book/book'
+import { cameFromApp, originOf } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import type { PdfReaderHandle } from './DocumentView'
 import type { Progress } from './progress/progressSync'
@@ -62,6 +63,12 @@ function Book({ userId, bookId }: { userId: number; bookId: number }) {
   )
 }
 
+/** What the way back is called. Links to the reader name their page with `openedFrom`. */
+function backLabel(origin: string, bookId: number): string {
+  if (origin === bookPath(bookId)) return 'Kembali ke detail buku'
+  return /^\/annotations(?=[/?]|$)/.test(origin) ? 'Kembali ke anotasi' : 'Kembali'
+}
+
 function Reader({ userId, bookId, progress }: { userId: number; bookId: number; progress: Progress }) {
   const queryClient = useQueryClient()
   const navigate = useNavigate()
@@ -69,6 +76,11 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
   const [link] = useState(() => readReaderLink(search))
   /** Only looking something up at `link`: the position in the book stays where it is. */
   const visiting = useRef(link !== null)
+  /** Where another device read on to while this tab was looking something up. */
+  const readOn = useRef<number | null>(null)
+  /** Where the document opened, which "Kembali ke hlm. N" leads back to. */
+  const openedAt = useRef(progress.page)
+  const origin = originOf(state) ?? bookPath(bookId)
   const reader = useRef<PdfReaderHandle>(null)
   // Only for the title: reading does not wait for it.
   const { data: book } = useQuery({
@@ -86,7 +98,10 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
     initial: progress,
     onMovedElsewhere: (page) => {
       // The page that was asked for wins.
-      if (visiting.current) return
+      if (visiting.current) {
+        readOn.current = page
+        return
+      }
       if (reader.current) reader.current.goToPage(page, { offerReturn: true })
       else target.current = page
     },
@@ -103,6 +118,7 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
         initialPage={progress.page}
         link={link}
         onLoad={(info) => {
+          openedAt.current = info.page
           if (!link) sync.onLoad(info)
           if (target.current !== null) reader.current?.goToPage(target.current)
           target.current = null
@@ -112,17 +128,24 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
           // Until now reloading opened the link again, and from now on the page where the user is.
           void navigate({ search: '' }, { replace: true, state })
         }}
-        onPageChange={sync.onPageChange}
+        onPageChange={(page, pageCount) => {
+          const newer = readOn.current
+          readOn.current = null
+          // Straight back from the link: saving this page would undo what the other device did.
+          if (newer !== null && page === openedAt.current)
+            return reader.current?.goToPage(newer, { offerReturn: true })
+          sync.onPageChange(page, pageCount)
+        }}
         onError={(error) => {
           // The file is not loaded through the API client, which would lead to the login page.
           if (error.status === 401)
             void queryClient.invalidateQueries({ queryKey: currentUserQuery.queryKey })
         }}
         toolbarStart={
-          <ReaderAction asChild icon={ChevronLeft} label="Kembali ke detail buku">
+          <ReaderAction asChild icon={ChevronLeft} label={backLabel(origin, bookId)}>
             {/* Like `BackLink`: to where the user came from, with its filters and position. */}
             <Link
-              to={`/books/${bookId}`}
+              to={origin}
               onClick={(event) => {
                 const newTab = event.metaKey || event.ctrlKey || event.shiftKey || event.altKey
                 if (newTab || !cameFromApp(state)) return

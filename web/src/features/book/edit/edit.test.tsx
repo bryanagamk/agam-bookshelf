@@ -192,6 +192,15 @@ describe('what is sent', () => {
   )
 })
 
+it('does not refuse what is stored already', () => {
+  const before = toValues({ ...BOOK, series_index: 1234567.12345 })
+  expect(check(before, before)).toEqual({})
+  expect(check({ ...before, title: 'Baru' }, before)).toEqual({})
+  expect(Object.keys(check({ ...before, series_index: '1234567,1234' }, before))).toEqual([
+    'series_index',
+  ])
+})
+
 it('shrinks covers to what the server accepts', () => {
   expect(coverSize(400, 600)).toEqual({ width: 400, height: 600 })
   expect(coverSize(3000, 4500)).toEqual({ width: 600, height: 900 })
@@ -215,6 +224,15 @@ describe('the form', () => {
     await detail()
     expect(sent).toEqual([{ title: 'Peta Rempah Baru', publisher: '' }])
     expect(router.state.historyAction).toBe('POP')
+  })
+
+  it('saves next to a number that it would not accept itself', async () => {
+    book = { ...BOOK, series_index: 1234567.12345 }
+    await open()
+    await type('Judul', 'Baru')
+    await save()
+    await detail()
+    expect(sent).toEqual([{ title: 'Baru' }])
   })
 
   it('sends nothing when nothing changed', async () => {

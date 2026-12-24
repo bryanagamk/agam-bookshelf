@@ -2,6 +2,7 @@ import { QueryClientProvider } from '@tanstack/react-query'
 import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
+import { useState } from 'react'
 import { createMemoryRouter, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
@@ -30,6 +31,7 @@ beforeAll(async () => {
 afterEach(() => {
   server.resetHandlers()
   resetMockState()
+  vi.restoreAllMocks()
   localStorage.clear()
 })
 afterAll(() => server.close())
@@ -199,5 +201,58 @@ describe('expired session', () => {
     })
     expect(router.state.location.pathname).toBe('/profile')
     expect(router.state.navigation.state).toBe('idle')
+  })
+})
+
+describe('a page that fails', () => {
+  /** Kerangka yang sebenarnya, dengan halaman pengganti. */
+  function openBroken(page: RouteObject, path = '/shelves') {
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const replace = (list: RouteObject[]): RouteObject[] =>
+      list.map((route) => {
+        if (route.path === 'shelves') return { path: 'shelves', ...page } as RouteObject
+        return route.children
+          ? ({ ...route, children: replace(route.children) } as RouteObject)
+          : route
+      })
+    const router = createMemoryRouter(replace(routes), { initialEntries: [path] })
+    render(
+      <QueryClientProvider client={createQueryClient()}>
+        <RouterProvider router={router} />
+      </QueryClientProvider>,
+    )
+    return router
+  }
+  const failed = () => screen.findByRole('heading', { level: 1, name: 'Halaman gagal dimuat' })
+
+  it('keeps the navigation, and says to reload when its code is gone', async () => {
+    openBroken(
+      {
+        lazy: () =>
+          Promise.reject(new TypeError('Failed to fetch dynamically imported module: /x.js')),
+      },
+      '/',
+    )
+    await screen.findByRole('heading', { level: 1, name: 'Katalog' })
+    await userEvent.click(screen.getAllByRole('link', { name: 'Rak' })[0]!)
+    await failed()
+    expect(screen.getByText(/Muat ulang halaman ini\./)).toBeTruthy()
+    expect(document.querySelectorAll('#main')).toHaveLength(1)
+    await waitFor(() => expect(document.activeElement?.id).toBe('main'))
+    await userEvent.click(screen.getAllByRole('link', { name: 'Anotasi' })[0]!)
+    await screen.findByRole('heading', { level: 1, name: 'Anotasi' })
+  })
+
+  it('does not lose the focus with the button that broke it', async () => {
+    function Page() {
+      const [isBroken, setBroken] = useState(false)
+      if (isBroken) throw new Error('rusak')
+      return <button onClick={() => setBroken(true)}>Rusakkan</button>
+    }
+    openBroken({ Component: Page })
+    await userEvent.click(await screen.findByRole('button', { name: 'Rusakkan' }))
+    await failed()
+    expect(document.activeElement?.id).toBe('main')
+    expect(screen.getByRole('button', { name: 'Akun Budi' })).toBeTruthy()
   })
 })

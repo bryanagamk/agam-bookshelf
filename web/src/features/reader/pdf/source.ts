@@ -11,6 +11,8 @@ import { documentOptions, type PdfjsModule } from './pdfjs'
 /** Every range costs one request to our API plus one to storage, so keep the chunks coarse. */
 export const CHUNK_SIZE = 256 * 1024
 const RETRY_DELAYS_MS = [500, 1500]
+/** Between attempts to get what has failed, for as long as something is missing. Then the last one. */
+export const RECOVERY_DELAYS_MS = [5000, 10_000, 20_000, 40_000, 60_000]
 
 export class HttpError extends Error {
   readonly status: number
@@ -73,7 +75,7 @@ export interface OpenOptions {
   signal: AbortSignal
   /** Only for servers without Range support, where the whole file is downloaded first. */
   onProgress: (percent: number) => void
-  /** A range could not be downloaded; pages depending on it wait until the browser is online again. */
+  /** A range could not be downloaded; pages depending on it wait until a later attempt succeeds. */
   onRangeError: (error: unknown) => void
   /** Everything that had failed has arrived after all. */
   onRangesRecovered: () => void
@@ -102,35 +104,33 @@ export async function openPdf(
   }
 
   const transport: PDFDataRangeTransport = new pdfjs.PDFDataRangeTransport(first.total, first.data)
-  /** Ranges that failed for good, by their first byte. pdf.js does not ask for them again. */
-  const failed = new Map<number, { end: number; loading: boolean }>()
-  const load = (begin: number, end: number) => {
-    withRetry(signal, async () => {
-      const response = await request(src, signal, `bytes=${begin}-${end - 1}`)
-      const data = new Uint8Array(await response.arrayBuffer())
-      if (data.byteLength !== end - begin) throw new Error('Unexpected range length')
-      return data
-    }).then(
+  const fetchRange = async (begin: number, end: number) => {
+    const response = await request(src, signal, `bytes=${begin}-${end - 1}`)
+    const data = new Uint8Array(await response.arrayBuffer())
+    if (data.byteLength !== end - begin) throw new Error('Unexpected range length')
+    return data
+  }
+  const recovery = recoverRanges(signal, onRangesRecovered, async (begin, end) => {
+    try {
+      const data = await fetchRange(begin, end)
+      if (!signal.aborted) transport.onDataRange(begin, data)
+    } catch (error) {
+      if (!signal.aborted) onRangeError(error)
+      throw error
+    }
+  })
+  transport.requestDataRange = (begin: number, end: number) => {
+    withRetry(signal, () => fetchRange(begin, end)).then(
       (data) => {
-        if (signal.aborted) return
-        transport.onDataRange(begin, data)
-        if (failed.delete(begin) && failed.size === 0) onRangesRecovered()
+        if (!signal.aborted) transport.onDataRange(begin, data)
       },
       (error: unknown) => {
         if (signal.aborted) return
-        failed.set(begin, { end, loading: false })
+        recovery.add(begin, end, error)
         onRangeError(error)
       },
     )
   }
-  transport.requestDataRange = load
-  const loadFailed = () =>
-    failed.forEach((range, begin) => {
-      if (range.loading) return // pdf.js accepts the data of a range only once
-      range.loading = true
-      load(begin, range.end)
-    })
-  globalThis.addEventListener?.('online', loadFailed, { signal })
   return pdfjs.getDocument({
     ...documentOptions(),
     range: transport,
@@ -141,4 +141,78 @@ export async function openPdf(
     disableStream: true,
     disableAutoFetch: true,
   })
+}
+
+/**
+ * Keeps trying to get the ranges that have failed; pdf.js does not ask for them again. One at a
+ * time, so that a connection that is still bad costs a single request per attempt. Goes on after a
+ * delay, when the tab is shown and when the browser is online, but not while nobody is looking.
+ */
+function recoverRanges(
+  signal: AbortSignal,
+  onRecovered: () => void,
+  load: (begin: number, end: number) => Promise<void>,
+) {
+  /** End of each range by its first byte. */
+  const failed = new Map<number, number>()
+  let attempts = 0
+  let running = false
+  /** The server will answer the same next time, e.g. because the session has ended. */
+  let refused = false
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const isHidden = () => globalThis.document?.visibilityState === 'hidden'
+
+  const schedule = () => {
+    if (timer !== undefined || running || refused || failed.size === 0 || signal.aborted) return
+    const delay = RECOVERY_DELAYS_MS[Math.min(attempts, RECOVERY_DELAYS_MS.length - 1)]
+    timer = setTimeout(() => void run(), delay)
+  }
+  const run = async () => {
+    clearTimeout(timer)
+    timer = undefined
+    if (running || isHidden()) return // `visibilitychange` goes on
+    running = true
+    attempts++
+    try {
+      // Also reaches ranges that fail meanwhile.
+      for (const [begin, end] of failed) {
+        await load(begin, end)
+        if (signal.aborted) return
+        failed.delete(begin)
+        attempts = 0
+        refused = false
+        if (failed.size === 0) onRecovered()
+        if (isHidden()) return
+      }
+    } catch (error) {
+      refused = !isTemporary(error)
+    } finally {
+      running = false
+      schedule()
+    }
+  }
+  /** Something has changed, so it may work now. */
+  const retryNow = () => {
+    if (failed.size === 0 || running) return
+    attempts = 0
+    void run()
+  }
+  // A refusal can come from the network as well, such as the login page of a hotspot.
+  globalThis.addEventListener?.('online', retryNow, { signal })
+  globalThis.document?.addEventListener(
+    'visibilitychange',
+    () => {
+      if (!isHidden() && !refused) retryNow()
+    },
+    { signal },
+  )
+  signal.addEventListener('abort', () => clearTimeout(timer))
+
+  return {
+    add: (begin: number, end: number, error: unknown) => {
+      failed.set(begin, end)
+      refused ||= !isTemporary(error)
+      schedule()
+    },
+  }
 }

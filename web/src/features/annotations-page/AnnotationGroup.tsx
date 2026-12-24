@@ -4,7 +4,7 @@ import { BookCover } from '@/components/BookCover'
 import { fromApp } from '@/lib/came-from-app'
 import { AnnotationRow } from './AnnotationRow'
 import { itemKey, type BookGroup } from './groups'
-import { bookAnnotationsPath } from './params'
+import { annotationsPath, bookAnnotationsPath } from './params'
 
 /** Hasil pencarian dari satu buku. */
 export default memo(function AnnotationGroup({
@@ -28,7 +28,12 @@ export default memo(function AnnotationGroup({
       </h2>
       <ul>
         {items.map((item) => (
-          <AnnotationRow key={itemKey(item)} bookId={book.id} item={item} />
+          <AnnotationRow
+            key={itemKey(item)}
+            bookId={book.id}
+            item={item}
+            from={annotationsPath}
+          />
         ))}
       </ul>
     </section>

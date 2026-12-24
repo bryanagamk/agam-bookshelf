@@ -32,14 +32,13 @@ interface HighlightLayerProps {
  * are for the keyboard and screen readers.
  */
 export function HighlightLayer({ context, highlights, activeId, onOpen }: HighlightLayerProps) {
-  if (context.textLayerStatus === 'empty') return <NoTextNotice />
   const dark = context.theme === 'dark'
   const onPage = highlights
     .filter((highlight) => highlight.page === context.pageNumber)
     .sort((a, b) => comparePosition(a.rects[0], b.rects[0])) // the order of the Tab key
   // On which side the line belongs is only known with the text.
   const isTurning = context.textLayerStatus === 'loading' && context.viewport.rotation % 360 !== 0
-  return onPage.map(({ id, color, quote, rects, note, owner }) => {
+  const marks = onPage.map(({ id, color, quote, rects, note, owner }) => {
       const active = id === activeId
       const bounds = boundsOf(rects)
       const boxes = rects.map((rect) => boxStyle(rect, bounds))
@@ -96,6 +95,14 @@ export function HighlightLayer({ context, highlights, activeId, onOpen }: Highli
         </button>
       )
     })
+  if (context.textLayerStatus !== 'empty') return marks
+  // Highlights can still come from an import, made with a copy of the book that has text.
+  return (
+    <>
+      <NoTextNotice />
+      {marks}
+    </>
+  )
 }
 
 /** Below the letters, which stand on another side of the box where the text is turned. */

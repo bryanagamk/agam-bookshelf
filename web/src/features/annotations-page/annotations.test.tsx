@@ -6,6 +6,7 @@ import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
+import { openedFrom } from '@/lib/came-from-app'
 import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
 import { Component as AnnotationsPage } from './AnnotationsPage'
@@ -229,6 +230,18 @@ describe('annotations of a book', () => {
     expect(router.state.location.search).toBe('?q=polos')
   })
 
+  it('tells the book and the reader where they were opened from', async () => {
+    inBook = { ...inBook, bookmarks: [marked(1, 2, 'mulai')] }
+    const { router } = open('/annotations/3')
+    await userEvent.click(await screen.findByRole('link', { name: 'mulai' }))
+    expect(router.state.location.pathname).toBe('/read/3')
+    expect(router.state.location.state).toEqual(openedFrom('/annotations/3'))
+    await act(() => router.navigate(-1))
+    await userEvent.click(await screen.findByRole('link', { name: 'Lihat detail buku' }))
+    expect(router.state.location.pathname).toBe('/books/3')
+    expect(router.state.location.state).toEqual(openedFrom('/annotations/3'))
+  })
+
   it('offers no export of nothing', async () => {
     open('/annotations/3')
     await screen.findByText('Belum ada anotasi di buku ini')
@@ -257,7 +270,7 @@ describe('search', () => {
     expect(note.getAttribute('href')).toBe('/read/3?page=7&note=5')
     expect(screen.getByRole('link', { name: 'Peta Rempah' }).getAttribute('href')).toBe('/annotations/3')
     await userEvent.click(link)
-    expect(router.state.location.state).toEqual({ fromApp: true })
+    expect(router.state.location.state).toEqual(openedFrom('/annotations'))
   })
 
   it.each(['<javascript:alert(1)>', '[klik](javascript:alert(1))', '[a]\n\n[a]: javascript:alert(1)'])(
@@ -501,6 +514,25 @@ describe('export', () => {
     await within(dialog).findByText(/anotasi-peta-rempah\.md \(1 KB\) diunduh/)
     expect(names).toEqual(['anotasi-peta-rempah.md'])
     expect(within(dialog).queryByRole('alert')).toBeNull()
+  })
+
+  it('prefers the full name of a title in another script', async () => {
+    const names = downloads()
+    openBook()
+    server.use(
+      http.get('*/api/books/:id/annotations/export', () =>
+        HttpResponse.text('x', {
+          headers: {
+            'Content-Disposition':
+              "attachment; filename=\"buku-3-anotasi.md\"; filename*=UTF-8''%E9%9B%AA-anotasi.md",
+          },
+        }),
+      ),
+    )
+    await click('Export')
+    await click('Unduh .md')
+    await screen.findByText(/雪-anotasi\.md/)
+    expect(names).toEqual(['雪-anotasi.md'])
   })
 
   it('says when the book was deleted meanwhile', async () => {

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http/httptest"
 	"os"
 	"reflect"
@@ -299,17 +300,39 @@ func TestExport(t *testing.T) {
 	}
 }
 
-func TestFileName(t *testing.T) {
-	for title, want := range map[string]string{
-		"Clean Architecture":             "clean-architecture-anotasi.md",
-		" Élan: \"C++\" & /etc/../x\r\n": "elan-c-etc-x-anotasi.md",
-		"日本語":                            "anotasi.md",
-		"":                               "anotasi.md",
-		strings.Repeat("ab ", 100):       strings.Repeat("ab-", 26) + "ab-anotasi.md",
+func TestExportFileName(t *testing.T) {
+	for _, test := range []struct{ title, ascii, full string }{
+		{"Clean Architecture", "clean-architecture-anotasi.md", ""},
+		{" Élan: \"C++\" & /etc/../x\r\n", "elan-c-etc-x-anotasi.md", ""},
+		{strings.Repeat("ab ", 100), strings.Repeat("ab-", 26) + "ab-anotasi.md", ""},
+		{"日本語", "buku-7-anotasi.md", "日本語-anotasi.md"},
+		{"Война и мир", "buku-7-anotasi.md", "война-и-мир-anotasi.md"},
+		{"हिन्दी", "buku-7-anotasi.md", "हिन्दी-anotasi.md"},
+		{"雪 2/..\r\n\u202e\";x", "2-x-buku-7-anotasi.md", "雪-2-x-anotasi.md"},
+		{"Søren", "s-ren-buku-7-anotasi.md", "søren-anotasi.md"},
+		{strings.Repeat("雪", 100), "buku-7-anotasi.md", strings.Repeat("雪", 27) + "-anotasi.md"},
+		{"?!", "buku-7-anotasi.md", ""},
+		{"", "buku-7-anotasi.md", ""},
 	} {
-		if got := fileName(title); got != want {
-			t.Errorf("%q: %s, want %s", title, got, want)
+		got := contentDisposition(test.title, 7)
+		want := `attachment; filename="` + test.ascii + `"`
+		if test.full != "" {
+			want += "; filename*=UTF-8''"
 		}
+		if got != want && (test.full == "" || !strings.HasPrefix(got, want)) {
+			t.Errorf("%q: %s, want %s", test.title, got, want)
+		}
+		if test.full == "" {
+			continue
+		}
+		// The package mime decodes filename* and returns it as filename.
+		_, ext, _ := strings.Cut(got, "; filename*=")
+		if _, params, err := mime.ParseMediaType("attachment; filename*=" + ext); err != nil || params["filename"] != test.full {
+			t.Errorf("%q: %s decodes to %q (%v), want %q", test.title, got, params["filename"], err, test.full)
+		}
+	}
+	if contentDisposition("日本語", 1) == contentDisposition("日本語", 2) {
+		t.Error("two books have the same name")
 	}
 }
 

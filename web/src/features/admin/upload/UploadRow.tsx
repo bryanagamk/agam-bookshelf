@@ -5,7 +5,8 @@ import { BookCover } from '@/components/BookCover'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { bookPath } from '@/features/book/book'
-import { fromApp } from '@/lib/came-from-app'
+import { uploadPath } from '@/features/admin/paths'
+import { openedFrom } from '@/lib/came-from-app'
 import { useKeepFocus } from './use-keep-focus'
 import { formatBytes, formatLoaded, percentOf } from './format'
 import { canCancel, canRetry, isActive, type UploadItem, type UploadQueue } from './upload-queue'
@@ -31,7 +32,7 @@ export const UploadRow = memo(function UploadRow({
       <li {...keepFocus}>
         <Link
           to={bookPath(book.id)}
-          state={fromApp}
+          state={openedFrom(uploadPath)}
           className="group flex items-center gap-4 rounded-md py-3"
         >
           <BookCover

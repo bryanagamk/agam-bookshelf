@@ -220,3 +220,48 @@ it('gets the focus back from a dialog that found the focus nowhere', async () =>
   rerender(dialog(false))
   await waitFor(() => expect(document.activeElement).toBe(button()))
 })
+
+it('says nothing about a failure that nobody waits for any more', async () => {
+  const error = vi.spyOn(toast, 'error').mockImplementation(() => '')
+  let fail = () => {}
+  load.mockReset()
+  load.mockReturnValue(
+    new Promise((_, reject) => (fail = () => reject(new TypeError('Failed to fetch')))),
+  )
+  const user = open()
+  await user.click(button())
+  await user.keyboard('{Escape}')
+  await act(async () => fail())
+  expect(error).not.toHaveBeenCalled()
+
+  load.mockRejectedValue(new TypeError('Failed to fetch'))
+  await user.click(button())
+  await waitFor(() => expect(error).toHaveBeenCalledOnce())
+  expect(error.mock.calls[0]![0]).toMatch(/muat ulang halaman ini\.$/)
+  error.mockRestore()
+})
+
+it('stays open for a held Enter', async () => {
+  const user = open()
+  button().focus()
+  // Tanpa dilepas: setiap ulangan di browser menjadi satu klik lagi.
+  await user.keyboard('{Enter>4/}')
+  expect(button().getAttribute('aria-expanded')).toBe('true')
+  await user.keyboard('{Enter>}')
+  expect(button().getAttribute('aria-expanded')).toBe('false')
+})
+
+it('marks the place of the menu, also while the page scrolls', async () => {
+  const user = open()
+  let top = 100
+  vi.spyOn(button(), 'getBoundingClientRect').mockImplementation(() => new DOMRect(300, top, 90, 40))
+  vi.spyOn(document.documentElement, 'clientWidth', 'get').mockReturnValue(390)
+  vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(256)
+  await user.click(button())
+  const mark = screen.getByRole('status').parentElement!
+  expect([mark.style.left, mark.style.top]).toEqual(['126px', '144px'])
+  top = 40
+  fireEvent.scroll(document.body)
+  expect(mark.style.top).toBe('84px')
+  vi.restoreAllMocks()
+})

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -309,5 +309,71 @@ describe('Toast', () => {
     act(() => void vi.advanceTimersByTime(5_000))
     act(() => void vi.advanceTimersByTime(1_000))
     expect(screen.queryByText('Tersimpan')).toBeNull()
+  })
+
+  describe('with the keyboard', () => {
+    async function show() {
+      renderInRoot(
+        <>
+          <main id="main" tabIndex={-1}>
+            <input aria-label="Judul" />
+          </main>
+          <Toaster />
+        </>,
+      )
+      await waitFor(() => expect(document.querySelector('section[aria-live]')).not.toBeNull())
+      vi.useFakeTimers({ shouldAdvanceTime: true })
+      await act(async () => {
+        toast.success('Tersimpan')
+        toast.error('Gagal')
+        await vi.advanceTimersByTimeAsync(100)
+      })
+      const field = screen.getByLabelText('Judul')
+      field.focus()
+      const user = userEvent.setup({ advanceTimers: vi.advanceTimersByTime })
+      const close = within(cardOf('Tersimpan')).getByRole('button', { name: 'Tutup notifikasi' })
+      return { field, user, close }
+    }
+    const cardOf = (text: string) => {
+      const texts = [...document.querySelectorAll<HTMLElement>('[data-sonner-toast]')]
+      return texts.find((card) => card.textContent.includes(text))!
+    }
+    const wait = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+
+    it('stays while it has the focus, and goes away afterwards', async () => {
+      const { field, close } = await show()
+      act(() => close.focus())
+      await wait(60_000)
+      expect(focused()).toBe(close)
+      expect(cardOf('Gagal').dataset.type).toBe('error')
+      expect(cardOf('Gagal').dataset.expanded).toBe('true')
+      act(() => field.focus())
+      await wait(4_000)
+      expect(cardOf('Tersimpan')).toBeTruthy()
+      await wait(2_000)
+      expect(cardOf('Tersimpan')).toBeUndefined()
+      await wait(6_000)
+      expect(cardOf('Gagal')).toBeUndefined()
+    })
+
+    it('gives the focus back when it is closed', async () => {
+      const { field, user, close } = await show()
+      act(() => close.focus())
+      await user.keyboard('{Enter}')
+      expect(focused()).toBe(field)
+      await wait(1_000)
+      expect(focused()).toBe(field)
+      expect(cardOf('Tersimpan')).toBeUndefined()
+      expect(cardOf('Gagal')).toBeTruthy()
+    })
+
+    it('gives the focus to the page when the earlier place is gone', async () => {
+      const { field, user, close } = await show()
+      act(() => close.focus())
+      field.remove()
+      await user.keyboard('{Enter}')
+      await wait(1_000)
+      expect(focused()?.id).toBe('main')
+    })
   })
 })

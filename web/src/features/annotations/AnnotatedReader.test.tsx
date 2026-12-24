@@ -22,6 +22,7 @@ const fake = vi.hoisted(() => ({
   select: null as unknown as (selection: SelectionResult) => void,
   drafts: null as unknown,
   clear: vi.fn(),
+  textLayerStatus: 'ready',
 }))
 vi.mock('@/features/reader/PdfReader', async () => {
   const { useImperativeHandle } = await import('react')
@@ -34,7 +35,7 @@ vi.mock('@/features/reader/PdfReader', async () => {
         focusDocument: fake.focusDocument,
       }))
       const page = {
-        ...{ pageNumber: 1, textLayerStatus: 'ready', viewport: { rotation: 0 } },
+        ...{ pageNumber: 1, textLayerStatus: fake.textLayerStatus, viewport: { rotation: 0 } },
         ...{ width: 600, height: 800 },
       } as PageOverlayContext
       return (
@@ -117,6 +118,7 @@ beforeEach(() => {
   localStorage.clear()
   vi.clearAllMocks()
   fake.drafts = []
+  fake.textLayerStatus = 'ready'
   backend.reset()
   server.use(...backend.handlers)
 })
@@ -240,6 +242,16 @@ describe('a highlight', () => {
     await waitFor(() => expect(backend.data.highlights).toEqual([]))
     await click('Urungkan')
     await waitFor(() => expect(backend.data.highlights).toMatchObject([{ quote: 'kutipan 1' }]))
+  })
+
+  it('can be opened by a tap and deleted on a page without text', async () => {
+    fake.textLayerStatus = 'empty'
+    await open()
+    expect(button('Highlight: kutipan 1').querySelector('[data-overlay-blend]')).toBeTruthy()
+    const point = { page: 1, x: 0.3, y: 0.21, width: 600, height: 800 }
+    act(() => expect((fake.props as PdfReaderProps).onPageTap?.(point)).toBe(true))
+    await click('Hapus')
+    await waitFor(() => expect(backend.data.highlights).toEqual([]))
   })
 
   it('closes its menu with Escape', async () => {

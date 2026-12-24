@@ -139,6 +139,16 @@ export class Reader {
     if (tab) await this.page.getByRole('tab', { name: tab }).click()
     return this.page.getByRole('tabpanel')
   }
+
+  /** Switches on what others made public, and puts the panel away. */
+  async showPublic(): Promise<void> {
+    const panel = await this.openPanel('Publik')
+    const loaded = this.page.waitForResponse((r) => r.url().endsWith('/annotations/public') && r.ok())
+    await panel.getByRole('switch', { name: 'Tampilkan anotasi publik' }).click()
+    await loaded
+    await this.page.keyboard.press('Escape')
+    await expect(panel).toBeHidden()
+  }
 }
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')

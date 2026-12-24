@@ -79,25 +79,46 @@ export async function signIn(
   return api
 }
 
-/** Uploads a book the way the page does it: straight to the storage. Without a cover. */
-export async function upload(api: APIRequestContext, book: Sample): Promise<Book> {
-  const { upload_id, pdf } = await json<{
-    upload_id: string
-    pdf: { url: string; headers: Record<string, string> }
-  }>(
+export type Role = 'admin' | 'contributor' | 'reader'
+
+/** Creates an account of which no other test knows. `root` is an admin. */
+export async function createUser(root: APIRequestContext, role: Role, name: string) {
+  const account = { email: `${unique('user')}@e2e.test`, password: unique('sandi-') }
+  const { id } = await json<{ id: number }>(
+    await root.post('/api/users', { data: { ...account, role, display_name: name } }),
+  )
+  return { ...account, id, name }
+}
+
+/** Puts a book, and a cover if there is one, into the storage the way the page does it. */
+export async function startUpload(api: APIRequestContext, book: Sample, cover?: Buffer): Promise<string> {
+  interface Put {
+    url: string
+    headers: Record<string, string>
+  }
+  const session = await json<{ upload_id: string; pdf: Put; cover: Put | null }>(
     await api.post('/api/uploads', {
-      data: { filename: `${book.title}.pdf`, size_bytes: book.pdf.length },
+      data: {
+        filename: `${book.title}.pdf`,
+        size_bytes: book.pdf.length,
+        ...(cover && { cover: { size_bytes: cover.length } }),
+      },
     }),
   )
   // Not through `api`, which would show the cookie to the storage.
-  const stored = await fetch(pdf.url, {
-    method: 'PUT',
-    headers: pdf.headers,
-    body: new Uint8Array(book.pdf),
-  })
-  expect(stored.status, await stored.text()).toBe(200)
+  const store = async ({ url, headers }: Put, file: Buffer) => {
+    const stored = await fetch(url, { method: 'PUT', headers, body: new Uint8Array(file) })
+    expect(stored.status, await stored.text()).toBe(200)
+  }
+  await store(session.pdf, book.pdf)
+  if (cover) await store(session.cover!, cover)
+  return session.upload_id
+}
+
+/** Adds a book to the library. */
+export async function upload(api: APIRequestContext, book: Sample, cover?: Buffer): Promise<Book> {
   const created = await json<{ book: { id: number; title: string } }>(
-    await api.post(`/api/uploads/${upload_id}/complete`),
+    await api.post(`/api/uploads/${await startUpload(api, book, cover)}/complete`),
   )
   expect(created.book.title).toBe(book.title)
   return { ...book, id: created.book.id }

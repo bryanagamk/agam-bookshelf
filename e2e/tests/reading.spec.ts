@@ -1,10 +1,27 @@
 import { stage } from '../harness/env.ts'
+import { ignoreOffline } from '../support/guard.ts'
 import { colorAt } from '../support/images.ts'
-import { jpeg2000Sample, json, sample } from '../support/library.ts'
+import { type Book, jpeg2000Sample, json, sample, type User } from '../support/library.ts'
+import type { Reader } from '../support/reader.ts'
 import { expect, test } from '../support/test.ts'
 
 /** CHUNK_SIZE of the reader. */
 const PART = 256 * 1024
+
+const START = { page: 2, percentage: 33, client_updated_at: '2026-01-01T00:00:00Z' }
+
+/** The position that the server has. */
+const storedPage = async ({ api }: User, { id }: Book) =>
+  (await json<{ page: number }>(await api.get(`/api/books/${id}/progress`))).page
+
+/** Goes to a page and waits until the server knows. */
+async function readOn(reader: Reader, number: number) {
+  const saved = reader.page.waitForResponse(
+    (r) => r.url().endsWith('/progress') && r.request().method() === 'PUT' && r.ok(),
+  )
+  await reader.goTo(number)
+  await saved
+}
 
 test('a book is read from the storage and opens again where the user was', async ({
   openAs,
@@ -52,7 +69,7 @@ test('the position is saved by a beacon when the tab is closed', async ({
   const user = await newUser()
   const page = await openAs(user)
   const path = `/api/books/${book.id}/progress`
-  const stored = async () => (await json<{ page: number }>(await user.api.get(path))).page
+  const stored = () => storedPage(user, book)
   // The answers to the normal way of saving never arrive, nor do its requests.
   await page.addInitScript((path) => {
     const send = window.fetch
@@ -88,4 +105,61 @@ test('an image in JPEG 2000 is drawn by the WebAssembly decoder', async ({
   // Without WebAssembly pdf.js quietly uses a slow copy in JavaScript.
   expect(requested.filter((path) => /openjpeg.*\.wasm$/.test(path))).toHaveLength(1)
   expect(requested.filter((path) => /openjpeg.*\.js$/.test(path))).toEqual([])
+})
+
+test('a second device goes on where the first one was, and the first one follows', async ({
+  openAs,
+  newUser,
+  newBook,
+  read,
+}) => {
+  const book = await newBook()
+  const user = await newUser()
+  const [first, second] = [await openAs(user), await openAs(user)]
+  await json(await user.api.put(`/api/books/${book.id}/progress`, { data: START }))
+  const phone = await read(first, book)
+  await phone.expectAt(2)
+  await readOn(phone, 3)
+
+  const tablet = await read(second, book)
+  await tablet.expectAt(3)
+  await readOn(tablet, 5)
+  await expect(phone.sheet(3)).toBeVisible()
+  // What the browser says when the user returns to this tab.
+  await first.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await phone.expectAt(5)
+  await first.getByRole('button', { name: 'Kembali ke hlm. 3' }).click()
+  await phone.expectAt(3)
+})
+
+test('pages read offline are sent later, unless another device has read on since', async ({
+  openAs,
+  newUser,
+  newBook,
+  read,
+  problems,
+}) => {
+  const book = await newBook()
+  const user = await newUser()
+  const [first, second] = [await openAs(user), await openAs(user)]
+  await json(await user.api.put(`/api/books/${book.id}/progress`, { data: START }))
+  const phone = await read(first, book)
+  await phone.expectAt(2)
+
+  await first.context().setOffline(true)
+  await phone.goTo(4)
+  expect(await storedPage(user, book)).toBe(2)
+  await first.context().setOffline(false)
+  await expect.poll(() => storedPage(user, book)).toBe(4)
+
+  await first.context().setOffline(true)
+  await phone.goTo(1)
+  const tablet = await read(second, book)
+  await tablet.expectAt(4)
+  await readOn(tablet, 6)
+  await first.context().setOffline(false)
+  await first.reload()
+  await phone.expectAt(6)
+  expect(await storedPage(user, book)).toBe(6)
+  ignoreOffline(problems)
 })

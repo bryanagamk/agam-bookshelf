@@ -495,7 +495,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-038 · Integrasi FE–BE & E2E
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS (+ semua track untuk bug fixing) · **Estimasi** L · **Depends on** seluruh Wave 2 · **Status** `In Progress` |
+| **Track** | OPS (+ semua track untuk bug fixing) · **Estimasi** L · **Depends on** seluruh Wave 2 · **Status** `In Review` |
 | **Deskripsi** | Matikan MSW dan auth stub, jalankan FE melawan backend asli + MinIO. Playwright E2E: login → upload PDF → cari → baca → progres tersimpan → bookmark → highlight + note → jadikan publik → user lain melihat → export → user lain import → muncul di posisi yang sama → shelf → logout; serta alur admin (kelola user, edit metadata, moderasi anotasi). |
 | **DoD** | • Seluruh skenario E2E hijau di CI (viewport desktop & mobile).<br>• Contract test: respons asli sesuai OpenAPI.<br>• Bug blocker/critical = 0. |
 
@@ -577,7 +577,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | Done |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | Cancelled |
 | AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | In Review |
-| AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | In Progress |
+| AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | In Review |
 | AB-039 | Deploy ke Railway | OPS | 3 | M | 012, 038 | To Do |
 | AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | To Do |
 | AB-044 | Link undangan | BE-1 + FE-1 | 3 | M | 014, 024, 029 | Done |
@@ -767,4 +767,6 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-039 (dari #44) | Hashing berkas SPA saat mulai menaikkan memori idle server ±10 MB (±30 MB). Litestream ±49 MB, jadi target idle 20–60 MB perlu diukur ulang di Railway. |
 | AB-038 (dari review #42) | Menu yang dimuat belakangan: pesan "Menu gagal dimuat" masih muncul walau menunya sudah dibatalkan; tanda memuat tertinggal bila halaman digulir dan bergeser 8 px di 390 px untuk ShelfMenu dan OwnerMenu; pesannya perlu "atau muat ulang halaman ini"; abaikan `event.repeat` pada Enter; `ui/dropdown-menu` jangan diimpor langsung dari halaman (belum ada aturan lint). |
 | AB-038 (dari uji menyeluruh Wave 2) | (1) `internal/catalog/catalog.go`: permintaan yang dibatalkan browser tercatat sebagai error 500; pakai `httpx.WriteInternalError` (499, INFO). (2) `SidebarShelves.tsx`: `/api/shelves` diminta sebelum status masuk diketahui, jadi ada 401 tambahan. (3) Label tombol kembali tidak cocok bila buku atau reader dibuka dari Anotasi (tertulis "Katalog" atau "Kembali ke detail buku", padahal kembali ke Anotasi): pakai `openedFrom('/annotations')`; periksa juga tautan di halaman Unggah. |
-| Izin unduhan & halaman Koleksi (permintaan pemilik 2026-12-24, D40) | Dikerjakan di branch `feat/kelola-koleksi`, di luar tiket Wave 3. Unduhan mati untuk semua buku sampai admin mengizinkannya; `/admin/books` mengatur izin dan menghapus banyak buku sekaligus (maks. 1000 per tindakan). Bila berkas di R2 belum habis terhapus dalam 5 detik, sisanya dihapus oleh pembersihan tiap jam. |
+| Izin unduhan & halaman Koleksi (permintaan pemilik 2026-12-24, D40) | Selesai, di luar tiket Wave 3. Unduhan mati untuk semua buku sampai admin mengizinkannya; `/admin/books` mengatur izin dan menghapus banyak buku sekaligus (maks. 1000 per tindakan). Bila berkas di R2 belum habis terhapus dalam 5 detik, sisanya dihapus oleh pembersihan tiap jam. |
+| AB-038 (hasil 2026-12-24) | Catatan AB-038 di atas sudah dikerjakan, kecuali yang di baris berikut. Tes kontrak (`e2e/tests/contract.spec.ts`) memeriksa setiap operasi API; operasi baru gagal sampai punya entri di `CASES`. `THIRD_PARTY_NOTICES.txt` dibuat saat build. |
+| Sisa AB-038 | (1) Uji di Safari/iOS, Android asli, dan Firefox. (2) `touchmove` non-passive dibiarkan: ukur dulu di HP Android lambat. (3) Kembali dari reader masih memuat ulang semua hasil anotasi; perbaikannya butuh reader menandai hasil itu usang setelah tiap perubahan. (4) "Belum keluar" sengaja tetap tampil pada `session_changed`. (5) `completeUpload` menjawab 415 yang tidak ada di kontrak: menunggu keputusan pemilik; setelah ditambahkan, hapus entrinya di `KNOWN`. (6) Sebagian uji manual di `e2e/reader/*.mjs` belum dipindahkan. |

@@ -9,7 +9,7 @@ import { shelvesRoutes } from '@/features/shelves/routes'
 import { AppShell } from './AppShell'
 import { readerRoutes } from './reader-routes'
 import { RootLayout } from './RootLayout'
-import { InitialLoading, NotFoundPage, RouteErrorPage } from './status-pages'
+import { InitialLoading, NotFoundPage, PageError, RouteErrorPage } from './status-pages'
 
 // Galeri komponen dan pratinjau desain; kedua cabang ini hilang dari build produksi.
 const devRoutes: RouteObject[] = import.meta.env.DEV
@@ -37,19 +37,25 @@ export const routes: RouteObject[] = [
         Component: AppShell,
         children: [
           {
-            element: <RequireUser />,
+            // Di dalam kerangka, supaya navigasinya tetap ada.
+            ErrorBoundary: PageError,
             children: [
-              ...catalogRoutes,
-              ...bookRoutes,
-              ...shelvesRoutes,
-              ...annotationsPageRoutes,
-              { Component: RequireAdmin, children: adminRoutes },
-              { Component: RequireUploader, children: uploadRoutes },
-              ...profileRoutes,
+              {
+                element: <RequireUser />,
+                children: [
+                  ...catalogRoutes,
+                  ...bookRoutes,
+                  ...shelvesRoutes,
+                  ...annotationsPageRoutes,
+                  { Component: RequireAdmin, children: adminRoutes },
+                  { Component: RequireUploader, children: uploadRoutes },
+                  ...profileRoutes,
+                ],
+              },
+              ...devRoutes,
+              { path: '*', Component: NotFoundPage },
             ],
           },
-          ...devRoutes,
-          { path: '*', Component: NotFoundPage },
         ],
       },
     ],

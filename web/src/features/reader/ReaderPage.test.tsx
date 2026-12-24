@@ -8,6 +8,7 @@ import { createQueryClient } from '@/app/query-client'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { currentUserQuery, startSession, type User } from '@/features/auth/current-user'
 import { writeSessionMarker } from '@/features/auth/session-marker'
+import { openedFrom } from '@/lib/came-from-app'
 import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
 import type { PdfReaderHandle } from './DocumentView'
@@ -171,6 +172,29 @@ describe('a link to a page', () => {
     await waitFor(() => expect(requests).toEqual(['GET', 'GET']))
     await act(async () => {})
     expect(reader.goToPage).toHaveBeenCalledOnce()
+  })
+
+  it('leads back to where another device read on, not to the older page here', async () => {
+    const { router } = await follow()
+    stored = { ...stored, page: 120, client_updated_at: '2026-01-05T11:00:00Z' }
+    showTab()
+    await waitFor(() => expect(requests).toEqual(['GET', 'GET']))
+    await act(async () => {})
+    turnTo(87) // "Kembali ke hlm. 87"
+    expect(reader.goToPage).toHaveBeenLastCalledWith(120, { offerReturn: true })
+    turnTo(120)
+    await act(() => router.navigate('/annotations'))
+    await act(async () => {})
+    expect(puts()).toEqual([])
+  })
+
+  it('does not save the older page either when this tab has not heard of it', async () => {
+    const { router } = await follow()
+    stored = { ...stored, page: 120, client_updated_at: '2026-01-05T11:00:00Z' }
+    turnTo(87)
+    await act(() => router.navigate('/annotations'))
+    await act(async () => {})
+    expect(puts()).toEqual([])
   })
 })
 
@@ -357,4 +381,21 @@ it.each([
   await userEvent.click(screen.getByRole('link', { name: 'Kembali ke detail buku' }))
   await screen.findByText('Halaman lain')
   expect(router.state.location.pathname + router.state.location.search).toBe(expected)
+})
+
+it.each([
+  ['/books/42', 'Kembali ke detail buku'],
+  ['/annotations', 'Kembali ke anotasi'],
+  ['/annotations/42', 'Kembali ke anotasi'],
+  ['/shelves/3', 'Kembali'],
+  ['/books/4', 'Kembali'],
+])('names the way back to %s, also for a new tab', async (from, name) => {
+  const { router } = renderPage(`${from}?q=laut`)
+  await act(() => router.navigate('/read/42', { state: openedFrom(from) }))
+  await screen.findByText('Halaman awal 87')
+  const link = screen.getByRole('link', { name })
+  expect(link.getAttribute('href')).toBe(from)
+  await userEvent.click(link)
+  await screen.findByText('Halaman lain')
+  expect(router.state.location.pathname + router.state.location.search).toBe(`${from}?q=laut`)
 })

@@ -36,7 +36,7 @@ export function UserMenu({
   return (
     <DropdownMenu defaultOpen={defaultOpen}>
       <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
-      <DropdownMenuContent className="w-60" collisionPadding={8} {...content}>
+      <DropdownMenuContent className="w-60" {...content}>
         {user && (
           <>
             <DropdownMenuLabel className="font-normal">

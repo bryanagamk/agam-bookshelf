@@ -12,7 +12,9 @@ export interface MenuLook {
 }
 
 const GAP = 4
-const MARGIN = 8
+
+/** Untuk `collisionPadding` menunya juga, supaya ia muncul tepat di tempat penandanya. */
+export const MENU_MARGIN = 8
 
 /** Tempat menu yang kodenya masih dimuat (lihat deferred.tsx). Fokus tetap di tombolnya. */
 export function MenuPlaceholder({
@@ -30,17 +32,30 @@ export function MenuPlaceholder({
   const box = useRef<HTMLDivElement>(null)
 
   useLayoutEffect(() => {
-    if (!trigger.current || !box.current) return
-    const button = trigger.current.getBoundingClientRect()
-    const { offsetWidth: width, offsetHeight: height, style } = box.current
-    const left = {
-      start: button.left,
-      center: button.left + (button.width - width) / 2,
-      end: button.right - width,
-    }[align]
-    style.left = `${Math.max(MARGIN, Math.min(left, window.innerWidth - width - MARGIN))}px`
-    const fits = button.bottom + GAP + height + MARGIN <= window.innerHeight
-    style.top = `${fits ? button.bottom + GAP : button.top - GAP - height}px`
+    const place = () => {
+      if (!trigger.current || !box.current) return
+      const button = trigger.current.getBoundingClientRect()
+      const { offsetWidth: width, offsetHeight: height, style } = box.current
+      const left = {
+        start: button.left,
+        center: button.left + (button.width - width) / 2,
+        end: button.right - width,
+      }[align]
+      // Tanpa bilah gulir, seperti menunya.
+      const right = document.documentElement.clientWidth - width - MENU_MARGIN
+      style.left = `${Math.max(MENU_MARGIN, Math.min(left, right))}px`
+      const fits = button.bottom + GAP + height + MENU_MARGIN <= window.innerHeight
+      style.top = `${fits ? button.bottom + GAP : button.top - GAP - height}px`
+    }
+    place()
+    // `capture`: yang digulir bisa juga bagian halaman, dan event-nya tidak naik ke window.
+    const options = { capture: true, passive: true }
+    window.addEventListener('scroll', place, options)
+    window.addEventListener('resize', place)
+    return () => {
+      window.removeEventListener('scroll', place, options)
+      window.removeEventListener('resize', place)
+    }
   }, [trigger, align])
 
   useEffect(() => {

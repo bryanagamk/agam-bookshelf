@@ -42,6 +42,12 @@ describe('inkProfile', () => {
   })
 })
 
+it('can look at the middle of the line only, where a tail touches a letter', () => {
+  const rows = ['..###..', '..#.#..', '#...#..', '#...#..', '#...#..', '#...#..', '#...#..', '.......']
+  expect(inkProfile(pixels(rows), false)).toEqual(profile('#.###..'))
+  expect(inkProfile(pixels(rows), false, { middleOnly: true })).toEqual(profile('#...#..'))
+})
+
 describe('inkProfile of turned text', () => {
   // Letters upright: a comma on the baseline, and the tip of a letter from the line below.
   const upright = ['......', '#.....', '#.....', '#.....', '#.....', '#..#..', '#..#..', '...#.#']
@@ -57,7 +63,7 @@ describe('inkProfile of turned text', () => {
   ])('keeps the comma and drops the tip at %i degrees', (angle, flipped) => {
     let rows = upright
     for (let turned = 0; turned < angle; turned += 90) rows = turn(rows)
-    const found = inkProfile(pixels(rows), angle % 180 === 90, flipped)
+    const found = inkProfile(pixels(rows), angle % 180 === 90, { flipped })
     expect(angle >= 180 ? found.reverse() : found).toEqual(expected)
   })
 })

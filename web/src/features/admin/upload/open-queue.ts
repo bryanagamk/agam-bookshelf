@@ -3,6 +3,7 @@ import { api, unwrap } from '@/api/client'
 import { toast } from '@/components/toast'
 import { currentUserQuery } from '@/features/auth/current-user'
 import { canUpload } from '@/features/auth/roles'
+import { guardLogout } from '@/lib/logout-guard'
 import { put } from './put'
 import { disconnectedError, NOT_ALLOWED } from './upload-error'
 import { isActive, UploadQueue, type UploadItem } from './upload-queue'
@@ -79,10 +80,17 @@ export function closeQueue(): void {
   current = null
 }
 
-/** Selama masih ada yang berjalan: tab tidak tertutup tanpa peringatan, dan layar tidak terkunci. */
+const LOGOUT_WARNING =
+  'Unggahan belum selesai. Bila Anda keluar, sisanya berhenti sampai Anda masuk lagi di tab ini, dan hilang bila tab ini ditutup.\n\nTetap keluar?'
+
+/**
+ * Selama masih ada yang berjalan: tab tidak tertutup dan akun tidak keluar tanpa peringatan, dan
+ * layar tidak terkunci.
+ */
 function guardWhileBusy(queue: UploadQueue): () => void {
   let busy = false
   let lock: WakeLockSentinel | null = null
+  let stopAsking = () => {}
 
   const warn = (event: BeforeUnloadEvent) => {
     // Sudah keluar: tidak ada yang sedang berjalan sampai masuk lagi.
@@ -108,10 +116,13 @@ function guardWhileBusy(queue: UploadQueue): () => void {
     if (busy) {
       window.addEventListener('beforeunload', warn)
       document.addEventListener('visibilitychange', keepAwake)
+      // Bawaan browser, seperti saat menutup tab: antreannya berjalan di halaman mana pun.
+      stopAsking = guardLogout(() => Promise.resolve(window.confirm(LOGOUT_WARNING)))
       void keepAwake()
     } else {
       window.removeEventListener('beforeunload', warn)
       document.removeEventListener('visibilitychange', keepAwake)
+      stopAsking()
       void lock?.release().catch(() => {})
     }
   }

@@ -108,8 +108,10 @@ Preferensi tersimpan di `localStorage['agam.theme']`; `public/theme-init.js` mem
 render pertama. Tema reader terpisah (Otomatis/Terang/Sepia/Gelap): jangan memakai key itu atau
 mengubah `data-theme` di `<html>`. Huruf Plus Jakarta Sans disajikan sendiri, subset Latin (27 KB).
 
-Lisensi shadcn/ui dan huruf itu ada di `public/THIRD_PARTY_NOTICES.txt`, yang ikut ke build karena
-OFL mewajibkannya. Tambahkan di sana bila menyalin kode atau huruf lain.
+`/THIRD_PARTY_NOTICES.txt` dibuat saat build dari paket yang benar-benar masuk ke bundle, beserta teks
+lisensinya (`scripts/third-party-notices.ts`). Build gagal bila sebuah paket tidak membawa lisensi,
+atau bila pdf.js memuat pustaka baru. Bila menyalin kode atau huruf dari luar npm, taruh lisensinya di
+`scripts/notices/` dan daftarkan di `COPIED`.
 
 ## Reader
 

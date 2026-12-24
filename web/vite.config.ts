@@ -7,6 +7,7 @@ import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { bundleBudget } from './scripts/bundle-budget.ts'
 import { precompress } from './scripts/precompress.ts'
+import { thirdPartyNotices } from './scripts/third-party-notices.ts'
 
 // Go server address used by the dev proxy (see `make dev`).
 const apiTarget = process.env.VITE_API_TARGET ?? 'http://localhost:8080'
@@ -62,7 +63,15 @@ function skipDevStyles(): Plugin {
 }
 
 export default defineConfig({
-  plugins: [skipDevStyles(), react(), tailwindcss(), mockPublic(), bundleBudget(), precompress()],
+  plugins: [
+    skipDevStyles(),
+    react(),
+    tailwindcss(),
+    mockPublic(),
+    bundleBudget(),
+    thirdPartyNotices(),
+    precompress(),
+  ],
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),

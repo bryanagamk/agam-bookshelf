@@ -4,7 +4,7 @@ import { LAZY, PageNumber, ROW } from '@/features/annotations/AnnotationRows'
 import { Markdown } from '@/features/annotations/markdown/Markdown'
 import { plainText } from '@/features/annotations/markdown/parse'
 import { readerLinkTo, readerPageLink } from '@/features/annotations/reader-link'
-import { fromApp } from '@/lib/came-from-app'
+import { openedFrom } from '@/lib/came-from-app'
 import { cn } from '@/lib/utils'
 import type { RowItem } from './groups'
 import type { Bookmark } from './queries'
@@ -15,7 +15,16 @@ const FOCUS =
   'has-[[data-opens]:focus-visible]:outline-2 has-[[data-opens]:focus-visible]:outline-ring'
 const BOX = cn(ROW, 'relative py-3', FOCUS)
 
-export function AnnotationRow({ bookId, item }: { bookId: number; item: RowItem }) {
+interface Origin {
+  /** Alamat halaman yang memuat baris ini, untuk tombol kembali di reader. */
+  from: string
+}
+
+export function AnnotationRow({
+  bookId,
+  item,
+  from,
+}: { bookId: number; item: RowItem } & Origin) {
   const { page, is_public } = item.type === 'highlight' ? item.highlight : item.note
   return (
     <li className={LAZY}>
@@ -31,7 +40,7 @@ export function AnnotationRow({ bookId, item }: { bookId: number; item: RowItem 
               <Link
                 data-opens
                 to={readerLinkTo(bookId, page, { type: 'highlight', id: item.highlight.id })}
-                state={fromApp}
+                state={openedFrom(from)}
                 className={OPENS}
               >
                 <span className="line-clamp-6 leading-relaxed wrap-anywhere">
@@ -53,7 +62,7 @@ export function AnnotationRow({ bookId, item }: { bookId: number; item: RowItem 
               <Link
                 data-opens
                 to={readerLinkTo(bookId, page, { type: 'note', id: item.note.id })}
-                state={fromApp}
+                state={openedFrom(from)}
                 className={OPENS}
               >
                 <span className="sr-only">Buka catatan di halaman {page}</span>
@@ -70,7 +79,10 @@ export function AnnotationRow({ bookId, item }: { bookId: number; item: RowItem 
   )
 }
 
-export function BookmarkRow({ bookmark: { book_id, page, label } }: { bookmark: Bookmark }) {
+export function BookmarkRow({
+  bookmark: { book_id, page, label },
+  from,
+}: { bookmark: Bookmark } & Origin) {
   return (
     <li className={LAZY}>
       <div className={BOX}>
@@ -78,7 +90,7 @@ export function BookmarkRow({ bookmark: { book_id, page, label } }: { bookmark: 
         <Link
           data-opens
           to={readerPageLink(book_id, page)}
-          state={fromApp}
+          state={openedFrom(from)}
           className={cn(OPENS, 'max-w-prose min-w-0 flex-1')}
         >
           <span className="line-clamp-3 leading-relaxed wrap-anywhere">
