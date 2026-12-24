@@ -3,6 +3,11 @@
 SHELL := /bin/bash
 
 GOLANGCI_LINT_VERSION ?= v2.12.2
+GOVULNCHECK_VERSION   ?= v1.11.0
+# `go run pkg@version` picks the Go version from the go.mod of that package, not
+# from ours. The linter refuses code for a newer Go than it was built with, and
+# the scanner must check the standard library that we ship.
+GO_RUN_TOOL = GOTOOLCHAIN=$$(go env GOVERSION) go run
 BIN        := bin/server
 WEB        := web
 PORT       ?= 8080
@@ -70,14 +75,27 @@ lint: $(WEB)/node_modules/.modules.yaml api-check ## go vet + golangci-lint + es
 	go vet -tags dev ./...
 	@if command -v golangci-lint >/dev/null 2>&1; then \
 		golangci-lint run ./... && golangci-lint run --build-tags dev ./...; \
-	elif GOTOOLCHAIN=local go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) version >/dev/null 2>&1; then \
-		GOTOOLCHAIN=local go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./... && \
-		GOTOOLCHAIN=local go run github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --build-tags dev ./...; \
+	elif $(GO_RUN_TOOL) github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) version >/dev/null 2>&1; then \
+		$(GO_RUN_TOOL) github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run ./... && \
+		$(GO_RUN_TOOL) github.com/golangci/golangci-lint/v2/cmd/golangci-lint@$(GOLANGCI_LINT_VERSION) run --build-tags dev ./...; \
 	else \
 		echo "warning: golangci-lint unavailable (offline?), skipping; CI still runs it"; \
 	fi
 	pnpm --dir $(WEB) lint
 	pnpm --dir $(WEB) typecheck
+
+.PHONY: audit
+audit: audit-go audit-web ## Look for known vulnerabilities in Go code and web dependencies (needs internet)
+
+# Also run by CI. Fails only for vulnerabilities that our code can reach.
+.PHONY: audit-go
+audit-go:
+	$(GO_RUN_TOOL) golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
+
+# Also run by CI. Production and dev dependencies; reads only the lockfile.
+.PHONY: audit-web
+audit-web:
+	pnpm --dir $(WEB) audit --audit-level high
 
 .PHONY: gen
 gen: $(WEB)/node_modules/.modules.yaml ## Bundle the OpenAPI spec, generate web/src/api/schema.ts + MSW mock data

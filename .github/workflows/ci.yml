@@ -101,6 +101,10 @@ jobs:
       - name: build
         run: CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o bin/server ./cmd/server
 
+      # Last, so that a newly published vulnerability does not hide test results.
+      - name: govulncheck
+        run: make audit-go
+
   ci-web:
     name: ci-web
     runs-on: ubuntu-latest
@@ -146,6 +150,11 @@ jobs:
         run: |
           test -f web/dist/app/index.html
           CGO_ENABLED=0 go build -o bin/server ./cmd/server
+
+      # Last, so that a newly published vulnerability does not hide test results.
+      - name: pnpm audit
+        working-directory: .
+        run: make audit-web
 
   ci-docker:
     name: ci-docker

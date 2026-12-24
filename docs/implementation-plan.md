@@ -590,7 +590,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Untuk tiket | Catatan |
 | :--- | :--- |
 | AB-004, AB-003, AB-005 | Tambahkan field ke `internal/app.Deps` (hanya menambah) dan wiring di `cmd/server/main.go`. Package infrastruktur di `Deps` tidak boleh mengimpor package fitur. Pakai `internal/httpx` untuk semua respons error. |
-| AB-008 | Image Go di Dockerfile harus ≥ 1.25.11 (`toolchain go1.25.11` di `go.mod`). Jalankan `pnpm --dir web build` sebelum `go build`; output SPA ada di `web/dist/app`. |
+| AB-008 | Image Go di Dockerfile harus ≥ versi pada baris `go` di `go.mod` (sekarang 1.26.12). Jalankan `pnpm --dir web build` sebelum `go build`; output SPA ada di `web/dist/app`. |
 | AB-009, AB-023 | Ikuti aturan escaping & penamaan `page_note` di `testdata/annotations/README.md`. Link check saat import dijalankan pada destination yang **sudah di-unescape**, agar `[x](<https://…>)` yang dibuat via API tetap bisa di-import ulang. Langkah `page_out_of_range` butuh `page_count` (validasi di AB-023, bukan `Decode`). |
 | AB-010 | Aktifkan MSW lewat `@/mocks/browser` saat `VITE_USE_MOCK=1`. Interceptor 401 hanya redirect untuk `code: unauthorized`. Perbaiki juga dev plugin `mockPublic` di `web/vite.config.ts`: `decodeURIComponent` dibungkus try/catch → `next()`. |
 | AB-011 | Mock `getBookFile` mengarah ke `/mock-assets/sample.pdf` (dev only, tanpa dukungan Range). |

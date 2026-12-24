@@ -34,7 +34,7 @@ docs/                PRD, implementation plan, deploy guide, runbook
 
 ## Prerequisites
 
-- Go **1.25+**
+- Go **1.26.12+** (an older Go, from 1.21, downloads it by itself)
 - Node.js **22+** (CI uses 24) and **pnpm 9** (`corepack enable` or `npm i -g pnpm@9`)
 - GNU Make, Bash
 
@@ -90,6 +90,7 @@ placeholder.
 | `make build` | Build the SPA, then one static binary `bin/server` (`CGO_ENABLED=0`) |
 | `make test` | `go test ./...` + `pnpm test` (Vitest) |
 | `make lint` | `go vet`, `golangci-lint`, `pnpm lint` (ESLint), `pnpm typecheck` (tsc) |
+| `make audit` | Known vulnerabilities: `govulncheck` (reachable Go code) and `pnpm audit` (high and critical, including dev dependencies). CI runs the same |
 | `make gen` | Code generation from the OpenAPI contract (`pnpm gen:api`, AB-002) |
 | `make docker-build` | Build the production image (`IMAGE`, default `agam-bookshelf:local`) |
 | `make docker-check` | Test that image: size < 50 MB compressed, container smoke test, backup and restore |

@@ -19,8 +19,9 @@ COPY web/ ./
 RUN pnpm build
 
 # --- 2. Static Go binary ------------------------------------------------------
-# Must be >= the `toolchain` line in go.mod.
-FROM golang:1.25.11-alpine3.22@sha256:65b4400aee0927412e9ed791a11893273a49d55df24841f7599660fb80dae464 AS build
+# Must be >= the `go` line in go.mod. The Alpine version may differ from the other
+# stages: only a static binary leaves this one.
+FROM golang:1.26.12-alpine3.24@sha256:331a6c8bb44067c328e5bf9b1dece056b1583432ece8f14fd160166c12fc98ef AS build
 WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
