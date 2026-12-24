@@ -805,6 +805,28 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/annotations/books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Books in which I have bookmarks, highlights or notes, with their counts
+         * @description Overview of the Annotations page; `getBookAnnotations` returns the details of one book.
+         *     Only the caller's own annotations count. The book with the newest annotation comes first.
+         *     Not paginated: at most one small item per book.
+         */
+        get: operations["listAnnotatedBooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/annotations/import": {
         parameters: {
             query?: never;
@@ -1590,6 +1612,14 @@ export interface components {
         AnnotationSearchPage: {
             items: components["schemas"]["AnnotationSearchItem"][];
             next_cursor: components["schemas"]["NextCursor"];
+        };
+        AnnotatedBook: {
+            book: components["schemas"]["BookRef"];
+            counts: components["schemas"]["AnnotationCounts"];
+        };
+        /** @description Non-paginated list of the books with annotations of the current user. */
+        AnnotatedBookList: {
+            items: components["schemas"]["AnnotatedBook"][];
         };
         /** @description Front-matter of the imported file. String fields are informational plain text. */
         ImportHeader: {
@@ -3780,6 +3810,27 @@ export interface operations {
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listAnnotatedBooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The books with at least one annotation of the caller. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotatedBookList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
         };
     };
     importAnnotations: {

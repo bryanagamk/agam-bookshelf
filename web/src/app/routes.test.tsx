@@ -88,6 +88,19 @@ describe('routes', () => {
     await waitFor(() => expect(document.activeElement?.id).toBe('main'))
   })
 
+  it('keeps the logo in the collapsed sidebar, and its button in the content', async () => {
+    localStorage.setItem('agam.sidebar', 'closed')
+    renderApp('/annotations/1')
+    const nav = (await screen.findAllByRole('link', { name: 'Anotasi', current: 'page' }))[0]!
+    const sidebar = nav.closest<HTMLElement>('[data-slot=sidebar]')!
+    expect(within(sidebar).getByRole('link', { name: 'Agam Bookshelf' })).toBeTruthy()
+    const main = within(document.getElementById('main')!)
+    await userEvent.click(main.getByRole('button', { name: 'Lebarkan sidebar' }))
+    expect(sidebar.dataset.state).toBe('expanded')
+    // Juga di halaman satu buku, dengan sidebar terbuka.
+    expect(within(sidebar).getByRole('link', { name: 'Anotasi', current: 'page' })).toBeTruthy()
+  })
+
   it('hides admin links from readers', async () => {
     renderApp('/')
     await screen.findByRole('button', { name: 'Akun Budi' })

@@ -8,8 +8,8 @@ const ExportDialog = lazy(loadExport)
 const ImportDialog = lazy(loadImport)
 
 /**
- * Tombol Export dan Import beserta dialognya, untuk halaman Anotasi dan detail buku. `bookId`:
- * buku yang langsung dipilih untuk export, dan yang diharapkan dari berkas import.
+ * Tombol Export dan Import beserta dialognya. `bookId`: buku yang diekspor, dan yang diharapkan
+ * dari berkas import. Tanpa itu hanya Import: satu berkas selalu tentang satu buku.
  */
 export function TransferButtons({
   bookId,
@@ -28,7 +28,7 @@ export function TransferButtons({
   const close = () => setOpen(null)
   return (
     <>
-      {canExport && (
+      {canExport && bookId !== undefined && (
         <Button variant="secondary" className="rounded-full" onClick={() => show('export')}>
           <Download aria-hidden />
           Export
@@ -39,7 +39,7 @@ export function TransferButtons({
         Import
       </Button>
       <Suspense>
-        {visit.export > 0 && (
+        {visit.export > 0 && bookId !== undefined && (
           <ExportDialog
             key={`export-${visit.export}`}
             open={open === 'export'}

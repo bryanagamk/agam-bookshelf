@@ -1,4 +1,4 @@
-import { infiniteQueryOptions, keepPreviousData } from '@tanstack/react-query'
+import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import type { components } from '@/api/schema'
 import type { AnnotationParams } from './params'
@@ -7,6 +7,11 @@ type Schemas = components['schemas']
 export type AnnotationSearchItem = Schemas['AnnotationSearchItem']
 export type AnnotationSearchPage = Schemas['AnnotationSearchPage']
 export type BookRef = Schemas['BookRef']
+export type AnnotatedBook = Schemas['AnnotatedBook']
+export type BookAnnotations = Schemas['BookAnnotations']
+export type Bookmark = Schemas['Bookmark']
+export type Highlight = Schemas['Highlight']
+export type Note = Schemas['Note']
 export type ImportReport = Schemas['ImportReport']
 export type ImportItem = Schemas['ImportItem']
 
@@ -30,6 +35,26 @@ export const annotationsQuery = (params: AnnotationParams) =>
     // Hasil lama tetap tampil selagi pencarian berikutnya dimuat.
     placeholderData: keepPreviousData,
     // User biasanya baru kembali dari reader, tempat anotasinya berubah.
+    staleTime: 0,
+    networkMode: 'always',
+  })
+
+export const annotatedBooksQuery = queryOptions({
+  queryKey: ['annotations', 'books'],
+  queryFn: ({ signal }) =>
+    unwrap(api.GET('/api/annotations/books', { signal })).then(({ items }) => items),
+  staleTime: 0,
+  networkMode: 'always',
+})
+
+/** Bukan cache milik reader: yang itu juga berisi perubahan yang belum terkirim. */
+export const bookAnnotationsQuery = (bookId: number) =>
+  queryOptions({
+    queryKey: ['annotations', 'book', bookId],
+    queryFn: ({ signal }) =>
+      unwrap(
+        api.GET('/api/books/{bookId}/annotations', { params: { path: { bookId } }, signal }),
+      ),
     staleTime: 0,
     networkMode: 'always',
   })

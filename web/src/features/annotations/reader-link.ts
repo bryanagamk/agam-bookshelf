@@ -15,6 +15,9 @@ export function readerLinkTo(
   return `${readerPath(bookId)}?page=${page}&${annotation.type}=${annotation.id}`
 }
 
+export const readerPageLink = (bookId: number, page: number): string =>
+  `${readerPath(bookId)}?page=${page}`
+
 const NUMBER = /^[1-9]\d{0,14}$/
 
 /** Null if the address asks for no page. A page beyond the end becomes the last one in the reader. */

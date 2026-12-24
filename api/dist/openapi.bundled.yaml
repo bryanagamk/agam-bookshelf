@@ -1867,6 +1867,28 @@ paths:
           $ref: '#/components/responses/Unauthorized'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+  /api/annotations/books:
+    get:
+      operationId: listAnnotatedBooks
+      tags:
+        - Annotations
+      summary: Books in which I have bookmarks, highlights or notes, with their counts
+      description: |
+        Overview of the Annotations page; `getBookAnnotations` returns the details of one book.
+        Only the caller's own annotations count. The book with the newest annotation comes first.
+        Not paginated: at most one small item per book.
+      responses:
+        '200':
+          description: The books with at least one annotation of the caller.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnotatedBookList'
+              examples:
+                budi:
+                  $ref: '#/components/examples/AnnotatedBooksBudi'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
   /api/annotations/import:
     post:
       operationId: importAnnotations
@@ -3660,6 +3682,26 @@ components:
             $ref: '#/components/schemas/AnnotationSearchItem'
         next_cursor:
           $ref: '#/components/schemas/NextCursor'
+    AnnotatedBook:
+      type: object
+      required:
+        - book
+        - counts
+      properties:
+        book:
+          $ref: '#/components/schemas/BookRef'
+        counts:
+          $ref: '#/components/schemas/AnnotationCounts'
+    AnnotatedBookList:
+      type: object
+      description: Non-paginated list of the books with annotations of the current user.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnotatedBook'
     ImportHeader:
       type: object
       description: Front-matter of the imported file. String fields are informational plain text.
@@ -4668,6 +4710,19 @@ components:
               created_at: '2026-12-20T13:05:00Z'
               updated_at: '2026-12-20T13:05:00Z'
         next_cursor: null
+    AnnotatedBooksBudi:
+      summary: Budi has annotations in one book
+      value:
+        items:
+          - book:
+              id: 1
+              title: Clean Architecture
+              cover_url: /api/books/1/cover?v=20261205070000
+              page_count: 432
+            counts:
+              bookmarks: 1
+              highlights: 2
+              notes: 2
     ImportReportValidBasicDryRun:
       summary: Siti previews testdata/annotations/valid-basic.md (dry run, nothing stored)
       value:

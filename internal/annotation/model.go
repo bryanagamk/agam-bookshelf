@@ -4,6 +4,7 @@
 //   - model.go: the API types and the queries that load them
 //   - store.go: access rules and writes, for use inside db.Write
 //   - public.go: the public annotations of others, and their moderation
+//   - books.go: the books with annotations, and how many
 //   - search.go: the search across books
 //   - export.go, import.go: Markdown files, limits.go: how many at a time
 //   - validate.go: checks that need no database. Everything that passes them

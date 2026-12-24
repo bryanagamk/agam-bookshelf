@@ -138,6 +138,28 @@ annotations:
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed
 
+annotations-books:
+  get:
+    operationId: listAnnotatedBooks
+    tags: [Annotations]
+    summary: Books in which I have bookmarks, highlights or notes, with their counts
+    description: |
+      Overview of the Annotations page; `getBookAnnotations` returns the details of one book.
+      Only the caller's own annotations count. The book with the newest annotation comes first.
+      Not paginated: at most one small item per book.
+    responses:
+      '200':
+        description: The books with at least one annotation of the caller.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/AnnotatedBookList
+            examples:
+              budi:
+                $ref: ../components/examples/annotations.yaml#/AnnotatedBooksBudi
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+
 annotations-import:
   post:
     operationId: importAnnotations

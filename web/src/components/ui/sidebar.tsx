@@ -186,7 +186,7 @@ function SidebarTrigger({
       data-slot="sidebar-trigger"
       variant="ghost"
       size="icon"
-      className={cn("text-sidebar-foreground hover:bg-sidebar-accent dense:size-8", className)}
+      className={cn("text-muted-foreground dense:size-8", className)}
       onClick={(event) => {
         onClick?.(event)
         toggleSidebar()

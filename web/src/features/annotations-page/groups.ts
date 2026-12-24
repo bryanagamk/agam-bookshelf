@@ -1,4 +1,4 @@
-import type { AnnotationSearchItem, AnnotationSearchPage, BookRef } from './queries'
+import type { AnnotationSearchItem, AnnotationSearchPage, BookRef, Highlight, Note } from './queries'
 
 export interface BookGroup {
   /** Buku yang sama bisa muncul lagi di halaman hasil berikutnya. */
@@ -7,7 +7,10 @@ export interface BookGroup {
   items: AnnotationSearchItem[]
 }
 
-export const itemKey = (item: AnnotationSearchItem) =>
+/** Satu baris anotasi, dari pencarian atau dari satu buku. */
+export type RowItem = { type: 'highlight'; highlight: Highlight } | { type: 'page_note'; note: Note }
+
+export const itemKey = (item: RowItem) =>
   item.type === 'highlight' ? `h${item.highlight.id}` : `n${item.note.id}`
 
 /**

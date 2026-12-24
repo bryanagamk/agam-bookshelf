@@ -15,7 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import { count, date, fileSize } from './format'
-import { annotationsPath } from './params'
+import { bookAnnotationsPath } from './params'
 import {
   IMPORT_MAX_BYTES,
   importAnnotations,
@@ -160,9 +160,9 @@ export default function ImportDialog({
         <DialogFooter>
           {done && report ? (
             <>
-              {isOnAnnotationsPage(report) && (
+              {hasStored(report) && (
                 <Button asChild variant="ghost" className="rounded-full">
-                  <Link to={annotationsPath({ book: report.book.id })} onClick={onClose}>
+                  <Link to={bookAnnotationsPath(report.book.id)} onClick={onClose}>
                     Lihat anotasi buku ini
                   </Link>
                 </Button>
@@ -219,10 +219,7 @@ function Problem({ title, children }: { title: string; children: ReactNode }) {
   )
 }
 
-/** Bookmark tidak tampil di halaman Anotasi. Daftar yang dipotong server tidak menyebut semuanya. */
-const isOnAnnotationsPage = ({ items, summary }: ImportReport) =>
-  items.length < summary.total ||
-  items.some(({ kind, status }) => status !== 'failed' && kind !== 'bookmark')
+const hasStored = ({ summary: { added, skipped } }: ImportReport) => added + skipped > 0
 
 function outcome({ dry_run, summary: { added, skipped, failed } }: ImportReport): string {
   return [

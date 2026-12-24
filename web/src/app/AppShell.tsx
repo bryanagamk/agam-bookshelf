@@ -42,13 +42,13 @@ export function AppShell() {
     <SidebarProvider open={open} onOpenChange={setOpen} className="max-md:flex-col">
       <Sidebar variant="inset" collapsible="icon">
         <SidebarHeader>
-          <Brand className="px-2 group-data-[collapsible=icon]:hidden" />
-          <SidebarTrigger />
+          {/* Menciut: hanya logonya, sebesar dan sejajar dengan ikon menu. */}
+          <Brand className="px-2 group-data-[collapsible=icon]:size-11 group-data-[collapsible=icon]:min-h-0 group-data-[collapsible=icon]:justify-center group-data-[collapsible=icon]:px-0 dense:group-data-[collapsible=icon]:size-8 group-data-[collapsible=icon]:[&>span]:sr-only" />
         </SidebarHeader>
         <SidebarContent asChild>
           <nav aria-label="Navigasi utama">
             {/* Selagi sidebar terbuka, rak yang sedang dibuka disorot di daftarnya sendiri. */}
-            <SidebarList items={mainNav.map((item) => (open ? { ...item, end: true } : item))} />
+            <SidebarList items={mainNav.map((item) => (open && item.to === '/shelves' ? { ...item, end: true } : item))} />
             {isAdmin && <SidebarList items={adminNav} label="Kelola" />}
             <SidebarShelves />
           </nav>
@@ -83,7 +83,10 @@ export function AppShell() {
       </header>
 
       <SidebarInset id="main" tabIndex={-1} className="min-w-0 outline-none">
-        <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:py-8 lg:px-10 lg:py-10">
+        <div className="hidden px-3 pt-3 md:flex">
+          <SidebarTrigger />
+        </div>
+        <div className="mx-auto w-full max-w-6xl flex-1 px-4 pt-4 pb-[calc(6rem+env(safe-area-inset-bottom))] md:px-8 md:pb-8 lg:px-10 lg:pb-10">
           <PasswordSuggestion />
           <Outlet />
         </div>

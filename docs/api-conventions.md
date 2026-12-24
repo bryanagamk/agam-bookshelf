@@ -91,7 +91,7 @@ Cursor (keyset) pagination for unbounded collections: `listBooks`, `listShelfBoo
 * Cursors are opaque (base64url of the sort key + id) and only valid with the same filters/sort; a bad
   cursor → `400 bad_request`. Pagination must be stable (no duplicates or gaps) — tie-break on `id`.
 * Small bounded collections return `{"items": [...]}` without `next_cursor`: `listContinueReading`
-  (`limit` ≤ 24), `listShelves`. Per-book bundles (`getBookAnnotations`, `listPublicAnnotations`)
+  (`limit` ≤ 24), `listShelves`, `listAnnotatedBooks`. Per-book bundles (`getBookAnnotations`, `listPublicAnnotations`)
   return all items for the book in one object.
 
 ## 5. Authentication, authorization & CSRF

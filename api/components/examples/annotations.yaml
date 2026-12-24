@@ -201,6 +201,20 @@ PublicAnnotationsForBudi:
         created_at: '2026-12-19T08:30:00Z'
         updated_at: '2026-12-19T08:30:00Z'
 
+AnnotatedBooksBudi:
+  summary: Budi has annotations in one book
+  value:
+    items:
+      - book:
+          id: 1
+          title: Clean Architecture
+          cover_url: /api/books/1/cover?v=20261205070000
+          page_count: 432
+        counts:
+          bookmarks: 1
+          highlights: 2
+          notes: 2
+
 AnnotationSearchBudiAll:
   summary: Budi's highlights & notes across books (newest first)
   value:

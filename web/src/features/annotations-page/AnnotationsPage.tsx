@@ -1,19 +1,19 @@
-import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { CloudAlert, Highlighter, SearchX, X } from 'lucide-react'
+import { useInfiniteQuery } from '@tanstack/react-query'
+import { CloudAlert, SearchX, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { HIGHLIGHT_COLORS } from '@/features/annotations/engine/color'
-import { bookQuery } from '@/features/book/queries'
 import { CatalogSearch } from '@/features/catalog/CatalogSearch'
 import { Notice } from '@/features/catalog/Notice'
 import { focusMain } from '@/lib/focus-main'
 import { useLoadMore } from '@/lib/use-load-more'
 import { cn } from '@/lib/utils'
+import { AnnotatedBooks } from './AnnotatedBooks'
 import { AnnotationOptions } from './AnnotationOptions'
 import { groupByBook } from './groups'
 import {
@@ -35,6 +35,7 @@ const AnnotationGroup = lazy(loadGroup)
 
 type Change = (change: Partial<AnnotationParams>, options?: { replace: boolean }) => void
 
+/** Buku-buku yang punya anotasi; mencari atau memfilter menampilkan anotasinya, lintas buku. */
 export function Component() {
   const [search, setSearch] = useSearchParams()
   const params = useMemo(() => readParams(search), [search])
@@ -51,13 +52,13 @@ export function Component() {
     <>
       <PageHeader
         title="Anotasi"
-        description="Highlight dan catatan Anda dari semua buku."
-        actions={<TransferButtons bookId={params.book} />}
+        description="Buku yang Anda beri bookmark, highlight, atau catatan."
+        actions={<TransferButtons />}
       />
       <div className="flex items-start gap-2">
         <CatalogSearch
           className="flex-1 md:max-w-md"
-          label="Cari anotasi"
+          label="Cari anotasi di semua buku"
           placeholder="Cari kutipan atau catatan…"
           value={params.q ?? ''}
           // Tombol kembali tidak perlu mengulang setiap jeda mengetik.
@@ -66,10 +67,14 @@ export function Component() {
         <AnnotationOptions params={params} onChange={change} />
       </div>
       <ActiveFilters params={params} onChange={change} />
-      {/* Di luar Results: tertunda di dalamnya, pemuat halaman berikutnya tidak pernah terpasang. */}
-      <Suspense fallback={<PageSkeleton />}>
-        <Results params={params} onChange={change} />
-      </Suspense>
+      {params.q || FILTERS.some((name) => params[name]) ? (
+        // Di luar Results: tertunda di dalamnya, pemuat halaman berikutnya tidak pernah terpasang.
+        <Suspense fallback={<PageSkeleton />}>
+          <Results params={params} onChange={change} />
+        </Suspense>
+      ) : (
+        <AnnotatedBooks />
+      )}
     </>
   )
 }
@@ -77,7 +82,6 @@ export function Component() {
 const FILTER_LABELS: Record<AnnotationFilter, string> = {
   type: 'Jenis',
   color: 'Warna',
-  book: 'Buku',
 }
 
 function ActiveFilters({ params, onChange }: { params: AnnotationParams; onChange: Change }) {
@@ -98,13 +102,9 @@ function ActiveFilters({ params, onChange }: { params: AnnotationParams; onChang
             <span className="sr-only">Hapus filter</span>
             <span className="truncate">
               <span className="font-normal text-muted-foreground">{FILTER_LABELS[name]}:</span>{' '}
-              {name === 'book' ? (
-                <BookTitle id={params.book!} />
-              ) : name === 'type' ? (
-                TYPES.find(({ value }) => value === params.type)?.label
-              ) : (
-                HIGHLIGHT_COLORS.find(({ id }) => id === params.color)?.label
-              )}
+              {name === 'type'
+                ? TYPES.find(({ value }) => value === params.type)?.label
+                : HIGHLIGHT_COLORS.find(({ id }) => id === params.color)?.label}
             </span>
             <X aria-hidden />
           </Button>
@@ -112,12 +112,6 @@ function ActiveFilters({ params, onChange }: { params: AnnotationParams; onChang
       ))}
     </ul>
   )
-}
-
-function BookTitle({ id }: { id: number }) {
-  const { data, error } = useQuery(bookQuery(id))
-  if (data) return data.title
-  return error instanceof ApiError && error.status === 404 ? 'sudah dihapus' : '…'
 }
 
 /** Cursor tidak cocok lagi dengan daftarnya: susun ulang dari halaman pertama. */
@@ -245,19 +239,6 @@ function RowsSkeleton({ count }: { count: number }) {
 function Nothing({ params, onChange }: { params: AnnotationParams; onChange: Change }) {
   const { q } = params
   const filtered = FILTERS.some((name) => params[name])
-  if (!q && !filtered) {
-    return (
-      <Notice
-        icon={Highlighter}
-        title="Belum ada anotasi"
-        description="Pilih teks saat membaca, lalu Tandai. Highlight dan catatannya terkumpul di sini."
-      >
-        <Button asChild className="rounded-full">
-          <Link to="/">Buka katalog</Link>
-        </Button>
-      </Notice>
-    )
-  }
   function reset(change: Partial<AnnotationParams>) {
     onChange(change)
     focusMain()
@@ -285,7 +266,7 @@ function Nothing({ params, onChange }: { params: AnnotationParams; onChange: Cha
           className="rounded-full"
           onClick={() => reset({ ...NO_FILTERS, q: undefined })}
         >
-          Tampilkan semua anotasi
+          Tampilkan semua buku
         </Button>
       </div>
     </Notice>

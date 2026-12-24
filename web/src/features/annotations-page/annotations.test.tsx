@@ -10,12 +10,15 @@ import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
 import { Component as AnnotationsPage } from './AnnotationsPage'
 import { BookAnnotations } from './BookAnnotations'
+import { Component as BookAnnotationsPage } from './BookAnnotationsPage'
 import { groupByBook } from './groups'
 import { hasWords, readParams, writeParams } from './params'
 import {
   IMPORT_MAX_BYTES,
+  type AnnotatedBook,
   type AnnotationSearchItem,
   type AnnotationSearchPage,
+  type BookAnnotations as Annotations,
   type BookRef,
   type ImportItem,
   type ImportReport,
@@ -49,10 +52,16 @@ const pageNote = (id: number, book: BookRef, body: string): AnnotationSearchItem
 
 let answer: (query: URLSearchParams) => AnnotationSearchPage | Response
 let searches: string[]
+let annotated: AnnotatedBook[]
+let overviews: number
+let inBook: Annotations
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 beforeEach(() => {
   searches = []
+  annotated = []
+  overviews = 0
+  inBook = { book_id: 3, bookmarks: [], highlights: [], page_notes: [] }
   answer = () => ({ items: [], next_cursor: null })
   server.use(
     http.get('*/api/annotations', ({ request }) => {
@@ -61,12 +70,11 @@ beforeEach(() => {
       const result = answer(searchParams)
       return result instanceof Response ? result : HttpResponse.json(result)
     }),
-    http.get('*/api/books', () =>
-      HttpResponse.json({
-        items: [{ ...detail, id: 1, title: 'Peta Rempah' }],
-        next_cursor: null,
-      }),
-    ),
+    http.get('*/api/annotations/books', () => {
+      overviews++
+      return HttpResponse.json({ items: annotated })
+    }),
+    http.get('*/api/books/:id/annotations', () => HttpResponse.json(inBook)),
     http.get('*/api/books/:id', ({ params }) =>
       HttpResponse.json({
         ...{ ...detail, id: Number(params.id), title: 'Peta Rempah' },
@@ -87,6 +95,8 @@ function open(path = '/annotations', element = <AnnotationsPage />) {
   const router = createMemoryRouter(
     [
       { path: '/annotations', element },
+      { path: '/annotations/:bookId', element: <BookAnnotationsPage /> },
+      { path: '/books/:bookId', element: <h1>Detail</h1> },
       { path: '/', element: <h1>Katalog</h1> },
       { path: '/read/:bookId', element: <h1>Reader</h1> },
     ],
@@ -104,11 +114,11 @@ const click = async (name: string | RegExp) => userEvent.click(await button(name
 
 describe('address', () => {
   it('keeps what it knows and ignores the rest', () => {
-    const search = 'q=+angin+&type=note&color=green&book=12'
-    const params = { q: 'angin', type: 'note', color: 'green', book: 12 } as const
+    const search = 'q=+angin+&type=note&color=green'
+    const params = { q: 'angin', type: 'note', color: 'green' } as const
     expect(readParams(new URLSearchParams(search))).toEqual(params)
     expect(readParams(writeParams(params))).toEqual(params)
-    expect(readParams(new URLSearchParams('q=+&type=x&color=pink&book=-1'))).toEqual({})
+    expect(readParams(new URLSearchParams('q=+&type=x&color=pink'))).toEqual({})
   })
 
   it('knows when there is nothing to search for', () => {
@@ -134,19 +144,118 @@ describe('groups', () => {
   })
 })
 
-describe('page', () => {
+describe('overview', () => {
+  it('lists the books with how many of each, and leads to one', async () => {
+    annotated = [
+      { book: bookRef(3, 'Peta Rempah'), counts: { bookmarks: 2, highlights: 1234, notes: 0 } },
+      { book: bookRef(4, 'Laut'), counts: { bookmarks: 0, highlights: 0, notes: 1 } },
+    ]
+    const { router } = open()
+    const list = await screen.findByRole('list', { name: 'Buku dengan anotasi' })
+    const links = within(list).getAllByRole('link')
+    expect(links.map((link) => link.textContent)).toEqual([
+      expect.stringContaining('2 bookmark1.234 highlight0 catatan'),
+      expect.stringContaining('0 bookmark0 highlight1 catatan'),
+    ])
+    expect(searches).toEqual([])
+    // Satu berkas export selalu tentang satu buku.
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
+    await userEvent.click(links[0]!)
+    await screen.findByRole('heading', { level: 1, name: 'Peta Rempah' })
+    expect(router.state.location.pathname).toBe('/annotations/3')
+  })
+
+  it('says when there is nothing yet, or when it cannot be loaded', async () => {
+    server.use(
+      http.get(
+        '*/api/annotations/books',
+        () => HttpResponse.json({ error: { code: 'x', message: 'Rusak' } }, { status: 400 }),
+        { once: true },
+      ),
+    )
+    open()
+    await screen.findByText('Anotasi gagal dimuat')
+    await click('Coba lagi')
+    await screen.findByText('Belum ada anotasi')
+  })
+})
+
+describe('annotations of a book', () => {
+  const book = bookRef(3)
+  const marked = (id: number, page: number, label: string) => ({
+    ...{ id, book_id: 3, page, label },
+    created_at: times.created_at,
+  })
+  const some = (...items: AnnotationSearchItem[]) => ({
+    highlights: items.flatMap((item) => (item.type === 'highlight' ? [item.highlight] : [])),
+    page_notes: items.flatMap((item) => (item.type === 'page_note' ? [item.note] : [])),
+  })
+  const opens = () =>
+    [...document.querySelectorAll('[data-opens]')].map((link) => link.getAttribute('href'))
+
+  it('shows bookmarks, highlights and notes, each leading to its place', async () => {
+    inBook = {
+      ...{ book_id: 3, bookmarks: [marked(1, 2, 'mulai'), marked(2, 9, '')] },
+      ...some(highlight(8, book, 'polos'), highlight(9, book, 'bernote', 'isi'), pageNote(5, book, 'laut')),
+    }
+    const { router } = open('/annotations/3')
+    await screen.findByRole('tab', { name: 'Bookmark 2', selected: true })
+    expect(opens()).toEqual(['/read/3?page=2', '/read/3?page=9'])
+    screen.getByRole('link', { name: 'Halaman 9' })
+    await userEvent.click(screen.getByRole('tab', { name: 'Highlight 2' }))
+    expect(opens()).toEqual(['/read/3?page=12&highlight=8', '/read/3?page=12&highlight=9'])
+    // Seperti jumlah di ringkasan: juga catatan pada highlight. Urut halaman.
+    await userEvent.click(screen.getByRole('tab', { name: 'Catatan 2' }))
+    expect(opens()).toEqual(['/read/3?page=7&note=5', '/read/3?page=12&highlight=9'])
+    expect(router.state.location.search).toBe('?tab=note')
+    expect(await button('Export')).toBeTruthy()
+  })
+
+  it('starts with the first kind there is', async () => {
+    inBook = { ...inBook, ...some(highlight(8, book, 'polos')) }
+    open('/annotations/3')
+    await screen.findByRole('tab', { name: 'Highlight 1', selected: true })
+  })
+
+  it('goes back to the search it was opened from, also after changing tabs', async () => {
+    inBook = { ...inBook, ...some(highlight(8, book, 'polos')) }
+    answer = () => ({ items: [highlight(8, bookRef(3, 'Peta Rempah'), 'polos')], next_cursor: null })
+    const { router } = open('/annotations?q=polos')
+    await userEvent.click(await screen.findByRole('link', { name: 'Peta Rempah' }))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Catatan 0' }))
+    await screen.findByText('Belum ada catatan di buku ini.')
+    await userEvent.click(screen.getByRole('link', { name: 'Anotasi' }))
+    await waitFor(() => expect(router.state.location.pathname).toBe('/annotations'))
+    expect(router.state.location.search).toBe('?q=polos')
+  })
+
+  it('offers no export of nothing', async () => {
+    open('/annotations/3')
+    await screen.findByText('Belum ada anotasi di buku ini')
+    expect(await button('Import')).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Export' })).toBeNull()
+  })
+
+  it.each(['/annotations/3', '/annotations/x'])('says when there is no such book: %s', async (path) => {
+    server.use(http.get('*/api/books/:id', () => HttpResponse.json({}, { status: 404 })))
+    open(path)
+    await screen.findByText('Buku tidak ditemukan')
+  })
+})
+
+describe('search', () => {
   it('opens the reader at the page of an annotation', async () => {
     const book = bookRef(3, 'Peta Rempah')
     answer = () => ({
       items: [highlight(9, book, 'angin <b>setia</b>'), pageNote(5, book, 'tentang laut')],
       next_cursor: null,
     })
-    const { router } = open()
+    const { router } = open('/annotations?type=highlight')
     const link = await screen.findByRole('link', { name: 'angin <b>setia</b>' })
     expect(link.getAttribute('href')).toBe('/read/3?page=12&highlight=9')
     const note = screen.getByRole('link', { name: 'Buka catatan di halaman 7' })
     expect(note.getAttribute('href')).toBe('/read/3?page=7&note=5')
-    expect(screen.getByRole('link', { name: 'Peta Rempah' }).getAttribute('href')).toBe('/books/3')
+    expect(screen.getByRole('link', { name: 'Peta Rempah' }).getAttribute('href')).toBe('/annotations/3')
     await userEvent.click(link)
     expect(router.state.location.state).toEqual({ fromApp: true })
   })
@@ -159,26 +268,23 @@ describe('page', () => {
         items: [highlight(1, book, body, body), pageNote(2, book, `**tebal** ${body}`)],
         next_cursor: null,
       })
-      open()
+      open('/annotations?type=note')
       await screen.findByText('tebal')
       for (const link of document.querySelectorAll('a'))
-        expect(link.getAttribute('href')).toMatch(/^\/(read|books)\//)
+        expect(link.getAttribute('href')).toMatch(/^\/(read|annotations)\//)
     },
   )
 
   it('searches once for what was typed, and keeps it in the address', async () => {
-    answer = (query) => ({
-      items: query.get('q') ? [] : [highlight(1, bookRef(1), 'kutipan')],
-      next_cursor: null,
-    })
+    annotated = [{ book: bookRef(1), counts: { bookmarks: 1, highlights: 0, notes: 0 } }]
     const { router } = open()
-    await screen.findByText('kutipan')
+    await screen.findByRole('link', { name: /Buku 1/ })
     await userEvent.type(screen.getByRole('searchbox'), 'angin')
     await screen.findByText('Tidak ada hasil untuk “angin”.')
-    expect(searches).toEqual(['limit=50', 'q=angin&limit=50'])
+    expect(searches).toEqual(['q=angin&limit=50'])
     expect(router.state.location.search).toBe('?q=angin')
-    await click('Tampilkan semua anotasi')
-    await screen.findByText('kutipan')
+    await click('Tampilkan semua buku')
+    await screen.findByRole('link', { name: /Buku 1/ })
     expect(router.state.location.search).toBe('')
   })
 
@@ -187,27 +293,26 @@ describe('page', () => {
     await screen.findByText(/Tanda baca tidak bisa dicari/)
   })
 
-  it('filters by kind, colour and book, each can be removed', async () => {
+  it('filters by kind and colour, each can be removed', async () => {
     const { router } = open()
     await click('Filter')
     const panel = await screen.findByRole('dialog', { name: 'Filter' })
     await userEvent.click(within(panel).getByRole('radio', { name: 'Catatan' }))
     await userEvent.click(within(panel).getByRole('radio', { name: 'Hijau' }))
-    await userEvent.click(await within(panel).findByRole('button', { name: /Peta Rempah/ }))
-    expect(router.state.location.search).toBe('?type=note&color=green&book=1')
-    await waitFor(() => expect(searches.at(-1)).toBe('type=note&color=green&book=1&limit=50'))
-    await userEvent.keyboard('{Escape}')
-    await click('Filter, 3 aktif')
-    await userEvent.keyboard('{Escape}')
-    await click(/Hapus filter\s*Buku: Peta Rempah/)
     expect(router.state.location.search).toBe('?type=note&color=green')
-    await click('Tampilkan semua anotasi')
+    await waitFor(() => expect(searches.at(-1)).toBe('type=note&color=green&limit=50'))
+    await userEvent.keyboard('{Escape}')
+    await click('Filter, 2 aktif')
+    await userEvent.keyboard('{Escape}')
+    await click(/Hapus filter\s*Warna: Hijau/)
+    expect(router.state.location.search).toBe('?type=note')
+    await click('Tampilkan semua buku')
     await screen.findByText('Belum ada anotasi')
   })
 
   it('says so when it cannot be loaded', async () => {
     answer = () => HttpResponse.json({ error: { code: 'x', message: 'Rusak' } }, { status: 400 })
-    open()
+    open('/annotations?q=x')
     await screen.findByText('Anotasi gagal dimuat')
     answer = () => ({ items: [highlight(1, bookRef(1), 'kutipan')], next_cursor: null })
     await click('Coba lagi')
@@ -264,7 +369,7 @@ describe('import', () => {
     expect(dialog.textContent).toContain('dan 1.199 lainnya')
     expect(dialog.querySelector('img[src=x]')).toBeNull()
 
-    const before = searches.length
+    const before = overviews
     await click('Import 1.200 anotasi')
     const done = await screen.findByRole('dialog', { name: 'Import selesai' })
     expect(received.map(({ dryRun, body }) => [dryRun, body])).toEqual([
@@ -272,15 +377,16 @@ describe('import', () => {
       ['false', '# isi é'],
     ])
     expect(done.textContent).toContain('Hanya Anda yang bisa melihat')
-    await waitFor(() => expect(searches.length).toBeGreaterThan(before)) // daftarnya diperbarui
+    await waitFor(() => expect(overviews).toBeGreaterThan(before)) // daftarnya diperbarui
     await click('Selesai')
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
   })
 
-  it('leads to the annotations only when some are listed there', async () => {
-    const summary = { total: 1, added: 1, skipped: 0, failed: 0 }
-    const items = [row(5, 'added', { kind: 'bookmark' })]
-    respond = (dryRun) => HttpResponse.json(report(dryRun, { summary, items }))
+  it('leads to the annotations unless none were stored', async () => {
+    const added = { total: 1, added: 1, skipped: 0, failed: 0 }
+    const failed = { ...added, added: 0, failed: 1 }
+    respond = (dryRun) =>
+      HttpResponse.json(report(dryRun, { summary: dryRun ? added : failed, items: [] }))
     open()
     await choose()
     await click('Import 1 anotasi')
@@ -380,12 +486,16 @@ describe('export', () => {
     return names
   }
 
-  it('downloads the annotations of the chosen book', async () => {
+  const openBook = () => {
+    inBook = { ...inBook, bookmarks: [{ id: 1, book_id: 3, page: 1, label: '', created_at: times.created_at }] }
+    open('/annotations/3')
+  }
+
+  it('downloads the annotations of the book', async () => {
     const names = downloads()
-    open()
+    openBook()
     await click('Export')
     const dialog = await screen.findByRole('dialog', { name: 'Export anotasi' })
-    await userEvent.click(await within(dialog).findByRole('button', { name: /Peta Rempah/ }))
     await within(dialog).findByText('1.234 highlight, 1 bookmark')
     await click('Unduh .md')
     await within(dialog).findByText(/anotasi-peta-rempah\.md \(1 KB\) diunduh/)
@@ -393,20 +503,19 @@ describe('export', () => {
     expect(within(dialog).queryByRole('alert')).toBeNull()
   })
 
-  it('offers another book when this one was deleted', async () => {
+  it('says when the book was deleted meanwhile', async () => {
+    open('/annotations', <BookAnnotations book={{ ...detail, id: 1 }} />)
     server.use(http.get('*/api/books/:id', () => HttpResponse.json({}, { status: 404 })))
-    open('/annotations?book=1')
     await click('Export')
     await screen.findByText('Buku ini sudah dihapus, begitu juga anotasinya.')
     expect(screen.queryByRole('button', { name: 'Coba lagi' })).toBeNull()
-    await click('Pilih buku lain')
-    await screen.findByRole('button', { name: /Peta Rempah/ })
+    await click('Selesai')
   })
 
   it('warns when the file is too large to be imported again', async () => {
     downloads()
     size = IMPORT_MAX_BYTES + 1
-    open('/annotations?book=1')
+    openBook()
     await click('Export')
     await click('Unduh .md')
     expect((await screen.findByRole('alert')).textContent).toMatch(/tidak bisa diimpor kembali/)
@@ -418,7 +527,7 @@ describe('on the page of a book', () => {
     const counts = { bookmarks: 2, highlights: 3, notes: 1 }
     open('/annotations', <BookAnnotations book={{ ...detail, id: 4, my_annotation_counts: counts }} />)
     const link = await screen.findByRole('link', { name: '3 highlight, 1 catatan, 2 bookmark' })
-    expect(link.getAttribute('href')).toBe('/annotations?book=4')
+    expect(link.getAttribute('href')).toBe('/annotations/4')
     expect(await button('Export')).toBeTruthy()
   })
 
