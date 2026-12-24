@@ -4,7 +4,16 @@ import { type APIRequestContext, expect, type Page, test as base } from '@playwr
 import { stage } from '../harness/env.ts'
 import { readableLog } from '../harness/log.ts'
 import { watch } from './guard.ts'
-import { type Book, json, sample, type Sample, signIn, unique, upload, type User } from './library.ts'
+import {
+  type Book,
+  createUser,
+  sample,
+  type Sample,
+  signIn,
+  unique,
+  upload,
+  type User,
+} from './library.ts'
 import { Reader } from './reader.ts'
 
 interface TestFixtures {
@@ -28,14 +37,6 @@ interface WorkerFixtures {
   root: APIRequestContext
   /** Another one, because the server limits the uploads of each user per minute. */
   librarian: APIRequestContext
-}
-
-const createUser = async (root: APIRequestContext, role: 'admin' | 'reader', name: string) => {
-  const account = { email: `${unique('user')}@e2e.test`, password: unique('sandi-') }
-  const { id } = await json<{ id: number }>(
-    await root.post('/api/users', { data: { ...account, role, display_name: name } }),
-  )
-  return { ...account, id, name }
 }
 
 export const test = base.extend<TestFixtures, WorkerFixtures>({

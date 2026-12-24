@@ -30,7 +30,7 @@ export default defineConfig({
     {
       name: 'mobile',
       // Independent of the layout: once is enough.
-      testIgnore: ['security.spec.ts', 'guard.spec.ts'],
+      testIgnore: ['contract.spec.ts', 'security.spec.ts', 'guard.spec.ts'],
       use: { ...phone, viewport: { width: 360, height: 740 } },
     },
   ],

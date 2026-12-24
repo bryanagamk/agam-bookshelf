@@ -96,7 +96,7 @@ await run(async (browser) => {
   await card.waitFor({ state: 'detached' })
   await a.touchscreen.tap(180, 480) // shows the controls
   await sleep(500)
-  await a.getByRole('link', { name: 'Kembali ke detail buku' }).tap()
+  await a.getByRole('link', { name: 'Kembali ke anotasi' }).tap()
   await a.waitForURL(/\/annotations\?.*q=bintang/)
   await links.first().waitFor()
   check('and back to the same search', (await links.count()) === 1)

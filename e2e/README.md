@@ -32,6 +32,10 @@ changing the app.
   error, an error in the console or an answer of 500 or more makes it fail. `tests/guard.spec.ts`
   proves that it sees them.
 - `tests/security.spec.ts` checks requests from other origins and the security headers.
+- `tests/contract.spec.ts` compares the answers of the server with `api/dist/openapi.bundled.yaml`:
+  status, content type, headers, and the body, also for fields that are not documented. **An operation
+  without an entry in `CASES` fails.** A difference that cannot be repaired at once goes into `KNOWN`,
+  whose test turns red as soon as the difference is gone.
 
 ## Rules
 
@@ -44,7 +48,7 @@ changing the app.
 - The project `mobile` runs the same tests on a phone of 360 × 740; differences of the layout belong
   in `support/reader.ts`. Selecting text with a finger and Safari still have to be tried by hand.
 
-`fixtures/red-blue.jp2` is the image for the JPEG 2000 decoder: 120 × 160 pixels, the left half
+`fixtures/blue.jpg` is a cover of 20 × 30 pixels. `fixtures/red-blue.jp2` is the image for the JPEG 2000 decoder: 120 × 160 pixels, the left half
 `#c81e1e`, the right half `#1e1ec8`, made from a PPM file with `opj_compress -i two.ppm -o red-blue.jp2`.
 
 `reader/` holds older scripts that are run by hand, see [its README](reader/README.md).

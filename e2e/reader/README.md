@@ -2,7 +2,8 @@
 
 Pemeriksaan mendalam di browser sungguhan yang dijalankan dengan tangan, bukan oleh CI. Alur utamanya
 sudah diuji otomatis oleh `make e2e` (lihat [`../README.md`](../README.md)); skrip di sini memeriksa
-yang lebih rinci, mis. posisi highlight di berbagai putaran, dua perangkat, dan luring.
+yang lebih rinci, mis. posisi highlight di berbagai putaran, laju permintaan, dan 1.000 highlight.
+Melanjutkan di perangkat lain, membaca luring, dan moderasi admin sudah ada di `make e2e`.
 
 ```sh
 pnpm --dir e2e install && pnpm --dir e2e exec playwright install --only-shell chromium
