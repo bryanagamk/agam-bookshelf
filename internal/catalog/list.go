@@ -34,12 +34,38 @@ type Query struct {
 	UserID  int64 // whose progress is shown and sorted by
 	ShelfID int64 // only books on this shelf; the caller checks access to it
 
-	Text                string // words to search for
-	Author, Tag, Series string // exact names
-	DownloadAllowed     *bool  // only books that readers may, or may not, download
-	Sort                Sort   // default: SortRelevance with Text, else SortNewest
-	Cursor              string // Page.NextCursor of the previous page
-	Limit               int    // at least 1
+	Text string // words to search for
+	// Exact names, of which a book needs one per filter. Empty ones are ignored.
+	Languages, Tags, Authors, Publishers []string
+	Series                               string // exact name
+	MinRating                            int64  // lowest average rating, 0 for all books
+	DownloadAllowed                      *bool  // only books that readers may, or may not, download
+	Sort                                 Sort   // default: SortRelevance with Text, else SortNewest
+	Cursor                               string // Page.NextCursor of the previous page
+	Limit                                int    // at least 1
+}
+
+// fingerprint is the same for queries that differ only in the order or the
+// repetition of the values of a filter.
+func (q Query) fingerprint(order Sort, searching bool, match string) string {
+	parts := []string{"books", string(order), strconv.FormatBool(searching), match, q.Series, strconv.FormatInt(q.ShelfID, 10),
+		strconv.FormatInt(q.MinRating, 10)}
+	for _, values := range [][]string{q.Languages, q.Tags, q.Authors, q.Publishers} {
+		values = distinct(values)
+		// The number keeps the values of one filter apart from those of the next.
+		parts = append(append(parts, strconv.Itoa(len(values))), values...)
+	}
+	if q.DownloadAllowed != nil {
+		parts = append(parts, strconv.FormatBool(*q.DownloadAllowed))
+	}
+	return fingerprint(parts...)
+}
+
+// distinct returns the values that are not empty, sorted and without duplicates.
+func distinct(values []string) []string {
+	values = slices.DeleteFunc(slices.Clone(values), func(s string) bool { return s == "" })
+	slices.Sort(values)
+	return slices.Compact(values)
 }
 
 // Page is a page of books.
@@ -77,11 +103,7 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	if order == SortRelevance && !searching {
 		order = SortNewest
 	}
-	fp := fingerprint("books", string(order), strconv.FormatBool(searching), match,
-		q.Author, q.Tag, q.Series, strconv.FormatInt(q.ShelfID, 10))
-	if q.DownloadAllowed != nil { // else cursors stay as they were
-		fp = fingerprint(fp, strconv.FormatBool(*q.DownloadAllowed))
-	}
+	fp := q.fingerprint(order, searching, match)
 	after, err := decodeCursor(q.Cursor, fp)
 	if err != nil {
 		return Page{}, err
@@ -92,12 +114,13 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	}
 
 	var f filter
-	if q.Author != "" {
-		f.add("b.id IN (SELECT ba.book_id FROM book_authors ba JOIN authors a ON a.id = ba.author_id WHERE a.name = ?)", q.Author)
+	if q.MinRating != 0 { // rounded as it is shown
+		f.add("b.id IN (SELECT book_id FROM reviews GROUP BY book_id HAVING round(avg(rating), 1) >= ?)", q.MinRating)
 	}
-	if q.Tag != "" {
-		f.add("b.id IN (SELECT bt.book_id FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.name = ?)", q.Tag)
-	}
+	f.addAny("b.language IN (?)", q.Languages)
+	f.addAny("b.id IN (SELECT bt.book_id FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE t.name IN (?))", q.Tags)
+	f.addAny("b.id IN (SELECT ba.book_id FROM book_authors ba JOIN authors a ON a.id = ba.author_id WHERE a.name IN (?))", q.Authors)
+	f.addAny("b.publisher IN (?)", q.Publishers)
 	if q.Series != "" {
 		f.add("b.series = ?", q.Series)
 	}
@@ -150,6 +173,20 @@ type filter struct {
 func (f *filter) add(cond string, args ...any) {
 	f.conds = append(f.conds, cond)
 	f.args = append(f.args, args...)
+}
+
+// addAny adds a condition in which "?" stands for the list of values, unless
+// there are none.
+func (f *filter) addAny(cond string, values []string) {
+	values = distinct(values)
+	if len(values) == 0 {
+		return
+	}
+	args := make([]any, len(values))
+	for i, v := range values {
+		args[i] = v
+	}
+	f.add(strings.Replace(cond, "?", strings.Repeat("?, ", len(values)-1)+"?", 1), args...)
 }
 
 // with returns a copy with one more condition.

@@ -1080,6 +1080,7 @@ export const mockOperations: MockOperation[] = [
           "twoBooks": {
             "book_count": 2,
             "annotation_count": 9,
+            "review_count": 2,
             "affected_user_count": 2,
             "shelf_count": 1
           }
@@ -2991,6 +2992,7 @@ export const mockOperations: MockOperation[] = [
             "bookmark_count": 2,
             "highlight_count": 3,
             "note_count": 4,
+            "review_count": 2,
             "affected_user_count": 2,
             "shelf_count": 1
           }
@@ -3385,6 +3387,152 @@ export const mockOperations: MockOperation[] = [
               {
                 "name": "Tetralogi Buru",
                 "book_count": 2
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "listPublishers",
+    "method": "get",
+    "path": "/api/publishers",
+    "mswPath": "*/api/publishers",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "all": {
+            "items": [
+              {
+                "name": "Bentang Pustaka",
+                "book_count": 1
+              },
+              {
+                "name": "Hasta Mitra",
+                "book_count": 2
+              }
+            ],
+            "next_cursor": null
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "listLanguages",
+    "method": "get",
+    "path": "/api/languages",
+    "mswPath": "*/api/languages",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "all": {
+            "items": [
+              {
+                "name": "en",
+                "book_count": 1
+              },
+              {
+                "name": "id",
+                "book_count": 4
               }
             ],
             "next_cursor": null
@@ -7019,6 +7167,359 @@ export const mockOperations: MockOperation[] = [
     "method": "delete",
     "path": "/api/notes/{noteId}",
     "mswPath": "*/api/notes/:noteId",
+    "defaultStatus": 204,
+    "responses": [
+      {
+        "status": 204,
+        "contentType": null,
+        "headers": {},
+        "examples": {}
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "listBookReviews",
+    "method": "get",
+    "path": "/api/books/{bookId}/reviews",
+    "mswPath": "*/api/books/:bookId/reviews",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "cleanArchitecture": {
+            "summary": {
+              "average": 4.5,
+              "count": 2,
+              "rating_counts": [
+                0,
+                0,
+                0,
+                1,
+                1
+              ]
+            },
+            "mine": {
+              "id": 1,
+              "book_id": 1,
+              "owner": {
+                "id": 2,
+                "display_name": "Budi"
+              },
+              "rating": 4,
+              "comment": "Padat, tetapi contohnya jelas.",
+              "created_at": "2026-12-20T08:00:00Z",
+              "updated_at": "2026-12-21T09:30:00Z"
+            },
+            "items": [
+              {
+                "id": 2,
+                "book_id": 1,
+                "owner": {
+                  "id": 3,
+                  "display_name": "Siti Rahma"
+                },
+                "rating": 5,
+                "comment": "Buku wajib untuk pengembang.\n\nBab tentang batas arsitektur paling berguna.",
+                "created_at": "2026-12-22T10:00:00Z",
+                "updated_at": "2026-12-22T10:00:00Z"
+              },
+              {
+                "id": 1,
+                "book_id": 1,
+                "owner": {
+                  "id": 2,
+                  "display_name": "Budi"
+                },
+                "rating": 4,
+                "comment": "Padat, tetapi contohnya jelas.",
+                "created_at": "2026-12-20T08:00:00Z",
+                "updated_at": "2026-12-21T09:30:00Z"
+              }
+            ],
+            "next_cursor": null
+          },
+          "none": {
+            "summary": {
+              "average": null,
+              "count": 0,
+              "rating_counts": [
+                0,
+                0,
+                0,
+                0,
+                0
+              ]
+            },
+            "mine": null,
+            "items": [],
+            "next_cursor": null
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "saveMyReview",
+    "method": "put",
+    "path": "/api/books/{bookId}/reviews/mine",
+    "mswPath": "*/api/books/:bookId/reviews/mine",
+    "defaultStatus": 201,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "budi": {
+            "id": 1,
+            "book_id": 1,
+            "owner": {
+              "id": 2,
+              "display_name": "Budi"
+            },
+            "rating": 4,
+            "comment": "Padat, tetapi contohnya jelas.",
+            "created_at": "2026-12-20T08:00:00Z",
+            "updated_at": "2026-12-21T09:30:00Z"
+          }
+        }
+      },
+      {
+        "status": 201,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "budi": {
+            "id": 1,
+            "book_id": 1,
+            "owner": {
+              "id": 2,
+              "display_name": "Budi"
+            },
+            "rating": 4,
+            "comment": "Padat, tetapi contohnya jelas.",
+            "created_at": "2026-12-20T08:00:00Z",
+            "updated_at": "2026-12-21T09:30:00Z"
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "deleteReview",
+    "method": "delete",
+    "path": "/api/reviews/{reviewId}",
+    "mswPath": "*/api/reviews/:reviewId",
     "defaultStatus": 204,
     "responses": [
       {

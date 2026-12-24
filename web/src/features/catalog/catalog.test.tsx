@@ -141,7 +141,7 @@ describe('search', () => {
       'tag=puisi',
     ])
     const active = within(screen.getByRole('list', { name: 'Filter aktif' }))
-    expect(active.getAllByRole('button')).toHaveLength(3)
+    expect(active.getAllByRole('button', { name: /^Hapus filter/ })).toHaveLength(3)
   })
 
   it('follows the URL when it changes elsewhere', async () => {
@@ -243,7 +243,8 @@ describe('options', () => {
     )
     const router = renderCatalog()
     await userEvent.click(await screen.findByRole('button', { name: 'Tampilan dan filter' }))
-    await userEvent.click(await screen.findByRole('button', { name: /^puisi/ }))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Tag' }))
+    await userEvent.click(await screen.findByRole('checkbox', { name: /^puisi/ }))
     expect(router.state.location.search).toBe('?tag=puisi')
     await userEvent.keyboard('{Escape}')
     await screen.findByRole('button', { name: 'Tampilan dan filter, 1 filter aktif' })
@@ -269,6 +270,185 @@ describe('options', () => {
     expect(router.state.location.search).toBe('?sort=title')
     await userEvent.click(screen.getByRole('radio', { name: 'Terbaru' }))
     expect(router.state.location.search).toBe('')
+  })
+})
+
+describe('active filters', () => {
+  it('are removed one by one or all at once', async () => {
+    const router = renderCatalog('/?q=kopi&language=en&language=und&tag=puisi&series=S')
+    await books()
+    const active = within(screen.getByRole('list', { name: 'Filter aktif' }))
+    expect(active.getAllByRole('button').map((button) => button.textContent)).toEqual([
+      'Hapus filterBahasa: Inggris',
+      'Hapus filterBahasa: Tidak diketahui',
+      'Hapus filterTag: puisi',
+      'Hapus filterSeri: S',
+      'Hapus semua filter',
+    ])
+    await userEvent.click(active.getByRole('button', { name: /Inggris/ }))
+    expect(router.state.location.search).toBe('?q=kopi&language=und&tag=puisi&series=S')
+    await userEvent.click(active.getByRole('button', { name: 'Hapus semua filter' }))
+    expect(router.state.location.search).toBe('?q=kopi')
+    expect(document.activeElement?.id).toBe('main')
+  })
+})
+
+describe('filter panel', () => {
+  type Values = [name: string, count: number][]
+  let values: Record<'languages' | 'tags' | 'authors' | 'publishers' | 'series', Values>
+  beforeEach(() => {
+    values = {
+      languages: [
+        ['id', 30],
+        ['en', 5],
+        ['und', 1],
+      ],
+      tags: Array.from({ length: 30 }, (_, index) => [`tag ${index}`, 30 - index]),
+      authors: [['Ratna', 2]],
+      publishers: [],
+      series: [['Pesisir', 2]],
+    }
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: query === '(width >= 80rem)',
+      addEventListener() {},
+      removeEventListener() {},
+    }))
+    server.use(
+      ...Object.entries(values).map(([name]) =>
+        http.get(`*/api/${name}`, ({ request }) => {
+          const search = new URL(request.url).searchParams
+          expect(search.get('sort')).toBe('book_count')
+          const items = values[name as keyof typeof values]
+            .map(([name, book_count]) => ({ name, book_count }))
+            .filter((item) => item.name.startsWith(search.get('q') ?? ''))
+          return HttpResponse.json({ items, next_cursor: null })
+        }),
+      ),
+    )
+  })
+  const group = async (name: string) => within(await screen.findByRole('region', { name }))
+  const box = (name: string) => screen.getByRole('checkbox', { name })
+  const isOn = (name: string) => box(name).getAttribute('aria-checked') === 'true'
+
+  it('shows the most used values per group and hides a group without values', async () => {
+    renderCatalog()
+    const languages = await group('Bahasa')
+    expect(languages.getAllByRole('checkbox')).toHaveLength(3)
+    expect(box('Indonesia 30 buku') && box('Tidak diketahui 1 buku')).toBeTruthy()
+    expect((await group('Tag')).getAllByRole('checkbox')).toHaveLength(6)
+    await group('Penulis')
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Penerbit' })).toBeNull())
+    const panel = within(screen.getByRole('complementary', { name: 'Filter' }))
+    expect(panel.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Rating',
+      'Bahasa',
+      'Tag',
+      'Penulis',
+    ])
+  })
+
+  it('combines several values and clears a group', async () => {
+    const router = renderCatalog()
+    await group('Bahasa')
+    await userEvent.click(box('Indonesia 30 buku'))
+    await userEvent.click(screen.getByText('Inggris'))
+    await userEvent.click((await group('Penulis')).getByRole('checkbox'))
+    expect(router.state.location.search).toBe('?language=id&language=en&author=Ratna')
+    await waitFor(() => expect(requests.at(-1)).toBe('language=id&language=en&author=Ratna'))
+    await userEvent.click(box('Indonesia 30 buku'))
+    expect(router.state.location.search).toBe('?language=en&author=Ratna')
+    await userEvent.click(screen.getByRole('button', { name: 'Hapus filter bahasa' }))
+    expect(router.state.location.search).toBe('?author=Ratna')
+    expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Bahasa' }))
+  })
+
+  it('keeps chosen values in sight, also after they are unticked', async () => {
+    const router = renderCatalog('/?tag=tag+20&tag=hilang')
+    const tags = await group('Tag')
+    expect(tags.getAllByRole('checkbox')).toHaveLength(8)
+    expect(isOn('tag 20 10 buku') && isOn('hilang')).toBe(true)
+    await userEvent.click(box('tag 20 10 buku'))
+    expect(router.state.location.search).toBe('?tag=hilang')
+    expect(isOn('tag 20 10 buku')).toBe(false)
+    expect(document.activeElement).toBe(box('tag 20 10 buku'))
+  })
+
+  it('shows and searches all values', async () => {
+    renderCatalog()
+    const tags = await group('Tag')
+    expect(tags.queryByRole('searchbox')).toBeNull()
+    await userEvent.click(tags.getByRole('button', { name: 'Lihat semua tag' }))
+    expect(tags.getAllByRole('checkbox')).toHaveLength(30)
+    await userEvent.type(tags.getByRole('searchbox', { name: 'Cari tag' }), 'tag 2')
+    await waitFor(() => expect(tags.getAllByRole('checkbox')).toHaveLength(11))
+    await userEvent.click(tags.getByRole('button', { name: 'Lebih sedikit tag' }))
+    await waitFor(() => expect(tags.getAllByRole('checkbox')).toHaveLength(6))
+  })
+
+  it('never searches languages, which the server knows by code only', async () => {
+    values.languages = Array.from({ length: 20 }, (_, index) => [`x${index}`, 1])
+    renderCatalog()
+    const languages = await group('Bahasa')
+    await userEvent.click(languages.getByRole('button', { name: 'Lihat semua bahasa' }))
+    expect(languages.getAllByRole('checkbox')).toHaveLength(20)
+    expect(languages.queryByRole('searchbox')).toBeNull()
+  })
+
+  it('stops at as many values as the server accepts', async () => {
+    renderCatalog(`/?${Array.from({ length: 20 }, (_, index) => `tag=tag+${index + 6}`).join('&')}`)
+    const tags = await group('Tag')
+    tags.getByText('Paling banyak 20 pilihan.')
+    expect(tags.getByRole<HTMLButtonElement>('checkbox', { name: /^tag 0 / }).disabled).toBe(true)
+    await userEvent.click(tags.getByRole('checkbox', { name: /^tag 6 / }))
+    expect(tags.getByRole<HTMLButtonElement>('checkbox', { name: /^tag 0 / }).disabled).toBe(false)
+  })
+
+  it('stays when nothing matches, and does not break the catalog when it fails', async () => {
+    server.use(http.get('*/api/tags', () => error(500, 'internal_error')))
+    serve((search) => page(search.has('language') ? [] : [book(1)]))
+    renderCatalog()
+    await books()
+    const tags = await group('Tag')
+    await tags.findByRole('alert')
+    await userEvent.click(box('Inggris 5 buku'))
+    await screen.findByRole('heading', { name: 'Tidak ada buku yang cocok' })
+    expect(isOn('Inggris 5 buku')).toBe(true)
+    server.use(
+      http.get('*/api/tags', () =>
+        HttpResponse.json({ items: [{ id: 1, name: 'puisi', book_count: 3 }], next_cursor: null }),
+      ),
+    )
+    await userEvent.click(tags.getByRole('button', { name: 'Coba lagi' }))
+    await tags.findByRole('checkbox', { name: 'puisi 3 buku' })
+  })
+
+  it('filters by the lowest average rating, one at a time', async () => {
+    const router = renderCatalog('/?language=id')
+    const ratings = await group('Rating')
+    const four = ratings.getByRole('button', { name: '4 bintang ke atas' })
+    await userEvent.click(four)
+    expect(four.getAttribute('aria-pressed')).toBe('true')
+    expect(router.state.location.search).toBe('?language=id&min_rating=4')
+    await waitFor(() => expect(requests.at(-1)).toBe('min_rating=4&language=id'))
+    screen.getByRole('button', { name: /Rating: 4 ke atas$/ })
+    await userEvent.click(ratings.getByRole('button', { name: '3 bintang ke atas' }))
+    expect(router.state.location.search).toBe('?min_rating=3&language=id')
+    expect(four.getAttribute('aria-pressed')).toBe('false')
+    await userEvent.click(ratings.getByRole('button', { name: '3 bintang ke atas' }))
+    expect(router.state.location.search).toBe('?language=id')
+    await userEvent.click(four)
+    await userEvent.click(screen.getByRole('button', { name: 'Hapus filter rating' }))
+    expect(router.state.location.search).toBe('?language=id')
+  })
+
+  it('leaves the options with series only', async () => {
+    const router = renderCatalog('/?tag=novel')
+    await books()
+    await userEvent.click(screen.getByRole('button', { name: 'Tampilan dan filter' }))
+    const options = within(await screen.findByRole('dialog', { name: 'Tampilan dan filter' }))
+    expect(options.queryByRole('tab')).toBeNull()
+    await userEvent.click(await options.findByRole('button', { name: /^Pesisir/ }))
+    expect(router.state.location.search).toBe('?tag=novel&series=Pesisir')
   })
 })
 
@@ -424,15 +604,26 @@ describe('parameters', () => {
     ['q=%20%20&tag=', {}],
     ['q=a&sort=relevance', { q: 'a', sort: 'relevance' }],
     [`tag=${'x'.repeat(51)}&author=${'x'.repeat(201)}&series=${'x'.repeat(201)}`, {}],
-    [`tag=${'😀'.repeat(50)}`, { tag: '😀'.repeat(50) }],
+    [`tag=${'😀'.repeat(50)}`, { tag: ['😀'.repeat(50)] }],
+    ['tag=a%2Cb&tag=c&tag=&tag=c', { tag: ['a,b', 'c'] }],
+    [`tag=a&tag=${'x'.repeat(51)}`, { tag: ['a'] }],
+    ['min_rating=4', { min_rating: 4 }],
+    ['min_rating=0', {}],
+    ['min_rating=4.5', {}],
+    ['min_rating=x', {}],
+    ['language=en&publisher=A&series=S&series=T', { language: ['en'], publisher: ['A'], series: 'S' }],
+    [
+      Array.from({ length: 25 }, (_, index) => `author=${index}`).join('&'),
+      { author: Array.from({ length: 20 }, (_, index) => String(index)) },
+    ],
     [`q=${'x'.repeat(300)}`, { q: 'x'.repeat(200) }],
   ])('reads %s', (search, expected) => {
     expect(readParams(new URLSearchParams(search))).toEqual(expected)
   })
 
   it('writes only what is set', () => {
-    expect(writeParams({ q: 'a b', tag: undefined, author: 'C&D' }).toString()).toBe(
-      'q=a+b&author=C%26D',
-    )
+    expect(
+      writeParams({ q: 'a b', tag: undefined, author: ['C&D', 'E'], series: 'S' }).toString(),
+    ).toBe('q=a+b&author=C%26D&author=E&series=S')
   })
 })

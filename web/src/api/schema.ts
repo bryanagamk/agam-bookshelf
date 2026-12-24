@@ -162,8 +162,8 @@ export interface paths {
         post?: never;
         /**
          * Delete a user and all their data (admin)
-         * @description Permanently deletes the user with sessions, progress, shelves, bookmarks, highlights and
-         *     notes — **including public annotations** (PRD D20). Deleting the last admin → `409 last_admin`.
+         * @description Permanently deletes the user with sessions, progress, shelves, reviews, bookmarks, highlights
+         *     and notes — **including public annotations** (PRD D20). Deleting the last admin → `409 last_admin`.
          */
         delete: operations["deleteUser"];
         options?: never;
@@ -304,7 +304,8 @@ export interface paths {
         /**
          * List / search the catalog
          * @description Catalog grid/list and search (AB-017, AB-025). FTS5 prefix match over title, description,
-         *     authors, tags and series, ranked by `bm25` when `sort=relevance`. Filters combine with AND.
+         *     authors, tags and series, ranked by `bm25` when `sort=relevance`. The values of one
+         *     filter combine with OR, different filters with AND.
          *     Each item embeds the current user's `progress` for the badge.
          *     Pagination is keyset-based and stable (no duplicates/gaps while paging).
          */
@@ -557,7 +558,7 @@ export interface paths {
         };
         /**
          * List authors (filter & autocomplete)
-         * @description Sorted by name (case-insensitive). Only authors with at least one book.
+         * @description Only authors with at least one book.
          */
         get: operations["listAuthors"];
         put?: never;
@@ -577,7 +578,7 @@ export interface paths {
         };
         /**
          * List tags (filter & autocomplete)
-         * @description Sorted by name. Only tags with at least one book.
+         * @description Only tags with at least one book.
          */
         get: operations["listTags"];
         put?: never;
@@ -597,9 +598,49 @@ export interface paths {
         };
         /**
          * List series (filter & autocomplete)
-         * @description Distinct non-empty `books.series` values, sorted by name.
+         * @description Distinct non-empty `books.series` values.
          */
         get: operations["listSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/publishers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List publishers (filter)
+         * @description Distinct non-empty `books.publisher` values.
+         */
+        get: operations["listPublishers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/languages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List languages (filter)
+         * @description Distinct non-empty `books.language` values. `name` is the code (BCP 47); `und` is an unknown language.
+         */
+        get: operations["listLanguages"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1172,6 +1213,87 @@ export interface paths {
         patch: operations["updateNote"];
         trace?: never;
     };
+    "/api/books/{bookId}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Book id (`books.id`).
+                 * @example 1
+                 */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the reviews of a book, newest first
+         * @description Sorted by the time of the first save: a changed review keeps its place. Every page also has the
+         *     summary of all reviews and the current user's own review, wherever that is in the list.
+         */
+        get: operations["listBookReviews"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/{bookId}/reviews/mine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Book id (`books.id`).
+                 * @example 1
+                 */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Create or replace my review of a book (readers and contributors)
+         * @description One review per user and book. It replaces all of an existing review: without `comment`, the
+         *     comment is removed. Admins get `403 forbidden`.
+         */
+        put: operations["saveMyReview"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/reviews/{reviewId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Review id.
+                 * @example 1
+                 */
+                reviewId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete my review (or moderate one as admin)
+         * @description Owners can always delete. Admins may also delete the review of another user (moderation,
+         *     recorded in the audit log). Others get `403`.
+         */
+        delete: operations["deleteReview"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -1416,7 +1538,8 @@ export interface components {
             book_count: number;
             /** @description Bookmarks, highlights and notes of all users. */
             annotation_count: number;
-            /** @description Distinct users owning at least one annotation or progress row for any of the books. */
+            review_count: number;
+            /** @description Distinct users owning at least one annotation, review or progress row for any of the books. */
             affected_user_count: number;
             /** @description Distinct shelves (any owner) that contain any of the books. */
             shelf_count: number;
@@ -1484,7 +1607,8 @@ export interface components {
             bookmark_count: number;
             highlight_count: number;
             note_count: number;
-            /** @description Distinct users owning at least one annotation or progress row for the book. */
+            review_count: number;
+            /** @description Distinct users owning at least one annotation, review or progress row for the book. */
             affected_user_count: number;
             /** @description Shelves (any owner) that contain the book. */
             shelf_count: number;
@@ -1557,6 +1681,24 @@ export interface components {
         };
         SeriesPage: {
             items: components["schemas"]["Series"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description Publishers are free text on `books.publisher` (no id). */
+        Publisher: {
+            name: string;
+            book_count: number;
+        };
+        PublisherPage: {
+            items: components["schemas"]["Publisher"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description A language that books have (no id). `name` is its BCP 47 tag. */
+        Language: {
+            name: string;
+            book_count: number;
+        };
+        LanguagePage: {
+            items: components["schemas"]["Language"][];
             next_cursor: components["schemas"]["NextCursor"];
         };
         /**
@@ -1982,6 +2124,43 @@ export interface components {
             body?: components["schemas"]["NoteBody"];
             is_public?: boolean;
         };
+        /** @description All reviews of the book, not only those of this page. */
+        ReviewSummary: {
+            /** @description Rounded to 2 decimals; `null` without reviews. */
+            average: number | null;
+            count: number;
+            /** @description How many reviews gave 1, 2, 3, 4 and 5 stars, in this order. */
+            rating_counts: number[];
+        };
+        /** @description Stars. */
+        Rating: number;
+        /**
+         * @description Plain text, may have several lines; show it as text, never as HTML or Markdown. `""` = no comment.
+         *     The server trims it, turns all line breaks into `\n` and removes control characters. The limit is
+         *     checked after that.
+         */
+        ReviewComment: string;
+        Review: {
+            id: components["schemas"]["Id"];
+            book_id: components["schemas"]["Id"];
+            owner: components["schemas"]["UserRef"];
+            rating: components["schemas"]["Rating"];
+            comment: components["schemas"]["ReviewComment"];
+            created_at: components["schemas"]["Timestamp"];
+            /** @description Later than `created_at` if the review was changed. */
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        ReviewPage: {
+            summary: components["schemas"]["ReviewSummary"];
+            /** @description The current user's own review, `null` if there is none. It is also in the list. */
+            mine: components["schemas"]["Review"] | null;
+            items: components["schemas"]["Review"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        ReviewSave: {
+            rating: components["schemas"]["Rating"];
+            comment?: components["schemas"]["ReviewComment"];
+        };
     };
     responses: {
         /** @description Malformed request (unparsable JSON, bad cursor, wrong parameter type). */
@@ -2231,15 +2410,41 @@ export interface components {
          */
         BookSort: components["schemas"]["BookSort"];
         /**
-         * @description Exact author name (as returned by `listAuthors`).
-         * @example Pramoedya Ananta Toer
+         * @description Only books whose average rating, rounded to one decimal as the UI shows it, is at least this.
+         *     Books without reviews never match.
+         * @example 4
          */
-        AuthorFilter: string;
+        MinRatingFilter: number;
         /**
-         * @description Exact tag name (as returned by `listTags`).
-         * @example sastra
+         * @description Exact language codes (as returned by `listLanguages`). Repeat it for books in any of them.
+         * @example [
+         *       "id",
+         *       "en"
+         *     ]
          */
-        TagFilter: string;
+        LanguageFilter: string[];
+        /**
+         * @description Exact tag names (as returned by `listTags`). Repeat it (`?tag=a&tag=b`) for books with any of them.
+         * @example [
+         *       "sastra",
+         *       "sejarah"
+         *     ]
+         */
+        TagFilter: string[];
+        /**
+         * @description Exact author names (as returned by `listAuthors`). Repeat it for books of any of them.
+         * @example [
+         *       "Pramoedya Ananta Toer"
+         *     ]
+         */
+        AuthorFilter: string[];
+        /**
+         * @description Exact publisher names (as returned by `listPublishers`). Repeat it for books of any of them.
+         * @example [
+         *       "Hasta Mitra"
+         *     ]
+         */
+        PublisherFilter: string[];
         /**
          * @description Exact series name (as returned by `listSeries`).
          * @example Tetralogi Buru
@@ -2255,6 +2460,11 @@ export interface components {
          * @example pram
          */
         NameQ: string;
+        /**
+         * @description * `name` — by name (case-insensitive).
+         *     * `book_count` — most books first, then by name.
+         */
+        NameSort: "name" | "book_count";
         /**
          * @description Upload session id returned by `createUpload`.
          * @example 0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90
@@ -3073,15 +3283,41 @@ export interface operations {
                  */
                 sort?: components["parameters"]["BookSort"];
                 /**
-                 * @description Exact author name (as returned by `listAuthors`).
-                 * @example Pramoedya Ananta Toer
+                 * @description Only books whose average rating, rounded to one decimal as the UI shows it, is at least this.
+                 *     Books without reviews never match.
+                 * @example 4
+                 */
+                min_rating?: components["parameters"]["MinRatingFilter"];
+                /**
+                 * @description Exact language codes (as returned by `listLanguages`). Repeat it for books in any of them.
+                 * @example [
+                 *       "id",
+                 *       "en"
+                 *     ]
+                 */
+                language?: components["parameters"]["LanguageFilter"];
+                /**
+                 * @description Exact tag names (as returned by `listTags`). Repeat it (`?tag=a&tag=b`) for books with any of them.
+                 * @example [
+                 *       "sastra",
+                 *       "sejarah"
+                 *     ]
+                 */
+                tag?: components["parameters"]["TagFilter"];
+                /**
+                 * @description Exact author names (as returned by `listAuthors`). Repeat it for books of any of them.
+                 * @example [
+                 *       "Pramoedya Ananta Toer"
+                 *     ]
                  */
                 author?: components["parameters"]["AuthorFilter"];
                 /**
-                 * @description Exact tag name (as returned by `listTags`).
-                 * @example sastra
+                 * @description Exact publisher names (as returned by `listPublishers`). Repeat it for books of any of them.
+                 * @example [
+                 *       "Hasta Mitra"
+                 *     ]
                  */
-                tag?: components["parameters"]["TagFilter"];
+                publisher?: components["parameters"]["PublisherFilter"];
                 /**
                  * @description Exact series name (as returned by `listSeries`).
                  * @example Tetralogi Buru
@@ -3551,6 +3787,11 @@ export interface operations {
                  */
                 q?: components["parameters"]["NameQ"];
                 /**
+                 * @description * `name` — by name (case-insensitive).
+                 *     * `book_count` — most books first, then by name.
+                 */
+                sort?: components["parameters"]["NameSort"];
+                /**
                  * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
                  *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
                  *     mismatched cursor yields `400 bad_request`.
@@ -3591,6 +3832,11 @@ export interface operations {
                  * @example pram
                  */
                 q?: components["parameters"]["NameQ"];
+                /**
+                 * @description * `name` — by name (case-insensitive).
+                 *     * `book_count` — most books first, then by name.
+                 */
+                sort?: components["parameters"]["NameSort"];
                 /**
                  * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
                  *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
@@ -3633,6 +3879,11 @@ export interface operations {
                  */
                 q?: components["parameters"]["NameQ"];
                 /**
+                 * @description * `name` — by name (case-insensitive).
+                 *     * `book_count` — most books first, then by name.
+                 */
+                sort?: components["parameters"]["NameSort"];
+                /**
                  * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
                  *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
                  *     mismatched cursor yields `400 bad_request`.
@@ -3658,6 +3909,98 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SeriesPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listPublishers: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Case-insensitive name prefix filter (for autocomplete).
+                 * @example pram
+                 */
+                q?: components["parameters"]["NameQ"];
+                /**
+                 * @description * `name` — by name (case-insensitive).
+                 *     * `book_count` — most books first, then by name.
+                 */
+                sort?: components["parameters"]["NameSort"];
+                /**
+                 * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
+                 *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
+                 *     mismatched cursor yields `400 bad_request`.
+                 * @example eyJpZCI6MjQsInNvcnQiOiJuZXdlc3QifQ
+                 */
+                cursor?: components["parameters"]["Cursor"];
+                /**
+                 * @description Page size. Values outside 1–100 are rejected with `422 validation_failed`.
+                 * @example 24
+                 */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Publishers. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PublisherPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listLanguages: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Case-insensitive name prefix filter (for autocomplete).
+                 * @example pram
+                 */
+                q?: components["parameters"]["NameQ"];
+                /**
+                 * @description * `name` — by name (case-insensitive).
+                 *     * `book_count` — most books first, then by name.
+                 */
+                sort?: components["parameters"]["NameSort"];
+                /**
+                 * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
+                 *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
+                 *     mismatched cursor yields `400 bad_request`.
+                 * @example eyJpZCI6MjQsInNvcnQiOiJuZXdlc3QifQ
+                 */
+                cursor?: components["parameters"]["Cursor"];
+                /**
+                 * @description Page size. Values outside 1–100 are rejected with `422 validation_failed`.
+                 * @example 24
+                 */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Languages. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LanguagePage"];
                 };
             };
             400: components["responses"]["BadRequest"];
@@ -4186,15 +4529,41 @@ export interface operations {
                  */
                 sort?: components["parameters"]["BookSort"];
                 /**
-                 * @description Exact author name (as returned by `listAuthors`).
-                 * @example Pramoedya Ananta Toer
+                 * @description Only books whose average rating, rounded to one decimal as the UI shows it, is at least this.
+                 *     Books without reviews never match.
+                 * @example 4
+                 */
+                min_rating?: components["parameters"]["MinRatingFilter"];
+                /**
+                 * @description Exact language codes (as returned by `listLanguages`). Repeat it for books in any of them.
+                 * @example [
+                 *       "id",
+                 *       "en"
+                 *     ]
+                 */
+                language?: components["parameters"]["LanguageFilter"];
+                /**
+                 * @description Exact tag names (as returned by `listTags`). Repeat it (`?tag=a&tag=b`) for books with any of them.
+                 * @example [
+                 *       "sastra",
+                 *       "sejarah"
+                 *     ]
+                 */
+                tag?: components["parameters"]["TagFilter"];
+                /**
+                 * @description Exact author names (as returned by `listAuthors`). Repeat it for books of any of them.
+                 * @example [
+                 *       "Pramoedya Ananta Toer"
+                 *     ]
                  */
                 author?: components["parameters"]["AuthorFilter"];
                 /**
-                 * @description Exact tag name (as returned by `listTags`).
-                 * @example sastra
+                 * @description Exact publisher names (as returned by `listPublishers`). Repeat it for books of any of them.
+                 * @example [
+                 *       "Hasta Mitra"
+                 *     ]
                  */
-                tag?: components["parameters"]["TagFilter"];
+                publisher?: components["parameters"]["PublisherFilter"];
                 /**
                  * @description Exact series name (as returned by `listSeries`).
                  * @example Tetralogi Buru
@@ -4947,6 +5316,128 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    listBookReviews: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
+                 *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
+                 *     mismatched cursor yields `400 bad_request`.
+                 * @example eyJpZCI6MjQsInNvcnQiOiJuZXdlc3QifQ
+                 */
+                cursor?: components["parameters"]["Cursor"];
+                /**
+                 * @description Page size. Values outside 1–100 are rejected with `422 validation_failed`.
+                 * @example 24
+                 */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description Book id (`books.id`).
+                 * @example 1
+                 */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of reviews. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReviewPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    saveMyReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Book id (`books.id`).
+                 * @example 1
+                 */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "rating": 4,
+                 *       "comment": "Padat, tetapi contohnya jelas."
+                 *     }
+                 */
+                "application/json": components["schemas"]["ReviewSave"];
+            };
+        };
+        responses: {
+            /** @description The review that was there is replaced. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Review"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteReview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Review id.
+                 * @example 1
+                 */
+                reviewId: components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
 }

@@ -10,15 +10,22 @@ import { focusMain } from '@/lib/focus-main'
 import { useLoadMore } from '@/lib/use-load-more'
 import { cn } from '@/lib/utils'
 import { BookItems, BookItemsSkeleton } from './BookItems'
-import { FILTER_LABELS, FILTERS, type CatalogParams } from './catalog-params'
+import {
+  FILTER_LABELS,
+  FILTERS,
+  NO_FILTERS,
+  valuesOf,
+  withValues,
+  type CatalogParams,
+  type FilterName,
+} from './catalog-params'
 import type { CatalogView } from './catalog-view'
 import { CatalogOptions } from './CatalogOptions'
 import { CatalogSearch } from './CatalogSearch'
+import { filterValueLabel } from './filter-value-label'
 import { Notice } from './Notice'
 
 type BooksResult = UseInfiniteQueryResult<InfiniteData<components['schemas']['BookPage']>>
-
-const NO_FILTERS = { tag: undefined, author: undefined, series: undefined }
 
 interface BookBrowserProps {
   label: string
@@ -28,6 +35,8 @@ interface BookBrowserProps {
   view: CatalogView
   onView: (view: CatalogView) => void
   toolbar?: Ref<HTMLDivElement>
+  /** Filter di balik tombol "Tampilan dan filter", bila sisanya ada di luar komponen ini. */
+  filters?: readonly FilterName[]
   /** Rak sendiri yang isinya sedang ditampilkan: bukunya bisa dikeluarkan dari sana. */
   shelf?: Shelf
   /** Lihat `BookItems`. */
@@ -43,6 +52,7 @@ export function BookBrowser({
   view,
   onView,
   toolbar,
+  filters = FILTERS,
   shelf,
   linkState,
 }: BookBrowserProps) {
@@ -55,7 +65,13 @@ export function BookBrowser({
           // Tombol kembali tidak perlu mengulang setiap jeda mengetik.
           onChange={(q) => onChange({ q }, { replace: true })}
         />
-        <CatalogOptions params={params} onChange={onChange} view={view} onView={onView} />
+        <CatalogOptions
+          filters={filters}
+          params={params}
+          onChange={onChange}
+          view={view}
+          onView={onView}
+        />
       </div>
       <ActiveFilters params={params} onChange={onChange} />
       <Results
@@ -77,29 +93,44 @@ function ActiveFilters({
   params: CatalogParams
   onChange: (change: Partial<CatalogParams>) => void
 }) {
-  const active = FILTERS.filter((name) => params[name])
+  const active = FILTERS.flatMap((name) => valuesOf(params, name).map((value) => ({ name, value })))
   if (active.length === 0) return null
+  function remove(change: Partial<CatalogParams>) {
+    onChange(change)
+    focusMain()
+  }
   return (
     <ul aria-label="Filter aktif" className="mt-3 flex flex-wrap gap-2">
-      {active.map((name) => (
-        <li key={name} className="max-w-full">
+      {active.map(({ name, value }) => (
+        <li key={`${name} ${value}`} className="max-w-full">
           <Button
             variant="secondary"
             className="max-w-full rounded-full pr-3 pl-4"
-            onClick={() => {
-              onChange({ [name]: undefined })
-              focusMain()
-            }}
+            onClick={() =>
+              remove(
+                withValues(
+                  name,
+                  valuesOf(params, name).filter((other) => other !== value),
+                ),
+              )
+            }
           >
             <span className="sr-only">Hapus filter</span>
             <span className="truncate">
               <span className="font-normal text-muted-foreground">{FILTER_LABELS[name]}:</span>{' '}
-              {params[name]}
+              {filterValueLabel(name, value)}
             </span>
             <X aria-hidden />
           </Button>
         </li>
       ))}
+      {active.length > 1 && (
+        <li>
+          <Button variant="link" onClick={() => remove(NO_FILTERS)}>
+            Hapus semua <span className="sr-only">filter</span>
+          </Button>
+        </li>
+      )}
     </ul>
   )
 }

@@ -1,0 +1,87 @@
+# Reviews schemas. Owner: BE-1 (AB-046).
+
+Rating:
+  type: integer
+  minimum: 1
+  maximum: 5
+  description: Stars.
+
+ReviewComment:
+  type: string
+  maxLength: 2000
+  description: |
+    Plain text, may have several lines; show it as text, never as HTML or Markdown. `""` = no comment.
+    The server trims it, turns all line breaks into `\n` and removes control characters. The limit is
+    checked after that.
+
+Review:
+  type: object
+  required: [id, book_id, owner, rating, comment, created_at, updated_at]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    book_id:
+      $ref: ./common.yaml#/Id
+    owner:
+      $ref: ./common.yaml#/UserRef
+    rating:
+      $ref: '#/Rating'
+    comment:
+      $ref: '#/ReviewComment'
+    created_at:
+      $ref: ./common.yaml#/Timestamp
+    updated_at:
+      description: Later than `created_at` if the review was changed.
+      $ref: ./common.yaml#/Timestamp
+
+ReviewSave:
+  type: object
+  additionalProperties: false
+  required: [rating]
+  properties:
+    rating:
+      $ref: '#/Rating'
+    comment:
+      $ref: '#/ReviewComment'
+
+ReviewSummary:
+  type: object
+  description: All reviews of the book, not only those of this page.
+  required: [average, count, rating_counts]
+  properties:
+    average:
+      type:
+        - number
+        - "null"
+      minimum: 1
+      maximum: 5
+      description: Rounded to 2 decimals; `null` without reviews.
+    count:
+      type: integer
+      minimum: 0
+    rating_counts:
+      type: array
+      description: How many reviews gave 1, 2, 3, 4 and 5 stars, in this order.
+      minItems: 5
+      maxItems: 5
+      items:
+        type: integer
+        minimum: 0
+
+ReviewPage:
+  type: object
+  required: [summary, mine, items, next_cursor]
+  properties:
+    summary:
+      $ref: '#/ReviewSummary'
+    mine:
+      description: The current user's own review, `null` if there is none. It is also in the list.
+      oneOf:
+        - $ref: '#/Review'
+        - type: "null"
+    items:
+      type: array
+      items:
+        $ref: '#/Review'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor

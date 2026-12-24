@@ -215,7 +215,10 @@ func TestCursorBelongsToItsQuery(t *testing.T) {
 		"/books?sort=title&author=x": 400,
 		"/books?sort=title&tag=x":    400,
 		"/books?sort=title&series=x": 400,
-		"/authors?":                  400,
+
+		"/books?sort=title&language=id": 400,
+		"/books?sort=title&publisher=x": 400,
+		"/authors?":                     400,
 	} {
 		if rec := get(t, h, 1, target+"&cursor="+issued); rec.Code != status {
 			t.Errorf("%s: status %d, want %d", target, rec.Code, status)
@@ -228,13 +231,70 @@ func TestCursorBelongsToItsQuery(t *testing.T) {
 		SortRelevance: {"", "x", "{}x", `{"a":[{},{},{},{},{},{}]}`},
 	} {
 		text := map[bool]string{true: "kata"}[sort == SortRelevance]
-		fp := fingerprint("books", string(sort), fmt.Sprint(text != ""), matchQuery(text), "", "", "", "0")
+		fp := Query{}.fingerprint(sort, text != "", matchQuery(text))
 		for _, key := range keys {
 			target := "/books?" + query("sort", string(sort), "q", text, "cursor", cursor{key, 1}.encode(fp))
 			if rec := get(t, h, 1, target); rec.Code != http.StatusBadRequest {
 				t.Errorf("%s with key %q: status %d", sort, key, rec.Code)
 			}
 		}
+	}
+	dbtest.CheckFTS(t, d)
+}
+
+func TestCursorWithFilters(t *testing.T) {
+	d, list := tiedLibrary(t)
+	h := newHandler(d)
+	exec(t, d, "UPDATE books SET language = CASE id % 3 WHEN 0 THEN 'id' WHEN 1 THEN 'en' ELSE 'nl' END, publisher = iif(id % 2, 'A', 'B')")
+	for _, target := range sortTargets {
+		target += "&language=en&language=id&publisher=A"
+		var want []int64
+		for _, id := range list {
+			if id%3 != 2 && id%2 == 1 {
+				want = append(want, id)
+			}
+		}
+		got := ids(pages(t, h, target, 7))
+		if slices.Sort(got); !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want each of %v once", target, got, want)
+		}
+	}
+
+	issued := decode[page](t, get(t, h, 1, "/books?language=en&language=id&publisher=A&limit=2")).next()
+	for target, status := range map[string]int{
+		"/books?publisher=A&language=id&language=en":             200,
+		"/books?publisher=A&language=id&language=en&language=id": 200,
+		"/books?publisher=A&language=id&language=en&tag=":        200,
+		"/books?publisher=A&language=id":                         400,
+		"/books?publisher=A&language=id,en":                      400,
+		"/books?publisher=A&language=id&language=en&language=nl": 400,
+		"/books?publisher=B&language=id&language=en":             400,
+		"/books?language=id&language=en":                         400,
+		"/books?author=A&language=id&language=en":                400,
+		"/books?publisher=A&tag=id&tag=en":                       400,
+	} {
+		if rec := get(t, h, 1, target+"&cursor="+issued); rec.Code != status {
+			t.Errorf("%s: status %d, want %d", target, rec.Code, status)
+		}
+	}
+
+	seen := map[string]Query{}
+	for _, q := range []Query{
+		{},
+		{Tags: []string{"a", "b"}},
+		{Tags: []string{"a,b"}},
+		{Tags: []string{"a"}, Authors: []string{"b"}},
+		{Authors: []string{"a", "b"}},
+		{Tags: []string{"a", "1", "b"}},
+		{Tags: []string{"a"}, Authors: []string{"1", "b"}},
+		{Languages: []string{"1", "a"}},
+		{Languages: []string{"1"}, Tags: []string{"a"}},
+	} {
+		fp := q.fingerprint(SortNewest, false, "")
+		if other, ok := seen[fp]; ok {
+			t.Errorf("%+v and %+v have the same fingerprint", q, other)
+		}
+		seen[fp] = q
 	}
 	dbtest.CheckFTS(t, d)
 }
@@ -271,7 +331,11 @@ func TestSortOrdersUseIndexes(t *testing.T) {
 		"SELECT b.id FROM books b WHERE (" + createdKey + ", b.id) < ('x', 1) ORDER BY " + createdKey + " DESC, b.id DESC LIMIT 9":         "idx_books_newest",
 		"SELECT b.id FROM books b ORDER BY " + titleKey + " COLLATE NOCASE, b.id LIMIT 9":                                                  "idx_books_title",
 		"SELECT b.id FROM books b WHERE (" + titleKey + " COLLATE NOCASE, b.id) > ('x', 1) ORDER BY " + titleKey + " COLLATE NOCASE, b.id": "idx_books_title",
-		"SELECT b.id FROM books b WHERE b.series = 'x'":                                                                                    "idx_books_series",
+		"SELECT b.id FROM books b WHERE b.language IN ('x') ORDER BY " + createdKey + " DESC, b.id DESC LIMIT 9":                           "idx_books_language",
+		"SELECT b.id FROM books b WHERE b.publisher IN ('x') ORDER BY " + createdKey + " DESC, b.id DESC LIMIT 9":                          "idx_books_publisher",
+		languageNames:  "COVERING INDEX idx_books_language",
+		publisherNames: "COVERING INDEX idx_books_publisher",
+		"SELECT b.id FROM books b WHERE b.series = 'x'": "idx_books_series",
 	} {
 		if p := plan(q); !strings.Contains(p, index) || strings.Contains(p, "TEMP B-TREE") {
 			t.Errorf("%s\ndoes not use %s:\n%s", q, index, p)

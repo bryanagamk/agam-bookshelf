@@ -20,6 +20,7 @@ type Impact struct {
 	BookmarkCount     int64 `json:"bookmark_count"`
 	HighlightCount    int64 `json:"highlight_count"`
 	NoteCount         int64 `json:"note_count"`
+	ReviewCount       int64 `json:"review_count"`
 	AffectedUserCount int64 `json:"affected_user_count"`
 	ShelfCount        int64 `json:"shelf_count"`
 }
@@ -31,11 +32,13 @@ func (h *handlers) deleteImpact(w http.ResponseWriter, r *http.Request) {
 				(SELECT count(*) FROM bookmarks WHERE book_id = ?1),
 				(SELECT count(*) FROM highlights WHERE book_id = ?1),
 				(SELECT count(*) FROM notes WHERE book_id = ?1),
+				(SELECT count(*) FROM reviews WHERE book_id = ?1),
 				(SELECT count(*) FROM (SELECT user_id FROM bookmarks WHERE book_id = ?1 UNION SELECT user_id FROM highlights WHERE book_id = ?1
-					UNION SELECT user_id FROM notes WHERE book_id = ?1 UNION SELECT user_id FROM reading_progress WHERE book_id = ?1)),
+					UNION SELECT user_id FROM notes WHERE book_id = ?1 UNION SELECT user_id FROM reading_progress WHERE book_id = ?1
+					UNION SELECT user_id FROM reviews WHERE book_id = ?1)),
 				(SELECT count(*) FROM shelf_books WHERE book_id = ?1)
 			FROM books WHERE id = ?1`, id).
-			Scan(&i.BookID, &i.BookmarkCount, &i.HighlightCount, &i.NoteCount, &i.AffectedUserCount, &i.ShelfCount)
+			Scan(&i.BookID, &i.BookmarkCount, &i.HighlightCount, &i.NoteCount, &i.ReviewCount, &i.AffectedUserCount, &i.ShelfCount)
 		i.AnnotationCount = i.BookmarkCount + i.HighlightCount + i.NoteCount
 		return err
 	})

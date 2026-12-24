@@ -267,7 +267,7 @@ BooksChanged:
 BooksDeleteImpact:
   type: object
   description: What `deleteBooks` will permanently remove.
-  required: [book_count, annotation_count, affected_user_count, shelf_count]
+  required: [book_count, annotation_count, review_count, affected_user_count, shelf_count]
   properties:
     book_count:
       type: integer
@@ -277,10 +277,13 @@ BooksDeleteImpact:
       type: integer
       minimum: 0
       description: Bookmarks, highlights and notes of all users.
+    review_count:
+      type: integer
+      minimum: 0
     affected_user_count:
       type: integer
       minimum: 0
-      description: Distinct users owning at least one annotation or progress row for any of the books.
+      description: Distinct users owning at least one annotation, review or progress row for any of the books.
     shelf_count:
       type: integer
       minimum: 0
@@ -295,6 +298,7 @@ DeleteImpact:
     - bookmark_count
     - highlight_count
     - note_count
+    - review_count
     - affected_user_count
     - shelf_count
   properties:
@@ -313,10 +317,13 @@ DeleteImpact:
     note_count:
       type: integer
       minimum: 0
+    review_count:
+      type: integer
+      minimum: 0
     affected_user_count:
       type: integer
       minimum: 0
-      description: Distinct users owning at least one annotation or progress row for the book.
+      description: Distinct users owning at least one annotation, review or progress row for the book.
     shelf_count:
       type: integer
       minimum: 0
@@ -490,6 +497,50 @@ SeriesPage:
       type: array
       items:
         $ref: '#/Series'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor
+
+Publisher:
+  type: object
+  description: Publishers are free text on `books.publisher` (no id).
+  required: [name, book_count]
+  properties:
+    name:
+      type: string
+    book_count:
+      type: integer
+      minimum: 0
+
+PublisherPage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Publisher'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor
+
+Language:
+  type: object
+  description: A language that books have (no id). `name` is its BCP 47 tag.
+  required: [name, book_count]
+  properties:
+    name:
+      type: string
+    book_count:
+      type: integer
+      minimum: 0
+
+LanguagePage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Language'
     next_cursor:
       $ref: ./common.yaml#/NextCursor
 

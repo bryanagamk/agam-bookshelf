@@ -15,6 +15,8 @@ import { BookAnnotations } from '@/features/annotations-page/BookAnnotations'
 import { bookAnnotationsPath } from '@/features/annotations-page/params'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { canUpload } from '@/features/auth/roles'
+import type { FilterName } from '@/features/catalog/catalog-params'
+import { BookReviews } from '@/features/reviews/BookReviews'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
 import { openedFrom, originOf } from '@/lib/came-from-app'
@@ -134,6 +136,7 @@ function Detail({ book }: { book: BookDetail }) {
           <BookAnnotations book={book} />
         </div>
       </div>
+      <BookReviews bookId={book.id} className={LAYOUT} />
     </article>
   )
 }
@@ -165,7 +168,7 @@ function Back({ id }: { id: number }) {
   )
 }
 
-const catalogPath = (filter: 'author' | 'tag' | 'series', value: string) =>
+const catalogPath = (filter: FilterName, value: string) =>
   `/?${new URLSearchParams({ [filter]: value }).toString()}`
 
 const LINK = 'underline decoration-border decoration-1 underline-offset-4 hover:decoration-current'
@@ -227,26 +230,30 @@ const megabytes = new Intl.NumberFormat('id', { maximumFractionDigits: 1 })
 function Facts({ book }: { book: BookDetail }) {
   const shelves = useQuery(shelvesQuery).data?.filter(({ id }) => book.my_shelf_ids.includes(id))
   const number = book.series_index === null ? '' : ` #${book.series_index}`
+  const language = languageName(book.language)
+  const inCatalog = (filter: FilterName, value: string, label = value) => (
+    // Area sentuhnya lebih tinggi daripada tulisannya.
+    <Link
+      to={catalogPath(filter, value)}
+      className={cn(LINK, 'relative after:absolute after:-inset-x-2 after:-inset-y-3.5')}
+    >
+      {label}
+    </Link>
+  )
   const facts: [string, ReactNode][] = [
     ['Halaman', book.page_count > 0 && book.page_count],
     [
       'Seri',
       book.series && (
         <>
-          {/* Area sentuhnya lebih tinggi daripada tulisannya. */}
-          <Link
-            to={catalogPath('series', book.series)}
-            className={cn(LINK, 'relative after:absolute after:-inset-x-2 after:-inset-y-3.5')}
-          >
-            {book.series}
-          </Link>
+          {inCatalog('series', book.series)}
           {number}
         </>
       ),
     ],
     ['Terbit', book.published_year],
-    ['Penerbit', book.publisher],
-    ['Bahasa', languageName(book.language)],
+    ['Penerbit', book.publisher && inCatalog('publisher', book.publisher)],
+    ['Bahasa', language && inCatalog('language', book.language, language)],
     ['ISBN', book.isbn],
     ['Ukuran PDF', `${megabytes.format(Math.max(0.1, book.file_size_bytes / 1024 / 1024))} MB`],
     [

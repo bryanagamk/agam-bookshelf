@@ -130,7 +130,7 @@ func TestDeleteMany(t *testing.T) {
 	one := decode[Impact](e, e.do(1, "GET", fmt.Sprintf("/books/%d/delete-impact", id), "", ""))
 	two := decode[Impact](e, e.do(1, "GET", fmt.Sprintf("/books/%d/delete-impact", third), "", ""))
 	// Users and shelves are not counted twice.
-	if want := (ManyImpact{2, one.AnnotationCount + two.AnnotationCount, 3, 2}); got != want {
+	if want := (ManyImpact{2, one.AnnotationCount + two.AnnotationCount, one.ReviewCount, 3, 2}); got != want {
 		t.Errorf("impact %+v, want %+v", got, want)
 	}
 	if n := e.count("SELECT count(*) FROM books"); n != 3 {

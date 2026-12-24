@@ -121,25 +121,82 @@ NameQ:
     maxLength: 100
   example: pram
 
-AuthorFilter:
-  name: author
+NameSort:
+  name: sort
   in: query
   required: false
-  description: Exact author name (as returned by `listAuthors`).
+  description: |
+    * `name` — by name (case-insensitive).
+    * `book_count` — most books first, then by name.
   schema:
     type: string
-    maxLength: 200
-  example: Pramoedya Ananta Toer
+    enum: [name, book_count]
+    default: name
+
+LanguageFilter:
+  name: language
+  in: query
+  required: false
+  description: Exact language codes (as returned by `listLanguages`). Repeat it for books in any of them.
+  schema:
+    type: array
+    maxItems: 20
+    items:
+      type: string
+      maxLength: 200
+  example: [id, en]
 
 TagFilter:
   name: tag
   in: query
   required: false
-  description: Exact tag name (as returned by `listTags`).
+  description: Exact tag names (as returned by `listTags`). Repeat it (`?tag=a&tag=b`) for books with any of them.
   schema:
-    type: string
-    maxLength: 50
-  example: sastra
+    type: array
+    maxItems: 20
+    items:
+      type: string
+      maxLength: 50
+  example: [sastra, sejarah]
+
+AuthorFilter:
+  name: author
+  in: query
+  required: false
+  description: Exact author names (as returned by `listAuthors`). Repeat it for books of any of them.
+  schema:
+    type: array
+    maxItems: 20
+    items:
+      type: string
+      maxLength: 200
+  example: [Pramoedya Ananta Toer]
+
+PublisherFilter:
+  name: publisher
+  in: query
+  required: false
+  description: Exact publisher names (as returned by `listPublishers`). Repeat it for books of any of them.
+  schema:
+    type: array
+    maxItems: 20
+    items:
+      type: string
+      maxLength: 200
+  example: [Hasta Mitra]
+
+MinRatingFilter:
+  name: min_rating
+  in: query
+  required: false
+  description: |
+    Only books whose average rating, rounded to one decimal as the UI shows it, is at least this.
+    Books without reviews never match.
+  schema:
+    type: integer
+    minimum: 1
+    maximum: 5
+  example: 4
 
 SeriesFilter:
   name: series

@@ -161,7 +161,11 @@ tidak termasuk hitungan itu.
 
 ### Katalog
 
-- `/?q=&tag=&author=&series=&sort=` bisa ditautkan dari halaman lain (`features/catalog/catalog-params.ts`).
+- `/?q=&language=&tag=&author=&publisher=&series=&sort=` bisa ditautkan dari halaman lain
+  (`features/catalog/catalog-params.ts`). Selain `series`, filternya boleh berulang (`?tag=a&tag=b`, paling
+  banyak 20): dalam satu filter berarti ATAU, antarfilter DAN.
+- Mulai 1280px katalog menampilkan `FilterPanel` di kanan; tombol "Tampilan dan filter" lalu hanya berisi
+  tampilan, urutan, dan seri. Di layar lebih sempit, dan di halaman rak, semua filter ada di tombol itu.
 - Query buku memakai key berawalan `['books']`; invalidate itu setelah buku atau progres berubah.
 - Tautan ke halaman yang punya `BackLink` memakai `state={fromApp}`, supaya "kembali" mempertahankan
   filter dan posisi gulir.

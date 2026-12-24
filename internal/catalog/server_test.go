@@ -23,7 +23,7 @@ func TestRoutesAreServed(t *testing.T) {
 			})
 		},
 	})
-	for _, path := range []string{"/api/books", "/api/books/continue-reading", "/api/authors", "/api/tags", "/api/series"} {
+	for _, path := range []string{"/api/books", "/api/books/continue-reading", "/api/authors", "/api/tags", "/api/series", "/api/publishers", "/api/languages"} {
 		rec := httptest.NewRecorder()
 		h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, path, nil))
 		if rec.Code != http.StatusOK {

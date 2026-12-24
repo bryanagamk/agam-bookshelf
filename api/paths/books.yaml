@@ -7,14 +7,18 @@ books:
     summary: List / search the catalog
     description: |
       Catalog grid/list and search (AB-017, AB-025). FTS5 prefix match over title, description,
-      authors, tags and series, ranked by `bm25` when `sort=relevance`. Filters combine with AND.
+      authors, tags and series, ranked by `bm25` when `sort=relevance`. The values of one
+      filter combine with OR, different filters with AND.
       Each item embeds the current user's `progress` for the badge.
       Pagination is keyset-based and stable (no duplicates/gaps while paging).
     parameters:
       - $ref: ../components/parameters.yaml#/Q
       - $ref: ../components/parameters.yaml#/BookSort
-      - $ref: ../components/parameters.yaml#/AuthorFilter
+      - $ref: ../components/parameters.yaml#/MinRatingFilter
+      - $ref: ../components/parameters.yaml#/LanguageFilter
       - $ref: ../components/parameters.yaml#/TagFilter
+      - $ref: ../components/parameters.yaml#/AuthorFilter
+      - $ref: ../components/parameters.yaml#/PublisherFilter
       - $ref: ../components/parameters.yaml#/SeriesFilter
       - name: download_allowed
         in: query
@@ -530,9 +534,10 @@ authors:
     operationId: listAuthors
     tags: [Books]
     summary: List authors (filter & autocomplete)
-    description: Sorted by name (case-insensitive). Only authors with at least one book.
+    description: Only authors with at least one book.
     parameters:
       - $ref: ../components/parameters.yaml#/NameQ
+      - $ref: ../components/parameters.yaml#/NameSort
       - $ref: ../components/parameters.yaml#/Cursor
       - $ref: ../components/parameters.yaml#/Limit
     responses:
@@ -557,9 +562,10 @@ tags:
     operationId: listTags
     tags: [Books]
     summary: List tags (filter & autocomplete)
-    description: Sorted by name. Only tags with at least one book.
+    description: Only tags with at least one book.
     parameters:
       - $ref: ../components/parameters.yaml#/NameQ
+      - $ref: ../components/parameters.yaml#/NameSort
       - $ref: ../components/parameters.yaml#/Cursor
       - $ref: ../components/parameters.yaml#/Limit
     responses:
@@ -584,9 +590,10 @@ series:
     operationId: listSeries
     tags: [Books]
     summary: List series (filter & autocomplete)
-    description: Distinct non-empty `books.series` values, sorted by name.
+    description: Distinct non-empty `books.series` values.
     parameters:
       - $ref: ../components/parameters.yaml#/NameQ
+      - $ref: ../components/parameters.yaml#/NameSort
       - $ref: ../components/parameters.yaml#/Cursor
       - $ref: ../components/parameters.yaml#/Limit
     responses:
@@ -599,6 +606,62 @@ series:
             examples:
               all:
                 $ref: ../components/examples/books.yaml#/SeriesPageAll
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+publishers:
+  get:
+    operationId: listPublishers
+    tags: [Books]
+    summary: List publishers (filter)
+    description: Distinct non-empty `books.publisher` values.
+    parameters:
+      - $ref: ../components/parameters.yaml#/NameQ
+      - $ref: ../components/parameters.yaml#/NameSort
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: Publishers.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/PublisherPage
+            examples:
+              all:
+                $ref: ../components/examples/books.yaml#/PublisherPageAll
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+languages:
+  get:
+    operationId: listLanguages
+    tags: [Books]
+    summary: List languages (filter)
+    description: Distinct non-empty `books.language` values. `name` is the code (BCP 47); `und` is an unknown language.
+    parameters:
+      - $ref: ../components/parameters.yaml#/NameQ
+      - $ref: ../components/parameters.yaml#/NameSort
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: Languages.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/LanguagePage
+            examples:
+              all:
+                $ref: ../components/examples/books.yaml#/LanguagePageAll
       '400':
         $ref: ../components/responses.yaml#/BadRequest
       '401':

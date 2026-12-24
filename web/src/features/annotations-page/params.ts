@@ -2,7 +2,7 @@ import {
   HIGHLIGHT_COLORS,
   type HighlightColor,
 } from '@/features/annotations/engine/color'
-import { Q_MAX } from '@/features/catalog/catalog-params'
+import { Q_MAX } from '@/features/catalog/q-max'
 
 export type AnnotationType = 'highlight' | 'note'
 

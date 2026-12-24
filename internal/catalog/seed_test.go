@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"fmt"
@@ -15,6 +16,7 @@ import (
 // testBook is a book to insert. Zero fields get defaults.
 type testBook struct {
 	Title, Description, Series, CoverKey string
+	Publisher, Language                  string
 	Authors, Tags                        []string
 	SeriesIndex                          any
 	Created                              time.Time
@@ -33,8 +35,9 @@ func addBooks(t testing.TB, d *db.DB, books ...testBook) []int64 {
 				b.Created = testTime
 			}
 			res, err := tx.ExecContext(ctx, `INSERT INTO books (title, description, series, series_index, storage_key, file_size_bytes, file_sha256, page_count,
-				cover_key, authors_text, tags_text, created_at, updated_at) VALUES (?, ?, ?, ?, 'pdf', 1, lower(hex(randomblob(32))), 100, ?, ?, ?, ?, ?)`,
-				b.Title, b.Description, b.Series, b.SeriesIndex, b.CoverKey, strings.Join(b.Authors, ", "), strings.Join(b.Tags, ", "), b.Created, b.Created)
+				cover_key, publisher, language, authors_text, tags_text, created_at, updated_at)
+				VALUES (?, ?, ?, ?, 'pdf', 1, lower(hex(randomblob(32))), 100, ?, ?, ?, ?, ?, ?, ?)`,
+				b.Title, b.Description, b.Series, b.SeriesIndex, b.CoverKey, b.Publisher, cmp.Or(b.Language, "id"), strings.Join(b.Authors, ", "), strings.Join(b.Tags, ", "), b.Created, b.Created)
 			if err != nil {
 				return err
 			}
@@ -115,11 +118,16 @@ func seedLibrary(t testing.TB, d *db.DB, n int) {
 			Description: words(40 + r.IntN(80)),
 			Authors:     []string{fmt.Sprintf("%s %d", vocabulary[r.IntN(500)], r.IntN(4))},
 			Tags:        []string{vocabulary[r.IntN(100)], vocabulary[100+r.IntN(100)]},
+			Publisher:   "Penerbit " + vocabulary[i%17*(i%23)],
+			Language:    []string{"id", "id", "id", "en", "id", "id", "en", "id", "id", "id"}[i%10],
 			CoverKey:    "c",
 			Created:     testTime.Add(time.Duration(i/3) * time.Minute),
 		}
 		if i%4 == 0 {
 			b.Series = "Seri " + vocabulary[r.IntN(500)]
+		}
+		if i%1000 == 0 {
+			b.Language = "jv"
 		}
 		books[i] = b
 	}

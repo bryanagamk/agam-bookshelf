@@ -530,8 +530,8 @@ function DeleteUserDialog({
       description={
         <>
           Akun <span className="font-medium break-all text-foreground">{user.email}</span> dihapus
-          permanen beserta semua progres baca, rak, bookmark, highlight, dan catatannya, termasuk
-          yang publik dan dilihat pembaca lain.
+          permanen beserta semua progres baca, rak, ulasan, bookmark, highlight, dan catatannya,
+          termasuk yang publik dan dilihat pembaca lain.
         </>
       }
       onConfirm={async () => {

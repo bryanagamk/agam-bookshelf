@@ -1,21 +1,32 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { BookOpen, Upload } from 'lucide-react'
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigationType } from 'react-router'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { canUpload } from '@/features/auth/roles'
 import type { Book } from '@/features/book/book'
+import { useMediaQuery } from '@/lib/use-media-query'
 import { usePageTitle } from '@/lib/use-page-title'
+import { cn } from '@/lib/utils'
 import { BookBrowser } from './BookBrowser'
 import { BookItemsSkeleton } from './BookItems'
 import { isFiltering } from './catalog-params'
 import { useCatalogView } from './catalog-view'
 import { ContinueReading, ContinueReadingSkeleton } from './ContinueReading'
+import { FilterPanelFailure, FilterPanelSkeleton } from './FilterPanelFallback'
 import { Notice } from './Notice'
 import { booksQuery, continueReadingQuery } from './queries'
 import { useCatalogParams } from './use-catalog-params'
+
+/** Mulai lebar ini (`xl`) grid masih lega di sampingnya, juga saat sidebar terbuka. */
+const PANEL_FITS = '(width >= 80rem)'
+const PANEL_ID = 'panel-filter'
+/** Tidak dibutuhkan ponsel, dan katalog tetap berfungsi tanpanya. */
+const FilterPanel = lazy(() =>
+  import('./FilterPanel').catch(() => ({ default: FilterPanelFailure })),
+)
 
 export function Component() {
   usePageTitle('Katalog')
@@ -29,33 +40,67 @@ export function Component() {
     !filtering && !list.isPlaceholderData && list.data?.pages[0]?.items.length === 0
   const continuing = useContinueReading({ listReady: !list.isPending, skip: touched, filtering })
   const toolbar = useKeepInView(filtering)
+  const hasPanel = useMediaQuery(PANEL_FITS)
 
+  if (libraryIsEmpty && !continuing.waiting) {
+    return (
+      <>
+        <h1 className="sr-only">Katalog</h1>
+        <EmptyLibrary />
+      </>
+    )
+  }
   return (
     <>
       <h1 className="sr-only">Katalog</h1>
-      {/* "Lanjutkan membaca" ditunggu dulu, supaya grid tidak terdorong turun setelah tampil. */}
-      {continuing.waiting ? (
-        <SkeletonGroup label="Memuat katalog…">
-          <ContinueReadingSkeleton />
-          <div className="mb-6 h-12 max-w-md rounded-full bg-secondary" />
-          <BookItemsSkeleton view={view} />
-        </SkeletonGroup>
-      ) : libraryIsEmpty ? (
-        <EmptyLibrary />
-      ) : (
-        <>
-          {!filtering && <ContinueReading books={continuing.books} />}
-          <BookBrowser
-            label="Semua buku"
-            query={list}
-            params={params}
-            onChange={change}
-            view={view}
-            onView={setView}
-            toolbar={toolbar}
-          />
-        </>
-      )}
+      {/* Panelnya di samping semuanya: letaknya tetap saat "Lanjutkan membaca" hilang karena difilter. */}
+      <div className={cn(hasPanel && 'grid grid-cols-[minmax(0,1fr)_15rem] items-start gap-x-10')}>
+        <div className="min-w-0">
+          {/* Di urutan Tab, panelnya baru datang setelah semua buku. */}
+          {hasPanel && (
+            <Button
+              className="sr-only focus:not-sr-only focus:absolute focus:z-10 focus:h-12 focus:rounded-full focus:px-5"
+              onClick={() => document.getElementById(PANEL_ID)?.focus()}
+            >
+              Lompat ke filter
+            </Button>
+          )}
+          {/* "Lanjutkan membaca" ditunggu dulu, supaya grid tidak terdorong turun setelah tampil. */}
+          {continuing.waiting ? (
+            <SkeletonGroup label="Memuat katalog…">
+              <ContinueReadingSkeleton />
+              <div className="mb-6 h-12 max-w-md rounded-full bg-secondary" />
+              <BookItemsSkeleton view={view} />
+            </SkeletonGroup>
+          ) : (
+            <>
+              {!filtering && <ContinueReading books={continuing.books} />}
+              <BookBrowser
+                label="Semua buku"
+                query={list}
+                params={params}
+                onChange={change}
+                view={view}
+                onView={setView}
+                toolbar={toolbar}
+                filters={hasPanel ? ['series'] : undefined}
+              />
+            </>
+          )}
+        </div>
+        {hasPanel && (
+          <aside
+            id={PANEL_ID}
+            aria-label="Filter"
+            tabIndex={-1}
+            className="sticky top-4 max-h-[calc(100dvh-2rem)] overflow-y-auto rounded-2xl outline-none [scrollbar-width:thin]"
+          >
+            <Suspense fallback={<FilterPanelSkeleton />}>
+              <FilterPanel params={params} onChange={change} />
+            </Suspense>
+          </aside>
+        )}
+      </div>
     </>
   )
 }
