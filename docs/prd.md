@@ -113,9 +113,10 @@
   * Batas ukuran file import **5 MB**; isi divalidasi ketat (tidak ada HTML/script yang dieksekusi).
 
 ### E. Katalog, Pencarian & Organisasi
-* **Tampilan Katalog:** Grid *cover* (tampilan awal) dan *list view*, *sorting* (terbaru, judul A–Z, terakhir dibaca), filter penulis/tag/seri, badge progres di cover, serta bagian "Lanjutkan membaca".
+* **Tampilan Katalog:** Grid *cover* (tampilan awal) dan *list view*, *sorting* (terbaru, judul A–Z, terakhir dibaca), filter bahasa/tag/penulis/penerbit/seri (D42), badge progres di cover, serta bagian "Lanjutkan membaca".
 * **Pencarian Cepat:** Query FTS5 (*prefix match*, ranking `bm25`) berdasarkan judul, deskripsi, penulis, seri, dan tag.
 * **Rak Buku Virtual (Shelves):** User membuat *custom shelves*; shelf dapat dijadikan publik (*read-only* bagi user lain).
+* **Ulasan:** Rating 1–5 dan komentar di halaman detail buku, ditulis user selain admin dan terbaca semua user yang login (D41).
 
 ### F. Konektivitas E-Reader (OPDS): dibatalkan (D37)
 > Tidak dikerjakan. Rancangannya disimpan bila suatu saat dibutuhkan.
@@ -428,3 +429,5 @@ Aturan:
 | D38 | Link undangan | Sekali pakai, berlaku 7 hari, selalu berperan `reader` (keputusan pemilik 2026-12-24). Hanya hash token yang disimpan. Undangan milik admin yang dihapus atau diturunkan perannya tidak berlaku lagi. |
 | D39 | Peran kontributor | Upload tidak dibuka untuk semua `reader`; admin menunjuk `contributor`, yang hanya mengelola buku unggahannya sendiri (keputusan pemilik 2026-12-24). Buku lama dan buku milik user yang dihapus hanya dikelola admin. |
 | D40 | Izin unduhan | Keputusan pemilik 2026-12-24: mengunduh PDF mati untuk semua buku, termasuk yang sudah ada, sampai admin mengizinkannya per buku. Hanya admin yang mengaturnya dan selalu boleh mengunduh; `contributor` mengikuti aturan `reader`, juga untuk buku unggahannya sendiri. Ini bukan proteksi salinan: web reader tetap membutuhkan berkasnya. |
+| D41 | Rating & komentar | Permintaan pemilik 2026-12-24: semua user selain `admin` bisa memberi rating dan komentar, dan semua user yang login bisa membacanya. Rincian: satu ulasan per user per buku, rating 1–5 wajib, komentar opsional (teks polos, maks. 2.000 karakter), bisa diubah dan dihapus pemiliknya. `admin` tidak menulis ulasan, tetapi bisa menghapusnya (moderasi, seperti anotasi publik). |
+| D42 | Filter katalog | Permintaan pemilik 2026-12-24: cari buku menurut bahasa, tag, penulis, dan penerbit. Letaknya kartu di kanan katalog, bukan sidebar: sidebar berisi navigasi semua halaman, bisa diciutkan, dan tidak ada di ponsel. Di layar yang lebih sempit isinya ada di lembar filter. Beberapa nilai dalam satu filter berarti ATAU; antarfilter DAN. |

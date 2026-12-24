@@ -513,6 +513,20 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Peran `contributor`: upload buku, serta edit dan hapus buku unggahannya sendiri (PRD D39, `contract-change`). |
 | **DoD** | • Mengelola buku orang lain ditolak server `403` di semua endpoint buku (test).<br>• Peran, sesi, dan data user lama tetap utuh setelah migrasi (test).<br>• Alur upload, edit, dan hapus hijau di browser, desktop dan mobile. |
 
+#### AB-046 · Ulasan buku: rating & komentar
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-1 + FE-1 · **Estimasi** M · **Depends on** AB-015, AB-026, AB-045 · **Status** `In Progress` |
+| **Deskripsi** | `reader` dan `contributor` memberi rating 1–5 dan komentar opsional di halaman detail buku; semua user yang login bisa membacanya (PRD D41, `contract-change`). |
+| **DoD** | • Admin tidak bisa menulis ulasan: `403` dari server (test).<br>• Satu ulasan per user per buku; hanya pemiliknya yang bisa mengubahnya (test).<br>• Dampak hapus buku menyebut jumlah ulasan.<br>• Alur tulis, ubah, hapus, dan dibaca user lain hijau di browser, desktop dan mobile. |
+
+#### AB-047 · Panel filter katalog
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 + FE-1 · **Estimasi** M · **Depends on** AB-017, AB-025 · **Status** `In Progress` |
+| **Deskripsi** | Saring katalog menurut bahasa, tag, penulis, dan penerbit, beberapa nilai sekaligus: kartu di kanan katalog pada layar lebar, lembar filter yang sudah ada pada layar lebih sempit (PRD D42, `contract-change`). |
+| **DoD** | • Nilai dalam satu filter digabung ATAU, antarfilter DAN; paginasi tetap tanpa duplikat (test).<br>• Tautan lama `/?tag=…`, `/?author=…`, dan `/?series=…` tetap berfungsi (test).<br>• Alur filter hijau di browser, desktop dan mobile. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -582,6 +596,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | To Do |
 | AB-044 | Link undangan | BE-1 + FE-1 | 3 | M | 014, 024, 029 | Done |
 | AB-045 | Peran kontributor | BE-1 + BE-2 + FE-1 | 3 | M | 014, 016, 028, 029 | Done |
+| AB-046 | Ulasan buku: rating & komentar | BE-1 + FE-1 | 3 | M | 015, 026, 045 | In Progress |
+| AB-047 | Panel filter katalog | BE-2 + FE-1 | 3 | M | 017, 025 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
