@@ -68,6 +68,12 @@ async function add(user: User, path: string, data: object): Promise<number> {
   return (await json<{ id: number }>(await user.api.post(`/api/${path}`, { data }))).id
 }
 
+/** Writes a review and returns its id. */
+async function review(user: User, book: Book): Promise<number> {
+  const data = { rating: 4, comment: 'Untuk uji kontrak.' }
+  return (await json<{ id: number }>(await user.api.put(`/api/books/${book.id}/reviews/mine`, { data }))).id
+}
+
 /** The token of a new invitation. */
 async function invite(admin: User): Promise<string> {
   return (await json<{ token: string }>(await admin.api.post('/api/invitations', { data: {} }))).token
@@ -414,6 +420,33 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
   deleteNote: async ({ add, reader, book }) => {
     const id = await add(reader, 'notes', { book_id: book.id, page: 4, body: 'Sementara' })
     return { success: { path: { noteId: id } } }
+  },
+
+  // ---- Reviews ----
+  listBookReviews: async ({ book, newUser }) => {
+    const [writer, other] = [await newUser(), await newUser()]
+    for (const user of [writer, other]) await review(user, book)
+    const path = { bookId: book.id }
+    return { success: [{ path }, { as: writer.api, path, query: 'limit=1' }] } // with `mine` and a cursor
+  },
+  saveMyReview: async ({ admin, book, newUser }) => {
+    const call = { as: (await newUser()).api, path: { bookId: book.id } }
+    const body = { rating: 4, comment: 'Bagus' }
+    return {
+      success: [{ ...call, body }, { ...call, body: { rating: 5 } }], // the second one replaces it
+      errors: { 403: { ...call, as: admin.api, body } },
+    }
+  },
+  deleteReview: async ({ admin, book, newUser }) => {
+    const [owner, other] = [await newUser(), await newUser()]
+    const path = { reviewId: await review(owner, book) }
+    return {
+      success: [
+        { as: owner.api, path },
+        { as: admin.api, path: { reviewId: await review(other, book) } },
+      ],
+      errors: { 403: { as: other.api, path } },
+    }
   },
 }
 

@@ -253,6 +253,7 @@ DeleteImpactCleanArchitecture:
     bookmark_count: 2
     highlight_count: 3
     note_count: 4
+    review_count: 2
     affected_user_count: 2
     shelf_count: 1
 
@@ -277,6 +278,7 @@ BooksDeleteImpactTwo:
   value:
     book_count: 2
     annotation_count: 9
+    review_count: 2
     affected_user_count: 2
     shelf_count: 1
 

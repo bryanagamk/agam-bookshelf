@@ -80,7 +80,7 @@ export function AdminMenu({
   )
 }
 
-/** Menampilkan dampaknya dulu; bila ada anotasi yang ikut hilang, awal judulnya harus diketik. */
+/** Menampilkan dampaknya dulu; bila ada anotasi atau ulasan yang ikut hilang, awal judulnya harus diketik. */
 function DeleteBookDialog({
   book,
   attempt,
@@ -105,7 +105,7 @@ function DeleteBookDialog({
     ...deleteImpactQuery(book.id, attempt),
     enabled: open,
   })
-  const mustType = impact !== undefined && impact.annotation_count > 0
+  const mustType = impact !== undefined && impact.annotation_count + impact.review_count > 0
 
   return (
     <ConfirmDialog
@@ -172,16 +172,22 @@ function DeleteBookDialog({
 function ImpactList({
   impact,
 }: {
-  impact: { annotation_count: number; affected_user_count: number; shelf_count: number }
+  impact: {
+    annotation_count: number
+    review_count: number
+    affected_user_count: number
+    shelf_count: number
+  }
 }) {
   const lost = [
     impact.annotation_count > 0 && `${impact.annotation_count} bookmark, highlight, dan catatan`,
+    impact.review_count > 0 && `${impact.review_count} ulasan`,
     impact.affected_user_count > 0 &&
-      `Progres atau anotasi milik ${impact.affected_user_count} orang`,
+      `Progres, anotasi, atau ulasan milik ${impact.affected_user_count} orang`,
     impact.shelf_count > 0 && `Tempatnya di ${impact.shelf_count} rak`,
   ].filter((item) => item !== false)
   if (lost.length === 0) {
-    return <p className="text-sm">Belum ada yang membaca atau menandai buku ini.</p>
+    return <p className="text-sm">Belum ada yang membaca, menandai, atau mengulas buku ini.</p>
   }
   return (
     <div className="text-sm">

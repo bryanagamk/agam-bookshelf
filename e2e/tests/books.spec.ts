@@ -64,6 +64,7 @@ test('deleting a book says first what is lost with it', async ({ openAs, newUser
   const book = await newBook()
   const reader = await newUser()
   await json(await reader.api.post('/api/bookmarks', { data: { book_id: book.id, page: 2 } }))
+  await json(await reader.api.put(`/api/books/${book.id}/reviews/mine`, { data: { rating: 3 } }))
   const page = await openAs(await newUser('admin'))
   await page.goto(`/books/${book.id}`)
   await page.getByRole('button', { name: 'Kelola buku' }).click()
@@ -71,6 +72,7 @@ test('deleting a book says first what is lost with it', async ({ openAs, newUser
 
   const dialog = page.getByRole('alertdialog')
   await expect(dialog).toContainText('1 bookmark, highlight, dan catatan')
+  await expect(dialog).toContainText('1 ulasan')
   await expect(dialog).toContainText('milik 1 orang')
   const confirm = dialog.getByRole('button', { name: 'Hapus buku' })
   await expect(confirm).toBeDisabled()

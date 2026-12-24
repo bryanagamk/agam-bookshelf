@@ -318,6 +318,7 @@ describe('admin', () => {
         bookmark_count: 0,
         highlight_count: annotation_count,
         note_count: 0,
+        review_count: 0,
         affected_user_count: annotation_count,
         shelf_count: 0,
       }),

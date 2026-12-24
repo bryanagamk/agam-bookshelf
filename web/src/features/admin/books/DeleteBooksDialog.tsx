@@ -65,8 +65,8 @@ export function DeleteBooksDialog({
       {impact ? (
         <p className="text-sm">
           {impact.affected_user_count === 0 && impact.shelf_count === 0
-            ? 'Belum ada yang membaca, menandai, atau menyimpannya di rak.'
-            : `Ikut hilang: ${impact.annotation_count} bookmark, highlight, dan catatan; progres atau anotasi milik ${impact.affected_user_count} orang; tempatnya di ${impact.shelf_count} rak.`}
+            ? 'Belum ada yang membaca, menandai, mengulas, atau menyimpannya di rak.'
+            : `Ikut hilang: ${impact.annotation_count} bookmark, highlight, dan catatan; ${impact.review_count} ulasan; progres, anotasi, atau ulasan milik ${impact.affected_user_count} orang; tempatnya di ${impact.shelf_count} rak.`}
         </p>
       ) : error ? (
         <div className="text-sm">

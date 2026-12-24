@@ -21,7 +21,9 @@ func seedDeletion(t *testing.T) (e *env, id, other int64, otherPDF, otherCover s
 	decode[Detail](e, e.patch(other, `{"authors":["Bersama"],"tags":["bersama"]}`))
 	e.annotate(1, id, 2)
 	e.annotate(2, id, 3)
-	for _, user := range []int{2, 3} { // user 3 has only progress
+	// The only thing of user 2 in the other book is a review.
+	e.exec("INSERT INTO reviews (user_id, book_id, rating) VALUES (2, ?1, 4), (3, ?1, 5), (3, ?2, 1), (2, ?2, 2)", id, other)
+	for _, user := range []int{2, 3} { // user 3 has progress and a review
 		e.exec("INSERT INTO reading_progress (user_id, book_id, client_updated_at) VALUES (?, ?, '2026-01-01 00:00:00')", user, id)
 	}
 	e.exec("INSERT INTO shelves (id, user_id, name) VALUES (1, 1, 'a'), (2, 2, 'b'), (3, 3, 'c')")
@@ -33,8 +35,8 @@ func seedDeletion(t *testing.T) (e *env, id, other int64, otherPDF, otherCover s
 func TestDeleteImpact(t *testing.T) {
 	e, id, other, _, _ := seedDeletion(t)
 	for book, want := range map[int64]Impact{
-		id:    {BookID: id, BookmarkCount: 2, HighlightCount: 5, NoteCount: 7, AnnotationCount: 14, AffectedUserCount: 3, ShelfCount: 2},
-		other: {BookID: other, BookmarkCount: 1, HighlightCount: 4, NoteCount: 5, AnnotationCount: 10, AffectedUserCount: 1, ShelfCount: 1},
+		id:    {BookID: id, BookmarkCount: 2, HighlightCount: 5, NoteCount: 7, ReviewCount: 2, AnnotationCount: 14, AffectedUserCount: 3, ShelfCount: 2},
+		other: {BookID: other, BookmarkCount: 1, HighlightCount: 4, NoteCount: 5, ReviewCount: 2, AnnotationCount: 10, AffectedUserCount: 2, ShelfCount: 1},
 	} {
 		if got := decode[Impact](e, e.do(1, http.MethodGet, fmt.Sprintf("/books/%d/delete-impact", book), "", "")); got != want {
 			t.Errorf("got %+v, want %+v", got, want)
@@ -53,7 +55,7 @@ func TestDelete(t *testing.T) {
 	e, id, other, otherPDF, otherCover := seedDeletion(t)
 	e.deleteBook(id)
 	e.wantObjects("after the deletion", otherPDF, otherCover)
-	for _, table := range []string{"bookmarks", "highlights", "notes", "reading_progress", "shelf_books", "book_authors", "book_tags"} {
+	for _, table := range []string{"bookmarks", "highlights", "notes", "reviews", "reading_progress", "shelf_books", "book_authors", "book_tags"} {
 		if n := e.count("SELECT count(*) FROM "+table+" WHERE book_id = ?", id); n != 0 {
 			t.Errorf("%d rows left in %s", n, table)
 		}

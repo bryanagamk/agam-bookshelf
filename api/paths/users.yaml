@@ -165,8 +165,8 @@ user:
     tags: [Users]
     summary: Delete a user and all their data (admin)
     description: |
-      Permanently deletes the user with sessions, progress, shelves, bookmarks, highlights and
-      notes — **including public annotations** (PRD D20). Deleting the last admin → `409 last_admin`.
+      Permanently deletes the user with sessions, progress, shelves, reviews, bookmarks, highlights
+      and notes — **including public annotations** (PRD D20). Deleting the last admin → `409 last_admin`.
     x-required-role: admin
     responses:
       '204':

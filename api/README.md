@@ -17,7 +17,8 @@ api/
 │   ├── uploads.yaml             # /api/uploads*
 │   ├── progress.yaml            # /api/books/{bookId}/progress
 │   ├── shelves.yaml             # /api/shelves*
-│   └── annotations.yaml         # /api/books/{bookId}/annotations*, /api/annotations*, /api/bookmarks*, /api/highlights*, /api/notes*
+│   ├── annotations.yaml         # /api/books/{bookId}/annotations*, /api/annotations*, /api/bookmarks*, /api/highlights*, /api/notes*
+│   └── reviews.yaml             # /api/books/{bookId}/reviews*, /api/reviews*
 ├── components/
 │   ├── parameters.yaml          # shared params (ids, cursor, limit, q, catalog filters)
 │   ├── responses.yaml           # shared error responses (400/401/403/404/409/413/415/422/429/503)
@@ -74,7 +75,7 @@ Handlers match any origin (`*/api/...`) and are registered by segment specificit
 
 | File(s) | Owner track |
 | :--- | :--- |
-| `paths/{auth,users,progress,annotations,system}.yaml`, `components/{schemas,examples}/{users,progress,annotations,system}.yaml` | BE-1 |
+| `paths/{auth,users,progress,annotations,reviews,system}.yaml`, `components/{schemas,examples}/{users,progress,annotations,reviews,system}.yaml` | BE-1 |
 | `paths/{books,uploads}.yaml`, `components/{schemas,examples}/{books,uploads}.yaml` | BE-2 |
 | `paths/shelves.yaml`, `components/schemas/shelves.yaml` | OPS |
 | `openapi.yaml`, `components/parameters.yaml`, `components/responses.yaml`, `components/schemas/common.yaml`, `redocly.yaml`, `.redocly.lint-ignore.yaml` | shared |
@@ -147,6 +148,9 @@ Every endpoint named in tickets AB-004 and AB-013…AB-023. `A` = `x-required-ro
 | AB-035 | `GET /api/annotations/books` | `listAnnotatedBooks` | books with counts, not paginated |
 | AB-023 | `GET /api/books/{bookId}/annotations/export` | `exportBookAnnotations` | `text/markdown` |
 | AB-023 | `POST /api/annotations/import?dry_run=true\|false` | `importAnnotations` | preview / save, 413, 422, 429 |
+| AB-046 | `GET /api/books/{bookId}/reviews` | `listBookReviews` | + summary and own review |
+| AB-046 | `PUT /api/books/{bookId}/reviews/mine` | `saveMyReview` | upsert, 403 for admins |
+| AB-046 | `DELETE /api/reviews/{reviewId}` | `deleteReview` | `x-moderation`, audit log |
 
 Total: **56 operations**. Ticket paths use `{id}`; the spec uses descriptive names (`{bookId}`,
 `{shelfId}`, …) — the URLs are identical.

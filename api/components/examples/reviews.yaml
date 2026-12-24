@@ -1,0 +1,49 @@
+# Named examples for reviews. Dataset: see api/README.md. Current user = Budi (id 2).
+
+ReviewBudi:
+  summary: Budi's review of book 1
+  value: &budi
+    id: 1
+    book_id: 1
+    owner:
+      id: 2
+      display_name: Budi
+    rating: 4
+    comment: Padat, tetapi contohnya jelas.
+    created_at: "2026-12-20T08:00:00Z"
+    updated_at: "2026-12-21T09:30:00Z"
+
+ReviewPageCleanArchitecture:
+  summary: Reviews of book 1
+  value:
+    summary:
+      average: 4.5
+      count: 2
+      rating_counts: [0, 0, 0, 1, 1]
+    mine: *budi
+    items:
+      - id: 2
+        book_id: 1
+        owner:
+          id: 3
+          display_name: Siti Rahma
+        rating: 5
+        comment: |-
+          Buku wajib untuk pengembang.
+
+          Bab tentang batas arsitektur paling berguna.
+        created_at: "2026-12-22T10:00:00Z"
+        updated_at: "2026-12-22T10:00:00Z"
+      - *budi
+    next_cursor: null
+
+ReviewPageEmpty:
+  summary: Nobody has reviewed the book yet
+  value:
+    summary:
+      average: null
+      count: 0
+      rating_counts: [0, 0, 0, 0, 0]
+    mine: null
+    items: []
+    next_cursor: null

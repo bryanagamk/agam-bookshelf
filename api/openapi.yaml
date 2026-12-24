@@ -49,6 +49,8 @@ tags:
     description: Virtual shelves (private or public read-only). Owner track OPS (AB-020).
   - name: Annotations
     description: Bookmarks, highlights, notes, public layer, moderation, search, Markdown export/import. Owner track BE-1 (AB-021, AB-022, AB-023).
+  - name: Reviews
+    description: Rating and comment of the users per book, moderation. Owner track BE-1 (AB-046).
 
 paths:
   # ---- System (paths/system.yaml) ----
@@ -153,6 +155,14 @@ paths:
     $ref: ./paths/annotations.yaml#/notes
   /api/notes/{noteId}:
     $ref: ./paths/annotations.yaml#/note
+
+  # ---- Reviews (paths/reviews.yaml) ----
+  /api/books/{bookId}/reviews:
+    $ref: ./paths/reviews.yaml#/book-reviews
+  /api/books/{bookId}/reviews/mine:
+    $ref: ./paths/reviews.yaml#/my-book-review
+  /api/reviews/{reviewId}:
+    $ref: ./paths/reviews.yaml#/review
 
 components:
   securitySchemes:
