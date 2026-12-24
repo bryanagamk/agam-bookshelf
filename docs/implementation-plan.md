@@ -516,7 +516,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-046 · Ulasan buku: rating & komentar
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 + FE-1 · **Estimasi** M · **Depends on** AB-015, AB-026, AB-045 · **Status** `In Progress` |
+| **Track** | BE-1 + FE-1 · **Estimasi** M · **Depends on** AB-015, AB-026, AB-045 · **Status** `In Review` |
 | **Deskripsi** | `reader` dan `contributor` memberi rating 1–5 dan komentar opsional di halaman detail buku; semua user yang login bisa membacanya (PRD D41, `contract-change`). |
 | **DoD** | • Admin tidak bisa menulis ulasan: `403` dari server (test).<br>• Satu ulasan per user per buku; hanya pemiliknya yang bisa mengubahnya (test).<br>• Dampak hapus buku menyebut jumlah ulasan.<br>• Alur tulis, ubah, hapus, dan dibaca user lain hijau di browser, desktop dan mobile. |
 
@@ -603,7 +603,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | To Do |
 | AB-044 | Link undangan | BE-1 + FE-1 | 3 | M | 014, 024, 029 | Done |
 | AB-045 | Peran kontributor | BE-1 + BE-2 + FE-1 | 3 | M | 014, 016, 028, 029 | Done |
-| AB-046 | Ulasan buku: rating & komentar | BE-1 + FE-1 | 3 | M | 015, 026, 045 | In Progress |
+| AB-046 | Ulasan buku: rating & komentar | BE-1 + FE-1 | 3 | M | 015, 026, 045 | In Review |
 | AB-047 | Panel filter katalog | BE-2 + FE-1 | 3 | M | 017, 025 | In Progress |
 | AB-048 | Filter rating di katalog | BE-2 + FE-1 | 3 | S | 046, 047 | To Do |
 
