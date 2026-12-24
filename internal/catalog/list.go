@@ -36,6 +36,7 @@ type Query struct {
 
 	Text                string // words to search for
 	Author, Tag, Series string // exact names
+	DownloadAllowed     *bool  // only books that readers may, or may not, download
 	Sort                Sort   // default: SortRelevance with Text, else SortNewest
 	Cursor              string // Page.NextCursor of the previous page
 	Limit               int    // at least 1
@@ -78,6 +79,9 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	}
 	fp := fingerprint("books", string(order), strconv.FormatBool(searching), match,
 		q.Author, q.Tag, q.Series, strconv.FormatInt(q.ShelfID, 10))
+	if q.DownloadAllowed != nil { // else cursors stay as they were
+		fp = fingerprint(fp, strconv.FormatBool(*q.DownloadAllowed))
+	}
 	after, err := decodeCursor(q.Cursor, fp)
 	if err != nil {
 		return Page{}, err
@@ -96,6 +100,9 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	}
 	if q.Series != "" {
 		f.add("b.series = ?", q.Series)
+	}
+	if q.DownloadAllowed != nil {
+		f.add("b.download_allowed = ?", *q.DownloadAllowed)
 	}
 	if q.ShelfID != 0 {
 		f.add("b.id IN (SELECT book_id FROM shelf_books WHERE shelf_id = ?)", q.ShelfID)

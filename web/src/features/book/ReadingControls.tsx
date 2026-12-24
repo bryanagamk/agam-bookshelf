@@ -7,6 +7,7 @@ import { deferMenu } from '@/components/deferred'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
+import { useCurrentUser } from '@/features/auth/current-user'
 import { fromApp } from '@/lib/came-from-app'
 import { readerPath, shownPercent } from './book'
 import { bookQuery, useSaveProgress, type BookDetail, type ReadingStatus } from './queries'
@@ -105,14 +106,20 @@ export function RestartButton({ book }: { book: BookDetail }) {
   )
 }
 
+/** Pembaca hanya melihatnya bila admin mengizinkan buku ini diunduh; admin selalu. */
 export function DownloadButton({ book }: { book: BookDetail }) {
   const client = useQueryClient()
+  const isAdmin = useCurrentUser().data?.role === 'admin'
   const href = `/api/books/${book.id}/file?disposition=attachment`
   // Browser mengunduh di luar aplikasi: sesi yang habis atau buku yang terhapus tidak akan terlihat.
   const download = useMutation({
     networkMode: 'always',
     mutationFn: () => client.fetchQuery({ ...bookQuery(book.id), staleTime: 0 }),
-    onSuccess: () => {
+    onSuccess: (latest) => {
+      if (!latest.download_allowed && !isAdmin) {
+        toast.error('Admin baru saja menonaktifkan unduhan buku ini.')
+        return
+      }
       const link = document.createElement('a')
       link.href = href
       link.download = ''
@@ -123,6 +130,7 @@ export function DownloadButton({ book }: { book: BookDetail }) {
       toast.error(`PDF belum terunduh. ${errorMessage(error)}`)
     },
   })
+  if (!book.download_allowed && !isAdmin) return null
   return (
     <Button
       asChild

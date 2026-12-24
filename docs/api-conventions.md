@@ -56,7 +56,7 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 | 400 | `bad_request` | Unparsable JSON, wrong param type, malformed/mismatched `cursor`, cover body that did not arrive completely (`replaceBookCover`). | — |
 | 401 | `unauthorized` | No/expired/revoked session. **FE interceptor redirects to login only on this code.** | — |
 | 401 | `invalid_credentials` | `login`: wrong email or password. | — |
-| 403 | `forbidden` | Missing role (`x-required-role: admin`), or not the owner (e.g. editing another user's public highlight, modifying another user's public shelf). | — |
+| 403 | `forbidden` | Missing role (`x-required-role: admin`), or not the owner (e.g. editing another user's public highlight, modifying another user's public shelf), or a reader downloading a book without `download_allowed`. | — |
 | 403 | `origin_mismatch` | Mutating request (`POST/PUT/PATCH/DELETE`) whose `Origin` ≠ `APP_BASE_URL` (AB-037), see §5. | — |
 | 404 | `not_found` | Missing resource **or not visible to the caller** (others' private annotations/shelves). Never leaks existence. Also expired/consumed upload sessions. | — |
 | 409 | `duplicate` | Unique constraint: user email, shelf name per owner, second note on a highlight. | `{field, existing_note_id?}` |
@@ -173,6 +173,7 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | `password_change_suggested` on `User`: on after an admin creates the user or resets **another** user's password, off after users set their own password (`changeMyPassword`, or an admin resetting their own); `false` for the bootstrap admin. Advice only, never enforced | `User` |
 | `series_index` needs a series: a number for a book without one → `422 validation_failed`; removing the series clears it | `BookUpdate` |
 | Cover problems never fail an upload: > 2 MB, not an intact JPEG or more than 1.5 million pixels → `cover_status: invalid`, book without cover | `CoverStatus` |
+| Bulk actions of admins: 1–1000 `ids`, unknown ones are ignored, all or nothing; `changed_count` counts only what really changed | `updateBooks`, `deleteBooks` |
 | Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
 
 ## 8. Files, covers & caching
@@ -181,6 +182,9 @@ network: one client usually has a whole /64 and could otherwise use a new addres
   `Cache-Control: no-store`. The download name in `Content-Disposition` is an ASCII `filename`, plus
   `filename*=UTF-8''…` (RFC 8187) with the real name if that is not ASCII or contains `%`. pdf.js Range requests go directly to R2 (R2 CORS must allow
   `https://book.agamtech.id`, `Range` header, and expose `Content-Range`, `Accept-Ranges`, `Content-Length`).
+  Readers may download only books with `download_allowed`, else `403 forbidden`; opening the URL as a page
+  of its own (`Sec-Fetch-Dest` other than `empty`) counts as a download. This is no copy protection: the
+  web reader needs the file, so whoever can read a book can get at it with some effort.
 * `GET /api/books/{id}/cover` → `302` to presigned GET, `Cache-Control: private, max-age=600` **only if** `v`
   is the version of the current cover; with an outdated or missing `v` it is `no-store`.
   `Book.cover_url` is a same-origin URL with a version token (`?v=…`) that changes when the cover

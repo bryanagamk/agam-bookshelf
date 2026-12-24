@@ -163,6 +163,11 @@ func (e *env) do(userID int64, method, target, contentType, body string) *httpte
 	if contentType != "" {
 		r.Header.Set("Content-Type", contentType)
 	}
+	return e.serve(userID, r)
+}
+
+func (e *env) serve(userID int64, r *http.Request) *httptest.ResponseRecorder {
+	e.Helper()
 	if userID != 0 {
 		role := auth.RoleReader
 		if userID == 1 {
@@ -314,7 +319,7 @@ func TestDetail(t *testing.T) {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	want := strings.Fields(`authors cover_url created_at description file_sha256 file_size_bytes id isbn language my_annotation_counts my_shelf_ids
+	want := strings.Fields(`authors cover_url created_at description download_allowed file_sha256 file_size_bytes id isbn language my_annotation_counts my_shelf_ids
 		page_count progress published_year publisher series series_index tags title updated_at`)
 	if !slices.Equal(names, want) {
 		t.Errorf("fields %v, want %v", names, want)

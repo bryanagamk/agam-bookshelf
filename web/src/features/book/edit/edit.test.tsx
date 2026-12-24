@@ -26,6 +26,7 @@ const BOOK: BookDetail = {
   language: 'id',
   published_year: 1998,
   page_count: 200,
+  download_allowed: false,
   cover_url: '/api/books/7/cover?v=1',
   progress: null,
   created_at: '2026-12-01T00:00:00Z',

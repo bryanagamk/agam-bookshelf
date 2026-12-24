@@ -47,7 +47,7 @@
 * **Masa berlaku session:** **7 hari *sliding*** — diperpanjang otomatis setiap kali dipakai; logout otomatis setelah 7 hari tidak aktif. Ganti/reset password mencabut semua session lain.
 * **Role-Based Access:**
   * `admin`: upload, edit metadata, hapus buku, kelola user, **hapus anotasi publik milik siapa pun**.
-  * `reader`: lihat katalog, unduh PDF, baca di *web reader*, kelola rak, progres baca, bookmark, highlight, dan notes miliknya.
+  * `reader`: lihat katalog, unduh PDF yang diizinkan admin (D38), baca di *web reader*, kelola rak, progres baca, bookmark, highlight, dan notes miliknya.
 * **Bootstrap Admin:** Akun admin pertama dibuat otomatis saat startup jika tabel `users` kosong (dari `ADMIN_EMAIL` & `ADMIN_PASSWORD`).
 * **Rate limit login:** 5× gagal per IP → dikunci **15 menit** (HTTP 429).
 * **Pengingat ganti password:** user yang password-nya dibuat atau di-reset admin melihat saran untuk menggantinya. Saran bisa dilewati dan hilang setelah password diganti.
@@ -66,7 +66,8 @@
 * **Hapus Buku:** Dialog konfirmasi menampilkan **dampak penghapusan** (jumlah anotasi dan jumlah user terdampak, jumlah shelf yang memuat buku). Setelah dikonfirmasi, buku, file R2, cover, progres, dan seluruh anotasi semua user terhapus permanen.
 * **Fetch Info:** Tombol di form edit yang memanggil **Google Books** (utama, bila API key diisi) / **Open Library** (*fallback*) berdasarkan ISBN atau judul+penulis. Hasil ditampilkan sebagai kandidat; user memilih field yang diterapkan, termasuk saran tag.
 * **Info otomatis saat upload:** Buku baru langsung memakai info dari sumber yang sama (Google Books dulu, Open Library hanya bila tidak ada di Google), bila ISBN-nya sama atau judul dan penulisnya cocok. Bila tidak ditemukan, metadata PDF dibiarkan apa adanya. Paper dengan DOI (di nama file, metadata, atau halaman pertama) lebih dulu dicari di **Crossref**; nama jurnalnya menjadi tag.
-* **Download:** User dapat mengunduh file PDF asli.
+* **Download:** User dapat mengunduh file PDF asli bila admin mengizinkannya untuk buku itu (D38).
+* **Kelola koleksi (admin):** Tabel semua buku di `/admin/books` dengan pencarian, filter, dan pilihan banyak baris: izinkan atau matikan unduhan, dan hapus buku, sekaligus.
 
 ### C. Web Reader & Sinkronisasi Progres
 * **PDF Reader (pdf.js):**
@@ -402,7 +403,7 @@ Aturan:
 | D26 | Target pengguna | Teman/komunitas, 10–30 orang di tahun pertama; akun hanya dibuat admin. |
 | D27 | Password awal | Saran mengganti password setelah akun dibuat atau di-reset admin; bisa dilewati, tidak wajib. |
 | D28 | Fetch Info | Google Books utama, Open Library cadangan (diubah pemilik 2026-12-24); batas waktu 5 detik total. API key Google Books disediakan pemilik lewat `GOOGLE_BOOKS_API_KEY`; bila kosong, hanya Open Library yang dipakai. |
-| D29 | Unduh PDF | Semua user yang login boleh mengunduh PDF asli. |
+| D29 | Unduh PDF | ~~Semua user yang login boleh mengunduh PDF asli.~~ Diganti D38. |
 | D30 | Seleksi & warna highlight | Seleksi bawaan browser, dibulatkan ke kata utuh; menu di bawah layar; satu tombol Tandai dengan warna terakhir, warna bisa diganti sesudahnya. |
 | D31 | Batas import | 5 MB per file (±13.000 highlight), diproses satu per satu. |
 | D32 | Anotasi publik | Layer publik awalnya mati; pilihan user diingat. |
@@ -411,3 +412,4 @@ Aturan:
 | D35 | Salah kata sandi lama | Setelah 5 kali salah, ganti kata sandi terkunci 15 menit untuk akun itu; user tetap login. |
 | D36 | Retensi backup | Backup database disimpan 7 hari. |
 | D37 | OPDS | Dibatalkan 2026-12-24 (keputusan pemilik): membaca lewat browser dan mengunduh PDF sudah cukup. |
+| D38 | Izin unduhan | Keputusan pemilik 2026-12-24: mengunduh PDF mati untuk semua buku, termasuk yang sudah ada, sampai admin mengizinkannya per buku. Admin selalu boleh. Ini bukan proteksi salinan: web reader tetap membutuhkan berkasnya. |

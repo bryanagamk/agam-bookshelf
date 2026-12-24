@@ -61,6 +61,7 @@ function book(id: number, change: Partial<Book> = {}): Book {
     language: 'id',
     published_year: 1980 + ((id * 13) % 46),
     page_count: 90 + ((id * 37) % 500),
+    download_allowed: false,
     cover_url: id % 5 === 0 ? null : `/api/books/${id}/cover?v=1`,
     progress: null,
     created_at: `${created}Z`,

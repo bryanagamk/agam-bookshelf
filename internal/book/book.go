@@ -37,6 +37,9 @@ func register(r chi.Router, d *app.Deps, client *enrich.Client) {
 	reader.Get("/books/{bookId}/cover", h.cover)
 
 	admin := r.With(auth.RequireRole(auth.RoleAdmin))
+	admin.Patch("/books", h.updateMany)
+	admin.Post("/books/delete", h.deleteMany)
+	admin.Post("/books/delete-impact", h.deleteManyImpact)
 	admin.Patch("/books/{bookId}", h.update)
 	admin.Delete("/books/{bookId}", h.delete)
 	admin.Get("/books/{bookId}/delete-impact", h.deleteImpact)

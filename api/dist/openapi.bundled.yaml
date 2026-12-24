@@ -572,6 +572,12 @@ paths:
         - $ref: '#/components/parameters/AuthorFilter'
         - $ref: '#/components/parameters/TagFilter'
         - $ref: '#/components/parameters/SeriesFilter'
+        - name: download_allowed
+          in: query
+          required: false
+          description: Only books whose PDF readers may (`true`) or may not (`false`) download.
+          schema:
+            type: boolean
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:
@@ -592,6 +598,126 @@ paths:
           $ref: '#/components/responses/BadRequest'
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    patch:
+      operationId: updateBooks
+      tags:
+        - Books
+      summary: Allow or forbid the download of many books (admin)
+      description: |
+        All books are changed, or none if the request fails.
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BooksUpdate'
+            examples:
+              twoBooks:
+                $ref: '#/components/examples/BooksUpdateAllowDownload'
+      responses:
+        '200':
+          description: Books changed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BooksChanged'
+              examples:
+                twoBooks:
+                  $ref: '#/components/examples/BooksChangedTwo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/books/delete:
+    post:
+      operationId: deleteBooks
+      tags:
+        - Books
+      summary: Delete many books permanently (admin)
+      description: |
+        Like `deleteBook` for each of them: all are deleted, or none if the request fails. The UI must show
+        `getBooksDeleteImpact` first. Irreversible.
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookSelection'
+            examples:
+              twoBooks:
+                $ref: '#/components/examples/BookSelectionTwo'
+      responses:
+        '200':
+          description: Books deleted.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BooksChanged'
+              examples:
+                twoBooks:
+                  $ref: '#/components/examples/BooksChangedTwo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/books/delete-impact:
+    post:
+      operationId: getBooksDeleteImpact
+      tags:
+        - Books
+      summary: Preview what deleting many books removes (admin)
+      description: |
+        Changes nothing. A POST only because the list of ids can be too long for a URL.
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/BookSelection'
+            examples:
+              twoBooks:
+                $ref: '#/components/examples/BookSelectionTwo'
+      responses:
+        '200':
+          description: Impact counts.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BooksDeleteImpact'
+              examples:
+                twoBooks:
+                  $ref: '#/components/examples/BooksDeleteImpactTwo'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
   /api/books/continue-reading:
@@ -723,6 +849,9 @@ paths:
         (illegal filename characters removed). `filename` is always ASCII; if the real name is
         not or contains `%`, `filename*=UTF-8''<percent-encoded name>` (RFC 8187) follows with the real
         one, which browsers prefer. HTTP Range requests (pdf.js) go straight to R2.
+        Readers may only download books with `download_allowed` (PRD D38), else `403 forbidden`. Opening
+        the URL as a page of its own (`Sec-Fetch-Dest` other than `empty`) counts as a download, because
+        the PDF viewer of the browser can save the file.
         Response is `Cache-Control: no-store`.
       parameters:
         - name: disposition
@@ -751,6 +880,8 @@ paths:
               example: no-store
         '401':
           $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
         '422':
@@ -1224,6 +1355,7 @@ paths:
                       language: id
                       published_year: 2006
                       page_count: 292
+                      download_allowed: false
                       cover_url: /api/books/6/cover?v=20261222100500
                       progress: null
                       created_at: '2026-12-22T10:05:00Z'
@@ -1247,6 +1379,7 @@ paths:
                       language: id
                       published_year: 2007
                       page_count: 288
+                      download_allowed: false
                       cover_url: null
                       progress: null
                       created_at: '2026-12-22T10:07:00Z'
@@ -1272,6 +1405,7 @@ paths:
                       language: en
                       published_year: 2017
                       page_count: 432
+                      download_allowed: false
                       cover_url: /api/books/1/cover?v=20261205070000
                       progress: null
                       created_at: '2026-12-05T07:00:00Z'
@@ -2749,6 +2883,7 @@ components:
         - language
         - published_year
         - page_count
+        - download_allowed
         - cover_url
         - progress
         - created_at
@@ -2789,6 +2924,11 @@ components:
         page_count:
           type: integer
           minimum: 1
+        download_allowed:
+          type: boolean
+          description: |
+            Whether readers may download the PDF (PRD D38); `false` until an admin allows it. Admins
+            always may, whatever this says.
         cover_url:
           type:
             - string
@@ -2819,6 +2959,67 @@ components:
             $ref: '#/components/schemas/Book'
         next_cursor:
           $ref: '#/components/schemas/NextCursor'
+    BookIds:
+      type: array
+      description: Ids of books that do not exist (any more) are ignored.
+      minItems: 1
+      maxItems: 1000
+      items:
+        $ref: '#/components/schemas/Id'
+    BooksUpdate:
+      type: object
+      additionalProperties: false
+      description: The same change for many books.
+      required:
+        - ids
+        - download_allowed
+      properties:
+        ids:
+          $ref: '#/components/schemas/BookIds'
+        download_allowed:
+          type: boolean
+    BooksChanged:
+      type: object
+      required:
+        - changed_count
+      properties:
+        changed_count:
+          type: integer
+          minimum: 0
+          description: Books that were really changed or deleted, without those that already were so.
+    BookSelection:
+      type: object
+      additionalProperties: false
+      required:
+        - ids
+      properties:
+        ids:
+          $ref: '#/components/schemas/BookIds'
+    BooksDeleteImpact:
+      type: object
+      description: What `deleteBooks` will permanently remove.
+      required:
+        - book_count
+        - annotation_count
+        - affected_user_count
+        - shelf_count
+      properties:
+        book_count:
+          type: integer
+          minimum: 0
+          description: How many of the books exist.
+        annotation_count:
+          type: integer
+          minimum: 0
+          description: Bookmarks, highlights and notes of all users.
+        affected_user_count:
+          type: integer
+          minimum: 0
+          description: Distinct users owning at least one annotation or progress row for any of the books.
+        shelf_count:
+          type: integer
+          minimum: 0
+          description: Distinct shelves (any owner) that contain any of the books.
     BookList:
       type: object
       description: Bounded (non-paginated) list of books.
@@ -2944,6 +3145,8 @@ components:
         language:
           type: string
           pattern: ^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$
+        download_allowed:
+          type: boolean
     DeleteImpact:
       type: object
       description: What `deleteBook` will permanently remove (AB-015, AB-028 dialog).
@@ -4162,6 +4365,7 @@ components:
             language: id
             published_year: 2018
             page_count: 346
+            download_allowed: false
             cover_url: /api/books/5/cover?v=20261220033000
             progress: null
             created_at: '2026-12-20T03:30:00Z'
@@ -4178,6 +4382,7 @@ components:
             language: id
             published_year: 2005
             page_count: 529
+            download_allowed: true
             cover_url: /api/books/4/cover?v=20261207090000
             progress:
               book_id: 4
@@ -4200,6 +4405,7 @@ components:
             language: id
             published_year: 1981
             page_count: 539
+            download_allowed: false
             cover_url: null
             progress: null
             created_at: '2026-12-06T08:05:00Z'
@@ -4216,6 +4422,7 @@ components:
             language: id
             published_year: 1980
             page_count: 535
+            download_allowed: false
             cover_url: /api/books/2/cover?v=20261206080000
             progress: null
             created_at: '2026-12-06T08:00:00Z'
@@ -4232,6 +4439,7 @@ components:
             language: en
             published_year: 2017
             page_count: 432
+            download_allowed: true
             cover_url: /api/books/1/cover?v=20261205070000
             progress:
               book_id: 1
@@ -4259,6 +4467,7 @@ components:
             language: en
             published_year: 2017
             page_count: 432
+            download_allowed: true
             cover_url: /api/books/1/cover?v=20261205070000
             progress:
               book_id: 1
@@ -4286,6 +4495,7 @@ components:
             language: id
             published_year: 1981
             page_count: 539
+            download_allowed: false
             cover_url: null
             progress: null
             created_at: '2026-12-06T08:05:00Z'
@@ -4302,11 +4512,36 @@ components:
             language: id
             published_year: 1980
             page_count: 535
+            download_allowed: false
             cover_url: /api/books/2/cover?v=20261206080000
             progress: null
             created_at: '2026-12-06T08:00:00Z'
             updated_at: '2026-12-06T08:00:00Z'
         next_cursor: null
+    BooksUpdateAllowDownload:
+      summary: Allow the download of two books
+      value:
+        ids:
+          - 2
+          - 3
+        download_allowed: true
+    BooksChangedTwo:
+      summary: Both books were changed
+      value:
+        changed_count: 2
+    BookSelectionTwo:
+      summary: Two books
+      value:
+        ids:
+          - 2
+          - 3
+    BooksDeleteImpactTwo:
+      summary: Impact of deleting two books
+      value:
+        book_count: 2
+        annotation_count: 9
+        affected_user_count: 2
+        shelf_count: 1
     BookListContinueReading:
       summary: Books Budi is currently reading
       value:
@@ -4323,6 +4558,7 @@ components:
             language: en
             published_year: 2017
             page_count: 432
+            download_allowed: true
             cover_url: /api/books/1/cover?v=20261205070000
             progress:
               book_id: 1
@@ -4348,6 +4584,7 @@ components:
         language: en
         published_year: 2017
         page_count: 432
+        download_allowed: true
         cover_url: /api/books/1/cover?v=20261205070000
         progress:
           book_id: 1
@@ -4395,6 +4632,7 @@ components:
         language: id
         published_year: 1980
         page_count: 535
+        download_allowed: false
         cover_url: /api/books/2/cover?v=20261222100000
         progress: null
         created_at: '2026-12-06T08:00:00Z'

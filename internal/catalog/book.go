@@ -14,19 +14,21 @@ import (
 
 // Book is the schema Book of the API contract: a card in the catalog.
 type Book struct {
-	ID            int64     `json:"id"`
-	Title         string    `json:"title"`
-	Authors       []string  `json:"authors"`
-	Tags          []string  `json:"tags"`
-	Series        *string   `json:"series"`
-	SeriesIndex   *float64  `json:"series_index"`
-	Language      string    `json:"language"`
-	PublishedYear *int64    `json:"published_year"`
-	PageCount     int64     `json:"page_count"`
-	CoverURL      *string   `json:"cover_url"`
-	Progress      *Progress `json:"progress"` // of the current user; nil = never opened
-	CreatedAt     time.Time `json:"created_at"`
-	UpdatedAt     time.Time `json:"updated_at"`
+	ID            int64    `json:"id"`
+	Title         string   `json:"title"`
+	Authors       []string `json:"authors"`
+	Tags          []string `json:"tags"`
+	Series        *string  `json:"series"`
+	SeriesIndex   *float64 `json:"series_index"`
+	Language      string   `json:"language"`
+	PublishedYear *int64   `json:"published_year"`
+	PageCount     int64    `json:"page_count"`
+	// DownloadAllowed is for readers. Admins may always download.
+	DownloadAllowed bool      `json:"download_allowed"`
+	CoverURL        *string   `json:"cover_url"`
+	Progress        *Progress `json:"progress"` // of the current user; nil = never opened
+	CreatedAt       time.Time `json:"created_at"`
+	UpdatedAt       time.Time `json:"updated_at"`
 }
 
 // Progress is the schema ReadingProgress of the API contract.
@@ -68,7 +70,7 @@ func Books(ctx context.Context, tx db.Queryer, userID int64, ids []int64) ([]Boo
 		var percentage sql.NullFloat64
 		var status sql.NullString
 		var clientUpdated, updated sql.NullTime
-		err := rows.Scan(&b.ID, &b.Title, &b.Series, &b.SeriesIndex, &b.Language, &b.PublishedYear, &b.PageCount, &coverKey,
+		err := rows.Scan(&b.ID, &b.Title, &b.Series, &b.SeriesIndex, &b.Language, &b.PublishedYear, &b.PageCount, &b.DownloadAllowed, &coverKey,
 			&b.CreatedAt, &b.UpdatedAt, &page, &percentage, &status, &clientUpdated, &updated)
 		if err != nil {
 			return err
@@ -82,7 +84,7 @@ func Books(ctx context.Context, tx db.Queryer, userID int64, ids []int64) ([]Boo
 		}
 		found[b.ID] = &b
 		return nil
-	}, `SELECT b.id, b.title, nullif(b.series, ''), b.series_index, coalesce(b.language, ''), b.published_year, b.page_count, coalesce(b.cover_key, ''),
+	}, `SELECT b.id, b.title, nullif(b.series, ''), b.series_index, coalesce(b.language, ''), b.published_year, b.page_count, b.download_allowed, coalesce(b.cover_key, ''),
 			b.created_at, b.updated_at, p.page, p.percentage, p.status, p.client_updated_at, p.updated_at
 		FROM books b LEFT JOIN reading_progress p ON p.book_id = b.id AND p.user_id = ?
 		WHERE b.id IN (SELECT value FROM json_each(?))`, userID, string(list))

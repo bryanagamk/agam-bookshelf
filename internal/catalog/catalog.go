@@ -59,6 +59,9 @@ func ServeBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, shelfID int
 	if q.Sort != "" && !q.Sort.valid() {
 		p.invalid("sort", "harus relevance, newest, title, atau last_read")
 	}
+	if shelfID == 0 { // listShelfBooks does not have it
+		q.DownloadAllowed = p.boolean("download_allowed")
+	}
 	var refused error
 	respond(w, r, d, p, func(ctx context.Context, tx *sql.Tx, userID int64) (any, error) {
 		if check != nil {
@@ -153,6 +156,20 @@ func (p *params) text(name string, maxRunes int) string {
 		p.invalid(name, "maksimal "+strconv.Itoa(maxRunes)+" karakter")
 	}
 	return s
+}
+
+// boolean returns nil if the parameter is not there.
+func (p *params) boolean(name string) *bool {
+	if !p.values.Has(name) {
+		return nil
+	}
+	s := p.values.Get(name)
+	if s != "true" && s != "false" {
+		p.invalid(name, "harus true atau false")
+		return nil
+	}
+	value := s == "true"
+	return &value
 }
 
 func (p *params) limit(def, maximum int) int {

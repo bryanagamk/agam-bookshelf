@@ -69,6 +69,7 @@ describe('routes', () => {
     ['/books/1/edit', 'Edit buku'],
     ['/admin', 'Kelola'],
     ['/admin/upload', 'Unggah buku'],
+    ['/admin/books', 'Koleksi'],
     ['/admin/users', 'Pengguna'],
   ])('%s shows "%s" to admins only', async (path, heading) => {
     renderApp(path)

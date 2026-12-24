@@ -113,10 +113,10 @@ func TestBookCard(t *testing.T) {
 	setProgress(t, d, 2, list[1], "finished", testTime)
 
 	want := `{"items":[
-		{"id":2,"title":"Polos","authors":[],"tags":[],"series":null,"series_index":null,"language":"id","published_year":null,"page_count":100,
+		{"id":2,"title":"Polos","authors":[],"tags":[],"series":null,"series_index":null,"language":"id","published_year":null,"page_count":100,"download_allowed":false,
 		 "cover_url":null,"progress":null,"created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"},
 		{"id":1,"title":"Bumi Manusia","authors":["Zed","Andi"],"tags":["Novel","sejarah"],"series":"Tetralogi Buru","series_index":1.5,"language":"id",
-		 "published_year":null,"page_count":100,"cover_url":"` + *CoverURL(1, "covers/a.jpg") + `",
+		 "published_year":null,"page_count":100,"download_allowed":false,"cover_url":"` + *CoverURL(1, "covers/a.jpg") + `",
 		 "progress":{"book_id":1,"page":7,"percentage":7.5,"status":"reading","client_updated_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T01:00:00Z"},
 		 "created_at":"2026-01-01T00:00:00Z","updated_at":"2026-01-01T00:00:00Z"}],"next_cursor":null}`
 	got := decode[any](t, get(t, h, 1, "/books"))

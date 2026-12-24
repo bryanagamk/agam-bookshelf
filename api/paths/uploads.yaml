@@ -187,6 +187,7 @@ upload-complete:
                     language: id
                     published_year: 2006
                     page_count: 292
+                    download_allowed: false
                     cover_url: /api/books/6/cover?v=20261222100500
                     progress: null
                     created_at: '2026-12-22T10:05:00Z'
@@ -209,6 +210,7 @@ upload-complete:
                     language: id
                     published_year: 2007
                     page_count: 288
+                    download_allowed: false
                     cover_url: null
                     progress: null
                     created_at: '2026-12-22T10:07:00Z'
@@ -231,6 +233,7 @@ upload-complete:
                     language: en
                     published_year: 2017
                     page_count: 432
+                    download_allowed: false
                     cover_url: /api/books/1/cover?v=20261205070000
                     progress: null
                     created_at: '2026-12-05T07:00:00Z'

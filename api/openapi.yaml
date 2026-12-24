@@ -75,6 +75,10 @@ paths:
   # ---- Books & catalog (paths/books.yaml) ----
   /api/books:
     $ref: ./paths/books.yaml#/books
+  /api/books/delete:
+    $ref: ./paths/books.yaml#/books-delete
+  /api/books/delete-impact:
+    $ref: ./paths/books.yaml#/books-delete-impact
   /api/books/continue-reading:
     $ref: ./paths/books.yaml#/books-continue-reading
   /api/books/{bookId}:

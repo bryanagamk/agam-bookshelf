@@ -1253,6 +1253,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "id",
                 "published_year": 2018,
                 "page_count": 346,
+                "download_allowed": false,
                 "cover_url": "/api/books/5/cover?v=20261220033000",
                 "progress": null,
                 "created_at": "2026-12-20T03:30:00Z",
@@ -1273,6 +1274,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "id",
                 "published_year": 2005,
                 "page_count": 529,
+                "download_allowed": true,
                 "cover_url": "/api/books/4/cover?v=20261207090000",
                 "progress": {
                   "book_id": 4,
@@ -1300,6 +1302,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "id",
                 "published_year": 1981,
                 "page_count": 539,
+                "download_allowed": false,
                 "cover_url": null,
                 "progress": null,
                 "created_at": "2026-12-06T08:05:00Z",
@@ -1320,6 +1323,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "id",
                 "published_year": 1980,
                 "page_count": 535,
+                "download_allowed": false,
                 "cover_url": "/api/books/2/cover?v=20261206080000",
                 "progress": null,
                 "created_at": "2026-12-06T08:00:00Z",
@@ -1340,6 +1344,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "en",
                 "published_year": 2017,
                 "page_count": 432,
+                "download_allowed": true,
                 "cover_url": "/api/books/1/cover?v=20261205070000",
                 "progress": {
                   "book_id": 1,
@@ -1372,6 +1377,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "en",
                 "published_year": 2017,
                 "page_count": 432,
+                "download_allowed": true,
                 "cover_url": "/api/books/1/cover?v=20261205070000",
                 "progress": {
                   "book_id": 1,
@@ -1404,6 +1410,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "id",
                 "published_year": 1981,
                 "page_count": 539,
+                "download_allowed": false,
                 "cover_url": null,
                 "progress": null,
                 "created_at": "2026-12-06T08:05:00Z",
@@ -1424,6 +1431,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "id",
                 "published_year": 1980,
                 "page_count": 535,
+                "download_allowed": false,
                 "cover_url": "/api/books/2/cover?v=20261206080000",
                 "progress": null,
                 "created_at": "2026-12-06T08:00:00Z",
@@ -1481,6 +1489,342 @@ export const mockOperations: MockOperation[] = [
     ]
   },
   {
+    "operationId": "updateBooks",
+    "method": "patch",
+    "path": "/api/books",
+    "mswPath": "*/api/books",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "twoBooks": {
+            "changed_count": 2
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "deleteBooks",
+    "method": "post",
+    "path": "/api/books/delete",
+    "mswPath": "*/api/books/delete",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "twoBooks": {
+            "changed_count": 2
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "getBooksDeleteImpact",
+    "method": "post",
+    "path": "/api/books/delete-impact",
+    "mswPath": "*/api/books/delete-impact",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "twoBooks": {
+            "book_count": 2,
+            "annotation_count": 9,
+            "affected_user_count": 2,
+            "shelf_count": 1
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
     "operationId": "listContinueReading",
     "method": "get",
     "path": "/api/books/continue-reading",
@@ -1509,6 +1853,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "en",
                 "published_year": 2017,
                 "page_count": 432,
+                "download_allowed": true,
                 "cover_url": "/api/books/1/cover?v=20261205070000",
                 "progress": {
                   "book_id": 1,
@@ -1598,6 +1943,7 @@ export const mockOperations: MockOperation[] = [
             "language": "en",
             "published_year": 2017,
             "page_count": 432,
+            "download_allowed": true,
             "cover_url": "/api/books/1/cover?v=20261205070000",
             "progress": {
               "book_id": 1,
@@ -1681,6 +2027,7 @@ export const mockOperations: MockOperation[] = [
             "language": "id",
             "published_year": 1980,
             "page_count": 535,
+            "download_allowed": false,
             "cover_url": "/api/books/2/cover?v=20261222100000",
             "progress": null,
             "created_at": "2026-12-06T08:00:00Z",
@@ -1896,6 +2243,25 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
         "status": 404,
         "contentType": "application/json",
         "headers": {},
@@ -2000,6 +2366,7 @@ export const mockOperations: MockOperation[] = [
             "language": "id",
             "published_year": 1980,
             "page_count": 535,
+            "download_allowed": false,
             "cover_url": "/api/books/2/cover?v=20261222100000",
             "progress": null,
             "created_at": "2026-12-06T08:00:00Z",
@@ -2744,6 +3111,7 @@ export const mockOperations: MockOperation[] = [
               "language": "id",
               "published_year": 2006,
               "page_count": 292,
+              "download_allowed": false,
               "cover_url": "/api/books/6/cover?v=20261222100500",
               "progress": null,
               "created_at": "2026-12-22T10:05:00Z",
@@ -2768,6 +3136,7 @@ export const mockOperations: MockOperation[] = [
               "language": "id",
               "published_year": 2007,
               "page_count": 288,
+              "download_allowed": false,
               "cover_url": null,
               "progress": null,
               "created_at": "2026-12-22T10:07:00Z",
@@ -2795,6 +3164,7 @@ export const mockOperations: MockOperation[] = [
               "language": "en",
               "published_year": 2017,
               "page_count": 432,
+              "download_allowed": false,
               "cover_url": "/api/books/1/cover?v=20261205070000",
               "progress": null,
               "created_at": "2026-12-05T07:00:00Z",
@@ -3757,6 +4127,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "id",
                 "published_year": 1981,
                 "page_count": 539,
+                "download_allowed": false,
                 "cover_url": null,
                 "progress": null,
                 "created_at": "2026-12-06T08:05:00Z",
@@ -3777,6 +4148,7 @@ export const mockOperations: MockOperation[] = [
                 "language": "id",
                 "published_year": 1980,
                 "page_count": 535,
+                "download_allowed": false,
                 "cover_url": "/api/books/2/cover?v=20261206080000",
                 "progress": null,
                 "created_at": "2026-12-06T08:00:00Z",

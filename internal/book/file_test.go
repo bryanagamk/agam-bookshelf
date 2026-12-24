@@ -34,6 +34,7 @@ func TestFileAccess(t *testing.T) {
 	e := newEnv(t, nil)
 	id, pdf, cover := e.addBook("Buku", true)
 	plain, _, _ := e.addBook("Tanpa cover", false)
+	decode[Detail](e, e.patch(id, `{"download_allowed":true}`)) // else see TestDownloadPermission
 	for _, what := range []string{"file", "cover"} {
 		rec := e.getFile(0, fmt.Sprintf("/books/%d/%s", id, what))
 		e.wantError(rec, 401, "unauthorized")
@@ -168,7 +169,7 @@ func (e *env) readRanges() {
 	defer api.Close()
 	pdf := fixture(e.T, "text-with-metadata.pdf")
 	res := decode[uploadResult](e, e.complete(e.upload("a.pdf", pdf, jpegImage(e.T, 60, 80))))
-	decode[Detail](e, e.patch(res.Book.ID, `{"title":"Bumi \"Manusia\" 雪 100%"}`))
+	decode[Detail](e, e.patch(res.Book.ID, `{"title":"Bumi \"Manusia\" 雪 100%","download_allowed":true}`))
 
 	jar, err := cookiejar.New(nil)
 	if err != nil {

@@ -18,6 +18,7 @@ const BOOK: Book = {
   language: 'id',
   published_year: null,
   page_count: 10,
+  download_allowed: false,
   cover_url: null,
   progress: null,
   created_at: '2026-12-01T00:00:00Z',

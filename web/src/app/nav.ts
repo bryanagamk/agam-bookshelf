@@ -1,4 +1,5 @@
 import {
+  BookCopy,
   Highlighter,
   LibraryBig,
   type LucideIcon,
@@ -29,6 +30,12 @@ export const adminNav: (NavItem & { description: string })[] = [
     label: 'Unggah buku',
     icon: Upload,
     description: 'Tambahkan PDF ke perpustakaan.',
+  },
+  {
+    to: '/admin/books',
+    label: 'Koleksi',
+    icon: BookCopy,
+    description: 'Atur izin unduhan dan hapus banyak buku sekaligus.',
   },
   {
     to: '/admin/users',

@@ -224,6 +224,51 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
+        /**
+         * Allow or forbid the download of many books (admin)
+         * @description All books are changed, or none if the request fails.
+         */
+        patch: operations["updateBooks"];
+        trace?: never;
+    };
+    "/api/books/delete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Delete many books permanently (admin)
+         * @description Like `deleteBook` for each of them: all are deleted, or none if the request fails. The UI must show
+         *     `getBooksDeleteImpact` first. Irreversible.
+         */
+        post: operations["deleteBooks"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/books/delete-impact": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Preview what deleting many books removes (admin)
+         * @description Changes nothing. A POST only because the list of ids can be too long for a URL.
+         */
+        post: operations["getBooksDeleteImpact"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
@@ -298,6 +343,9 @@ export interface paths {
          *     (illegal filename characters removed). `filename` is always ASCII; if the real name is
          *     not or contains `%`, `filename*=UTF-8''<percent-encoded name>` (RFC 8187) follows with the real
          *     one, which browsers prefer. HTTP Range requests (pdf.js) go straight to R2.
+         *     Readers may only download books with `download_allowed` (PRD D38), else `403 forbidden`. Opening
+         *     the URL as a page of its own (`Sec-Fetch-Dest` other than `empty`) counts as a download, because
+         *     the PDF viewer of the browser can save the file.
          *     Response is `Cache-Control: no-store`.
          */
         get: operations["getBookFile"];
@@ -1194,6 +1242,11 @@ export interface components {
             published_year: number | null;
             page_count: number;
             /**
+             * @description Whether readers may download the PDF (PRD D38); `false` until an admin allows it. Admins
+             *     always may, whatever this says.
+             */
+            download_allowed: boolean;
+            /**
              * @description Same-origin URL of `getBookCover` with a cache-busting `v` query (changes when the cover
              *     changes), or `null` when the book has no cover (UI shows a placeholder).
              */
@@ -1209,6 +1262,31 @@ export interface components {
         BookPage: {
             items: components["schemas"]["Book"][];
             next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description Ids of books that do not exist (any more) are ignored. */
+        BookIds: components["schemas"]["Id"][];
+        /** @description The same change for many books. */
+        BooksUpdate: {
+            ids: components["schemas"]["BookIds"];
+            download_allowed: boolean;
+        };
+        BooksChanged: {
+            /** @description Books that were really changed or deleted, without those that already were so. */
+            changed_count: number;
+        };
+        BookSelection: {
+            ids: components["schemas"]["BookIds"];
+        };
+        /** @description What `deleteBooks` will permanently remove. */
+        BooksDeleteImpact: {
+            /** @description How many of the books exist. */
+            book_count: number;
+            /** @description Bookmarks, highlights and notes of all users. */
+            annotation_count: number;
+            /** @description Distinct users owning at least one annotation or progress row for any of the books. */
+            affected_user_count: number;
+            /** @description Distinct shelves (any owner) that contain any of the books. */
+            shelf_count: number;
         };
         /** @description Bounded (non-paginated) list of books. */
         BookList: {
@@ -1257,6 +1335,7 @@ export interface components {
             publisher?: string;
             published_year?: number | null;
             language?: string;
+            download_allowed?: boolean;
         };
         /** @description What `deleteBook` will permanently remove (AB-015, AB-028 dialog). */
         DeleteImpact: {
@@ -2622,6 +2701,8 @@ export interface operations {
                  * @example Tetralogi Buru
                  */
                 series?: components["parameters"]["SeriesFilter"];
+                /** @description Only books whose PDF readers may (`true`) or may not (`false`) download. */
+                download_allowed?: boolean;
                 /**
                  * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
                  *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
@@ -2652,6 +2733,96 @@ export interface operations {
             };
             400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    updateBooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BooksUpdate"];
+            };
+        };
+        responses: {
+            /** @description Books changed. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BooksChanged"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    deleteBooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookSelection"];
+            };
+        };
+        responses: {
+            /** @description Books deleted. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BooksChanged"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    getBooksDeleteImpact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookSelection"];
+            };
+        };
+        responses: {
+            /** @description Impact counts. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BooksDeleteImpact"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
         };
     };
@@ -2806,6 +2977,7 @@ export interface operations {
                 content?: never;
             };
             401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
             422: components["responses"]["ValidationFailed"];
         };

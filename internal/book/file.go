@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
@@ -38,11 +39,25 @@ func (h *handlers) file(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var key, title string
-	if err := h.DB.Read().QueryRowContext(r.Context(), "SELECT storage_key, title FROM books WHERE id = ?", id).Scan(&key, &title); err != nil {
+	var allowed bool
+	if err := h.DB.Read().QueryRowContext(r.Context(), "SELECT storage_key, title, download_allowed FROM books WHERE id = ?", id).Scan(&key, &title, &allowed); err != nil {
 		h.writeError(w, r, err)
 		return
 	}
+	user, _ := auth.CurrentUser(r.Context()) // checked by RequireRole
+	if !allowed && !user.IsAdmin() && (disposition == "attachment" || opensAsPage(r)) {
+		httpx.WriteError(w, http.StatusForbidden, "forbidden", "Buku ini hanya bisa dibaca di aplikasi. Unduhannya belum diizinkan admin.")
+		return
+	}
 	h.redirect(w, r, key, contentDisposition(disposition, title, id))
+}
+
+// opensAsPage reports whether the browser shows the response itself, in its PDF
+// viewer that can save the file. The web reader fetches it instead. Whoever may
+// read a book can still get its file by other means: this only closes the easy way.
+func opensAsPage(r *http.Request) bool {
+	dest := r.Header.Get("Sec-Fetch-Dest")
+	return dest != "" && dest != "empty"
 }
 
 // cover redirects to the cover image.

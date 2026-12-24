@@ -251,7 +251,8 @@ Kerjakan **sebelum** mengunggah buku sungguhan dalam jumlah banyak.
   `Andrea Hirata`, lalu tekan **Cari**.
   Tiap hasil menyebut sumbernya. Hasil dari Open Library **tidak** membuktikan key Google benar; ujinya ada di
   [§2](#2-google-books-opsional).
-- [ ] **8. Unduh.** Tombol ikon panah ke bawah (Unduh PDF) di sebelah tombol baca. Berkasnya terbuka dan bernama sesuai judul buku.
+- [ ] **8. Unduh.** Sebagai admin: tombol ikon panah ke bawah (Unduh PDF) di sebelah tombol baca. Berkasnya terbuka dan bernama sesuai judul buku.
+  Sebagai pembaca tombol itu baru muncul setelah admin menyalakan unduhan buku tersebut di **Kelola → Koleksi**.
 - [ ] **9. Backup muncul di R2.** Di bucket **backup** ada folder `db/` berisi berkas. Cari `level=ERROR` di log Railway
   (baris dari Litestream): tidak boleh ada. Log aplikasi memakai bentuk lain, `"level":"ERROR"`, dan juga tidak
   boleh ada: pengguna yang pindah halaman saat katalog dimuat dicatat sebagai `INFO` dengan status 499.

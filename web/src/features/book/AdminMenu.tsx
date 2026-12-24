@@ -9,6 +9,7 @@ import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import {
   DropdownMenu,
+  DropdownMenuCheckboxItem,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
@@ -17,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { cameFromApp, fromApp } from '@/lib/came-from-app'
 import { editPath } from './book'
 import { matchesTitle, titleToType } from './confirm-title'
+import { useAllowDownload } from './bulk-queries'
 import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
 
 /** Tindakan admin atas satu buku. */
@@ -29,6 +31,7 @@ export function AdminMenu({
   defaultOpen?: boolean
   children: ReactElement
 }) {
+  const allow = useAllowDownload()
   const [deleting, setDeleting] = useState(false)
   /** Dampaknya dihitung ulang setiap kali dialog dibuka; angka lama tidak ditampilkan dulu. */
   const [attempt, setAttempt] = useState(0)
@@ -43,6 +46,13 @@ export function AdminMenu({
               Edit buku
             </Link>
           </DropdownMenuItem>
+          <DropdownMenuCheckboxItem
+            checked={book.download_allowed}
+            disabled={allow.isPending}
+            onCheckedChange={(allowed) => allow.mutate({ ids: [book.id], allowed })}
+          >
+            Izinkan unduhan
+          </DropdownMenuCheckboxItem>
           <DropdownMenuItem
             variant="destructive"
             onSelect={() => {

@@ -63,11 +63,13 @@ type update struct {
 	Publisher     *string           `json:"publisher"`
 	PublishedYear nullable[int64]   `json:"published_year"`
 	Language      *string           `json:"language"`
+
+	DownloadAllowed *bool `json:"download_allowed"`
 }
 
 func (u *update) empty() bool {
 	return u.Title == nil && u.Description == nil && u.Authors == nil && u.Tags == nil && !u.Series.set && !u.SeriesIndex.set &&
-		u.ISBN == nil && u.Publisher == nil && !u.PublishedYear.set && u.Language == nil
+		u.ISBN == nil && u.Publisher == nil && !u.PublishedYear.set && u.Language == nil && u.DownloadAllowed == nil
 }
 
 // clean normalizes the values and returns what is wrong with them.
@@ -185,6 +187,7 @@ func changedFields(old, updated Detail) (fields []string) {
 		{"publisher", old.Publisher, updated.Publisher},
 		{"published_year", old.PublishedYear, updated.PublishedYear},
 		{"language", old.Language, updated.Language},
+		{"download_allowed", old.DownloadAllowed, updated.DownloadAllowed},
 	} {
 		if !reflect.DeepEqual(f.old, f.new) {
 			fields = append(fields, f.name)
@@ -209,6 +212,9 @@ func (u *update) apply(ctx context.Context, tx *sql.Tx, id int64) error {
 		if value != nil {
 			add(column, *value)
 		}
+	}
+	if u.DownloadAllowed != nil {
+		add("download_allowed", *u.DownloadAllowed)
 	}
 	if u.PublishedYear.set {
 		add("published_year", u.PublishedYear.value)

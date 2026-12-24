@@ -37,7 +37,7 @@ let writes: Record<string, unknown>[] = []
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 beforeEach(() => {
-  book = { ...base, id: 1, title: 'Peta Rempah', progress: null }
+  book = { ...base, id: 1, title: 'Peta Rempah', progress: null, download_allowed: true }
   writes = []
   server.use(
     http.get('*/api/books/:id', () => HttpResponse.json(book)),
@@ -205,7 +205,33 @@ describe('status', () => {
 })
 
 describe('download', () => {
-  it('is offered to every member, after checking that the book is still there', async () => {
+  it('is not offered to a reader until an admin allows it', async () => {
+    book = { ...book, download_allowed: false }
+    open()
+    await title()
+    expect(screen.queryByRole('link', { name: 'Unduh PDF' })).toBeNull()
+  })
+
+  it('is always offered to an admin', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    book = { ...book, download_allowed: false }
+    open('/books/1', 'admin')
+    await userEvent.click(await screen.findByRole('link', { name: 'Unduh PDF' }))
+    await waitFor(() => expect(click).toHaveBeenCalledOnce())
+  })
+
+  it('stops when the permission was taken away meanwhile', async () => {
+    const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
+    open()
+    const link = await screen.findByRole('link', { name: 'Unduh PDF' })
+    book = { ...book, download_allowed: false }
+    await userEvent.click(link)
+    await says(/menonaktifkan unduhan/)
+    expect(click).not.toHaveBeenCalled()
+    expect(screen.queryByRole('link', { name: 'Unduh PDF' })).toBeNull()
+  })
+
+  it('is offered where it is allowed, after checking that the book is still there', async () => {
     const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {})
     open()
     await userEvent.click(await screen.findByRole('link', { name: 'Unduh PDF' }))
@@ -271,6 +297,29 @@ describe('admin', () => {
     open()
     await title()
     expect(screen.queryByRole('button', { name: 'Kelola buku' })).toBeNull()
+  })
+
+  it('allows the download for readers', async () => {
+    book = { ...book, download_allowed: false }
+    const sent: unknown[] = []
+    server.use(
+      http.patch('*/api/books', async ({ request }) => {
+        sent.push(await request.json())
+        book = { ...book, download_allowed: true }
+        return HttpResponse.json({ changed_count: 1 })
+      }),
+    )
+    open('/books/1', 'admin')
+    const allow = async () => {
+      await userEvent.click(await screen.findByRole('button', { name: 'Kelola buku' }))
+      return screen.findByRole('menuitemcheckbox', { name: 'Izinkan unduhan' })
+    }
+    const item = await allow()
+    expect(item.getAttribute('aria-checked')).toBe('false')
+    await userEvent.click(item)
+    await says(/Unduhan diizinkan/)
+    expect(sent).toEqual([{ ids: [1], download_allowed: true }])
+    expect((await allow()).getAttribute('aria-checked')).toBe('true')
   })
 
   it('asks for the title when annotations are lost, then returns to the same catalog', async () => {
