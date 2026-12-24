@@ -63,7 +63,8 @@
 * **Deteksi Duplikat:** Jika SHA-256 sudah ada di koleksi, file **dilewati otomatis** dan UI menampilkan status "sudah ada" beserta link ke buku tersebut. File lain dalam batch yang sama tetap diproses.
 * **Edit Metadata Manual:** Judul, deskripsi, penulis, tag, seri & nomor urut seri, ISBN, penerbit, tahun, bahasa, serta ganti *cover*.
 * **Hapus Buku:** Dialog konfirmasi menampilkan **dampak penghapusan** (jumlah anotasi dan jumlah user terdampak, jumlah shelf yang memuat buku). Setelah dikonfirmasi, buku, file R2, cover, progres, dan seluruh anotasi semua user terhapus permanen.
-* **Fetch Info:** Tombol di form edit yang memanggil **Open Library** (utama) / **Google Books** (*fallback*, bila API key diisi) berdasarkan ISBN atau judul+penulis. Hasil ditampilkan sebagai kandidat; user memilih field yang diterapkan.
+* **Fetch Info:** Tombol di form edit yang memanggil **Google Books** (utama, bila API key diisi) / **Open Library** (*fallback*) berdasarkan ISBN atau judul+penulis. Hasil ditampilkan sebagai kandidat; user memilih field yang diterapkan, termasuk saran tag.
+* **Info otomatis saat upload:** Buku baru langsung memakai info dari sumber yang sama (Google Books dulu, Open Library hanya bila tidak ada di Google), bila ISBN-nya sama atau judul dan penulisnya cocok. Bila tidak ditemukan, metadata PDF dibiarkan apa adanya.
 * **Download:** User dapat mengunduh file PDF asli.
 
 ### C. Web Reader & Sinkronisasi Progres
@@ -397,7 +398,7 @@ Aturan:
 | D25 | Infrastruktur | GitHub + Actions; domain `book.agamtech.id`; library PDF Go: `pdfcpu` (pure Go). |
 | D26 | Target pengguna | Teman/komunitas, 10–30 orang di tahun pertama; akun hanya dibuat admin. |
 | D27 | Password awal | Saran mengganti password setelah akun dibuat atau di-reset admin; bisa dilewati, tidak wajib. |
-| D28 | Fetch Info | Open Library utama, Google Books cadangan; batas waktu 5 detik total. API key Google Books disediakan pemilik lewat `GOOGLE_BOOKS_API_KEY`; bila kosong, hanya Open Library yang dipakai. |
+| D28 | Fetch Info | Google Books utama, Open Library cadangan (diubah pemilik 2026-12-24); batas waktu 5 detik total. API key Google Books disediakan pemilik lewat `GOOGLE_BOOKS_API_KEY`; bila kosong, hanya Open Library yang dipakai. |
 | D29 | Unduh PDF | Semua user yang login boleh mengunduh PDF asli. |
 | D30 | Seleksi & warna highlight | Seleksi bawaan browser, dibulatkan ke kata utuh; menu di bawah layar; satu tombol Tandai dengan warna terakhir, warna bisa diganti sesudahnya. |
 | D31 | Batas import | 5 MB per file (±13.000 highlight), diproses satu per satu. |

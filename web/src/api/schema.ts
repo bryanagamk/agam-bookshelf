@@ -386,13 +386,14 @@ export interface paths {
         };
         /**
          * Fetch Info candidates (admin)
-         * @description Queries Open Library, then Google Books if Open Library fails or finds nothing. Google Books
+         * @description Queries Google Books, then Open Library if Google Books fails or finds nothing. Google Books
          *     is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
-         *     skipped silently. The limit is **5 s in total** for both, with a generic User-Agent. By default
+         *     skipped silently. All candidates are from the same provider. The limit is **5 s in total** for both, with a generic User-Agent. By default
          *     uses the book's ISBN, else title + first author. Each query param replaces the book's own
          *     value. A valid ISBN wins over title and author, so if `title` or `author` is sent without
          *     `isbn`, the **book's ISBN is ignored**. An `isbn` that is sent but not valid is ignored too
-         *     (as is the book's): the search then uses title and author, and `query.isbn` is `null`.
+         *     (as is the book's): the search then uses title and author, and `query.isbn` is `null`. A title
+         *     that is nothing but a valid ISBN counts as `isbn`.
          *     If Open Library finds nothing for title and author, it is asked again without a subtitle or an
          *     addition such as "(2nd edition)", and then without the author; that last search only returns
          *     books whose author Open Library does not know. `query` is the search that found the candidates.
@@ -532,6 +533,12 @@ export interface paths {
          *        `cover_status: missing | invalid`;
          *     6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count, moves objects
          *        to `books/{uuid}.pdf` / `covers/{uuid}.jpg`, creates the book + FTS row → `200 status: created`.
+         *     7. asks Google Books (if the server has a key), then Open Library if Google Books does not have the
+         *        book, and **replaces** the metadata of the PDF by what the provider knows: title, authors,
+         *        description, ISBN, publisher, year, language; tags are added to those of the PDF. This only
+         *        happens if the ISBN (in the file name or the metadata) is the same, or if title and author
+         *        match; `info_source` says so. Otherwise, or if the providers fail, the book stays as in step 6.
+         *        It takes at most 10 s and **never fails the upload**.
          *
          *     **Session lifecycle**
          *
@@ -1285,6 +1292,11 @@ export interface components {
              * @description External cover URL (informational; cover replacement still goes through `replaceBookCover`).
              */
             cover_image_url: string | null;
+            /**
+             * @description Suggested tags: the categories of Google Books or the subjects of Open Library, without
+             *     those that are long or only for the provider's own use. Empty if there are none.
+             */
+            tags: string[];
         };
         EnrichResponse: {
             /**
@@ -1394,6 +1406,11 @@ export interface components {
          */
         UploadStatus: "created" | "skipped_duplicate";
         UploadResult: {
+            /**
+             * @description The provider whose info (title, authors, tags, …) the new book got automatically, see
+             *     `completeUpload`. `null` if no provider certainly has the book, and for duplicates.
+             */
+            info_source: components["schemas"]["EnrichSource"] | null;
             cover_status: components["schemas"]["CoverStatus"];
             /** Format: uuid */
             upload_id: string;

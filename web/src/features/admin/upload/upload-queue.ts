@@ -24,7 +24,14 @@ export type UploadState =
   | { step: 'processing' }
   /** Jeda sebelum percobaan ulang otomatis. */
   | { step: 'retrying'; loaded: number; disconnected: boolean }
-  | { step: 'done'; book: Book; duplicate: boolean; withoutCover: boolean }
+  | {
+      step: 'done'
+      book: Book
+      duplicate: boolean
+      withoutCover: boolean
+      /** Dari mana info bukunya diambil otomatis; null bila dari PDF-nya sendiri. */
+      infoSource: Result['info_source']
+    }
   | { step: 'failed'; message: string; retryable: boolean }
   | { step: 'cancelled' }
 
@@ -214,9 +221,15 @@ export class UploadQueue {
         job.cover = await this.preparing.use(signal, () => this.prepare(job))
         this.patch(job, { coverUrl: job.cover && URL.createObjectURL(job.cover) })
       }
-      const { book, status, cover_status } = await this.deliver(job)
+      const { book, status, cover_status, info_source } = await this.deliver(job)
       const duplicate = status === 'skipped_duplicate'
-      this.set(job, { step: 'done', book, duplicate, withoutCover: cover_status !== 'ok' })
+      this.set(job, {
+        step: 'done',
+        book,
+        duplicate,
+        withoutCover: cover_status !== 'ok',
+        infoSource: info_source,
+      })
       if (!duplicate) this.deps.onCreated()
     } catch (error) {
       const reason: unknown = signal.aborted ? signal.reason : error

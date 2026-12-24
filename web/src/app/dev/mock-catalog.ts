@@ -155,6 +155,7 @@ const candidates = (title: string): EnrichCandidate[] => [
     published_year: 1994,
     language: null,
     cover_image_url: null,
+    tags: ['Fiction'],
   },
   {
     source: 'open_library',
@@ -167,6 +168,7 @@ const candidates = (title: string): EnrichCandidate[] => [
     published_year: null,
     language: 'id',
     cover_image_url: null,
+    tags: ['Fiction'],
   },
   {
     source: 'google_books',
@@ -179,6 +181,7 @@ const candidates = (title: string): EnrichCandidate[] => [
     published_year: 2011,
     language: 'en',
     cover_image_url: null,
+    tags: ['Fiction'],
   },
 ]
 

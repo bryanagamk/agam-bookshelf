@@ -269,6 +269,7 @@ EnrichCandidate:
     - published_year
     - language
     - cover_image_url
+    - tags
   properties:
     source:
       $ref: '#/EnrichSource'
@@ -309,6 +310,15 @@ EnrichCandidate:
         - "null"
       format: uri
       description: External cover URL (informational; cover replacement still goes through `replaceBookCover`).
+    tags:
+      type: array
+      maxItems: 8
+      description: |
+        Suggested tags: the categories of Google Books or the subjects of Open Library, without
+        those that are long or only for the provider's own use. Empty if there are none.
+      items:
+        type: string
+        maxLength: 50
 
 EnrichResponse:
   type: object

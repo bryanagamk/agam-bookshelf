@@ -15,8 +15,10 @@ import (
 	"path/filepath"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -41,6 +43,14 @@ func newProvider(t *testing.T, h http.HandlerFunc) *provider {
 	}))
 	t.Cleanup(p.Close)
 	return p
+}
+
+// byQuery returns the requests sorted by their parameter q: those to Google are
+// sent at the same time.
+func (p *provider) byQuery() []*http.Request {
+	return slices.SortedStableFunc(slices.Values(p.requests()), func(a, b *http.Request) int {
+		return strings.Compare(a.URL.Query().Get("q"), b.URL.Query().Get("q"))
+	})
 }
 
 func (p *provider) requests() []*http.Request {
@@ -121,7 +131,7 @@ func openLibraryFixture(t *testing.T) http.HandlerFunc {
 
 func TestOpenLibrary(t *testing.T) {
 	ol := newProvider(t, openLibraryFixture(t))
-	gb := newProvider(t, reply(200, gbOne))
+	gb := newProvider(t, reply(200, gbEmpty))
 	c := Client{OpenLibraryURL: ol.URL + "/", GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
 	res, err := c.Search(context.Background(), Query{Title: " Bumi  Manusia ", Author: "Pramoedya", ISBN: "123"})
 	if err != nil {
@@ -151,7 +161,11 @@ func TestOpenLibrary(t *testing.T) {
    "publisher": "Hasta Mitra",
    "published_year": 2005,
    "language": "id",
-   "cover_image_url": "https://covers.openlibrary.org/b/id/240727-L.jpg"
+   "cover_image_url": "https://covers.openlibrary.org/b/id/240727-L.jpg",
+   "tags": [
+    "Fiction",
+    "Indonesia"
+   ]
   },
   {
    "source": "open_library",
@@ -163,7 +177,8 @@ func TestOpenLibrary(t *testing.T) {
    "publisher": null,
    "published_year": 1999,
    "language": null,
-   "cover_image_url": null
+   "cover_image_url": null,
+   "tags": []
   }
  ]
 }`
@@ -173,8 +188,8 @@ func TestOpenLibrary(t *testing.T) {
 	if len(res.Warnings) != 1 || !strings.Contains(res.Warnings[0].Error(), "OL100003W") {
 		t.Errorf("warnings: %v", res.Warnings)
 	}
-	if len(gb.requests()) != 0 {
-		t.Error("Google Books was asked although Open Library had results")
+	if len(gb.requests()) != 2 {
+		t.Error("Google Books was not asked first")
 	}
 	for _, r := range ol.requests() {
 		if ua := r.Header.Get("User-Agent"); ua != "book-metadata-client/1.0" {
@@ -189,7 +204,7 @@ func TestOpenLibrary(t *testing.T) {
 
 func TestOpenLibraryISBN(t *testing.T) {
 	ol := newProvider(t, openLibraryFixture(t))
-	c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: ol.URL, GoogleAPIKey: "secret-key"}
+	c := Client{OpenLibraryURL: ol.URL}
 	res, err := c.Search(context.Background(), Query{ISBN: "978-979-97312-3-4", Title: "ignored"})
 	if err != nil {
 		t.Fatal(err)
@@ -308,6 +323,13 @@ func TestSecondSearchFails(t *testing.T) {
 			reply(500, "")(w, r)
 		}
 	}
+	plainFails := func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Query().Get("q"), ":") {
+			reply(200, gbEmpty)(w, r)
+		} else {
+			reply(500, "")(w, r)
+		}
+	}
 	for name, tt := range map[string]struct {
 		key     config.Secret
 		gb      http.HandlerFunc
@@ -316,10 +338,9 @@ func TestSecondSearchFails(t *testing.T) {
 		gbCalls int
 	}{
 		"no key":              {"", reply(200, gbOne), ErrUnavailable, 0, 0},
-		"Google fails":        {"secret-key", reply(500, ""), ErrUnavailable, 0, 1},
-		"Google fails second": {"secret-key", firstEmpty(gbEmpty), ErrUnavailable, 0, 2},
+		"Google fails":        {"secret-key", reply(500, ""), ErrUnavailable, 0, 2},
+		"Google fails second": {"secret-key", plainFails, ErrUnavailable, 0, 2},
 		"Google finds none":   {"secret-key", reply(200, gbEmpty), nil, 0, 2},
-		"Google finds it":     {"secret-key", reply(200, gbOne), nil, 1, 1},
 	} {
 		t.Run(name, func(t *testing.T) {
 			ol, gb := newProvider(t, firstEmpty(olEmpty)), newProvider(t, tt.gb)
@@ -339,7 +360,7 @@ func TestSecondSearchFails(t *testing.T) {
 }
 
 // Without the author, Open Library finds other books of the same name. They must
-// neither be shown nor keep Google from being asked.
+// not be shown.
 func TestOpenLibraryOtherAuthors(t *testing.T) {
 	const (
 		other     = `{"key":"/works/OL1W","title":"Perahu Kertas","author_name":["Sapardi Djoko Damono"]}`
@@ -348,10 +369,9 @@ func TestOpenLibraryOtherAuthors(t *testing.T) {
 	query := Query{Title: "Perahu Kertas: Novel", Author: "Dee Lestari"}
 	for _, tt := range []struct {
 		docs, wantID, wantTitle, wantAuthor string
-		google                              int
 	}{
-		{other, "g", "Perahu Kertas: Novel", "Dee Lestari", 1},
-		{other + "," + anonymous, "/works/OL2W", "Perahu Kertas", "", 0},
+		{other, "", "Perahu Kertas: Novel", "Dee Lestari"},
+		{other + "," + anonymous, "/works/OL2W", "Perahu Kertas", ""},
 	} {
 		var descriptions []string
 		ol := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
@@ -365,17 +385,17 @@ func TestOpenLibraryOtherAuthors(t *testing.T) {
 				reply(200, `{"docs":[`+tt.docs+`]}`)(w, r)
 			}
 		})
-		gb := newProvider(t, reply(200, gbOne))
-		c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
+		c := Client{OpenLibraryURL: ol.URL}
 		res, err := c.Search(context.Background(), query)
-		if err != nil || len(res.Warnings) != 0 || len(res.Candidates) != 1 || res.Candidates[0].SourceID != tt.wantID {
+		id := ""
+		if len(res.Candidates) == 1 {
+			id = res.Candidates[0].SourceID
+		}
+		if err != nil || len(res.Warnings) != 0 || len(res.Candidates) > 1 || id != tt.wantID {
 			t.Errorf("got %+v, %v; want only %s", res, err, tt.wantID)
 		}
 		if value(res.Query.Title) != tt.wantTitle || value(res.Query.Author) != tt.wantAuthor {
 			t.Errorf("query %q by %q, want %q by %q", value(res.Query.Title), value(res.Query.Author), tt.wantTitle, tt.wantAuthor)
-		}
-		if len(gb.requests()) != tt.google {
-			t.Errorf("%d requests to Google, want %d", len(gb.requests()), tt.google)
 		}
 		for _, path := range descriptions {
 			if path != "/works/OL2W.json" {
@@ -384,7 +404,6 @@ func TestOpenLibraryOtherAuthors(t *testing.T) {
 		}
 	}
 
-	// Without Google nothing is left.
 	ol := newProvider(t, reply(200, `{"docs":[`+other+`]}`))
 	c := Client{OpenLibraryURL: ol.URL}
 	found, _, err := c.queryOpenLibrary(context.Background(), olAttempt{search{title: "Perahu Kertas"}, true})
@@ -404,11 +423,8 @@ func TestSimplifiedSearchTimeout(t *testing.T) {
 	}
 	query := Query{Title: "Two words: more", Author: "A"}
 	for _, key := range []config.Secret{"", "secret-key"} {
-		ol, gb := newProvider(t, slow), newProvider(t, reply(200, gbOne))
-		c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: key, total: 10 * time.Second, openLibrary: 300 * time.Millisecond}
-		if key == "" {
-			c.total = 300 * time.Millisecond
-		}
+		ol, gb := newProvider(t, slow), newProvider(t, reply(200, gbEmpty))
+		c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: key, total: 500 * time.Millisecond}
 		start := time.Now()
 		res, err := c.Search(context.Background(), query)
 		if took := time.Since(start); took > 5*time.Second {
@@ -423,9 +439,6 @@ func TestSimplifiedSearchTimeout(t *testing.T) {
 			}
 		} else if err != nil || len(res.Warnings) != 1 || !errors.Is(res.Warnings[0], context.DeadlineExceeded) {
 			t.Errorf("warnings %v, err %v", res.Warnings, err)
-		}
-		if got := len(res.Candidates); got != len(gb.requests()) || (got == 1) != (key != "") {
-			t.Errorf("key %v: %d candidates, %d requests to Google", key != "", got, len(gb.requests()))
 		}
 	}
 }
@@ -444,16 +457,17 @@ func TestGoogleBooks(t *testing.T) {
 		{
 			Source: GoogleBooks, SourceID: "aaaaaaaaaaaa", Title: str("Clean Architecture"), Authors: []string{"Robert C. Martin"},
 			Description: str("Practical solutions & rules.\nFor x < y."), ISBN: str("9780134494326"), Publisher: str("Prentice Hall"),
-			PublishedYear: &year, Language: str("en"),
+			PublishedYear: &year, Language: str("en"), Tags: []string{"Computers", "Software Development"},
+			subtitle:      "A Craftsman's Guide to Software Structure and Design",
 			CoverImageURL: str("https://books.google.com/books/content?id=aaaaaaaaaaaa&img=1&printsec=frontcover&source=gbs_api&zoom=1"),
 		},
-		{Source: GoogleBooks, SourceID: "cccccccccccc", Title: str("Old Scan"), Authors: []string{}},
+		{Source: GoogleBooks, SourceID: "cccccccccccc", Title: str("Old Scan"), Authors: []string{}, Tags: []string{}},
 	}
 	if !reflect.DeepEqual(res.Candidates, want) {
 		got, _ := json.MarshalIndent(res.Candidates, "", " ")
 		t.Errorf("got %s", got)
 	}
-	r := gb.requests()[0]
+	r := gb.byQuery()[1]
 	if r.URL.Path != "/books/v1/volumes" || r.URL.Query().Get("q") != "isbn:9780134494326" {
 		t.Errorf("request %s", r.URL)
 	}
@@ -470,46 +484,48 @@ func TestGoogleBooks(t *testing.T) {
 func TestFallback(t *testing.T) {
 	quota := reply(429, fixture(t, "google-quota.json"))
 	tests := map[string]struct {
-		ol, gb   http.HandlerFunc
+		gb, ol   http.HandlerFunc
 		want     string // title of the only candidate
 		err      error
 		warnings int
-		gbCalls  int
+		olCalls  int // searches
 	}{
-		"found":                {reply(200, olOne), quota, "From OL", nil, 0, 0},
-		"empty":                {reply(200, olEmpty), reply(200, gbOne), "From Google", nil, 0, 1},
-		"error":                {reply(503, ""), reply(200, gbOne), "From Google", nil, 1, 1},
-		"not JSON":             {reply(200, "<html>"), reply(200, gbOne), "From Google", nil, 1, 1},
-		"docs is no list":      {reply(200, `{"docs":{"key":"/works/OL1W"}}`), reply(200, gbOne), "From Google", nil, 1, 1},
-		"docs is null":         {reply(200, `{"docs":null}`), reply(200, gbOne), "From Google", nil, 1, 1},
-		"other JSON":           {reply(200, `{"error":"x"}`), reply(200, gbOne), "From Google", nil, 1, 1},
-		"timeout":              {hang, reply(200, gbOne), "From Google", nil, 1, 1},
-		"only useless results": {reply(200, `{"docs":[{"key":"/works/OL1W"}]}`), reply(200, gbOne), "From Google", nil, 0, 1},
-		"both empty":           {reply(200, olEmpty), reply(200, gbEmpty), "", nil, 0, 2},
-		"error, then empty":    {reply(500, ""), reply(200, gbEmpty), "", nil, 1, 2},
-		"empty, then error":    {reply(200, olEmpty), quota, "", nil, 1, 1},
-		"both errors":          {reply(500, ""), quota, "", ErrUnavailable, 0, 1},
+		"found":                {reply(200, gbOne), reply(500, ""), "From Google", nil, 0, 0},
+		"empty":                {reply(200, gbEmpty), reply(200, olOne), "From OL", nil, 0, 1},
+		"quota":                {quota, reply(200, olOne), "From OL", nil, 1, 1},
+		"not JSON":             {reply(200, "<html>"), reply(200, olOne), "From OL", nil, 1, 1},
+		"no items":             {reply(200, `{}`), reply(200, olOne), "From OL", nil, 1, 1},
+		"timeout":              {hang, reply(200, olOne), "From OL", nil, 1, 1},
+		"only useless results": {reply(200, `{"items":[{"id":"g"}]}`), reply(200, olOne), "From OL", nil, 0, 1},
+		"both empty":           {reply(200, gbEmpty), reply(200, olEmpty), "", nil, 0, 1},
+		"error, then empty":    {reply(500, ""), reply(200, olEmpty), "", nil, 1, 1},
+		"empty, then error":    {reply(200, gbEmpty), reply(503, ""), "", nil, 1, 1},
+		"both errors":          {quota, reply(500, ""), "", ErrUnavailable, 0, 1},
 		"both timeouts":        {hang, hang, "", ErrUnavailable, 0, 1},
-		"Google, no items":     {reply(500, ""), reply(200, `{}`), "", ErrUnavailable, 0, 1},
-		"too large":            {reply(200, strings.Repeat(" ", maxResponse)+olOne), reply(200, gbOne), "From Google", nil, 1, 1},
-		"never ending":         {drip, reply(200, gbOne), "From Google", nil, 1, 1},
-		"gzip bomb":            {gzipBomb, reply(200, gbOne), "From Google", nil, 1, 1},
-		"redirect loop":        {http.RedirectHandler("/search.json", http.StatusFound).ServeHTTP, reply(200, gbOne), "From Google", nil, 1, 1},
+		"docs is no list":      {quota, reply(200, `{"docs":{"key":"/works/OL1W"}}`), "", ErrUnavailable, 0, 1},
+		"docs is null":         {quota, reply(200, `{"docs":null}`), "", ErrUnavailable, 0, 1},
+		"other JSON":           {quota, reply(200, `{"error":"x"}`), "", ErrUnavailable, 0, 1},
+		"too large":            {reply(200, strings.Repeat(" ", maxResponse)+gbOne), reply(200, olOne), "From OL", nil, 1, 1},
+		"never ending":         {drip, reply(200, olOne), "From OL", nil, 1, 1},
+		"gzip bomb":            {gzipBomb, reply(200, olOne), "From OL", nil, 1, 1},
+		"redirect loop":        {http.RedirectHandler("/books/v1/volumes", http.StatusFound).ServeHTTP, reply(200, olOne), "From OL", nil, 1, 1},
 	}
 	for name, tt := range tests {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
+			var olCalls atomic.Int32
 			ol := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
 				if strings.HasPrefix(r.URL.Path, "/works/") {
 					reply(200, `{}`)(w, r)
 					return
 				}
+				olCalls.Add(1)
 				tt.ol(w, r)
 			})
 			gb := newProvider(t, tt.gb)
 			c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
 			if strings.Contains(name, "timeout") || name == "never ending" {
-				c.openLibrary, c.total = 200*time.Millisecond, time.Second
+				c.google, c.total = 200*time.Millisecond, time.Second
 			}
 			start := time.Now()
 			res, err := c.Search(context.Background(), Query{Title: "x"})
@@ -523,8 +539,8 @@ func TestFallback(t *testing.T) {
 			if len(res.Candidates) > 0 {
 				title = *res.Candidates[0].Title
 			}
-			if title != tt.want || len(res.Warnings) != tt.warnings || len(gb.requests()) != tt.gbCalls {
-				t.Errorf("title %q, warnings %v, %d calls to Google", title, res.Warnings, len(gb.requests()))
+			if title != tt.want || len(res.Warnings) != tt.warnings || int(olCalls.Load()) != tt.olCalls {
+				t.Errorf("title %q, warnings %v, %d searches in Open Library", title, res.Warnings, olCalls.Load())
 			}
 			if err == nil && res.Candidates == nil {
 				t.Error("candidates are nil, which is null in JSON")
@@ -535,8 +551,8 @@ func TestFallback(t *testing.T) {
 
 // The real limits: 5 seconds in total although every provider hangs.
 func TestTotalTimeout(t *testing.T) {
-	for key, requests := range map[config.Secret]int{"secret-key": 2, "": 1} {
-		t.Run(fmt.Sprintf("%d providers", requests), func(t *testing.T) {
+	for key, requests := range map[config.Secret]int{"secret-key": 3, "": 1} {
+		t.Run(fmt.Sprintf("%d requests", requests), func(t *testing.T) {
 			t.Parallel()
 			p := newProvider(t, hang)
 			c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL, GoogleAPIKey: key}
@@ -655,7 +671,7 @@ func TestSlowDescription(t *testing.T) {
 		}
 		reply(200, olOne)(w, r)
 	})
-	c := Client{OpenLibraryURL: ol.URL, openLibrary: 300 * time.Millisecond}
+	c := Client{OpenLibraryURL: ol.URL, total: 300 * time.Millisecond}
 	res, err := c.Search(context.Background(), Query{Title: "x"})
 	if err != nil || len(res.Candidates) != 1 || len(res.Warnings) != 1 {
 		t.Errorf("got %+v, %v", res, err)
@@ -670,8 +686,8 @@ func TestContext(t *testing.T) {
 	if _, err := c.Search(ctx, Query{Title: "x"}); !errors.Is(err, context.DeadlineExceeded) || errors.Is(err, ErrUnavailable) {
 		t.Errorf("err = %v", err)
 	}
-	if n := len(p.requests()); n != 1 {
-		t.Errorf("%d requests, want 1", n)
+	if n := len(p.requests()); n != 2 { // both to Google
+		t.Errorf("%d requests, want 2", n)
 	}
 }
 
@@ -692,14 +708,16 @@ func TestQueryEscaping(t *testing.T) {
 	p := newProvider(t, reply(500, ""))
 	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL, GoogleAPIKey: "secret-key"}
 	_, _ = c.Search(context.Background(), Query{Title: `Go: "A&B" OR (x) isbn:1 #é%`, Author: "O'Brien&limit=99"})
-	reqs := p.requests()
-	if len(reqs) != 2 {
-		t.Fatalf("%d requests, want 2", len(reqs))
+	reqs := p.byQuery()
+	if len(reqs) != 3 {
+		t.Fatalf("%d requests, want 3", len(reqs))
 	}
 	want := []url.Values{
-		{"title": {"Go A B or x isbn 1 #é%"}, "author": {"O'Brien limit 99"}, "limit": {"10"}, "fields": {openLibraryFields}},
 		{"q": {"intitle:Go intitle:A intitle:B intitle:or intitle:x intitle:isbn intitle:1 intitle:#é% inauthor:O'Brien inauthor:limit inauthor:99"}, "maxResults": {"10"}},
+		{"title": {"Go A B or x isbn 1 #é%"}, "author": {"O'Brien limit 99"}, "limit": {"10"}, "fields": {openLibraryFields}},
+		{"q": {"Go A B or x isbn 1 #é% O'Brien limit 99"}, "maxResults": {"10"}},
 	}
+	want[0], want[1], want[2] = want[1], want[2], want[0] // sorted by q
 	for i, r := range reqs {
 		if got := r.URL.Query(); !reflect.DeepEqual(got, want[i]) {
 			t.Errorf("request %d: %v", i, got)
@@ -712,14 +730,14 @@ func TestWordsWithoutLetters(t *testing.T) {
 	p := newProvider(t, reply(500, ""))
 	c := Client{OpenLibraryURL: p.URL, GoogleBooksURL: p.URL, GoogleAPIKey: "secret-key"}
 	_, _ = c.Search(context.Background(), Query{Title: "Bumi — Manusia … # 2 日本", Author: "– Pram ."})
-	reqs := p.requests()
-	if len(reqs) != 2 {
-		t.Fatalf("%d requests, want 2", len(reqs))
+	reqs := p.byQuery()
+	if len(reqs) != 3 {
+		t.Fatalf("%d requests, want 3", len(reqs))
 	}
 	if q := reqs[0].URL.Query(); q.Get("title") != "Bumi Manusia 2 日本" || q.Get("author") != "Pram" {
 		t.Errorf("Open Library: %v", q)
 	}
-	if q := reqs[1].URL.Query().Get("q"); q != "intitle:Bumi intitle:Manusia intitle:2 intitle:日本 inauthor:Pram" {
+	if q := reqs[2].URL.Query().Get("q"); q != "intitle:Bumi intitle:Manusia intitle:2 intitle:日本 inauthor:Pram" {
 		t.Errorf("Google: %s", q)
 	}
 	if _, err := c.Search(context.Background(), Query{Title: "— … #"}); !errors.Is(err, ErrNoQuery) {
@@ -753,31 +771,24 @@ func TestFirstUsablePublisher(t *testing.T) {
 
 // A redirect to another host must not be followed, not even to look.
 func TestRedirectToOtherHost(t *testing.T) {
-	other := newProvider(t, reply(200, olOne))
-	ol := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+	other := newProvider(t, reply(200, gbOne))
+	gb := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
 		http.Redirect(w, r, other.URL+r.URL.RequestURI(), http.StatusFound)
 	})
-	gb := newProvider(t, reply(200, gbOne))
-	c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
-	res, err := c.Search(context.Background(), Query{Title: "x"})
-	if err != nil || len(res.Candidates) != 1 || res.Candidates[0].Source != GoogleBooks || len(res.Warnings) != 1 {
-		t.Errorf("got %+v, %v", res, err)
-	}
-	if len(ol.requests()) != 1 || len(other.requests()) != 0 {
-		t.Errorf("%d requests to Open Library, %d to the other host", len(ol.requests()), len(other.requests()))
-	}
-
-	// On the same host it is followed.
-	ol = newProvider(t, func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Path == "/search.json" {
+	ol := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/search.json" { // on the same host it is followed
 			http.Redirect(w, r, "/new.json", http.StatusFound)
 			return
 		}
 		reply(200, olOne)(w, r)
 	})
-	c.OpenLibraryURL = ol.URL
-	if res, err := c.Search(context.Background(), Query{Title: "x"}); err != nil || res.Candidates[0].Source != OpenLibrary {
-		t.Errorf("same host: got %+v, %v", res, err)
+	c := Client{OpenLibraryURL: ol.URL, GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
+	res, err := c.Search(context.Background(), Query{Title: "x"})
+	if err != nil || len(res.Candidates) != 1 || res.Candidates[0].Source != OpenLibrary || len(res.Warnings) != 1 {
+		t.Errorf("got %+v, %v", res, err)
+	}
+	if len(gb.requests()) != 2 || len(other.requests()) != 0 {
+		t.Errorf("%d requests to Google, %d to the other host", len(gb.requests()), len(other.requests()))
 	}
 }
 
@@ -807,13 +818,13 @@ func TestGooglePlainTextQuery(t *testing.T) {
 			[]string{"isbn:9780134494326", "9780134494326"}, nil, 0,
 		},
 		"operators work": {
-			Query{Title: "x"}, reply(200, gbOne), reply(500, ""), []string{"intitle:x"}, []string{"g"}, 0,
+			Query{Title: "x"}, reply(200, gbOne), reply(500, ""), nil, []string{"g"}, 0, // the plain one may be cancelled before it is sent
 		},
 		"plain text fails": {
 			Query{Title: "x"}, reply(200, gbEmpty), reply(429, ""), []string{"intitle:x", "x"}, nil, 1,
 		},
 		"operators fail": {
-			Query{Title: "x"}, reply(500, ""), reply(200, gbOne), []string{"intitle:x"}, nil, 1,
+			Query{Title: "x"}, reply(500, ""), reply(200, gbOne), []string{"intitle:x", "x"}, []string{"g"}, 1,
 		},
 	}
 	for name, tt := range tests {
@@ -832,13 +843,14 @@ func TestGooglePlainTextQuery(t *testing.T) {
 				t.Fatal(err)
 			}
 			var queries, ids []string
-			for _, r := range gb.requests() {
+			for _, r := range gb.byQuery() {
 				queries = append(queries, r.URL.Query().Get("q"))
 			}
 			for _, c := range res.Candidates {
 				ids = append(ids, c.SourceID)
 			}
-			if !reflect.DeepEqual(queries, tt.wantQueries) || !reflect.DeepEqual(ids, tt.wantIDs) || len(res.Warnings) != tt.warnings {
+			slices.Sort(tt.wantQueries)
+			if tt.wantQueries != nil && !reflect.DeepEqual(queries, tt.wantQueries) || !reflect.DeepEqual(ids, tt.wantIDs) || len(res.Warnings) != tt.warnings {
 				t.Errorf("queries %q, candidates %q, warnings %v", queries, ids, res.Warnings)
 			}
 		})
@@ -878,7 +890,7 @@ func TestHostileJSON(t *testing.T) {
 			if mb > 40 {
 				t.Errorf("%d MB allocated in total", mb)
 			}
-			if !raceEnabled && d > openLibraryTimeout {
+			if !raceEnabled && d > totalTimeout-googleTimeout {
 				t.Errorf("took %v", d)
 			}
 		})
@@ -895,5 +907,30 @@ func TestMaxCandidates(t *testing.T) {
 	res, err := c.Search(context.Background(), Query{Title: "x"})
 	if err != nil || len(res.Candidates) != 10 || len(p.requests()) != 1+maxDescriptions {
 		t.Errorf("%d candidates, %d requests, %v", len(res.Candidates), len(p.requests()), err)
+	}
+}
+
+// The order of an answer Google gave in December 2026.
+func TestMatchingBooksFirst(t *testing.T) {
+	gb := newProvider(t, func(w http.ResponseWriter, r *http.Request) {
+		if strings.Contains(r.URL.Query().Get("q"), ":") {
+			reply(200, gbEmpty)(w, r)
+			return
+		}
+		reply(200, `{"items":[{"id":"a","volumeInfo":{"title":"Hamlet","authors":["William Shakespeare"]}},
+			{"id":"b","volumeInfo":{"title":"Java Programming","authors":["Arun Pal"]}},
+			{"id":"c","volumeInfo":{"title":"Clean Architecture","authors":["Robert C. Martin"]}}]}`)(w, r)
+	})
+	c := Client{GoogleBooksURL: gb.URL, GoogleAPIKey: "secret-key"}
+	q := Query{Title: "Clean Architecture", Author: "Robert Martin"}
+	res, err := c.Search(context.Background(), q)
+	if err != nil || len(res.Candidates) != 3 {
+		t.Fatalf("got %+v, %v", res, err)
+	}
+	if ids := res.Candidates[0].SourceID + res.Candidates[1].SourceID + res.Candidates[2].SourceID; ids != "cab" {
+		t.Errorf("order %s", ids)
+	}
+	if m, _, err := c.Match(context.Background(), q); err != nil || m == nil || m.SourceID != "c" {
+		t.Errorf("matched %+v, %v", m, err)
 	}
 }

@@ -97,8 +97,15 @@ CoverStatus:
 
 UploadResult:
   type: object
-  required: [upload_id, status, book, existing_book_id, cover_status]
+  required: [upload_id, status, book, existing_book_id, cover_status, info_source]
   properties:
+    info_source:
+      description: |
+        The provider whose info (title, authors, tags, …) the new book got automatically, see
+        `completeUpload`. `null` if no provider certainly has the book, and for duplicates.
+      oneOf:
+        - $ref: ./books.yaml#/EnrichSource
+        - type: "null"
     cover_status:
       $ref: '#/CoverStatus'
     upload_id:

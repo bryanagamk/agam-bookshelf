@@ -873,13 +873,14 @@ paths:
         - Books
       summary: Fetch Info candidates (admin)
       description: |
-        Queries Open Library, then Google Books if Open Library fails or finds nothing. Google Books
+        Queries Google Books, then Open Library if Google Books fails or finds nothing. Google Books
         is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
-        skipped silently. The limit is **5 s in total** for both, with a generic User-Agent. By default
+        skipped silently. All candidates are from the same provider. The limit is **5 s in total** for both, with a generic User-Agent. By default
         uses the book's ISBN, else title + first author. Each query param replaces the book's own
         value. A valid ISBN wins over title and author, so if `title` or `author` is sent without
         `isbn`, the **book's ISBN is ignored**. An `isbn` that is sent but not valid is ignored too
-        (as is the book's): the search then uses title and author, and `query.isbn` is `null`.
+        (as is the book's): the search then uses title and author, and `query.isbn` is `null`. A title
+        that is nothing but a valid ISBN counts as `isbn`.
         If Open Library finds nothing for title and author, it is asked again without a subtitle or an
         addition such as "(2nd edition)", and then without the author; that last search only returns
         books whose author Open Library does not know. `query` is the search that found the candidates.
@@ -1153,6 +1154,12 @@ paths:
            `cover_status: missing | invalid`;
         6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count, moves objects
            to `books/{uuid}.pdf` / `covers/{uuid}.jpg`, creates the book + FTS row → `200 status: created`.
+        7. asks Google Books (if the server has a key), then Open Library if Google Books does not have the
+           book, and **replaces** the metadata of the PDF by what the provider knows: title, authors,
+           description, ISBN, publisher, year, language; tags are added to those of the PDF. This only
+           happens if the ISBN (in the file name or the metadata) is the same, or if title and author
+           match; `info_source` says so. Otherwise, or if the providers fail, the book stays as in step 6.
+           It takes at most 10 s and **never fails the upload**.
 
         **Session lifecycle**
 
@@ -1202,6 +1209,7 @@ paths:
                       updated_at: '2026-12-22T10:05:00Z'
                     existing_book_id: null
                     cover_status: ok
+                    info_source: google_books
                 createdWithoutCover:
                   summary: Created, but the cover object was missing
                   value:
@@ -1224,6 +1232,7 @@ paths:
                       updated_at: '2026-12-22T10:07:00Z'
                     existing_book_id: null
                     cover_status: missing
+                    info_source: null
                 skippedDuplicate:
                   summary: Same SHA-256 already in the collection
                   value:
@@ -1248,6 +1257,7 @@ paths:
                       updated_at: '2026-12-05T07:00:00Z'
                     existing_book_id: 1
                     cover_status: ok
+                    info_source: null
         '401':
           $ref: '#/components/responses/Unauthorized'
         '403':
@@ -2966,6 +2976,7 @@ components:
         - published_year
         - language
         - cover_image_url
+        - tags
       properties:
         source:
           $ref: '#/components/schemas/EnrichSource'
@@ -3006,6 +3017,15 @@ components:
             - 'null'
           format: uri
           description: External cover URL (informational; cover replacement still goes through `replaceBookCover`).
+        tags:
+          type: array
+          maxItems: 8
+          description: |
+            Suggested tags: the categories of Google Books or the subjects of Open Library, without
+            those that are long or only for the provider's own use. Empty if there are none.
+          items:
+            type: string
+            maxLength: 50
     EnrichResponse:
       type: object
       required:
@@ -3232,7 +3252,15 @@ components:
         - book
         - existing_book_id
         - cover_status
+        - info_source
       properties:
+        info_source:
+          description: |
+            The provider whose info (title, authors, tags, …) the new book got automatically, see
+            `completeUpload`. `null` if no provider certainly has the book, and for duplicates.
+          oneOf:
+            - $ref: '#/components/schemas/EnrichSource'
+            - type: 'null'
         cover_status:
           $ref: '#/components/schemas/CoverStatus'
         upload_id:
@@ -4370,6 +4398,9 @@ components:
             published_year: 1980
             language: id
             cover_image_url: https://covers.openlibrary.org/b/id/240727-L.jpg
+            tags:
+              - Fiction
+              - Indonesia
           - source: google_books
             source_id: kq5xDwAAQBAJ
             title: This Earth of Mankind
@@ -4381,6 +4412,7 @@ components:
             published_year: 1996
             language: en
             cover_image_url: null
+            tags: []
     ErrorEnrichMissingQuery:
       summary: Nothing to search for
       value:

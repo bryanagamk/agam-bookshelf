@@ -11,7 +11,7 @@ import (
 	"strings"
 )
 
-// Search results have no descriptions; they are fetched for the best matches.
+// Search results have no descriptions and subjects; they are fetched for the best matches.
 const maxDescriptions = 3
 
 // A search result is a work. Its "editions" holds the edition that matches the
@@ -128,12 +128,14 @@ func (c *Client) queryOpenLibrary(ctx context.Context, s olAttempt) ([]Candidate
 	}
 	warnings := each(min(len(found), maxDescriptions), func(i int) error {
 		var work struct {
-			Description text `json:"description"`
+			Description text     `json:"description"`
+			Subjects    textList `json:"subjects"`
 		}
 		if err := c.getJSON(ctx, base, works[i]+".json", nil, nil, &work); err != nil {
 			return fmt.Errorf("description of %s: %w", works[i], err)
 		}
 		found[i].Description = optional(cleanDescription(string(work.Description)))
+		found[i].Tags = cleanTags(work.Subjects)
 		return nil
 	})
 	return found, warnings, nil
@@ -148,6 +150,7 @@ func (w olWork) candidate(isbn string) Candidate {
 		ISBN:          optional(isbn), // the work has it, or it would not match
 		PublishedYear: findYear(string(w.Year)),
 		CoverImageURL: openLibraryCover(w.Cover),
+		Tags:          []string{},
 	}
 	if len(w.Editions.v.Docs) == 0 {
 		return c

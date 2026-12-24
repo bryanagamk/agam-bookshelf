@@ -3,6 +3,7 @@
   "type": { "key": "/type/work" },
   "title": "This Earth of Mankind",
   "description": { "type": "/type/text", "value": "Novel pertama dari Tetralogi Buru.\r\n\r\n\r\n\r\nTerbit 1980." },
+  "subjects": ["Fiction", "Fiction, general", "nyt:trade=2011-01-01", "In library", "Indonesia", "fiction", "A subject of far too many words"],
   "covers": [111],
   "revision": 9
 }

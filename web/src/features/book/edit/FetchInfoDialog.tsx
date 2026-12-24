@@ -228,10 +228,19 @@ const LABELS: Partial<Record<FieldName, string>> = {
   language: 'Bahasa',
   isbn: 'ISBN',
   description: 'Deskripsi',
+  tags: 'Tag',
+}
+
+const TAGS_MAX = 30
+
+function moreTags(now: string[], suggested: string[]): string[] {
+  const known = new Set(now.map((tag) => tag.toLowerCase()))
+  const added = suggested.filter((tag) => !known.has(tag.toLowerCase()))
+  return added.length > 0 ? [...now, ...added].slice(0, TAGS_MAX) : []
 }
 
 /** Yang tidak dimiliki sumbernya dilewati, jadi tidak pernah mengosongkan isian. */
-function usable(candidate: Candidate): Partial<BookValues> {
+function usable(candidate: Candidate, values: BookValues): Partial<BookValues> {
   const all = {
     title: candidate.title ?? '',
     authors: candidate.authors,
@@ -240,6 +249,8 @@ function usable(candidate: Candidate): Partial<BookValues> {
     language: candidate.language ?? '',
     isbn: candidate.isbn ?? '',
     description: candidate.description ?? '',
+    // Menambah, bukan mengganti: tag juga cara pemilik mengelompokkan bukunya sendiri.
+    tags: moreTags(values.tags, candidate.tags),
   }
   return Object.fromEntries(Object.entries(all).filter(([, value]) => value.length > 0))
 }
@@ -261,7 +272,7 @@ function Compare({
   onApply: (change: Partial<BookValues>) => void
 }) {
   const id = useId()
-  const offered = usable(candidate)
+  const offered = usable(candidate, values)
   const rows = (Object.keys(offered) as FieldName[])
     .map((name) => ({ name, now: text(name, values[name]), next: text(name, offered[name]!) }))
     .filter(({ now, next }) => next !== '' && now !== next)
@@ -305,7 +316,9 @@ function Compare({
                       id={`${id}-${name}-now`}
                       className="mt-1 line-clamp-2 break-words text-muted-foreground"
                     >
-                      {now ? `Mengganti: ${now}` : 'Sekarang kosong'}
+                      {now
+                        ? `${name === 'tags' ? 'Sekarang' : 'Mengganti'}: ${now}`
+                        : 'Sekarang kosong'}
                     </span>
                   </span>
                 </label>

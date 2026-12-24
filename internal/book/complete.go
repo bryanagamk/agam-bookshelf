@@ -19,6 +19,7 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
+	"github.com/bryanagamk/agam-bookshelf/internal/enrich"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 	"github.com/bryanagamk/agam-bookshelf/internal/pdfmeta"
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
@@ -59,6 +60,10 @@ type uploadResult struct {
 	Book           catalog.Book `json:"book"`
 	ExistingBookID *int64       `json:"existing_book_id"`
 	CoverStatus    string       `json:"cover_status"`
+	// InfoSource is the provider whose info the book has, or nil.
+	InfoSource *enrich.Source `json:"info_source"`
+
+	filename string
 }
 
 const (
@@ -93,6 +98,10 @@ var (
 func (h *handlers) completeUpload(w http.ResponseWriter, r *http.Request) {
 	user, _ := auth.CurrentUser(r.Context())
 	result, err := h.process(r.Context(), user.ID, chi.URLParam(r, "uploadId"))
+	if err == nil && result.Status == statusCreated {
+		// Not in process, so that the next upload need not wait for the providers.
+		h.autofill(r.Context(), user.ID, result.filename, &result)
+	}
 
 	var refused *refusal
 	if err == nil || errors.As(err, &refused) && refused.final {
@@ -178,7 +187,7 @@ func (h *handlers) processUpload(ctx context.Context, u upload) (uploadResult, e
 	if err != nil || result.Status != statusCreated {
 		h.discard(ctx, pdfKey, coverKey)
 	}
-	result.CoverStatus = coverStatus
+	result.CoverStatus, result.filename = coverStatus, u.filename
 	return result, err
 }
 

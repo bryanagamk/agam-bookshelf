@@ -18,7 +18,6 @@ const testKey = "geheim-key"
 func newEnrichEnv(t *testing.T) (e *env, id int64, olStatus, gbStatus *atomic.Int64, lastQuery func() url.Values) {
 	olStatus, gbStatus = &atomic.Int64{}, &atomic.Int64{}
 	olStatus.Store(200)
-	gbStatus.Store(200)
 	var last atomic.Pointer[url.Values]
 	last.Store(&url.Values{})
 	provider := func(status *atomic.Int64, body string) string {
@@ -32,6 +31,7 @@ func newEnrichEnv(t *testing.T) (e *env, id int64, olStatus, gbStatus *atomic.In
 		t.Cleanup(srv.Close)
 		return srv.URL
 	}
+	gbStatus.Store(500)
 	e = newEnv(t, &enrich.Client{
 		OpenLibraryURL: provider(olStatus, `{"docs":[{"key":"/works/OL1W","title":"Dari OL"}]}`),
 		GoogleBooksURL: provider(gbStatus, `{"items":[{"id":"g","volumeInfo":{"title":"Dari Google"}}]}`),
@@ -77,15 +77,16 @@ func TestEnrichProviderFailures(t *testing.T) {
 	before := e.get(1, id)
 	target := fmt.Sprintf("/books/%d/enrich", id)
 
-	ol.Store(503)
+	gb.Store(503)
 	rec := e.do(1, http.MethodGet, target, "", "")
-	if res := decode[enrich.Result](e, rec); len(res.Candidates) != 1 || res.Candidates[0].Source != enrich.GoogleBooks || strings.Contains(rec.Body.String(), "arnings") {
+	if res := decode[enrich.Result](e, rec); len(res.Candidates) != 1 || res.Candidates[0].Source != enrich.OpenLibrary || strings.Contains(rec.Body.String(), "arnings") {
 		t.Errorf("got %s", rec.Body)
 	}
-	if log := e.log.String(); !strings.Contains(log, "level=WARN") || !strings.Contains(log, "open_library: status 503") {
+	if log := e.log.String(); !strings.Contains(log, "level=WARN") || !strings.Contains(log, "google_books: status 503") {
 		t.Errorf("the failure is not in the log: %s", log)
 	}
 
+	ol.Store(500)
 	gb.Store(400) // as for a wrong API key
 	e.wantError(e.do(1, http.MethodGet, target, "", ""), 502, "upstream_error")
 	log := e.log.String()

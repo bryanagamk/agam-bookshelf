@@ -130,6 +130,12 @@ upload-complete:
          `cover_status: missing | invalid`;
       6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count, moves objects
          to `books/{uuid}.pdf` / `covers/{uuid}.jpg`, creates the book + FTS row → `200 status: created`.
+      7. asks Google Books (if the server has a key), then Open Library if Google Books does not have the
+         book, and **replaces** the metadata of the PDF by what the provider knows: title, authors,
+         description, ISBN, publisher, year, language; tags are added to those of the PDF. This only
+         happens if the ISBN (in the file name or the metadata) is the same, or if title and author
+         match; `info_source` says so. Otherwise, or if the providers fail, the book stays as in step 6.
+         It takes at most 10 s and **never fails the upload**.
 
       **Session lifecycle**
 
@@ -178,6 +184,7 @@ upload-complete:
                     updated_at: '2026-12-22T10:05:00Z'
                   existing_book_id: null
                   cover_status: ok
+                  info_source: google_books
               createdWithoutCover:
                 summary: Created, but the cover object was missing
                 value:
@@ -199,6 +206,7 @@ upload-complete:
                     updated_at: '2026-12-22T10:07:00Z'
                   existing_book_id: null
                   cover_status: missing
+                  info_source: null
               skippedDuplicate:
                 summary: Same SHA-256 already in the collection
                 value:
@@ -220,6 +228,7 @@ upload-complete:
                     updated_at: '2026-12-05T07:00:00Z'
                   existing_book_id: 1
                   cover_status: ok
+                  info_source: null
       '401':
         $ref: ../components/responses.yaml#/Unauthorized
       '403':

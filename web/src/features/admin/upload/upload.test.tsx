@@ -112,6 +112,16 @@ function held(name: string) {
 }
 const refuse = () => failure(400, 'bad_request')
 
+it('says where the info of a book came from', async () => {
+  answers['b.pdf'] = () => HttpResponse.json({ ...examples.created, info_source: null })
+  open()
+  await userEvent.upload(screen.getByLabelText(/PDF/), [pdf('a.pdf'), pdf('b.pdf')])
+  await waitFor(() => expect(screen.getAllByText(/^Ditambahkan/)).toHaveLength(2))
+  expect(screen.getAllByText(/info dari/).map((row) => row.textContent)).toEqual([
+    'Ditambahkan · info dari Google Books',
+  ])
+})
+
 it('keeps the keyboard focus in the row that is tried again', async () => {
   answers['satu.pdf'] = refuse
   open()
@@ -122,7 +132,7 @@ it('keeps the keyboard focus in the row that is tried again', async () => {
   retry.focus()
   await userEvent.keyboard('{Enter}')
   // Selagi diproses tidak ada tombol sama sekali di barisnya.
-  await screen.findByText('Memproses buku…')
+  await screen.findByText('Memproses buku dan mencari infonya…')
   expect(document.activeElement).toBe(row)
   finish()
   await screen.findByRole('link', { name: /Ditambahkan/ })
@@ -137,7 +147,7 @@ it('keeps the keyboard focus after trying all again and after clearing the list'
   const finish = [held('satu.pdf'), held('dua.pdf')]
   all.focus()
   await userEvent.keyboard('{Enter}')
-  await screen.findByText('Memproses buku…')
+  await screen.findByText('Memproses buku dan mencari infonya…')
   expect(document.activeElement).toBe(screen.getByRole('region', { name: 'Ringkasan' }))
   finish.forEach((done) => done())
   ;(await screen.findByRole('button', { name: 'Bersihkan daftar' })).focus()
@@ -158,7 +168,7 @@ it('puts failed files on top of a long list', async () => {
   const first = () => within(screen.getByRole('list', { name: 'Daftar unggahan' })).getAllByRole('listitem')[0]!
   const finish = held('buku 7.pdf')
   await userEvent.click(screen.getByRole('button', { name: /Coba lagi/ }))
-  await screen.findByText('Memproses buku…')
+  await screen.findByText('Memproses buku dan mencari infonya…')
   expect(first().textContent).toContain('buku 7')
   finish()
   await screen.findByRole('heading', { name: '12 buku ditambahkan' })
@@ -194,7 +204,7 @@ it('explains on another page why the uploads stopped, without naming a page they
   answers['satu.pdf'] = () => waiting.then(() => failure(403, 'forbidden'))
   const { router } = open()
   await choose(pdf('satu.pdf'), pdf('dua.pdf'))
-  await screen.findByText('Memproses buku…')
+  await screen.findByText('Memproses buku dan mencari infonya…')
   await act(() => router.navigate('/'))
   refuseNow()
   expect(
@@ -207,7 +217,7 @@ it('says the same when the changed role is noticed first', async () => {
   held('satu.pdf')
   const { router, client } = open()
   await choose(pdf('satu.pdf'))
-  await screen.findByText('Memproses buku…')
+  await screen.findByText('Memproses buku dan mencari infonya…')
   await act(() => router.navigate('/'))
   act(() => void client.setQueryData(currentUserQuery.queryKey, { id: 1, role: 'reader' } as User))
   expect((await screen.findAllByText(/bukan admin lagi/)).length).toBeGreaterThan(0)
@@ -245,7 +255,7 @@ it('goes on while another page is open, warns before closing the tab, and report
   const { router } = open()
   expect(closing()).toBe(false)
   await choose(pdf('satu.pdf'))
-  await screen.findByText('Memproses buku…')
+  await screen.findByText('Memproses buku dan mencari infonya…')
   expect(closing()).toBe(true)
   await act(() => router.navigate('/'))
   await waitFor(() => {

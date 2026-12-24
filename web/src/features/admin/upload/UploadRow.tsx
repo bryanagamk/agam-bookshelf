@@ -10,6 +10,8 @@ import { useKeepFocus } from './use-keep-focus'
 import { formatBytes, formatLoaded, percentOf } from './format'
 import { canCancel, canRetry, isActive, type UploadItem, type UploadQueue } from './upload-queue'
 
+const INFO_SOURCE = { google_books: 'Google Books', open_library: 'Open Library' }
+
 /** Hanya baris yang berubah yang digambar ulang: progres datang puluhan kali per detik. */
 export const UploadRow = memo(function UploadRow({
   item,
@@ -52,6 +54,7 @@ export const UploadRow = memo(function UploadRow({
                 : state.withoutCover
                   ? 'Ditambahkan, tanpa sampul'
                   : 'Ditambahkan'}
+              {state.infoSource && ` · info dari ${INFO_SOURCE[state.infoSource]}`}
             </span>
             {book.title !== name && (
               <span className="mt-0.5 line-clamp-1 text-[0.8125rem] break-all text-muted-foreground">
@@ -142,7 +145,7 @@ function Status({ item: { state, size }, name }: { item: UploadItem; name: strin
     case 'uploaded':
       return <Line>Terkirim, menunggu diproses</Line>
     case 'processing':
-      return <Line busy>Memproses buku…</Line>
+      return <Line busy>Memproses buku dan mencari infonya…</Line>
     case 'cancelled':
       return <Line>Dibatalkan</Line>
     case 'failed':

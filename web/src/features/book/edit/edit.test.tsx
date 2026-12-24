@@ -66,6 +66,7 @@ const CANDIDATE = {
   published_year: 2001,
   language: null,
   cover_image_url: null,
+  tags: [] as string[],
 }
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
@@ -581,6 +582,31 @@ describe('fetch info', () => {
     await save()
     await detail()
     expect(sent).toEqual([{ published_year: 2001, isbn: '9786020000001' }])
+  })
+
+  it('adds the suggested tags to those the book has', async () => {
+    book = { ...BOOK, tags: ['sejarah'] }
+    server.use(
+      http.get('*/api/books/7/enrich', () =>
+        HttpResponse.json({
+          query: { isbn: null, title: 'x', author: null },
+          candidates: [{ ...CANDIDATE, tags: ['Sejarah', 'Rempah'] }],
+        }),
+      ),
+    )
+    await open()
+    await click('button', 'Cari info buku')
+    await click('button', /Peta Rempah Nusantara/)
+    const tags = screen.getByRole('checkbox', { name: /^Tag/ })
+    expect(tags.getAttribute('aria-checked')).toBe('false')
+    screen.getByText('Sekarang: sejarah')
+    await userEvent.click(tags)
+    await userEvent.click(screen.getByRole('checkbox', { name: /^ISBN/ }))
+    await userEvent.click(screen.getByRole('checkbox', { name: /^Deskripsi/ }))
+    await click('button', 'Pakai 1 isian')
+    await save()
+    await detail()
+    expect(sent).toEqual([{ tags: ['sejarah', 'Rempah'] }])
   })
 
   it('can search for something else, and names what was searched', async () => {

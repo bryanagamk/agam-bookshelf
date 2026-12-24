@@ -2136,7 +2136,11 @@ export const mockOperations: MockOperation[] = [
                 "publisher": "Hasta Mitra",
                 "published_year": 1980,
                 "language": "id",
-                "cover_image_url": "https://covers.openlibrary.org/b/id/240727-L.jpg"
+                "cover_image_url": "https://covers.openlibrary.org/b/id/240727-L.jpg",
+                "tags": [
+                  "Fiction",
+                  "Indonesia"
+                ]
               },
               {
                 "source": "google_books",
@@ -2150,7 +2154,8 @@ export const mockOperations: MockOperation[] = [
                 "publisher": "Penguin Books",
                 "published_year": 1996,
                 "language": "en",
-                "cover_image_url": null
+                "cover_image_url": null,
+                "tags": []
               }
             ]
           }
@@ -2673,7 +2678,8 @@ export const mockOperations: MockOperation[] = [
               "updated_at": "2026-12-22T10:05:00Z"
             },
             "existing_book_id": null,
-            "cover_status": "ok"
+            "cover_status": "ok",
+            "info_source": "google_books"
           },
           "createdWithoutCover": {
             "upload_id": "5c8a1f22-9d3e-4b6a-8f01-2e3d4c5b6a79",
@@ -2696,7 +2702,8 @@ export const mockOperations: MockOperation[] = [
               "updated_at": "2026-12-22T10:07:00Z"
             },
             "existing_book_id": null,
-            "cover_status": "missing"
+            "cover_status": "missing",
+            "info_source": null
           },
           "skippedDuplicate": {
             "upload_id": "7d3e2a10-5b4c-4e8f-a1b2-c3d4e5f60718",
@@ -2722,7 +2729,8 @@ export const mockOperations: MockOperation[] = [
               "updated_at": "2026-12-05T07:00:00Z"
             },
             "existing_book_id": 1,
-            "cover_status": "ok"
+            "cover_status": "ok",
+            "info_source": null
           }
         }
       },

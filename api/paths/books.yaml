@@ -321,13 +321,14 @@ book-enrich:
     tags: [Books]
     summary: Fetch Info candidates (admin)
     description: |
-      Queries Open Library, then Google Books if Open Library fails or finds nothing. Google Books
+      Queries Google Books, then Open Library if Google Books fails or finds nothing. Google Books
       is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
-      skipped silently. The limit is **5 s in total** for both, with a generic User-Agent. By default
+      skipped silently. All candidates are from the same provider. The limit is **5 s in total** for both, with a generic User-Agent. By default
       uses the book's ISBN, else title + first author. Each query param replaces the book's own
       value. A valid ISBN wins over title and author, so if `title` or `author` is sent without
       `isbn`, the **book's ISBN is ignored**. An `isbn` that is sent but not valid is ignored too
-      (as is the book's): the search then uses title and author, and `query.isbn` is `null`.
+      (as is the book's): the search then uses title and author, and `query.isbn` is `null`. A title
+      that is nothing but a valid ISBN counts as `isbn`.
       If Open Library finds nothing for title and author, it is asked again without a subtitle or an
       addition such as "(2nd edition)", and then without the author; that last search only returns
       books whose author Open Library does not know. `query` is the search that found the candidates.

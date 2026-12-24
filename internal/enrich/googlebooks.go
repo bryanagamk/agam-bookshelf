@@ -16,6 +16,8 @@ type googleVolume struct {
 	ID   text `json:"id"`
 	Info lenient[struct {
 		Title         text     `json:"title"`
+		Subtitle      text     `json:"subtitle"`
+		Categories    textList `json:"categories"`
 		Authors       textList `json:"authors"`
 		Publisher     text     `json:"publisher"`
 		PublishedDate text     `json:"publishedDate"`
@@ -40,9 +42,9 @@ const (
 	maxCoverURL    = 2000
 )
 
-// googleQueries returns the queries to try until one finds something. The first
-// one uses the documented operators, which apply to a single word. They have
-// been reported to find nothing at times, hence the second one in plain text.
+// googleQueries returns the same query twice: with the documented operators, which
+// apply to a single word, and in plain text. The operators are more precise, but at
+// times find nothing at all, not even well-known books (as in December 2026).
 func (s search) googleQueries() [2]string {
 	if s.isbn != "" {
 		return [2]string{"isbn:" + s.isbn, s.isbn}
@@ -60,17 +62,34 @@ func (s search) googleQueries() [2]string {
 	return [2]string{strings.Join(operators, " "), strings.Join(plain, " ")}
 }
 
+// searchGoogleBooks sends both queries at once, since each takes more than a
+// second. The plain one only counts if the other finds nothing.
 func (c *Client) searchGoogleBooks(ctx context.Context, s *search) ([]Candidate, []error, error) {
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	queries := s.googleQueries()
-	found, err := c.queryGoogleBooks(ctx, queries[0], s.isbn, false)
-	if err != nil || len(selectCandidates(found)) > 0 {
-		return found, nil, err
+	type answer struct {
+		found []Candidate
+		err   error
 	}
-	found, err = c.queryGoogleBooks(ctx, queries[1], s.isbn, true)
+	plain := make(chan answer, 1)
+	isbn := s.isbn
+	go func() {
+		found, err := c.queryGoogleBooks(ctx, queries[1], isbn, true)
+		plain <- answer{found, err}
+	}()
+	found, err := c.queryGoogleBooks(ctx, queries[0], isbn, false)
+	if err == nil && len(selectCandidates(found)) > 0 {
+		return found, nil, nil
+	}
+	second := <-plain
+	if second.err != nil {
+		return nil, nil, errors.Join(err, fmt.Errorf("plain text query: %w", second.err))
+	}
 	if err != nil {
-		return nil, nil, fmt.Errorf("plain text query: %w", err)
+		return second.found, []error{err}, nil
 	}
-	return found, nil, nil
+	return second.found, nil, nil
 }
 
 // queryGoogleBooks drops volumes with another ISBN than isbn, if that is set,
@@ -113,6 +132,8 @@ func (c *Client) queryGoogleBooks(ctx context.Context, q, isbn string, needISBN 
 			PublishedYear: findYear(string(info.PublishedDate)),
 			Language:      languageTag(string(info.Language)),
 			CoverImageURL: googleCover(string(info.Images.v.Thumbnail)),
+			Tags:          cleanTags(info.Categories),
+			subtitle:      string(info.Subtitle),
 		}
 		if cand.CoverImageURL == nil {
 			cand.CoverImageURL = googleCover(string(info.Images.v.SmallThumbnail))

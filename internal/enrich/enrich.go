@@ -1,6 +1,6 @@
-// Package enrich looks up book metadata for the "Fetch Info" button: Open
-// Library first, Google Books as fallback if there is an API key for it. It only
-// returns candidates and stores nothing. The JSON form of Result is EnrichResponse in
+// Package enrich looks up book metadata, for the "Fetch Info" button and for new
+// books: Google Books first if there is an API key for it, then Open Library. It
+// only returns candidates and stores nothing. The JSON form of Result is EnrichResponse in
 // api/components/schemas/books.yaml.
 package enrich
 
@@ -67,6 +67,9 @@ type Candidate struct {
 	PublishedYear *int     `json:"published_year"`
 	Language      *string  `json:"language"` // BCP 47
 	CoverImageURL *string  `json:"cover_image_url"`
+	Tags          []string `json:"tags"` // never nil
+
+	subtitle string // for Match
 }
 
 // Result has at most 10 candidates, all from the same provider, best first.
@@ -84,10 +87,11 @@ const (
 	// userAgent deliberately does not identify the project or its owner.
 	userAgent = "book-metadata-client/1.0"
 
-	// totalTimeout includes the fallback, which has at least the difference.
-	// Without fallback, Open Library has all of it.
-	totalTimeout       = 5 * time.Second
-	openLibraryTimeout = 3 * time.Second
+	// totalTimeout includes the fallback, which has at least the difference: Open
+	// Library is slower and may need several searches. Without a key for Google, it
+	// has all of it.
+	totalTimeout  = 5 * time.Second
+	googleTimeout = 3 * time.Second
 )
 
 // Client queries the providers. The zero value is ready to use. A Client is
@@ -100,10 +104,10 @@ type Client struct {
 	// is only asked if this is set. The key never appears in errors.
 	GoogleAPIKey config.Secret
 
-	total, openLibrary time.Duration // for tests
+	total, google time.Duration // for tests
 }
 
-// Search asks Open Library, and Google Books (if there is a key) if that fails,
+// Search asks Google Books (if there is a key), and Open Library if that fails,
 // takes too long or finds nothing. Finding nothing is not an error. If at least one provider
 // answered, failures are in Result.Warnings; if none did, the error is
 // ErrUnavailable. If ctx ends first, the error is that of ctx.
@@ -112,6 +116,23 @@ func (c *Client) Search(ctx context.Context, q Query) (Result, error) {
 	if !ok {
 		return Result{}, ErrNoQuery
 	}
+	return c.run(ctx, s, func(found []Candidate) []Candidate {
+		// Google mixes in unrelated books. They are kept, but not on top.
+		var matching, others []Candidate
+		for _, f := range found {
+			if s.matches(f) {
+				matching = append(matching, f)
+			} else {
+				others = append(others, f)
+			}
+		}
+		return append(matching, others...)
+	})
+}
+
+// run asks the providers until accept, which gets the candidates of one of them,
+// keeps some.
+func (c *Client) run(ctx context.Context, s search, accept func([]Candidate) []Candidate) (Result, error) {
 	parent := ctx
 	ctx, cancel := context.WithTimeout(ctx, orDefault(c.total, totalTimeout))
 	defer cancel()
@@ -122,11 +143,11 @@ func (c *Client) Search(ctx context.Context, q Query) (Result, error) {
 		// search may change the search to the one that found the candidates.
 		search func(context.Context, *search) (candidates []Candidate, warnings []error, err error)
 	}
-	providers := []provider{{OpenLibrary, 0, c.searchOpenLibrary}}
+	var providers []provider
 	if c.GoogleAPIKey != "" {
-		providers[0].timeout = orDefault(c.openLibrary, openLibraryTimeout)
-		providers = append(providers, provider{GoogleBooks, 0, c.searchGoogleBooks})
+		providers = append(providers, provider{GoogleBooks, orDefault(c.google, googleTimeout), c.searchGoogleBooks})
 	}
+	providers = append(providers, provider{OpenLibrary, 0, c.searchOpenLibrary})
 
 	res := Result{Query: s.effective(), Candidates: []Candidate{}}
 	answered := false
@@ -148,7 +169,7 @@ func (c *Client) Search(ctx context.Context, q Query) (Result, error) {
 			res.Warnings = append(res.Warnings, fmt.Errorf("%s: %w", p.source, w))
 		}
 		answered = answered || err == nil
-		if found = selectCandidates(found); len(found) > 0 {
+		if found = accept(selectCandidates(found)); len(found) > 0 {
 			res.Query, res.Candidates = used.effective(), found
 			return res, nil
 		}
@@ -173,6 +194,9 @@ type search struct{ isbn, title, author string }
 func newSearch(q Query) (search, bool) {
 	s := search{title: cleanLine(q.Title, maxTitle), author: cleanLine(q.Author, maxName)}
 	s.isbn, _ = NormalizeISBN(q.ISBN)
+	if s.isbn == "" {
+		s.isbn = titleISBN(s.title)
+	}
 	return s, s.isbn != "" || searchWords(s.title) != ""
 }
 

@@ -81,8 +81,8 @@ berkasnya hilang tidak bisa dipulihkan. Aturan bawaan R2 yang membatalkan unggah
 
 ## 2. Google Books (opsional)
 
-Fitur **Cari info buku** bertanya ke Open Library dulu, tanpa key. Google Books hanya ditanya bila Open Library gagal atau
-tidak menemukan apa-apa. Langkah ini boleh dilewati dan dikerjakan belakangan.
+**Cari info buku** dan info otomatis saat upload bertanya ke Google Books dulu. Open Library, yang tidak butuh key, hanya
+ditanya bila Google Books gagal atau tidak menemukan bukunya. Tanpa key, hanya Open Library yang dipakai. Langkah ini boleh dilewati dan dikerjakan belakangan.
 
 1. Buka [Google Cloud Console](https://console.cloud.google.com), buat project baru, misalnya `agam-bookshelf`.
 2. Di **APIs & Services** → **Library**, cari **Books API**, lalu **Enable** **[belum dicek]**.

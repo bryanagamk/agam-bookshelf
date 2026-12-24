@@ -261,6 +261,7 @@ EnrichBumiManusia:
         published_year: 1980
         language: id
         cover_image_url: https://covers.openlibrary.org/b/id/240727-L.jpg
+        tags: [Fiction, Indonesia]
       - source: google_books
         source_id: kq5xDwAAQBAJ
         title: This Earth of Mankind
@@ -271,6 +272,7 @@ EnrichBumiManusia:
         published_year: 1996
         language: en
         cover_image_url: null
+        tags: []
 
 AuthorPageAll:
   summary: All authors
