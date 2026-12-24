@@ -87,6 +87,9 @@ func NewLocalFS(o LocalFSOptions) (*LocalFS, error) {
 // Close releases the directory. Open objects stay readable.
 func (l *LocalFS) Close() error { return l.root.Close() }
 
+// Origin is the origin of the presigned URLs.
+func (l *LocalFS) Origin() string { return l.base.Scheme + "://" + l.base.Host }
+
 // Query parameters of presigned URLs.
 const (
 	paramExpires     = "expires"
