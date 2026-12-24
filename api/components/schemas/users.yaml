@@ -2,7 +2,10 @@
 
 UserRole:
   type: string
-  enum: [admin, reader]
+  enum: [admin, contributor, reader]
+  description: |
+    Each role may do everything the next one may do. A `contributor` uploads books and may edit
+    and delete **only the books they uploaded** (PRD D39).
 
 DisplayName:
   type: string
@@ -137,3 +140,90 @@ PasswordChange:
       writeOnly: true
     new_password:
       $ref: '#/Password'
+
+# ---- Invitations (PRD D38) ----
+
+InvitationToken:
+  type: string
+  description: |
+    The secret of an invitation link, which is `/invite#<token>` below `APP_BASE_URL`. It is after
+    the `#`, and in the body of requests, so that it does not end up in logs.
+
+Invitation:
+  type: object
+  required: [id, label, expires_at, created_at]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    label:
+      type: string
+      maxLength: 50
+      description: For whom it is, as a reminder for admins. May be empty; not shown to who opens the link.
+    expires_at:
+      $ref: ./common.yaml#/Timestamp
+    created_at:
+      $ref: ./common.yaml#/Timestamp
+
+InvitationList:
+  type: object
+  required: [items]
+  description: Bounded list (not paginated), newest first. Only invitations that can still be used.
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/Invitation'
+
+InvitationCreate:
+  type: object
+  additionalProperties: false
+  properties:
+    label:
+      type: string
+      maxLength: 50
+      default: ''
+
+InvitationCreated:
+  type: object
+  required: [id, label, expires_at, created_at, token]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    label:
+      type: string
+      maxLength: 50
+    expires_at:
+      $ref: ./common.yaml#/Timestamp
+    created_at:
+      $ref: ./common.yaml#/Timestamp
+    token:
+      $ref: '#/InvitationToken'
+
+InvitationCheck:
+  type: object
+  additionalProperties: false
+  required: [token]
+  properties:
+    token:
+      $ref: '#/InvitationToken'
+
+InvitationStatus:
+  type: object
+  required: [expires_at]
+  properties:
+    expires_at:
+      $ref: ./common.yaml#/Timestamp
+
+InvitationAccept:
+  type: object
+  additionalProperties: false
+  required: [token, email, password]
+  properties:
+    token:
+      $ref: '#/InvitationToken'
+    email:
+      $ref: '#/Email'
+    password:
+      $ref: '#/Password'
+    display_name:
+      $ref: '#/DisplayName'

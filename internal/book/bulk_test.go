@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 )
 
@@ -51,6 +52,31 @@ func TestDownloadPermission(t *testing.T) {
 	}
 	decode[Detail](e, e.patch(id, `{"download_allowed":false}`))
 	e.wantError(e.getFile(2, file+"?disposition=attachment"), 403, "forbidden")
+}
+
+// Contributors are readers here, even for the books that they uploaded.
+func TestContributorsMayNotAllowDownloads(t *testing.T) {
+	e := newEnv(t, nil)
+	e.exec("UPDATE users SET role = ? WHERE id = 2", auth.RoleContributor)
+	id, pdf, _ := e.addBook("Buku", false)
+	e.exec("UPDATE books SET uploaded_by = 2 WHERE id = ?", id)
+	book := fmt.Sprintf("/books/%d", id)
+	ids := fmt.Sprintf(`{"ids":[%d]}`, id)
+
+	for _, allowed := range []string{"true", "false"} {
+		e.wantError(e.sendJSON(2, "PATCH", book, `{"title":"Lain","download_allowed":`+allowed+`}`), 403, "forbidden")
+	}
+	e.wantError(e.sendJSON(2, "PATCH", "/books", strings.TrimSuffix(ids, "}")+`,"download_allowed":true}`), 403, "forbidden")
+	e.wantError(e.sendJSON(2, "POST", "/books/delete", ids), 403, "forbidden")
+	e.wantError(e.sendJSON(2, "POST", "/books/delete-impact", ids), 403, "forbidden")
+	if b := e.get(2, id); b.DownloadAllowed || b.Title != "Buku" {
+		t.Errorf("a refused request changed the book: %+v", b)
+	}
+	e.wantError(e.getFile(2, book+"/file?disposition=attachment"), 403, "forbidden")
+
+	decode[Detail](e, e.patch(id, `{"download_allowed":true}`))
+	decode[Detail](e, e.sendJSON(2, "PATCH", book, `{"title":"Lain"}`)) // leaves the permission
+	e.wantRedirect(e.getFile(2, book+"/file?disposition=attachment"), pdf, "no-store")
 }
 
 func TestUpdateMany(t *testing.T) {

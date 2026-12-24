@@ -499,6 +499,20 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Matikan MSW dan auth stub, jalankan FE melawan backend asli + MinIO. Playwright E2E: login → upload PDF → cari → baca → progres tersimpan → bookmark → highlight + note → jadikan publik → user lain melihat → export → user lain import → muncul di posisi yang sama → shelf → logout; serta alur admin (kelola user, edit metadata, moderasi anotasi). |
 | **DoD** | • Seluruh skenario E2E hijau di CI (viewport desktop & mobile).<br>• Contract test: respons asli sesuai OpenAPI.<br>• Bug blocker/critical = 0. |
 
+#### AB-044 · Link undangan
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-1 + FE-1 · **Estimasi** M · **Depends on** AB-014, AB-024, AB-029 · **Status** `Done` |
+| **Deskripsi** | Admin membuat link undangan sekali pakai (7 hari) di halaman Pengguna; yang membukanya membuat akun `reader` sendiri di `/invite` (PRD D38, `contract-change`). |
+| **DoD** | • Link terpakai, dibatalkan, atau kedaluwarsa ditolak; satu link hanya menghasilkan satu akun walau dipakai bersamaan (test).<br>• Token tidak tersimpan dan tidak muncul di log atau URL permintaan (test).<br>• Alur lengkap hijau di browser, desktop dan mobile. |
+
+#### AB-045 · Peran kontributor
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-1 + BE-2 + FE-1 · **Estimasi** M · **Depends on** AB-014, AB-016, AB-028, AB-029 · **Status** `Done` |
+| **Deskripsi** | Peran `contributor`: upload buku, serta edit dan hapus buku unggahannya sendiri (PRD D39, `contract-change`). |
+| **DoD** | • Mengelola buku orang lain ditolak server `403` di semua endpoint buku (test).<br>• Peran, sesi, dan data user lama tetap utuh setelah migrasi (test).<br>• Alur upload, edit, dan hapus hijau di browser, desktop dan mobile. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -566,6 +580,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | In Progress |
 | AB-039 | Deploy ke Railway | OPS | 3 | M | 012, 038 | To Do |
 | AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | To Do |
+| AB-044 | Link undangan | BE-1 + FE-1 | 3 | M | 014, 024, 029 | Done |
+| AB-045 | Peran kontributor | BE-1 + BE-2 + FE-1 | 3 | M | 014, 016, 028, 029 | Done |
 
 ### Beban per Track (1 agent per track)
 
@@ -751,4 +767,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-039 (dari #44) | Hashing berkas SPA saat mulai menaikkan memori idle server ±10 MB (±30 MB). Litestream ±49 MB, jadi target idle 20–60 MB perlu diukur ulang di Railway. |
 | AB-038 (dari review #42) | Menu yang dimuat belakangan: pesan "Menu gagal dimuat" masih muncul walau menunya sudah dibatalkan; tanda memuat tertinggal bila halaman digulir dan bergeser 8 px di 390 px untuk ShelfMenu dan OwnerMenu; pesannya perlu "atau muat ulang halaman ini"; abaikan `event.repeat` pada Enter; `ui/dropdown-menu` jangan diimpor langsung dari halaman (belum ada aturan lint). |
 | AB-038 (dari uji menyeluruh Wave 2) | (1) `internal/catalog/catalog.go`: permintaan yang dibatalkan browser tercatat sebagai error 500; pakai `httpx.WriteInternalError` (499, INFO). (2) `SidebarShelves.tsx`: `/api/shelves` diminta sebelum status masuk diketahui, jadi ada 401 tambahan. (3) Label tombol kembali tidak cocok bila buku atau reader dibuka dari Anotasi (tertulis "Katalog" atau "Kembali ke detail buku", padahal kembali ke Anotasi): pakai `openedFrom('/annotations')`; periksa juga tautan di halaman Unggah. |
-| Izin unduhan & halaman Koleksi (permintaan pemilik 2026-12-24, D38) | Dikerjakan di branch `feat/kelola-koleksi`, di luar tiket Wave 3. Unduhan mati untuk semua buku sampai admin mengizinkannya; `/admin/books` mengatur izin dan menghapus banyak buku sekaligus (maks. 1000 per tindakan). Bila berkas di R2 belum habis terhapus dalam 5 detik, sisanya dihapus oleh pembersihan tiap jam. |
+| Izin unduhan & halaman Koleksi (permintaan pemilik 2026-12-24, D40) | Dikerjakan di branch `feat/kelola-koleksi`, di luar tiket Wave 3. Unduhan mati untuk semua buku sampai admin mengizinkannya; `/admin/books` mengatur izin dan menghapus banyak buku sekaligus (maks. 1000 per tindakan). Bila berkas di R2 belum habis terhapus dalam 5 detik, sisanya dihapus oleh pembersihan tiap jam. |

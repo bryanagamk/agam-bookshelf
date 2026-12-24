@@ -19,9 +19,18 @@ import {
 } from '@/components/ui/sidebar'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { PasswordSuggestion } from '@/features/auth/PasswordSuggestion'
+import { canUpload } from '@/features/auth/roles'
 import { SidebarShelves } from '@/features/shelves/SidebarShelves'
 import { cn } from '@/lib/utils'
-import { adminHub, adminNav, mainNav, profileNav, type NavItem } from './nav'
+import {
+  adminHub,
+  adminNav,
+  contributorNav,
+  mainNav,
+  profileNav,
+  uploadTab,
+  type NavItem,
+} from './nav'
 import { useSidebarState } from './sidebar-state'
 import { UserAvatar, UserSummary } from './UserSummary'
 
@@ -36,7 +45,12 @@ const UserMenu = deferMenu(async () => (await import('./UserMenu')).UserMenu, {
  */
 export function AppShell() {
   const { data: user } = useCurrentUser()
-  const isAdmin = user?.role === 'admin'
+  const [manageNav, manageTab] =
+    user?.role === 'admin'
+      ? [adminNav, [adminHub]]
+      : canUpload(user)
+        ? [contributorNav, [uploadTab]]
+        : [null, []]
   const [open, setOpen] = useSidebarState()
   return (
     <SidebarProvider open={open} onOpenChange={setOpen} className="max-md:flex-col">
@@ -49,7 +63,7 @@ export function AppShell() {
           <nav aria-label="Navigasi utama">
             {/* Selagi sidebar terbuka, rak yang sedang dibuka disorot di daftarnya sendiri. */}
             <SidebarList items={mainNav.map((item) => (open && item.to === '/shelves' ? { ...item, end: true } : item))} />
-            {isAdmin && <SidebarList items={adminNav} label="Kelola" />}
+            {manageNav && <SidebarList items={manageNav} label="Kelola" />}
             <SidebarShelves />
           </nav>
         </SidebarContent>
@@ -92,7 +106,7 @@ export function AppShell() {
         </div>
       </SidebarInset>
 
-      <BottomNav items={[...mainNav, ...(isAdmin ? [adminHub] : []), profileNav]} />
+      <BottomNav items={[...mainNav, ...manageTab, profileNav]} />
     </SidebarProvider>
   )
 }

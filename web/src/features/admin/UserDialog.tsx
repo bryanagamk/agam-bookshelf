@@ -21,13 +21,17 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  lengthOf,
-  NAME_MAX,
-  PASSWORD_MAX,
+  accountProblems,
+  INCOMPLETE_EMAIL,
+  nameProblem,
   PASSWORD_MIN,
+  passwordProblem,
+  problems,
   serverFieldErrors,
+  type AccountErrors,
 } from '@/features/auth/account-fields'
 import type { User } from '@/features/auth/current-user'
+import { ROLE_NAMES } from '@/features/auth/roles'
 import { cn } from '@/lib/utils'
 import { temporaryPassword } from './temporary-password'
 import {
@@ -120,22 +124,7 @@ export default function UserDialog({
   )
 }
 
-const INCOMPLETE_EMAIL = 'Tulis email lengkap, mis. nama@contoh.com.'
-
-type Fields = Partial<Record<'email' | 'display_name' | 'role' | 'password', string>>
-
-const nameProblem = (name: string) =>
-  lengthOf(name) > NAME_MAX ? `Nama paling panjang ${NAME_MAX} karakter.` : undefined
-
-function passwordProblem(password: string): string | undefined {
-  const length = lengthOf(password)
-  if (length < PASSWORD_MIN) return `Pakai minimal ${PASSWORD_MIN} karakter.`
-  if (length > PASSWORD_MAX) return `Pakai paling banyak ${PASSWORD_MAX} karakter.`
-}
-
-/** Hanya yang bermasalah. */
-const problems = (fields: Fields): Fields =>
-  Object.fromEntries(Object.entries(fields).filter(([, problem]) => problem))
+type Fields = AccountErrors & { role?: string }
 
 interface CredentialsFormProps {
   onDone: (credentials: Credentials) => void
@@ -150,15 +139,8 @@ function CreateUserForm({ onDone, onClose }: CredentialsFormProps) {
     const email = String(data.get('email')).trim()
     const display_name = String(data.get('display_name')).trim()
     const password = String(data.get('password'))
-    const next = problems({
-      email: !email
-        ? 'Isi email pengguna.'
-        : /^\S+@\S+$/.test(email)
-          ? undefined
-          : INCOMPLETE_EMAIL,
-      display_name: nameProblem(display_name),
-      password: passwordProblem(password),
-    })
+    const next: Fields = accountProblems({ email, display_name, password })
+    if (!email) next.email = 'Isi email pengguna.'
     setErrors(next)
     if (Object.keys(next).length > 0) {
       create.reset()
@@ -168,7 +150,7 @@ function CreateUserForm({ onDone, onClose }: CredentialsFormProps) {
       {
         email,
         password,
-        role: data.get('role') === 'admin' ? 'admin' : 'reader',
+        role: data.get('role') as User['role'],
         ...(display_name && { display_name }),
       },
       {
@@ -276,8 +258,10 @@ function EditUserForm({ user, isMe, onClose }: { user: User; isMe: boolean; onCl
           update.reset()
         }}
         warning={
-          isMe && user.role === 'admin' && role === 'reader' && !isLastAdmin
-            ? 'Setelah disimpan, Anda tidak bisa lagi mengelola buku dan pengguna.'
+          isMe && user.role === 'admin' && role !== 'admin' && !isLastAdmin
+            ? role === 'reader'
+              ? 'Setelah disimpan, Anda tidak bisa lagi mengelola buku dan pengguna.'
+              : 'Setelah disimpan, Anda tidak bisa lagi mengelola pengguna dan buku orang lain.'
             : undefined
         }
       />
@@ -382,9 +366,13 @@ function TemporaryPasswordField({ error }: { error?: string }) {
   )
 }
 
-const ROLES: { value: User['role']; label: string; description: string }[] = [
-  { value: 'reader', label: 'Pembaca', description: 'Membaca, menandai, dan membuat rak.' },
-  { value: 'admin', label: 'Admin', description: 'Juga mengelola buku dan pengguna.' },
+const ROLES: { value: User['role']; description: string }[] = [
+  { value: 'reader', description: 'Membaca, menandai, dan membuat rak.' },
+  {
+    value: 'contributor',
+    description: 'Juga mengunggah buku, serta mengedit dan menghapus unggahannya sendiri.',
+  },
+  { value: 'admin', description: 'Mengelola semua buku dan pengguna.' },
 ]
 
 function RoleField({
@@ -400,7 +388,7 @@ function RoleField({
   return (
     <fieldset aria-describedby={warning && warningId}>
       <legend className="mb-1 text-sm font-medium">Peran</legend>
-      {ROLES.map(({ value, label, description }) => (
+      {ROLES.map(({ value, description }) => (
         <label key={value} className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
           <input
             type="radio"
@@ -411,7 +399,7 @@ function RoleField({
             className="mt-0.5 size-4 shrink-0 accent-primary"
           />
           <span className="text-sm">
-            <span className="font-medium">{label}</span>
+            <span className="font-medium">{ROLE_NAMES[value]}</span>
             <span className="block text-muted-foreground">{description}</span>
           </span>
         </label>

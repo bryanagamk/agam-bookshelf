@@ -140,6 +140,7 @@ function detail(item: Book, my_shelf_ids: number[] = []): BookDetail {
     file_sha256: String(item.id).padStart(64, '0'),
     my_annotation_counts: { bookmarks: marked, highlights: marked * 3, notes: marked },
     my_shelf_ids,
+    can_edit: false,
   }
 }
 
@@ -229,7 +230,7 @@ const failure = () =>
  * (60 buku, sengaja tidak rapi), `kosong`, `satu`, `banyak` (600), atau `gagal` (halaman kedua gagal
  * sampai "Coba lagi" ditekan).
  */
-export function catalogHandlers() {
+export function catalogHandlers(isAdmin: () => boolean) {
   const wanted = new URLSearchParams(location.search).get('mock_books')
   if (SCENARIOS.some((name) => name === wanted)) sessionStorage.setItem(SCENARIO_KEY, wanted!)
   const scenario = sessionStorage.getItem(SCENARIO_KEY) ?? 'biasa'
@@ -285,6 +286,7 @@ export function catalogHandlers() {
         inside.map(({ id }) => id),
       ),
       ...edits.get(item.id),
+      can_edit: isAdmin(),
     }
   }
   const findShelf = (id: unknown) => shelves.find((item) => item.id === Number(id))

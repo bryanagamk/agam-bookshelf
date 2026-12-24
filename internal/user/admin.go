@@ -83,16 +83,8 @@ func (h adminHandlers) create(w http.ResponseWriter, r *http.Request) {
 	if !httpx.DecodeJSON(w, r, maxBody, &body) {
 		return
 	}
-	email := auth.NormalizeEmail(body.Email)
 	invalid := map[string]string{}
-	if !validEmail(email) {
-		invalid["email"] = "harus berupa alamat email"
-	} else if body.DisplayName == nil {
-		name := defaultDisplayName(email)
-		body.DisplayName = &name
-	}
-	checkLength(invalid, "password", body.Password, minPassword)
-	checkDisplayName(invalid, body.DisplayName)
+	email := checkAccount(invalid, body.Email, body.Password, &body.DisplayName)
 	checkRole(invalid, body.Role)
 	if len(invalid) > 0 {
 		httpx.WriteValidationError(w, invalid)
@@ -106,26 +98,8 @@ func (h adminHandlers) create(w http.ResponseWriter, r *http.Request) {
 	hash, err := h.hash(r.Context(), body.Password)
 	var u User
 	if err == nil {
-		err = h.write(r.Context(), func(tx *sql.Tx) error {
-			// Emails of older accounts may be stored in the other form of accents.
-			var exists bool
-			if err := tx.QueryRowContext(r.Context(), "SELECT EXISTS (SELECT 1 FROM users WHERE email IN (?, ?))",
-				email, norm.NFD.String(email)).Scan(&exists); err != nil {
-				return err
-			}
-			if exists {
-				return errDuplicate
-			}
-			res, err := tx.ExecContext(r.Context(), `INSERT INTO users (email, display_name, password_hash, role, password_change_suggested)
-				VALUES (?, ?, ?, ?, 1)`, email, *body.DisplayName, hash, role)
-			if err != nil {
-				return err
-			}
-			id, err := res.LastInsertId()
-			if err != nil {
-				return err
-			}
-			u, err = get(r.Context(), tx, id)
+		err = h.write(r.Context(), func(tx *sql.Tx) (err error) {
+			u, err = insert(r.Context(), tx, newAccount{email, *body.DisplayName, hash, role, true})
 			return err
 		})
 	}
@@ -134,6 +108,50 @@ func (h adminHandlers) create(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Location", fmt.Sprintf("/api/users/%d", u.ID))
 	}
 	h.respond(w, r, err, http.StatusCreated, u)
+}
+
+// checkAccount adds what is wrong with a new account to invalid. It returns the
+// email as it is stored, and sets the display name if that was left out.
+func checkAccount(invalid map[string]string, email, password string, displayName **string) string {
+	email = auth.NormalizeEmail(email)
+	if !validEmail(email) {
+		invalid["email"] = "harus berupa alamat email"
+	} else if *displayName == nil {
+		name := defaultDisplayName(email)
+		*displayName = &name
+	}
+	checkLength(invalid, "password", password, minPassword)
+	checkDisplayName(invalid, *displayName)
+	return email
+}
+
+type newAccount struct {
+	email, displayName, hash string
+	role                     auth.Role
+	suggestChange            bool // of the password, because somebody else chose it (PRD D27)
+}
+
+// insert adds a user, or returns errDuplicate.
+func insert(ctx context.Context, tx *sql.Tx, a newAccount) (User, error) {
+	// Emails of older accounts may be stored in the other form of accents.
+	var exists bool
+	if err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users WHERE email IN (?, ?))",
+		a.email, norm.NFD.String(a.email)).Scan(&exists); err != nil {
+		return User{}, err
+	}
+	if exists {
+		return User{}, errDuplicate
+	}
+	res, err := tx.ExecContext(ctx, `INSERT INTO users (email, display_name, password_hash, role, password_change_suggested)
+		VALUES (?, ?, ?, ?, ?)`, a.email, a.displayName, a.hash, a.role, a.suggestChange)
+	if err != nil {
+		return User{}, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return User{}, err
+	}
+	return get(ctx, tx, id)
 }
 
 func (h adminHandlers) get(w http.ResponseWriter, r *http.Request) {
@@ -383,6 +401,6 @@ func pathID(r *http.Request) int64 {
 
 func checkRole(invalid map[string]string, role *auth.Role) {
 	if role != nil && !role.Valid() {
-		invalid["role"] = "harus admin atau reader"
+		invalid["role"] = "harus admin, contributor, atau reader"
 	}
 }

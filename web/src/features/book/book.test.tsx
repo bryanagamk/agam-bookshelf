@@ -62,6 +62,7 @@ function open(path = '/books/1', role: User['role'] = 'reader') {
   const client = createQueryClient()
   client.setDefaultOptions({ queries: { retry: false } })
   client.setQueryData(currentUserQuery.queryKey, { id: 2, role } as User)
+  book.can_edit = role === 'admin'
   const router = createMemoryRouter(
     [
       { path: '/', element: <h1>Katalog</h1> },
@@ -320,6 +321,18 @@ describe('admin', () => {
     await says(/Unduhan diizinkan/)
     expect(sent).toEqual([{ ids: [1], download_allowed: true }])
     expect((await allow()).getAttribute('aria-checked')).toBe('true')
+  })
+
+  it('offers them to the contributor who uploaded the book', async () => {
+    const { client } = open('/books/1', 'contributor')
+    await title()
+    expect(screen.queryByRole('button', { name: 'Kelola buku' })).toBeNull()
+    book.can_edit = true
+    await act(() => client.invalidateQueries())
+    await userEvent.click(await screen.findByRole('button', { name: 'Kelola buku' }))
+    expect(await screen.findByRole('menuitem', { name: 'Edit buku' })).toBeTruthy()
+    // Izin unduhan hanya diatur admin.
+    expect(screen.queryByRole('menuitemcheckbox')).toBeNull()
   })
 
   it('asks for the title when annotations are lost, then returns to the same catalog', async () => {

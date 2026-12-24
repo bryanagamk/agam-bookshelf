@@ -66,7 +66,7 @@ Book:
     download_allowed:
       type: boolean
       description: |
-        Whether readers may download the PDF (PRD D38); `false` until an admin allows it. Admins
+        Whether readers and contributors may download the PDF (PRD D40); `false` until an admin allows it. Admins
         always may, whatever this says.
     cover_url:
       type:
@@ -100,6 +100,7 @@ BookDetail:
         - file_sha256
         - my_annotation_counts
         - my_shelf_ids
+        - can_edit
       properties:
         description:
           type: string
@@ -120,6 +121,11 @@ BookDetail:
           description: Ids of the current user's own shelves that contain this book.
           items:
             $ref: ./common.yaml#/Id
+        can_edit:
+          type: boolean
+          description: |
+            Whether the current user may edit and delete the book: admins every book, contributors
+            those they uploaded.
 
 AnnotationCounts:
   type: object
@@ -162,7 +168,7 @@ BookUpdate:
   additionalProperties: false
   minProperties: 1
   description: |
-    Partial metadata update (admin). Omitted fields are unchanged. `authors` and `tags`
+    Partial metadata update (`can_edit`). Omitted fields are unchanged. `authors` and `tags`
     **replace** the whole list (names are upserted; orphan relations removed). Send
     `series: null` (or `""`) to remove the book from its series; this also clears `series_index`.
     The server re-syncs `authors_text`, `tags_text` and `books_fts` in the same transaction.
@@ -220,6 +226,7 @@ BookUpdate:
       pattern: '^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$'
     download_allowed:
       type: boolean
+      description: Only for admins; `403 forbidden` for contributors, also for their own uploads.
 
 BookIds:
   type: array

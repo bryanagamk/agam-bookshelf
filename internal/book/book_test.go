@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
@@ -75,7 +76,11 @@ func newEnvWith(t *testing.T, client *enrich.Client, database *db.DB) *env {
 	catalog.Register(r, deps)
 	e.h = r
 	for id := 1; id <= 3; id++ {
-		e.exec("INSERT OR IGNORE INTO users (id, email, password_hash) VALUES (?, ?, '')", id, fmt.Sprintf("u%d@example.com", id))
+		role := auth.RoleReader
+		if id == 1 {
+			role = auth.RoleAdmin
+		}
+		e.exec("INSERT OR IGNORE INTO users (id, email, password_hash, role) VALUES (?, ?, '', ?)", id, fmt.Sprintf("u%d@example.com", id), role)
 	}
 	t.Cleanup(func() { dbtest.CheckFTS(t, e.db) }) // runs before the database is closed
 	return e
@@ -169,9 +174,13 @@ func (e *env) do(userID int64, method, target, contentType, body string) *httpte
 func (e *env) serve(userID int64, r *http.Request) *httptest.ResponseRecorder {
 	e.Helper()
 	if userID != 0 {
-		role := auth.RoleReader
-		if userID == 1 {
-			role = auth.RoleAdmin
+		var role auth.Role
+		err := e.db.Read().QueryRowContext(context.Background(), "SELECT role FROM users WHERE id = ?", userID).Scan(&role)
+		if errors.Is(err, sql.ErrNoRows) { // deleted after the request was authenticated
+			role, err = auth.RoleAdmin, nil
+		}
+		if err != nil {
+			e.Fatal(err)
 		}
 		r = r.WithContext(auth.WithUser(r.Context(), auth.User{ID: userID, Role: role}))
 	}
@@ -319,7 +328,7 @@ func TestDetail(t *testing.T) {
 		names = append(names, name)
 	}
 	slices.Sort(names)
-	want := strings.Fields(`authors cover_url created_at description download_allowed file_sha256 file_size_bytes id isbn language my_annotation_counts my_shelf_ids
+	want := strings.Fields(`authors can_edit cover_url created_at description download_allowed file_sha256 file_size_bytes id isbn language my_annotation_counts my_shelf_ids
 		page_count progress published_year publisher series series_index tags title updated_at`)
 	if !slices.Equal(names, want) {
 		t.Errorf("fields %v, want %v", names, want)

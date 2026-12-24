@@ -803,6 +803,383 @@ export const mockOperations: MockOperation[] = [
     ]
   },
   {
+    "operationId": "checkInvitation",
+    "method": "post",
+    "path": "/api/invitations/check",
+    "mswPath": "*/api/invitations/check",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "expires_at": "2026-12-29T10:00:00Z"
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "acceptInvitation",
+    "method": "post",
+    "path": "/api/invitations/accept",
+    "mswPath": "*/api/invitations/accept",
+    "defaultStatus": 201,
+    "responses": [
+      {
+        "status": 201,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "user": {
+              "id": 4,
+              "email": "dewi@example.com",
+              "display_name": "Dewi",
+              "role": "reader",
+              "password_change_suggested": false,
+              "created_at": "2026-12-22T10:00:00Z"
+            }
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari."
+            }
+          }
+        }
+      },
+      {
+        "status": 409,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "duplicateEmail": {
+            "error": {
+              "code": "duplicate",
+              "message": "Email sudah terdaftar.",
+              "details": {
+                "field": "email"
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 503,
+        "contentType": "application/json",
+        "headers": {
+          "Retry-After": "5"
+        },
+        "examples": {
+          "default": {
+            "error": {
+              "code": "server_busy",
+              "message": "Server sedang sibuk. Coba lagi sebentar lagi.",
+              "details": {
+                "retry_after_seconds": 5
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "getBooksDeleteImpact",
+    "method": "post",
+    "path": "/api/books/delete-impact",
+    "mswPath": "*/api/books/delete-impact",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "twoBooks": {
+            "book_count": 2,
+            "annotation_count": 9,
+            "affected_user_count": 2,
+            "shelf_count": 1
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
     "operationId": "getUser",
     "method": "get",
     "path": "/api/users/{userId}",
@@ -1218,6 +1595,239 @@ export const mockOperations: MockOperation[] = [
               "details": {
                 "retry_after_seconds": 5
               }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "listInvitations",
+    "method": "get",
+    "path": "/api/invitations",
+    "mswPath": "*/api/invitations",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "items": [
+              {
+                "id": 5,
+                "label": "Dewi, klub buku",
+                "expires_at": "2026-12-29T10:00:00Z",
+                "created_at": "2026-12-22T10:00:00Z"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "createInvitation",
+    "method": "post",
+    "path": "/api/invitations",
+    "mswPath": "*/api/invitations",
+    "defaultStatus": 201,
+    "responses": [
+      {
+        "status": 201,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "id": 5,
+            "label": "Dewi, klub buku",
+            "expires_at": "2026-12-29T10:00:00Z",
+            "created_at": "2026-12-22T10:00:00Z",
+            "token": "K7Q2MXW4ZB9TR3HVN6PDJY5FCA"
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "withdrawInvitation",
+    "method": "delete",
+    "path": "/api/invitations/{invitationId}",
+    "mswPath": "*/api/invitations/:invitationId",
+    "defaultStatus": 204,
+    "responses": [
+      {
+        "status": 204,
+        "contentType": null,
+        "headers": {},
+        "examples": {}
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Data tidak ditemukan."
             }
           }
         }
@@ -1711,120 +2321,6 @@ export const mockOperations: MockOperation[] = [
     ]
   },
   {
-    "operationId": "getBooksDeleteImpact",
-    "method": "post",
-    "path": "/api/books/delete-impact",
-    "mswPath": "*/api/books/delete-impact",
-    "defaultStatus": 200,
-    "responses": [
-      {
-        "status": 200,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "twoBooks": {
-            "book_count": 2,
-            "annotation_count": 9,
-            "affected_user_count": 2,
-            "shelf_count": 1
-          }
-        }
-      },
-      {
-        "status": 400,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "bad_request",
-              "message": "Permintaan tidak valid."
-            }
-          }
-        }
-      },
-      {
-        "status": 401,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "unauthorized",
-              "message": "Silakan login terlebih dahulu."
-            }
-          }
-        }
-      },
-      {
-        "status": 403,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "forbidden": {
-            "error": {
-              "code": "forbidden",
-              "message": "Anda tidak memiliki akses untuk tindakan ini."
-            }
-          },
-          "origin_mismatch": {
-            "error": {
-              "code": "origin_mismatch",
-              "message": "Origin permintaan tidak diizinkan."
-            }
-          }
-        }
-      },
-      {
-        "status": 413,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "payload_too_large",
-              "message": "Data yang dikirim terlalu besar.",
-              "details": {
-                "max_bytes": 16384
-              }
-            }
-          }
-        }
-      },
-      {
-        "status": 415,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "unsupported_media_type",
-              "message": "Tipe konten tidak didukung."
-            }
-          }
-        }
-      },
-      {
-        "status": 422,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "validation_failed",
-              "message": "Beberapa field tidak valid.",
-              "details": {
-                "fields": {
-                  "page": "harus antara 1 dan 432"
-                }
-              }
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
     "operationId": "listContinueReading",
     "method": "get",
     "path": "/api/books/continue-reading",
@@ -1967,7 +2463,8 @@ export const mockOperations: MockOperation[] = [
             },
             "my_shelf_ids": [
               1
-            ]
+            ],
+            "can_edit": true
           }
         }
       },
@@ -2042,7 +2539,8 @@ export const mockOperations: MockOperation[] = [
               "highlights": 0,
               "notes": 0
             },
-            "my_shelf_ids": []
+            "my_shelf_ids": [],
+            "can_edit": true
           }
         }
       },
@@ -2381,7 +2879,8 @@ export const mockOperations: MockOperation[] = [
               "highlights": 0,
               "notes": 0
             },
-            "my_shelf_ids": []
+            "my_shelf_ids": [],
+            "can_edit": true
           }
         }
       },

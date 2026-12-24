@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Ellipsis, UserPlus } from 'lucide-react'
+import { Ellipsis, Link as LinkIcon, UserPlus } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '@/api/errors'
 import { deferMenu } from '@/components/deferred'
@@ -10,26 +10,32 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser, type User } from '@/features/auth/current-user'
+import { ROLE_NAMES } from '@/features/auth/roles'
 import { initials } from '@/lib/initials'
 import { cn } from '@/lib/utils'
+import { formatDate } from './format-date'
+import { InvitationList } from './InvitationList'
 import type { UserAction, UserTask } from './UserDialog'
 import { usersQuery } from './user-queries'
 
 /** Tidak dibutuhkan untuk tampilan pertama, jadi dimuat setelahnya. */
 const loadDialog = () => import('./UserDialog')
 const UserDialog = lazy(loadDialog)
+const loadInvite = () => import('./InviteDialog')
+const InviteDialog = lazy(loadInvite)
 
 const UserActions = deferMenu(async () => (await import('./UserActions')).UserActions, {
   className: 'w-52',
   align: 'end',
 })
 
-const date = new Intl.DateTimeFormat('id', { day: 'numeric', month: 'short', year: 'numeric' })
 const HIGHLIGHT_MS = 2500
 
-/** Anda, admin lain, lalu yang lain; masing-masing menurut nama. */
+const ROLE_ORDER: Record<User['role'], number> = { admin: 1, contributor: 2, reader: 3 }
+
+/** Anda, admin lain, kontributor, lalu pembaca; masing-masing menurut nama. */
 const inOrder = (users: User[], myId?: number) => {
-  const rank = (user: User) => (user.id === myId ? 0 : user.role === 'admin' ? 1 : 2)
+  const rank = (user: User) => (user.id === myId ? 0 : ROLE_ORDER[user.role])
   return users.toSorted(
     (a, b) => rank(a) - rank(b) || a.display_name.localeCompare(b.display_name, 'id'),
   )
@@ -40,10 +46,12 @@ export function Component() {
   // Isinya dipertahankan selama animasi menutup.
   const [task, setTask] = useState<{ number: number; value: UserTask } | null>(null)
   const [open, setOpen] = useState(false)
+  const [invite, setInvite] = useState({ number: 0, open: false })
   const [shown, setShown] = useState<number | null>(null)
   useEffect(() => {
     // Gagal di sini tidak apa-apa: dicoba lagi saat dibuka.
     loadDialog().catch(() => {})
+    loadInvite().catch(() => {})
   }, [])
   useEffect(() => {
     if (shown === null) return
@@ -60,13 +68,36 @@ export function Component() {
       <PageHeader
         title="Pengguna"
         actions={
-          <Button className="rounded-full" onClick={() => start({ type: 'create' })}>
-            <UserPlus aria-hidden />
-            Tambah pengguna
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() => start({ type: 'create' })}
+            >
+              <UserPlus aria-hidden />
+              Tambah pengguna
+            </Button>
+            <Button
+              className="rounded-full"
+              onClick={() => setInvite(({ number }) => ({ number: number + 1, open: true }))}
+            >
+              <LinkIcon aria-hidden />
+              Undang
+            </Button>
+          </>
         }
       />
+      <InvitationList />
       <UserList myId={me?.id} shown={shown} onAction={(type, user) => start({ type, user })} />
+      {invite.number > 0 && (
+        <Suspense>
+          <InviteDialog
+            key={invite.number}
+            open={invite.open}
+            onOpenChange={(next) => setInvite((old) => ({ ...old, open: next }))}
+          />
+        </Suspense>
+      )}
       {task && (
         <Suspense>
           <UserDialog
@@ -174,7 +205,7 @@ function UserRow({
             {user.display_name}
           </span>
           {isMe && <span className="shrink-0 text-muted-foreground">Anda</span>}
-          {user.role === 'admin' && <Badge variant="secondary">Admin</Badge>}
+          {user.role !== 'reader' && <Badge variant="secondary">{ROLE_NAMES[user.role]}</Badge>}
         </p>
         <p className="text-muted-foreground md:flex md:gap-2">
           <span className="block truncate" title={user.email}>
@@ -188,7 +219,7 @@ function UserRow({
         </p>
       </div>
       <p className="shrink-0 text-sm text-muted-foreground max-md:hidden">
-        Bergabung {date.format(new Date(user.created_at))}
+        Bergabung {formatDate(user.created_at)}
       </p>
       <UserActions user={user} isMe={isMe} onAction={onAction}>
         <Button

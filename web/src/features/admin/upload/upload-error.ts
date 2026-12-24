@@ -27,7 +27,7 @@ export const disconnectedError = () =>
 /** Penyimpanan menjawab, jadi koneksinya baik-baik saja. */
 export const storageError = (status: number) =>
   new UploadError(`Penyimpanan di server menolak berkas ini (kode ${status}). Coba lagi nanti.`, 'storage')
-export const NOT_ADMIN = 'Tidak diunggah: akun Anda bukan admin lagi.'
-export const notAdminError = () => new UploadError(NOT_ADMIN, 'permanent')
+export const NOT_ALLOWED = 'Tidak diunggah: akun Anda tidak lagi boleh mengunggah.'
+export const notAllowedError = () => new UploadError(NOT_ALLOWED, 'permanent')
 export const tooLargeError = (maxBytes: number) =>
   new UploadError(`Terlalu besar. Batasnya ${Math.floor(maxBytes / 1024 ** 2)} MB.`, 'permanent')

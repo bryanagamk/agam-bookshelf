@@ -49,9 +49,10 @@ export async function startMocks(): Promise<void> {
   const isLastAdmin = (user: User) =>
     user.role === 'admin' && members.filter(({ role }) => role === 'admin').length === 1
 
+  let invitations: { id: number; label: string; expires_at: string; created_at: string }[] = []
   let failures = 0
   worker.use(
-    ...catalogHandlers(),
+    ...catalogHandlers(() => currentUser()?.role === 'admin'),
     http.get('*/api/users', () =>
       HttpResponse.json({ items: [...members].sort((a, b) => a.id - b.id), next_cursor: null }),
     ),
@@ -74,7 +75,7 @@ export async function startMocks(): Promise<void> {
       const user = member(params.userId)
       if (!user) return error('updateUser', 404)
       const change = (await request.json()) as Partial<User>
-      if (change.role === 'reader' && isLastAdmin(user)) return error('updateUser', 409)
+      if (change.role && change.role !== 'admin' && isLastAdmin(user)) return error('updateUser', 409)
       Object.assign(user, change)
       if (user.id === currentUser()?.id) setUser(user)
       return HttpResponse.json(user)
@@ -91,6 +92,28 @@ export async function startMocks(): Promise<void> {
       if (isLastAdmin(user)) return error('deleteUser', 409)
       members = members.filter((other) => other !== user)
       return new HttpResponse(null, { status: 204 })
+    }),
+    http.get('*/api/invitations', () => HttpResponse.json({ items: invitations })),
+    http.post('*/api/invitations', async ({ request }) => {
+      const { label = '' } = (await request.json()) as { label?: string }
+      const now = Date.now()
+      const invitation = {
+        id: now,
+        label,
+        created_at: new Date(now).toISOString(),
+        expires_at: new Date(now + 7 * 86_400_000).toISOString(),
+      }
+      invitations = [invitation, ...invitations]
+      return HttpResponse.json({ ...invitation, token: `CONTOH${now}` }, { status: 201 })
+    }),
+    http.delete('*/api/invitations/:id', ({ params }) => {
+      invitations = invitations.filter(({ id }) => id !== Number(params.id))
+      return new HttpResponse(null, { status: 204 })
+    }),
+    http.post('*/api/invitations/accept', () => {
+      const answer = example('acceptInvitation', 201) as unknown as { user: User }
+      setUser(answer.user)
+      return HttpResponse.json(answer, { status: 201 })
     }),
     http.get('*/api/auth/me', () => {
       const user = currentUser()

@@ -24,13 +24,20 @@ export const mainNav: NavItem[] = [
   { to: '/annotations', label: 'Anotasi', icon: Highlighter },
 ]
 
-export const adminNav: (NavItem & { description: string })[] = [
-  {
-    to: '/admin/upload',
-    label: 'Unggah buku',
-    icon: Upload,
-    description: 'Tambahkan PDF ke perpustakaan.',
-  },
+type AdminNavItem = NavItem & { description: string }
+
+const uploadNav: AdminNavItem = {
+  to: '/admin/upload',
+  label: 'Unggah buku',
+  icon: Upload,
+  description: 'Tambahkan PDF ke perpustakaan.',
+}
+
+/** Kontributor hanya punya satu menu tambahan. */
+export const contributorNav: NavItem[] = [uploadNav]
+
+export const adminNav: AdminNavItem[] = [
+  uploadNav,
   {
     to: '/admin/books',
     label: 'Koleksi',
@@ -47,5 +54,8 @@ export const adminNav: (NavItem & { description: string })[] = [
 
 /** Bottom-nav hanya muat ±5 item, jadi menu admin diringkas menjadi satu. */
 export const adminHub: NavItem = { to: '/admin', label: 'Kelola', icon: Settings2 }
+
+/** Di bottom-nav kontributor, menu itu langsung menggantikan Kelola. */
+export const uploadTab: NavItem = { ...uploadNav, label: 'Unggah' }
 
 export const profileNav: NavItem = { to: '/profile', label: 'Profil', icon: UserRound }

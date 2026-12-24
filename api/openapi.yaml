@@ -16,7 +16,8 @@ info:
     * Unbounded collections use cursor pagination: `?cursor=&limit=` (default 24, max 100)
       and respond with `{"items": [...], "next_cursor": "…" | null}`.
     * Authentication is an opaque session cookie `ab_session` (7-day sliding). Admin-only
-      operations carry `x-required-role: admin` and document `403 forbidden`.
+      operations carry `x-required-role: admin`, those that contributors may use too
+      `x-required-role: contributor`; both document `403 forbidden`.
     * Rate-limited operations carry `x-rate-limit` and document `429 rate_limited` with `Retry-After`.
     * State-changing requests from a browser must come from `APP_BASE_URL`: any other `Origin`,
       or none together with `Sec-Fetch-Site`, is refused with `403 origin_mismatch`.
@@ -71,6 +72,15 @@ paths:
     $ref: ./paths/users.yaml#/user
   /api/users/{userId}/reset-password:
     $ref: ./paths/users.yaml#/user-reset-password
+
+  /api/invitations:
+    $ref: ./paths/invitations.yaml#/invitations
+  /api/invitations/{invitationId}:
+    $ref: ./paths/invitations.yaml#/invitation
+  /api/invitations/check:
+    $ref: ./paths/invitations.yaml#/invitation-check
+  /api/invitations/accept:
+    $ref: ./paths/invitations.yaml#/invitation-accept
 
   # ---- Books & catalog (paths/books.yaml) ----
   /api/books:

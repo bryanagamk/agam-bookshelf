@@ -11,7 +11,7 @@
 ## 1. Ringkasan Eksekutif
 * **Nama Produk (Working Title):** Agam Bookshelf
 * **Tujuan:** Membangun perpustakaan **PDF** pribadi dalam bentuk **1 aplikasi (single container)** yang sangat ringan, responsif di *desktop* dan *mobile*, mendukung sinkronisasi posisi baca, **bookmark, highlight, dan notes**, serta aman di-*deploy* di Railway dengan biaya serendah mungkin.
-* **Target pengguna:** teman atau komunitas, **10–30 orang** di tahun pertama. Akun dibuat oleh admin; tidak ada pendaftaran mandiri.
+* **Target pengguna:** teman atau komunitas, **10–30 orang** di tahun pertama. Akun dibuat oleh admin, atau oleh penggunanya sendiri lewat link undangan dari admin; tidak ada pendaftaran terbuka.
 * **Out of Scope:**
   * Format selain PDF (`.epub`, `.cbz`, `.mobi`, dll.).
   * Email delivery / *Send to Kindle*.
@@ -47,8 +47,10 @@
 * **Masa berlaku session:** **7 hari *sliding*** — diperpanjang otomatis setiap kali dipakai; logout otomatis setelah 7 hari tidak aktif. Ganti/reset password mencabut semua session lain.
 * **Role-Based Access:**
   * `admin`: upload, edit metadata, hapus buku, kelola user, **hapus anotasi publik milik siapa pun**.
-  * `reader`: lihat katalog, unduh PDF yang diizinkan admin (D38), baca di *web reader*, kelola rak, progres baca, bookmark, highlight, dan notes miliknya.
+  * `contributor`: semua hak `reader`, ditambah upload buku serta edit dan hapus **buku yang ia upload sendiri** (D39). Ditunjuk oleh admin.
+  * `reader`: lihat katalog, unduh PDF yang diizinkan admin (D40), baca di *web reader*, kelola rak, progres baca, bookmark, highlight, dan notes miliknya.
 * **Bootstrap Admin:** Akun admin pertama dibuat otomatis saat startup jika tabel `users` kosong (dari `ADMIN_EMAIL` & `ADMIN_PASSWORD`).
+* **Link undangan:** Admin membuat link sekali pakai yang berlaku **7 hari**. Yang membukanya mengisi email, nama, dan kata sandinya sendiri, lalu langsung masuk sebagai `reader`. Undangan yang belum dipakai bisa dibatalkan.
 * **Rate limit login:** 5× gagal per IP → dikunci **15 menit** (HTTP 429).
 * **Pengingat ganti password:** user yang password-nya dibuat atau di-reset admin melihat saran untuk menggantinya. Saran bisa dilewati dan hilang setelah password diganti.
 * **Display name:** nama yang tampil di anotasi publik. Default diambil dari bagian depan email; bisa diubah oleh **user sendiri** (halaman profil) maupun **admin**.
@@ -66,7 +68,7 @@
 * **Hapus Buku:** Dialog konfirmasi menampilkan **dampak penghapusan** (jumlah anotasi dan jumlah user terdampak, jumlah shelf yang memuat buku). Setelah dikonfirmasi, buku, file R2, cover, progres, dan seluruh anotasi semua user terhapus permanen.
 * **Fetch Info:** Tombol di form edit yang memanggil **Google Books** (utama, bila API key diisi) / **Open Library** (*fallback*) berdasarkan ISBN atau judul+penulis. Hasil ditampilkan sebagai kandidat; user memilih field yang diterapkan, termasuk saran tag.
 * **Info otomatis saat upload:** Buku baru langsung memakai info dari sumber yang sama (Google Books dulu, Open Library hanya bila tidak ada di Google), bila ISBN-nya sama atau judul dan penulisnya cocok. Bila tidak ditemukan, metadata PDF dibiarkan apa adanya. Paper dengan DOI (di nama file, metadata, atau halaman pertama) lebih dulu dicari di **Crossref**; nama jurnalnya menjadi tag.
-* **Download:** User dapat mengunduh file PDF asli bila admin mengizinkannya untuk buku itu (D38).
+* **Download:** User dapat mengunduh file PDF asli bila admin mengizinkannya untuk buku itu (D40).
 * **Kelola koleksi (admin):** Tabel semua buku di `/admin/books` dengan pencarian, filter, dan pilihan banyak baris: izinkan atau matikan unduhan, dan hapus buku, sekaligus.
 
 ### C. Web Reader & Sinkronisasi Progres
@@ -135,7 +137,7 @@ CREATE TABLE users (
   email TEXT UNIQUE NOT NULL,
   display_name TEXT NOT NULL DEFAULT '',
   password_hash TEXT NOT NULL,             -- argon2id
-  role TEXT NOT NULL DEFAULT 'reader' CHECK (role IN ('admin','reader')),
+  role TEXT NOT NULL DEFAULT 'reader' CHECK (role IN ('admin','contributor','reader')),
   password_change_suggested INTEGER NOT NULL DEFAULT 0, -- saran ganti password (D27)
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -145,6 +147,16 @@ CREATE TABLE sessions (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at DATETIME NOT NULL,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Link undangan (D38); baris dihapus setelah dipakai, dibatalkan, atau kedaluwarsa
+CREATE TABLE invitations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash TEXT UNIQUE NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- PDF-only: 1 buku = 1 file, sehingga tabel book_files dihapus
@@ -165,6 +177,7 @@ CREATE TABLE books (
   cover_key TEXT DEFAULT '',               -- key cover di R2
   authors_text TEXT DEFAULT '',            -- denormalisasi untuk FTS (dikelola service layer)
   tags_text TEXT DEFAULT '',               -- denormalisasi untuk FTS (dikelola service layer)
+  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL, -- D39; NULL = hanya admin yang mengelola
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -400,10 +413,10 @@ Aturan:
 | D23 | Session | 7 hari *sliding*. |
 | D24 | Angka batas | `finished` ≥ 99%; note ≤ 10.000 karakter; import ≤ 5 MB (semula 1 MB, lihat D31); login lock 5×/15 menit; upload & import 30 req/menit/user; objek yatim dibersihkan setelah 24 jam. |
 | D25 | Infrastruktur | GitHub + Actions; domain `book.agamtech.id`; library PDF Go: `pdfcpu` (pure Go). |
-| D26 | Target pengguna | Teman/komunitas, 10–30 orang di tahun pertama; akun hanya dibuat admin. |
+| D26 | Target pengguna | Teman/komunitas, 10–30 orang di tahun pertama; akun dibuat admin atau lewat link undangan (D38). |
 | D27 | Password awal | Saran mengganti password setelah akun dibuat atau di-reset admin; bisa dilewati, tidak wajib. |
 | D28 | Fetch Info | Google Books utama, Open Library cadangan (diubah pemilik 2026-12-24); batas waktu 5 detik total. API key Google Books disediakan pemilik lewat `GOOGLE_BOOKS_API_KEY`; bila kosong, hanya Open Library yang dipakai. |
-| D29 | Unduh PDF | ~~Semua user yang login boleh mengunduh PDF asli.~~ Diganti D38. |
+| D29 | Unduh PDF | ~~Semua user yang login boleh mengunduh PDF asli.~~ Diganti D40. |
 | D30 | Seleksi & warna highlight | Seleksi bawaan browser, dibulatkan ke kata utuh; menu di bawah layar; satu tombol Tandai dengan warna terakhir, warna bisa diganti sesudahnya. |
 | D31 | Batas import | 5 MB per file (±13.000 highlight), diproses satu per satu. |
 | D32 | Anotasi publik | Layer publik awalnya mati; pilihan user diingat. |
@@ -412,4 +425,6 @@ Aturan:
 | D35 | Salah kata sandi lama | Setelah 5 kali salah, ganti kata sandi terkunci 15 menit untuk akun itu; user tetap login. |
 | D36 | Retensi backup | Backup database disimpan 7 hari. |
 | D37 | OPDS | Dibatalkan 2026-12-24 (keputusan pemilik): membaca lewat browser dan mengunduh PDF sudah cukup. |
-| D38 | Izin unduhan | Keputusan pemilik 2026-12-24: mengunduh PDF mati untuk semua buku, termasuk yang sudah ada, sampai admin mengizinkannya per buku. Admin selalu boleh. Ini bukan proteksi salinan: web reader tetap membutuhkan berkasnya. |
+| D38 | Link undangan | Sekali pakai, berlaku 7 hari, selalu berperan `reader` (keputusan pemilik 2026-12-24). Hanya hash token yang disimpan. Undangan milik admin yang dihapus atau diturunkan perannya tidak berlaku lagi. |
+| D39 | Peran kontributor | Upload tidak dibuka untuk semua `reader`; admin menunjuk `contributor`, yang hanya mengelola buku unggahannya sendiri (keputusan pemilik 2026-12-24). Buku lama dan buku milik user yang dihapus hanya dikelola admin. |
+| D40 | Izin unduhan | Keputusan pemilik 2026-12-24: mengunduh PDF mati untuk semua buku, termasuk yang sudah ada, sampai admin mengizinkannya per buku. Hanya admin yang mengaturnya dan selalu boleh mengunduh; `contributor` mengikuti aturan `reader`, juga untuk buku unggahannya sendiri. Ini bukan proteksi salinan: web reader tetap membutuhkan berkasnya. |

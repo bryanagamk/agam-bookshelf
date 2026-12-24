@@ -66,6 +66,8 @@ func (a *api) fillHashQueue() {
 func TestServerBusy(t *testing.T) {
 	a := newAPIWith(t, dbtest.NewFile(t))
 	admin, reader := a.admin(), a.login("siti@example.com", password)
+	invited := a.invite(admin, "")
+	a.log.Reset()
 	a.fillHashQueue()
 	hashes := a.count("SELECT count(DISTINCT password_hash) FROM users")
 	for _, req := range []struct {
@@ -77,6 +79,7 @@ func TestServerBusy(t *testing.T) {
 		{"PATCH", "/api/auth/me/password", `{"current_password":"wrong","new_password":"lebih-rahasia-456"}`, reader},
 		{"POST", "/api/users", credentials("dewi@example.com", "sementara-dewi-789"), admin},
 		{"POST", "/api/users/2/reset-password", `{"new_password":"reset-siti-2026"}`, admin},
+		{"POST", "/api/invitations/accept", acceptBody(invited.Token, "dewi@example.com"), nil},
 	} {
 		rec := a.request(req.method, req.path, req.body, req.cookie)
 		wantJSON(t, rec, 503, `{"error":{"code":"server_busy","message":"Server sedang sibuk. Coba lagi sebentar lagi.",
@@ -87,6 +90,9 @@ func TestServerBusy(t *testing.T) {
 	}
 	if a.count("SELECT count(*) FROM users") != 3 || a.count("SELECT count(DISTINCT password_hash) FROM users") != hashes {
 		t.Error("a refused request changed a user")
+	}
+	if a.check(invited.Token) != 200 {
+		t.Error("the invitation is used up")
 	}
 	if rec := a.do("GET", "me", "", reader); rec.Code != 200 {
 		t.Errorf("the reader is logged out: %d", rec.Code)

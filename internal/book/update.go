@@ -14,6 +14,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/audit"
+	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 	"github.com/bryanagamk/agam-bookshelf/internal/textline"
@@ -142,6 +143,10 @@ func (h *handlers) update(w http.ResponseWriter, r *http.Request) {
 	if u.empty() {
 		httpx.WriteErrorDetails(w, http.StatusUnprocessableEntity, "validation_failed", "Tidak ada field yang diubah.",
 			map[string]any{"fields": map[string]string{}})
+		return
+	}
+	if user, _ := auth.CurrentUser(r.Context()); u.DownloadAllowed != nil && !user.IsAdmin() {
+		httpx.WriteError(w, http.StatusForbidden, "forbidden", "Hanya admin yang bisa mengatur izin unduhan.")
 		return
 	}
 	var b Detail

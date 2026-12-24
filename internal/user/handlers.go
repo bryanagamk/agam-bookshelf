@@ -33,6 +33,7 @@ func Register(r chi.Router, d *app.Deps) {
 		r.Patch("/auth/me/password", h.changePassword)
 	})
 	registerAdmin(r, d)
+	registerInvitations(r, d)
 }
 
 func (h handlers) login(w http.ResponseWriter, r *http.Request) {

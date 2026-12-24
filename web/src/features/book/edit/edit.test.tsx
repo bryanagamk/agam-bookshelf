@@ -38,6 +38,7 @@ const BOOK: BookDetail = {
   file_sha256: '0'.repeat(64),
   my_annotation_counts: { bookmarks: 0, highlights: 0, notes: 0 },
   my_shelf_ids: [],
+  can_edit: true,
 }
 /** Hampir tanpa metadata, seperti banyak PDF hasil pindai. */
 const BARE = { ...BOOK, authors: [], tags: [], series: null, series_index: null, publisher: '' }
@@ -114,7 +115,7 @@ function LogoutButton() {
   return <button onClick={() => logout.mutate()}>Keluar</button>
 }
 
-async function open(client = createQueryClient()) {
+async function open(client = createQueryClient(), hasForm = true) {
   client.setDefaultOptions({ queries: { retry: false } })
   const router = createMemoryRouter(
     [
@@ -137,7 +138,7 @@ async function open(client = createQueryClient()) {
       <RouterProvider router={router} />
     </QueryClientProvider>,
   )
-  await screen.findByLabelText('Judul')
+  if (hasForm) await screen.findByLabelText('Judul')
   return router
 }
 const click = async (role: string, name: string | RegExp) =>
@@ -199,6 +200,13 @@ it('shrinks covers to what the server accepts', () => {
 })
 
 describe('the form', () => {
+  it('is refused for a book of somebody else', async () => {
+    book = { ...BOOK, can_edit: false }
+    await open(undefined, false)
+    expect(await screen.findByRole('heading', { name: 'Buku ini bukan unggahan Anda' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Simpan' })).toBeNull()
+  })
+
   it('saves the changes and goes back', async () => {
     const router = await open()
     await type('Judul', 'Peta Rempah Baru')

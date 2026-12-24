@@ -18,6 +18,15 @@ UserId:
     $ref: ./schemas/common.yaml#/Id
   example: 2
 
+InvitationId:
+  name: invitationId
+  in: path
+  required: true
+  description: Invitation id (`invitations.id`).
+  schema:
+    $ref: ./schemas/common.yaml#/Id
+  example: 5
+
 ShelfId:
   name: shelfId
   in: path

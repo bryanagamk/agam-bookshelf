@@ -204,6 +204,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List open invitations (admin) */
+        get: operations["listInvitations"];
+        put?: never;
+        /**
+         * Create an invitation link (admin)
+         * @description The link works **once** and for **7 days**, and creates a `reader`. `token` is only in this
+         *     answer: the server stores a hash of it. There is no email delivery; the admin passes the link on.
+         */
+        post: operations["createInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Invitation id (`invitations.id`).
+                 * @example 5
+                 */
+                invitationId: components["parameters"]["InvitationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw an invitation (admin)
+         * @description The link stops working at once. Accounts that were made with other links stay.
+         */
+        delete: operations["withdrawInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask whether an invitation can still be used
+         * @description Changes nothing. It is a `POST` to keep the token out of the URL.
+         */
+        post: operations["checkInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create one's own account with an invitation
+         * @description Creates a `reader`, uses up the invitation and logs in, like `login`. Any other answer than `201`
+         *     leaves the invitation as it is. `display_name` defaults to the local part of the email truncated
+         *     to 50 characters. The new user has `password_change_suggested: false`.
+         */
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books": {
         parameters: {
             query?: never;
@@ -311,7 +401,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete a book permanently (admin)
+         * Delete a book permanently (admin, or contributor for own uploads)
          * @description Deletes the record, the PDF and cover objects in R2, all reading progress, shelf entries and
          *     **all annotations of all users** for the book (cascade, PRD D19). The UI must show
          *     `getBookDeleteImpact` first. Irreversible.
@@ -319,7 +409,7 @@ export interface paths {
         delete: operations["deleteBook"];
         options?: never;
         head?: never;
-        /** Edit book metadata (admin) */
+        /** Edit book metadata (admin, or contributor for own uploads) */
         patch: operations["updateBook"];
         trace?: never;
     };
@@ -343,7 +433,7 @@ export interface paths {
          *     (illegal filename characters removed). `filename` is always ASCII; if the real name is
          *     not or contains `%`, `filename*=UTF-8''<percent-encoded name>` (RFC 8187) follows with the real
          *     one, which browsers prefer. HTTP Range requests (pdf.js) go straight to R2.
-         *     Readers may only download books with `download_allowed` (PRD D38), else `403 forbidden`. Opening
+         *     Readers and contributors may only download books with `download_allowed` (PRD D40), else `403 forbidden`. Opening
          *     the URL as a page of its own (`Sec-Fetch-Dest` other than `empty`) counts as a download, because
          *     the PDF viewer of the browser can save the file.
          *     Response is `Cache-Control: no-store`.
@@ -380,7 +470,7 @@ export interface paths {
          */
         get: operations["getBookCover"];
         /**
-         * Replace the cover (admin)
+         * Replace the cover (admin, or contributor for own uploads)
          * @description Raw JPEG body (the client converts/resizes to JPEG, max width 600 px). Max 2 MB.
          *     The old cover object is deleted. Returns the book with a new versioned `cover_url`.
          *
@@ -409,7 +499,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Preview what deleting a book removes (admin) */
+        /** Preview what deleting a book removes (admin, or contributor for own uploads) */
         get: operations["getBookDeleteImpact"];
         put?: never;
         post?: never;
@@ -433,7 +523,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch Info candidates (admin)
+         * Fetch Info candidates (admin, or contributor for own uploads)
          * @description Queries Google Books, then Open Library if Google Books fails or finds nothing. Google Books
          *     is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
          *     skipped silently. All candidates are from the same provider. The limit is **5 s in total** for both, with a generic User-Agent. By default
@@ -528,7 +618,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start an upload (presigned PUT URLs for PDF + cover) (admin)
+         * Start an upload (presigned PUT URLs for PDF + cover) (contributor)
          * @description Validates the file name (`.pdf`) and declared size (≤ `MAX_UPLOAD_MB`, default 500 MB) and
          *     returns presigned R2 PUT URLs (TTL 15 minutes) for the PDF and, if requested, the cover JPEG.
          *     Nothing is created in the DB yet. Uncompleted uploads are purged after 24 h.
@@ -560,7 +650,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Finish an upload and create the book (admin)
+         * Finish an upload and create the book (contributor)
          * @description The server streams the uploaded PDF object from R2 and:
          *
          *     1. if the PDF object does not exist yet → `409 upload_incomplete` (session **kept**, retryable).
@@ -1125,8 +1215,12 @@ export interface components {
          *     the first 50 characters** (code points).
          */
         DisplayName: string;
-        /** @enum {string} */
-        UserRole: "admin" | "reader";
+        /**
+         * @description Each role may do everything the next one may do. A `contributor` uploads books and may edit
+         *     and delete **only the books they uploaded** (PRD D39).
+         * @enum {string}
+         */
+        UserRole: "admin" | "contributor" | "reader";
         User: {
             id: components["schemas"]["Id"];
             email: components["schemas"]["Email"];
@@ -1194,6 +1288,45 @@ export interface components {
         PasswordReset: {
             new_password: components["schemas"]["Password"];
         };
+        Invitation: {
+            id: components["schemas"]["Id"];
+            /** @description For whom it is, as a reminder for admins. May be empty; not shown to who opens the link. */
+            label: string;
+            expires_at: components["schemas"]["Timestamp"];
+            created_at: components["schemas"]["Timestamp"];
+        };
+        /** @description Bounded list (not paginated), newest first. Only invitations that can still be used. */
+        InvitationList: {
+            items: components["schemas"]["Invitation"][];
+        };
+        InvitationCreate: {
+            /** @default  */
+            label?: string;
+        };
+        /**
+         * @description The secret of an invitation link, which is `/invite#<token>` below `APP_BASE_URL`. It is after
+         *     the `#`, and in the body of requests, so that it does not end up in logs.
+         */
+        InvitationToken: string;
+        InvitationCreated: {
+            id: components["schemas"]["Id"];
+            label: string;
+            expires_at: components["schemas"]["Timestamp"];
+            created_at: components["schemas"]["Timestamp"];
+            token: components["schemas"]["InvitationToken"];
+        };
+        InvitationCheck: {
+            token: components["schemas"]["InvitationToken"];
+        };
+        InvitationStatus: {
+            expires_at: components["schemas"]["Timestamp"];
+        };
+        InvitationAccept: {
+            token: components["schemas"]["InvitationToken"];
+            email: components["schemas"]["Email"];
+            password: components["schemas"]["Password"];
+            display_name?: components["schemas"]["DisplayName"];
+        };
         /** @enum {string} */
         BookSort: "relevance" | "newest" | "title" | "last_read";
         /** @description Reading position as a percentage of the document (0–100, fractional allowed). */
@@ -1242,7 +1375,7 @@ export interface components {
             published_year: number | null;
             page_count: number;
             /**
-             * @description Whether readers may download the PDF (PRD D38); `false` until an admin allows it. Admins
+             * @description Whether readers and contributors may download the PDF (PRD D40); `false` until an admin allows it. Admins
              *     always may, whatever this says.
              */
             download_allowed: boolean;
@@ -1311,9 +1444,14 @@ export interface components {
             my_annotation_counts: components["schemas"]["AnnotationCounts"];
             /** @description Ids of the current user's own shelves that contain this book. */
             my_shelf_ids: components["schemas"]["Id"][];
+            /**
+             * @description Whether the current user may edit and delete the book: admins every book, contributors
+             *     those they uploaded.
+             */
+            can_edit: boolean;
         };
         /**
-         * @description Partial metadata update (admin). Omitted fields are unchanged. `authors` and `tags`
+         * @description Partial metadata update (`can_edit`). Omitted fields are unchanged. `authors` and `tags`
          *     **replace** the whole list (names are upserted; orphan relations removed). Send
          *     `series: null` (or `""`) to remove the book from its series; this also clears `series_index`.
          *     The server re-syncs `authors_text`, `tags_text` and `books_fts` in the same transaction.
@@ -1335,6 +1473,7 @@ export interface components {
             publisher?: string;
             published_year?: number | null;
             language?: string;
+            /** @description Only for admins; `403 forbidden` for contributors, also for their own uploads. */
             download_allowed?: boolean;
         };
         /** @description What `deleteBook` will permanently remove (AB-015, AB-028 dialog). */
@@ -2069,6 +2208,11 @@ export interface components {
          */
         UserId: components["schemas"]["Id"];
         /**
+         * @description Invitation id (`invitations.id`).
+         * @example 5
+         */
+        InvitationId: components["schemas"]["Id"];
+        /**
          * @description Free-text search. Interpreted by the server as an FTS5 **prefix** query (each term gets
          *     an implicit `*`); FTS5 syntax characters (`"`, `*`, `-`, `:`, `(`, `)`, `^`) are treated as
          *     literals, never as operators. Empty/whitespace-only `q` is ignored.
@@ -2659,6 +2803,248 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServerBusy"];
+        };
+    };
+    listInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitations of all admins that can still be used. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": 5,
+                     *           "label": "Dewi, klub buku",
+                     *           "expires_at": "2026-12-29T10:00:00Z",
+                     *           "created_at": "2026-12-22T10:00:00Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["InvitationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "label": "Dewi, klub buku"
+                 *     }
+                 */
+                "application/json": components["schemas"]["InvitationCreate"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 5,
+                     *       "label": "Dewi, klub buku",
+                     *       "expires_at": "2026-12-29T10:00:00Z",
+                     *       "created_at": "2026-12-22T10:00:00Z",
+                     *       "token": "K7Q2MXW4ZB9TR3HVN6PDJY5FCA"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["InvitationCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    withdrawInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Invitation id (`invitations.id`).
+                 * @example 5
+                 */
+                invitationId: components["parameters"]["InvitationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    checkInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "token": "K7Q2MXW4ZB9TR3HVN6PDJY5FCA"
+                 *     }
+                 */
+                "application/json": components["schemas"]["InvitationCheck"];
+            };
+        };
+        responses: {
+            /** @description It can be used. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "expires_at": "2026-12-29T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["InvitationStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            /** @description The invitation is unknown, used, withdrawn or expired, or was made by a former admin (`not_found`). The answer does not say which. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "token": "K7Q2MXW4ZB9TR3HVN6PDJY5FCA",
+                 *       "email": "dewi@example.com",
+                 *       "password": "pilihan-dewi-789",
+                 *       "display_name": "Dewi"
+                 *     }
+                 */
+                "application/json": components["schemas"]["InvitationAccept"];
+            };
+        };
+        responses: {
+            /** @description Account created and logged in. */
+            201: {
+                headers: {
+                    /**
+                     * @description Session cookie.
+                     * @example ab_session=q8Xv0n3fM2kZ7yTj1cWbR4uE9sLhA6pD; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax
+                     */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "user": {
+                     *         "id": 4,
+                     *         "email": "dewi@example.com",
+                     *         "display_name": "Dewi",
+                     *         "role": "reader",
+                     *         "password_change_suggested": false,
+                     *         "created_at": "2026-12-22T10:00:00Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            /** @description The invitation is unknown, used, withdrawn or expired, or was made by a former admin (`not_found`). The answer does not say which. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Email already registered (`duplicate`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
