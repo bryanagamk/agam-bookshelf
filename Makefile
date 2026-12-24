@@ -10,6 +10,7 @@ GOVULNCHECK_VERSION   ?= v1.11.0
 GO_RUN_TOOL = GOTOOLCHAIN=$$(go env GOVERSION) go run
 BIN        := bin/server
 WEB        := web
+E2E        := e2e
 PORT       ?= 8080
 IMAGE      ?= agam-bookshelf:local
 VERSION    ?= $(shell git describe --tags --always --dirty 2>/dev/null)
@@ -19,7 +20,7 @@ GO_LDFLAGS := -s -w -X main.version=$(VERSION)
 
 .PHONY: help
 help: ## Show available targets
-	@grep -hE '^[a-zA-Z_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-13s\033[0m %s\n", $$1, $$2}'
+	@grep -hE '^[a-zA-Z0-9_-]+:.*?## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*?## "}; {printf "  \033[36m%-13s\033[0m %s\n", $$1, $$2}'
 
 # Install web dependencies only when the lockfile changed.
 $(WEB)/node_modules/.modules.yaml: $(WEB)/package.json $(WEB)/pnpm-lock.yaml
@@ -69,6 +70,16 @@ test: $(WEB)/node_modules/.modules.yaml ## Run Go (production and `dev` build ta
 	go test -tags dev ./cmd/... ./internal/...
 	pnpm --dir $(WEB) test
 
+$(E2E)/node_modules/.modules.yaml: $(E2E)/package.json $(E2E)/pnpm-lock.yaml
+	pnpm --dir $(E2E) install --frozen-lockfile
+	@touch $@
+
+.PHONY: e2e
+# E2E_ARGS goes to Playwright, e.g. E2E_ARGS="--project=mobile reading".
+e2e: build $(E2E)/node_modules/.modules.yaml ## Build the app and test it in a browser against MinIO (E2E_ARGS, see e2e/README.md)
+	pnpm --dir $(E2E) exec playwright install --only-shell chromium
+	pnpm --dir $(E2E) exec playwright test $(E2E_ARGS)
+
 .PHONY: lint
 lint: $(WEB)/node_modules/.modules.yaml api-check ## go vet + golangci-lint + eslint + tsc + API contract check
 	go vet ./...
@@ -92,10 +103,11 @@ audit: audit-go audit-web ## Look for known vulnerabilities in Go code and web d
 audit-go:
 	$(GO_RUN_TOOL) golang.org/x/vuln/cmd/govulncheck@$(GOVULNCHECK_VERSION) ./...
 
-# Also run by CI. Production and dev dependencies; reads only the lockfile.
+# Also run by CI. Production and dev dependencies; reads only the lockfiles.
 .PHONY: audit-web
 audit-web:
 	pnpm --dir $(WEB) audit --audit-level high
+	pnpm --dir $(E2E) audit --audit-level high
 
 .PHONY: gen
 gen: $(WEB)/node_modules/.modules.yaml ## Bundle the OpenAPI spec, generate web/src/api/schema.ts + MSW mock data

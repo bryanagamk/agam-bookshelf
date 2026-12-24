@@ -29,6 +29,7 @@ web/                 Vite + React + TypeScript + Tailwind SPA
   web/embed.go       go:embed of the built SPA (web/dist/app) with placeholder fallback
 scripts/gen-testdata generator for the PDF fixtures
 testdata/pdf/        PDF fixtures (see testdata/pdf/README.md)
+e2e/                 browser tests of the production build (see e2e/README.md)
 docs/                PRD, implementation plan, deploy guide, runbook
 ```
 
@@ -89,6 +90,7 @@ placeholder.
 | `make dev` | Go server + Vite dev server together (proxy `/api`, `/opds`) |
 | `make build` | Build the SPA, then one static binary `bin/server` (`CGO_ENABLED=0`) |
 | `make test` | `go test ./...` + `pnpm test` (Vitest) |
+| `make e2e` | Build the app and run the browser tests (Playwright) against it and a local MinIO, see [`e2e/README.md`](e2e/README.md) |
 | `make lint` | `go vet`, `golangci-lint`, `pnpm lint` (ESLint), `pnpm typecheck` (tsc) |
 | `make audit` | Known vulnerabilities: `govulncheck` (reachable Go code) and `pnpm audit` (high and critical, including dev dependencies). CI runs the same |
 | `make gen` | Code generation from the OpenAPI contract (`pnpm gen:api`, AB-002) |

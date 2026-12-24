@@ -177,3 +177,59 @@ jobs:
 
       - name: backup and restore test
         run: scripts/docker-restore.sh agam-bookshelf:ci
+
+  # The whole app in a browser: the production build against MinIO (AB-038), see e2e/README.md.
+  e2e:
+    name: e2e
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      # Keep in sync with ci-go, which shares the cache, and with e2e/harness/global-setup.ts.
+      MINIO_VERSION: RELEASE.2025-09-07T16-13-09Z
+      # Without it Chromium on Linux cannot name downloads with characters outside ASCII.
+      LC_ALL: C.UTF-8
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+          cache-dependency-path: |
+            web/pnpm-lock.yaml
+            e2e/pnpm-lock.yaml
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/minio
+          key: minio-${{ runner.os }}-${{ runner.arch }}-${{ env.MINIO_VERSION }}
+      - name: build MinIO unless cached
+        run: test -x ~/minio/minio || GOBIN="$HOME/minio" go install "github.com/minio/minio@$MINIO_VERSION"
+
+      - run: pnpm --dir e2e install --frozen-lockfile
+      - run: pnpm --dir e2e typecheck
+      - name: system libraries for the browser
+        run: pnpm --dir e2e exec playwright install-deps chromium
+
+      - name: make e2e
+        run: MINIO_BIN="$HOME/minio/minio" make e2e
+
+      # Traces, screenshots and the logs of the servers. The accounts and keys in them are random
+      # and belong to servers that no longer exist.
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e
+          path: |
+            e2e/playwright-report
+            e2e/test-results
+          retention-days: 7

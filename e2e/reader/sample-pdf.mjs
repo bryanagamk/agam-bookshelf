@@ -27,8 +27,11 @@ function random(seed) {
 /**
  * One page per entry of `pages`: `{ leading, rotate }`, the first in points. Returns the file and,
  * per page, the words in reading order with the place of their ends in em from the left.
+ * `title`, in ASCII, goes into the metadata; it also makes the file differ from others.
+ * @param {{ leading: number, rotate?: number }[]} pages
+ * @param {string} [title]
  */
-export function samplePdf(pages) {
+export function samplePdf(pages, title) {
   const next = random(7)
   const objects = [null, '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>']
   const kids = []
@@ -59,7 +62,19 @@ export function samplePdf(pages) {
     return placed
   })
   objects[0] = `<< /Type /Pages /Count ${kids.length} /Kids [${kids.join(' ')}] >>`
-  objects.push('<< /Type /Catalog /Pages 1 0 R >>')
+  return { pdf: writePdf(objects, title), words }
+}
+
+/**
+ * The file with these objects, numbered from 1; the first is the root of the page tree. They are
+ * strings of which every character is one byte.
+ * @param {string[]} pdfObjects
+ * @param {string} [title]
+ */
+export function writePdf(pdfObjects, title) {
+  const objects = [...pdfObjects, '<< /Type /Catalog /Pages 1 0 R >>']
+  const root = objects.length
+  const info = title ? `/Info ${objects.push(`<< /Title (${title}) >>`)} 0 R ` : ''
 
   let file = '%PDF-1.4\n'
   const offsets = objects.map((object, index) => {
@@ -70,9 +85,9 @@ export function samplePdf(pages) {
   const table = file.length
   file += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
   file += offsets.map((offset) => `${offset} 00000 n \n`).join('')
-  file += `trailer\n<< /Size ${objects.length + 1} /Root ${objects.length} 0 R >>\n`
+  file += `trailer\n<< /Size ${objects.length + 1} /Root ${root} 0 R ${info}>>\n`
   file += `startxref\n${table}\n%%EOF\n`
-  return { pdf: Buffer.from(file, 'latin1'), words }
+  return Buffer.from(file, 'latin1')
 }
 
 /** How far the ends of a rect are from those of the word, in em. */
