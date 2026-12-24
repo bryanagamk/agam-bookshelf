@@ -8,6 +8,8 @@ import { watchSessionMarker } from '@/features/auth/session-marker'
 type AppRouter = ReturnType<typeof createBrowserRouter>
 
 export const LOGIN_PATH = '/login'
+/** Undangan: `/invite#<token>`. */
+export const INVITE_PATH = '/invite'
 const RETURN_PARAM = 'next'
 
 /** `/login?next=<halaman asal>`; dibaca kembali dengan `returnPath`. */
@@ -47,7 +49,7 @@ export function connectSession(router: AppRouter, queryClient: QueryClient): () 
   const stopHandling = setUnauthorizedHandler(() => {
     // Beberapa request bisa gagal bersamaan; cukup satu redirect.
     const current = router.state.navigation.location ?? router.state.location
-    if (current.pathname === LOGIN_PATH) return
+    if (current.pathname === LOGIN_PATH || current.pathname === INVITE_PATH) return
     const state: LoginState = {
       expired: queryClient.getQueryData(currentUserQuery.queryKey) !== undefined,
     }

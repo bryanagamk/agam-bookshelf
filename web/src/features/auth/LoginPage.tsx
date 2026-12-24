@@ -7,7 +7,7 @@ import { returnPath, type LoginState } from '@/app/session'
 import { PasswordField } from '@/components/PasswordField'
 import { TextField } from '@/components/TextField'
 import { Button } from '@/components/ui/button'
-import { usePageTitle } from '@/lib/use-page-title'
+import { AuthPage } from './AuthPage'
 import { startSession, type User } from './current-user'
 import { resetPasswordSuggestion } from './password-suggestion'
 import { formatCountdown, formatUntil, useCountdown } from './use-countdown'
@@ -17,9 +17,8 @@ interface FieldErrors {
   password?: string
 }
 
-/** Di luar AppShell. Akun hanya dibuat admin, jadi tidak ada pendaftaran atau reset mandiri. */
+/** Akun dibuat admin atau lewat undangan (`InvitePage`), jadi tidak ada pendaftaran di sini. */
 export function Component() {
-  usePageTitle('Masuk')
   const location = useLocation()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -90,57 +89,45 @@ export function Component() {
 
   const { expired, passwordChanged } = (location.state as LoginState | null) ?? {}
   return (
-    <main
-      id="main"
-      tabIndex={-1}
-      className="flex min-h-dvh flex-col items-center bg-background px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-8 outline-none md:justify-center md:bg-sidebar md:pt-8"
+    <AuthPage
+      title="Masuk"
+      description={
+        passwordChanged
+          ? 'Kata sandi diganti. Masuk dengan kata sandi baru.'
+          : expired && 'Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.'
+      }
     >
-      <div className="w-full max-w-sm md:max-w-md md:rounded-2xl md:bg-background md:p-10 md:shadow-sm">
-        <p className="flex items-center gap-2.5 font-bold tracking-tight">
-          <img src="/favicon.svg" alt="" className="size-7" />
-          Agam Bookshelf
-        </p>
-        <h1 className="mt-8 text-2xl font-bold tracking-tight md:text-3xl">Masuk</h1>
-        {(expired || passwordChanged) && (
-          <p className="mt-1.5 text-muted-foreground">
-            {passwordChanged
-              ? 'Kata sandi diganti. Masuk dengan kata sandi baru.'
-              : 'Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.'}
-          </p>
-        )}
+      <form ref={form} noValidate onSubmit={onSubmit} className="mt-6 grid gap-5">
+        <TextField
+          label="Email"
+          name="email"
+          type="email"
+          autoComplete="username"
+          autoFocus
+          error={fieldErrors.email}
+        />
+        <PasswordField
+          label="Kata sandi"
+          name="password"
+          autoComplete="current-password"
+          error={fieldErrors.password}
+        />
+        <LoginError error={login.error} lockedUntil={locked ? lock.until : 0} />
+        <Button
+          type="submit"
+          size="lg"
+          className="w-full rounded-full tabular-nums aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-60"
+          loading={login.isPending}
+          aria-disabled={locked || login.isPending || undefined}
+        >
+          {locked ? `Coba lagi dalam ${formatCountdown(lock.secondsLeft)}` : 'Masuk'}
+        </Button>
+      </form>
 
-        <form ref={form} noValidate onSubmit={onSubmit} className="mt-6 grid gap-5">
-          <TextField
-            label="Email"
-            name="email"
-            type="email"
-            autoComplete="username"
-            autoFocus
-            error={fieldErrors.email}
-          />
-          <PasswordField
-            label="Kata sandi"
-            name="password"
-            autoComplete="current-password"
-            error={fieldErrors.password}
-          />
-          <LoginError error={login.error} lockedUntil={locked ? lock.until : 0} />
-          <Button
-            type="submit"
-            size="lg"
-            className="w-full rounded-full tabular-nums aria-disabled:not-aria-busy:cursor-default aria-disabled:not-aria-busy:opacity-60"
-            loading={login.isPending}
-            aria-disabled={locked || login.isPending || undefined}
-          >
-            {locked ? `Coba lagi dalam ${formatCountdown(lock.secondsLeft)}` : 'Masuk'}
-          </Button>
-        </form>
-
-        <p className="mt-6 text-sm text-muted-foreground">
-          Belum punya akun atau lupa kata sandi? Hubungi admin perpustakaan Anda.
-        </p>
-      </div>
-    </main>
+      <p className="mt-6 text-sm text-muted-foreground">
+        Belum punya akun atau lupa kata sandi? Hubungi admin perpustakaan Anda.
+      </p>
+    </AuthPage>
   )
 }
 

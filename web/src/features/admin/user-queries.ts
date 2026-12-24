@@ -32,7 +32,7 @@ export const usersQuery = queryOptions({
 })
 
 /** Dipakai semua tindakan di bawah: daftar dan peran sendiri bisa sudah berubah di tempat lain. */
-function useOnError() {
+export function useOnError() {
   const client = useQueryClient()
   return (error: unknown) => {
     if (!(error instanceof ApiError)) return

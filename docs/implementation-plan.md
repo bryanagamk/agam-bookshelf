@@ -499,6 +499,20 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Matikan MSW dan auth stub, jalankan FE melawan backend asli + MinIO. Playwright E2E: login → upload PDF → cari → baca → progres tersimpan → bookmark → highlight + note → jadikan publik → user lain melihat → export → user lain import → muncul di posisi yang sama → shelf → logout; serta alur admin (kelola user, edit metadata, moderasi anotasi). |
 | **DoD** | • Seluruh skenario E2E hijau di CI (viewport desktop & mobile).<br>• Contract test: respons asli sesuai OpenAPI.<br>• Bug blocker/critical = 0. |
 
+#### AB-044 · Link undangan
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-1 + FE-1 · **Estimasi** M · **Depends on** AB-014, AB-024, AB-029 · **Status** `Done` |
+| **Deskripsi** | Admin membuat link undangan sekali pakai (7 hari) di halaman Pengguna; yang membukanya membuat akun `reader` sendiri di `/invite` (PRD D38, `contract-change`). |
+| **DoD** | • Link terpakai, dibatalkan, atau kedaluwarsa ditolak; satu link hanya menghasilkan satu akun walau dipakai bersamaan (test).<br>• Token tidak tersimpan dan tidak muncul di log atau URL permintaan (test).<br>• Alur lengkap hijau di browser, desktop dan mobile. |
+
+#### AB-045 · Peran kontributor
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-1 + BE-2 + FE-1 · **Estimasi** M · **Depends on** AB-014, AB-016, AB-028, AB-029 · **Status** `Done` |
+| **Deskripsi** | Peran `contributor`: upload buku, serta edit dan hapus buku unggahannya sendiri (PRD D39, `contract-change`). |
+| **DoD** | • Mengelola buku orang lain ditolak server `403` di semua endpoint buku (test).<br>• Peran, sesi, dan data user lama tetap utuh setelah migrasi (test).<br>• Alur upload, edit, dan hapus hijau di browser, desktop dan mobile. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -566,6 +580,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | In Progress |
 | AB-039 | Deploy ke Railway | OPS | 3 | M | 012, 038 | To Do |
 | AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | To Do |
+| AB-044 | Link undangan | BE-1 + FE-1 | 3 | M | 014, 024, 029 | Done |
+| AB-045 | Peran kontributor | BE-1 + BE-2 + FE-1 | 3 | M | 014, 016, 028, 029 | Done |
 
 ### Beban per Track (1 agent per track)
 

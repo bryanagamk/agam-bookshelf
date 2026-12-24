@@ -98,8 +98,8 @@ book:
   patch:
     operationId: updateBook
     tags: [Books]
-    summary: Edit book metadata (admin)
-    x-required-role: admin
+    summary: Edit book metadata (admin, or contributor for own uploads)
+    x-required-role: contributor
     requestBody:
       required: true
       content:
@@ -136,12 +136,12 @@ book:
   delete:
     operationId: deleteBook
     tags: [Books]
-    summary: Delete a book permanently (admin)
+    summary: Delete a book permanently (admin, or contributor for own uploads)
     description: |
       Deletes the record, the PDF and cover objects in R2, all reading progress, shelf entries and
       **all annotations of all users** for the book (cascade, PRD D19). The UI must show
       `getBookDeleteImpact` first. Irreversible.
-    x-required-role: admin
+    x-required-role: contributor
     responses:
       '204':
         description: Deleted.
@@ -158,8 +158,8 @@ book-delete-impact:
   get:
     operationId: getBookDeleteImpact
     tags: [Books]
-    summary: Preview what deleting a book removes (admin)
-    x-required-role: admin
+    summary: Preview what deleting a book removes (admin, or contributor for own uploads)
+    x-required-role: contributor
     responses:
       '200':
         description: Impact counts.
@@ -263,7 +263,7 @@ book-cover:
   put:
     operationId: replaceBookCover
     tags: [Books]
-    summary: Replace the cover (admin)
+    summary: Replace the cover (admin, or contributor for own uploads)
     description: |
       Raw JPEG body (the client converts/resizes to JPEG, max width 600 px). Max 2 MB.
       The old cover object is deleted. Returns the book with a new versioned `cover_url`.
@@ -271,7 +271,7 @@ book-cover:
       * `400` — the body did not arrive completely (cut off or too slow).
       * `415` — `Content-Type` is not `image/jpeg`, **or** the content is not an intact JPEG or has
         more than 1.5 million pixels (width × height).
-    x-required-role: admin
+    x-required-role: contributor
     requestBody:
       required: true
       content:
@@ -319,7 +319,7 @@ book-enrich:
   get:
     operationId: enrichBook
     tags: [Books]
-    summary: Fetch Info candidates (admin)
+    summary: Fetch Info candidates (admin, or contributor for own uploads)
     description: |
       Queries Google Books, then Open Library if Google Books fails or finds nothing. Google Books
       is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
@@ -335,7 +335,7 @@ book-enrich:
       With neither a valid ISBN nor a usable title → `422 missing_query`, and no provider is asked.
       An empty `candidates` list is a normal 200; `502` only when every active provider failed. A
       provider whose repeated search failed counts as failed. Never writes to the DB.
-    x-required-role: admin
+    x-required-role: contributor
     parameters:
       - name: isbn
         in: query

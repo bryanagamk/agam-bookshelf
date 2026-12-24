@@ -20,7 +20,8 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 )
 
-// Register adds the routes. All users may read books, only admins change them.
+// Register adds the routes. All users may read books. Admins change all of them,
+// contributors those that they uploaded.
 func Register(r chi.Router, d *app.Deps) {
 	var client enrich.Client
 	if d.Config != nil {
@@ -36,16 +37,42 @@ func register(r chi.Router, d *app.Deps, client *enrich.Client) {
 	reader.Get("/books/{bookId}/file", h.file)
 	reader.Get("/books/{bookId}/cover", h.cover)
 
-	admin := r.With(auth.RequireRole(auth.RoleAdmin))
-	admin.Patch("/books/{bookId}", h.update)
-	admin.Delete("/books/{bookId}", h.delete)
-	admin.Get("/books/{bookId}/delete-impact", h.deleteImpact)
-	admin.Put("/books/{bookId}/cover", h.replaceCover)
-	admin.Get("/books/{bookId}/enrich", h.enrich)
+	contributor := r.With(auth.RequireRole(auth.RoleContributor))
+	editor := contributor.With(h.requireEditor)
+	editor.Patch("/books/{bookId}", h.update)
+	editor.Delete("/books/{bookId}", h.delete)
+	editor.Get("/books/{bookId}/delete-impact", h.deleteImpact)
+	editor.Put("/books/{bookId}/cover", h.replaceCover)
+	editor.Get("/books/{bookId}/enrich", h.enrich)
 
-	uploads := admin.With(newRateLimiter(uploadsPerMin, time.Minute).middleware)
+	uploads := contributor.With(newRateLimiter(uploadsPerMin, time.Minute).middleware)
 	uploads.Post("/uploads", h.createUpload)
 	uploads.Post("/uploads/{uploadId}/complete", h.completeUpload)
+}
+
+// requireEditor answers 403 to contributors who did not upload the book in the
+// path. The uploader of a book never changes to somebody else, so this need not
+// be checked again in the transaction that changes the book.
+func (h *handlers) requireEditor(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		user, _ := auth.CurrentUser(r.Context()) // checked by RequireRole
+		if !user.IsAdmin() {
+			id, ok := bookID(w, r)
+			if !ok {
+				return
+			}
+			var uploader sql.NullInt64
+			if err := h.DB.Read().QueryRowContext(r.Context(), "SELECT uploaded_by FROM books WHERE id = ?", id).Scan(&uploader); err != nil {
+				h.writeError(w, r, err)
+				return
+			}
+			if !uploader.Valid || uploader.Int64 != user.ID {
+				httpx.WriteError(w, http.StatusForbidden, "forbidden", "Anda hanya bisa mengelola buku yang Anda unggah.")
+				return
+			}
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 type handlers struct {
@@ -63,6 +90,8 @@ type Detail struct {
 	FileSHA256         string           `json:"file_sha256"`
 	MyAnnotationCounts AnnotationCounts `json:"my_annotation_counts"`
 	MyShelfIDs         []int64          `json:"my_shelf_ids"`
+	// CanEdit tells whether requireEditor lets the user change the book.
+	CanEdit bool `json:"can_edit"`
 }
 
 // AnnotationCounts counts the annotations of one user on a book.
@@ -86,10 +115,11 @@ func Get(ctx context.Context, tx db.Queryer, userID, id int64) (Detail, error) {
 	err = tx.QueryRowContext(ctx, `SELECT coalesce(description, ''), coalesce(isbn, ''), coalesce(publisher, ''), file_size_bytes, file_sha256,
 			(SELECT count(*) FROM bookmarks WHERE user_id = ?1 AND book_id = ?2),
 			(SELECT count(*) FROM highlights WHERE user_id = ?1 AND book_id = ?2),
-			(SELECT count(*) FROM notes WHERE user_id = ?1 AND book_id = ?2)
+			(SELECT count(*) FROM notes WHERE user_id = ?1 AND book_id = ?2),
+			EXISTS (SELECT 1 FROM users u WHERE u.id = ?1 AND (u.role = 'admin' OR u.role = 'contributor' AND u.id = books.uploaded_by))
 		FROM books WHERE id = ?2`, userID, id).
 		Scan(&b.Description, &b.ISBN, &b.Publisher, &b.FileSizeBytes, &b.FileSHA256,
-			&b.MyAnnotationCounts.Bookmarks, &b.MyAnnotationCounts.Highlights, &b.MyAnnotationCounts.Notes)
+			&b.MyAnnotationCounts.Bookmarks, &b.MyAnnotationCounts.Highlights, &b.MyAnnotationCounts.Notes, &b.CanEdit)
 	if err != nil {
 		return Detail{}, err
 	}

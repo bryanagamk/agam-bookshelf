@@ -1,8 +1,8 @@
 import type { RouteObject } from 'react-router'
-import { adminRoutes } from '@/features/admin/routes'
+import { adminRoutes, uploadRoutes } from '@/features/admin/routes'
 import { annotationsPageRoutes } from '@/features/annotations-page/routes'
 import { loginRoutes, profileRoutes } from '@/features/auth/routes'
-import { RequireAdmin, RequireUser } from '@/features/auth/guards'
+import { RequireAdmin, RequireUploader, RequireUser } from '@/features/auth/guards'
 import { bookRoutes } from '@/features/book/routes'
 import { catalogRoutes } from '@/features/catalog/routes'
 import { shelvesRoutes } from '@/features/shelves/routes'
@@ -44,6 +44,7 @@ export const routes: RouteObject[] = [
               ...shelvesRoutes,
               ...annotationsPageRoutes,
               { Component: RequireAdmin, children: adminRoutes },
+              { Component: RequireUploader, children: uploadRoutes },
               ...profileRoutes,
             ],
           },

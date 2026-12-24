@@ -62,6 +62,7 @@ function open(path = '/books/1', role: User['role'] = 'reader') {
   const client = createQueryClient()
   client.setDefaultOptions({ queries: { retry: false } })
   client.setQueryData(currentUserQuery.queryKey, { id: 2, role } as User)
+  book.can_edit = role === 'admin'
   const router = createMemoryRouter(
     [
       { path: '/', element: <h1>Katalog</h1> },
@@ -271,6 +272,15 @@ describe('admin', () => {
     open()
     await title()
     expect(screen.queryByRole('button', { name: 'Kelola buku' })).toBeNull()
+  })
+
+  it('offers them to the contributor who uploaded the book', async () => {
+    const { client } = open('/books/1', 'contributor')
+    await title()
+    expect(screen.queryByRole('button', { name: 'Kelola buku' })).toBeNull()
+    book.can_edit = true
+    await act(() => client.invalidateQueries())
+    expect(await screen.findByRole('button', { name: 'Kelola buku' })).toBeTruthy()
   })
 
   it('asks for the title when annotations are lost, then returns to the same catalog', async () => {

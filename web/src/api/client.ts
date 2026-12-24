@@ -37,19 +37,20 @@ export function setUnauthorizedHandler(handler: () => void): () => void {
   }
 }
 
-const LOGIN = '/api/auth/login'
+/** Memulai sesi baru, apa pun sesi sebelumnya. */
+const STARTS_SESSION = new Set(['/api/auth/login', '/api/invitations/accept'])
 
 const errorMiddleware: Middleware = {
   async onRequest({ request, schemaPath }) {
     startedIn.set(request, session)
     // Cookie dipakai bersama semua tab: tanpa ini, tab yang usang menulis ke akun orang lain.
-    if (request.method === 'GET' || schemaPath === LOGIN) return
+    if (request.method === 'GET' || STARTS_SESSION.has(schemaPath)) return
     const confirmed = confirmSession === null || (await confirmSession())
     if (!confirmed || startedIn.get(request) !== session) throw sessionChanged()
   },
   async onResponse({ request, response, schemaPath }) {
-    // Login justru memulai sesi baru, jadi jawabannya selalu berlaku.
-    if (schemaPath === LOGIN) return
+    // Jawabannya selalu berlaku.
+    if (STARTS_SESSION.has(schemaPath)) return
     // Hanya session yang hilang/kedaluwarsa; 401 lain punya kode sendiri.
     const body: unknown =
       response.status === 401

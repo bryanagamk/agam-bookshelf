@@ -6,6 +6,7 @@ import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from './current-user'
+import { canUpload } from './roles'
 
 /**
  * Menahan halaman sampai user diketahui. Pengalihan ke login sendiri dikerjakan `connectSession`,
@@ -47,11 +48,28 @@ export function RequireAdmin() {
   const { data: user } = useCurrentUser()
   if (user?.role === 'admin') return <Outlet />
   return (
-    <StatusMessage
-      icon={ShieldAlert}
+    <Refused
       title="Khusus admin"
       description="Halaman ini hanya bisa dibuka oleh admin perpustakaan."
-    >
+    />
+  )
+}
+
+/** Seperti `RequireAdmin`, untuk halaman yang juga dipakai kontributor. */
+export function RequireUploader() {
+  const { data: user } = useCurrentUser()
+  if (canUpload(user)) return <Outlet />
+  return (
+    <Refused
+      title="Khusus admin dan kontributor"
+      description="Minta admin perpustakaan menjadikan Anda kontributor bila ingin menambah buku."
+    />
+  )
+}
+
+function Refused({ title, description }: { title: string; description: string }) {
+  return (
+    <StatusMessage icon={ShieldAlert} title={title} description={description}>
       <Button asChild className="rounded-full">
         <Link to="/">Kembali ke katalog</Link>
       </Button>

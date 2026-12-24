@@ -355,7 +355,7 @@ it('stops everything when the user is no admin any more', async () => {
   queue.add(Array.from({ length: 6 }, (_, index) => pdf(`${index}.pdf`)))
   await seconds(60)
   expect(states()).toEqual(
-    Array(6).fill({ step: 'failed', retryable: false, message: expect.stringMatching(/bukan admin/) }),
+    Array(6).fill({ step: 'failed', retryable: false, message: expect.stringMatching(/tidak lagi boleh mengunggah/) }),
   )
   expect(deps.onForbidden).toHaveBeenCalledTimes(1)
   expect(deps.completeUpload).toHaveBeenCalledTimes(1)

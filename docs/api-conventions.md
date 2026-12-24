@@ -56,7 +56,7 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 | 400 | `bad_request` | Unparsable JSON, wrong param type, malformed/mismatched `cursor`, cover body that did not arrive completely (`replaceBookCover`). | — |
 | 401 | `unauthorized` | No/expired/revoked session. **FE interceptor redirects to login only on this code.** | — |
 | 401 | `invalid_credentials` | `login`: wrong email or password. | — |
-| 403 | `forbidden` | Missing role (`x-required-role: admin`), or not the owner (e.g. editing another user's public highlight, modifying another user's public shelf). | — |
+| 403 | `forbidden` | Missing role (`x-required-role`), or not the owner (e.g. a contributor editing a book of somebody else, editing another user's public highlight, modifying another user's public shelf). | — |
 | 403 | `origin_mismatch` | Mutating request (`POST/PUT/PATCH/DELETE`) whose `Origin` ≠ `APP_BASE_URL` (AB-037), see §5. | — |
 | 404 | `not_found` | Missing resource **or not visible to the caller** (others' private annotations/shelves). Never leaks existence. Also expired/consumed upload sessions. | — |
 | 409 | `duplicate` | Unique constraint: user email, shelf name per owner, second note on a highlight. | `{field, existing_note_id?}` |
@@ -74,7 +74,7 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 | 422 | `invalid_format` | `importAnnotations`: missing/invalid front-matter, invalid UTF-8, missing `book_sha256`. | `{line?}` |
 | 429 | `rate_limited` | See §6. Always with `Retry-After` header. | `{retry_after_seconds}` |
 | 502 | `upstream_error` | `enrichBook`: every active metadata provider failed/timed out. | — |
-| 503 | `server_busy` | `login`, `changeMyPassword`, `createUser`, `resetUserPassword`: too many password checks are waiting (see §6). Nothing was checked or changed and no failure is counted. Always with `Retry-After` header. | `{retry_after_seconds}` |
+| 503 | `server_busy` | `login`, `changeMyPassword`, `createUser`, `resetUserPassword`, `acceptInvitation`: too many password checks are waiting (see §6). Nothing was checked or changed and no failure is counted. Always with `Retry-After` header. | `{retry_after_seconds}` |
 | 500 | `internal_error` | Unexpected server error (logged with request id; message is generic). | — |
 
 `/healthz` is the exception: it always returns the `Health` object (`200` or `503`).
@@ -92,7 +92,7 @@ Cursor (keyset) pagination for unbounded collections: `listBooks`, `listShelfBoo
 * Cursors are opaque (base64url of the sort key + id) and only valid with the same filters/sort; a bad
   cursor → `400 bad_request`. Pagination must be stable (no duplicates or gaps) — tie-break on `id`.
 * Small bounded collections return `{"items": [...]}` without `next_cursor`: `listContinueReading`
-  (`limit` ≤ 24), `listShelves`, `listAnnotatedBooks`. Per-book bundles (`getBookAnnotations`, `listPublicAnnotations`)
+  (`limit` ≤ 24), `listShelves`, `listAnnotatedBooks`, `listInvitations`. Per-book bundles (`getBookAnnotations`, `listPublicAnnotations`)
   return all items for the book in one object.
 
 ## 5. Authentication, authorization & CSRF
@@ -106,9 +106,11 @@ Cursor (keyset) pagination for unbounded collections: `listBooks`, `listShelfBoo
   Changing your password revokes your *other* sessions; an admin reset revokes *all*
   of that user's sessions; deleting a user deletes their sessions.
 * OpenAPI: `securitySchemes.cookieAuth` (apiKey in cookie). Global default; public operations
-  (`login`, `logout`, `getHealth`) declare `security: []`.
-* **Roles:** `admin`, `reader`. Admin-only operations carry the vendor extension
+  (`login`, `logout`, `getHealth`, `checkInvitation`, `acceptInvitation`) declare `security: []`.
+* **Roles:** `admin`, `contributor`, `reader`; each may do what the next one may do. Admin-only operations carry the vendor extension
   **`x-required-role: admin`** and document `403`. Middleware: `auth.RequireRole("admin")` (AB-004).
+  Uploading and changing books is `x-required-role: contributor`. Contributors may only change the
+  books they uploaded (`books.uploaded_by`), others → `403`; `BookDetail.can_edit` tells clients.
 * **Ownership:** users only read/modify their own progress, shelves and annotations.
   * Other users' **private** annotations and shelves are invisible → `404`.
   * Other users' **public annotations** are readable **only through `listPublicAnnotations`**.
@@ -171,6 +173,7 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | New books get the info of a provider without asking (`completeUpload`, `info_source`): papers from Crossref by the DOI in the file name, metadata or `first_page_text`; everything else from the providers of Fetch Info, but only if the ISBN in the file name or metadata is the same, or title and author match. Otherwise, or if the providers fail, the book keeps the metadata of the PDF | `completeUpload` |
 | Fetch Info: Google Books only if the server has `GOOGLE_BOOKS_API_KEY`, then Open Library; 5 s in total. `title` or `author` without `isbn` ignores the book's ISBN; an invalid `isbn` counts as none. `query` in the response: `isbn` not `null` = only the ISBN was searched; `null` = `title` and `author` were. If Open Library finds nothing, it is asked again without subtitle, then without author (only books whose author it does not know); `query` is the search that found the candidates. A missing key is not an error and not visible in the response | `enrichBook` |
 | `password_change_suggested` on `User`: on after an admin creates the user or resets **another** user's password, off after users set their own password (`changeMyPassword`, or an admin resetting their own); `false` for the bootstrap admin. Advice only, never enforced | `User` |
+| Invitations: a link `/invite#<token>` works once, for 7 days, and creates a `reader`, who is logged in at once. Only a hash of the token is stored; it is in the answer of `createInvitation` and never in a URL that is sent to the server. Unknown, used, withdrawn and expired ones, and those of former admins, all answer `404 not_found` | `createInvitation`, `acceptInvitation` |
 | `series_index` needs a series: a number for a book without one → `422 validation_failed`; removing the series clears it | `BookUpdate` |
 | Cover problems never fail an upload: > 2 MB, not an intact JPEG or more than 1.5 million pixels → `cover_status: invalid`, book without cover | `CoverStatus` |
 | Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |

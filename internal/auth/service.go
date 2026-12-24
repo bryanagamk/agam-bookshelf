@@ -180,6 +180,15 @@ func (s *Service) Login(ctx context.Context, ip netip.Addr, email, password stri
 	return a.User, sessionCookie(token), nil
 }
 
+// StartSession starts a session of a user that was created in the same
+// transaction. Send the cookie with SetCookie after the commit.
+func (s *Service) StartSession(ctx context.Context, tx *sql.Tx, userID int64) (*http.Cookie, error) {
+	token, now := rand.Text(), s.now()
+	_, err := tx.ExecContext(ctx, "INSERT INTO sessions (id, user_id, expires_at, created_at) VALUES (?, ?, ?, ?)",
+		s.sessionID(token), userID, now.Add(sessionTTL), now)
+	return sessionCookie(token), err
+}
+
 // requireRow returns missing if a statement changed no row.
 func requireRow(res sql.Result, err, missing error) error {
 	if err != nil {
@@ -269,6 +278,11 @@ type sessionKey struct{}
 // sessionID is the database key of a session: a stolen database holds no usable
 // tokens.
 func (s *Service) sessionID(token string) string { return hex.EncodeToString(s.mac(token)) }
+
+// HashInvitation returns the form in which the token of an invitation is stored.
+func (s *Service) HashInvitation(token string) string {
+	return hex.EncodeToString(s.mac("invitation:" + token))
+}
 
 func (s *Service) mac(message string) []byte {
 	m := hmac.New(sha256.New, s.secret)

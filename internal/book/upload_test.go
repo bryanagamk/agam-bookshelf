@@ -166,6 +166,9 @@ func TestUpload(t *testing.T) {
 		t.Errorf("got %+v", res)
 	}
 	b := e.get(1, res.Book.ID)
+	if n := e.count("SELECT count(*) FROM books WHERE id = ? AND uploaded_by = 1", b.ID); n != 1 {
+		t.Error("the uploader is not recorded")
+	}
 	if b.Title != res.Book.Title || b.Title == "a" || len(b.Authors) == 0 || b.PageCount < 1 || len(b.FileSHA256) != 64 || b.FileSizeBytes != int64(len(fixture(t, "text-with-metadata.pdf"))) {
 		t.Errorf("got %+v", b)
 	}
@@ -726,7 +729,7 @@ func TestInsertBookKeepsText(t *testing.T) {
 				Title: tt.in, Authors: []string{"\u200b", tt.in}, Keywords: []string{tt.in, "\u3164"},
 				PageCount: 1, Size: 1, SHA256: fmt.Sprintf("%064d", i),
 			}
-			id, err = insertBook(ctx, tx, meta, fmt.Sprintf("books/%d.pdf", i), "")
+			id, err = insertBook(ctx, tx, 1, meta, fmt.Sprintf("books/%d.pdf", i), "")
 			return err
 		})
 		b := e.get(1, id)

@@ -5,7 +5,7 @@ import type { FirstPage } from './cover'
 import { Slots } from './slots'
 import {
   invalidError,
-  notAdminError,
+  notAllowedError,
   passwordError,
   tooLargeError,
   unreadableError,
@@ -74,7 +74,7 @@ export interface UploadDeps {
   /** Apakah admin yang memilih berkasnya masih yang masuk di tab ini. */
   isCurrentUser: () => boolean
   onCreated: () => void
-  /** Server menolak karena user ini bukan admin lagi. */
+  /** Server menolak karena user ini tidak lagi boleh mengunggah. */
   onForbidden: () => void
 }
 
@@ -349,7 +349,7 @@ export class UploadQueue {
           if (session === this.session) this.signedOut = true
         } else if (error instanceof ApiError && error.code === 'forbidden') {
           this.stopAll()
-          throw notAdminError()
+          throw notAllowedError()
         } else if (isTemporary(error) && failures < RETRY_DELAYS_MS.length) {
           this.set(job, {
             step: 'retrying',
@@ -366,7 +366,7 @@ export class UploadQueue {
   /** Setiap permintaan berikutnya akan ditolak juga. */
   private stopAll(): void {
     for (const item of this.snapshot.items) {
-      if (isActive(item)) this.jobs.get(item.id)!.abort.abort(notAdminError())
+      if (isActive(item)) this.jobs.get(item.id)!.abort.abort(notAllowedError())
     }
     this.deps.onForbidden()
   }

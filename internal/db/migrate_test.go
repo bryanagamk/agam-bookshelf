@@ -194,7 +194,8 @@ func TestMigrateExistingData(t *testing.T) {
 	}
 	if _, err := pool.Exec(`INSERT INTO users (id, email, display_name, password_hash, role) VALUES (1, 'a', 'A', 'ha', 'admin'), (2, 'b', 'B', 'hb', 'reader');
 		INSERT INTO sessions (id, user_id, expires_at) VALUES ('s', 2, '2030-01-01');
-		INSERT INTO shelves (user_id, name) VALUES (2, 'Favorit');`); err != nil {
+		INSERT INTO shelves (user_id, name) VALUES (2, 'Favorit');
+		INSERT INTO books (title, storage_key, file_size_bytes, file_sha256, page_count) VALUES ('Lama', 'k', 1, 'x', 1);`); err != nil {
 		t.Fatal(err)
 	}
 	for range 2 { // idempotent
@@ -208,6 +209,12 @@ func TestMigrateExistingData(t *testing.T) {
 	}
 	if got := names(t, pool, "SELECT id || name AS name FROM (SELECT s.id, h.name FROM sessions s JOIN shelves h USING (user_id))"); got != "sFavorit" {
 		t.Errorf("rows of the user: %q", got)
+	}
+	if got := names(t, pool, "SELECT title AS name FROM books WHERE uploaded_by IS NULL"); got != "Lama" {
+		t.Errorf("books without an uploader: %q", got)
+	}
+	if _, err := pool.Exec("UPDATE users SET role = 'owner' WHERE id = 2"); err == nil {
+		t.Error("an unknown role was stored")
 	}
 	// New users too, unless the writer says otherwise.
 	if _, err := pool.Exec("INSERT INTO users (id, email, password_hash) VALUES (3, 'c', 'hc')"); err != nil {

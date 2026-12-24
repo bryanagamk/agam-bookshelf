@@ -7,7 +7,7 @@ uploads:
   post:
     operationId: createUpload
     tags: [Uploads]
-    summary: Start an upload (presigned PUT URLs for PDF + cover) (admin)
+    summary: Start an upload (presigned PUT URLs for PDF + cover) (contributor)
     description: |
       Validates the file name (`.pdf`) and declared size (≤ `MAX_UPLOAD_MB`, default 500 MB) and
       returns presigned R2 PUT URLs (TTL 15 minutes) for the PDF and, if requested, the cover JPEG.
@@ -16,7 +16,7 @@ uploads:
       **Rate limit:** the `uploads` bucket (30 requests/min/user) is shared with `completeUpload`, so
       every file costs **2 requests** (≈ 15 files/min). AB-027 must honour `Retry-After` on `429`
       (pause the queue, then resume) instead of failing the file.
-    x-required-role: admin
+    x-required-role: contributor
     x-rate-limit:
       bucket: uploads
       limit: 30
@@ -108,7 +108,7 @@ upload-complete:
   post:
     operationId: completeUpload
     tags: [Uploads]
-    summary: Finish an upload and create the book (admin)
+    summary: Finish an upload and create the book (contributor)
     description: |
       The server streams the uploaded PDF object from R2 and:
 
@@ -150,7 +150,7 @@ upload-complete:
       | `429` | kept | kept | wait `Retry-After`, then call `completeUpload` again |
 
       Expired sessions (24 h) are purged with their objects by the background cleanup job.
-    x-required-role: admin
+    x-required-role: contributor
     x-rate-limit:
       bucket: uploads
       limit: 30

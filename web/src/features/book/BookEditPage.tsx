@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookSearch, BookX, ChevronDown, CloudAlert, ImageUp, Undo2 } from 'lucide-react'
+import { BookSearch, BookX, ChevronDown, CloudAlert, ImageUp, ShieldAlert, Undo2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
@@ -55,6 +55,19 @@ function EditBook({ id }: { id: number }) {
       <StatusMessage icon={CloudAlert} title="Buku gagal dimuat" description={errorMessage(error)}>
         <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
           Coba lagi
+        </Button>
+      </StatusMessage>
+    )
+  }
+  if (isReady && !book?.can_edit) {
+    return (
+      <StatusMessage
+        icon={ShieldAlert}
+        title="Buku ini bukan unggahan Anda"
+        description="Kontributor hanya bisa mengelola buku yang diunggahnya sendiri."
+      >
+        <Button asChild className="rounded-full">
+          <Link to={bookPath(id)}>Kembali ke buku</Link>
         </Button>
       </StatusMessage>
     )

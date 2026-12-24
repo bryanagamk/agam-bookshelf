@@ -19,7 +19,7 @@ import { editPath } from './book'
 import { matchesTitle, titleToType } from './confirm-title'
 import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
 
-/** Tindakan admin atas satu buku. */
+/** Tindakan atas satu buku untuk yang boleh mengelolanya (`can_edit`). */
 export function AdminMenu({
   book,
   defaultOpen,

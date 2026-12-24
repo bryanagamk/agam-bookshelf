@@ -23,17 +23,20 @@ import (
 // Role is a user role, as stored in users.role.
 type Role string
 
-// Roles. An admin may do everything a reader may do.
+// Roles. Each may do everything the one before it may do.
 const (
-	RoleReader Role = "reader"
-	RoleAdmin  Role = "admin"
+	RoleReader      Role = "reader"
+	RoleContributor Role = "contributor" // uploads books and manages those (PRD D39)
+	RoleAdmin       Role = "admin"
 )
 
+var ranks = map[Role]int{RoleReader: 1, RoleContributor: 2, RoleAdmin: 3}
+
 // Valid reports whether r is a known role.
-func (r Role) Valid() bool { return r == RoleReader || r == RoleAdmin }
+func (r Role) Valid() bool { return ranks[r] > 0 }
 
 func (r Role) satisfies(required Role) bool {
-	return r == required || (r == RoleAdmin && required == RoleReader)
+	return r.Valid() && required.Valid() && ranks[r] >= ranks[required]
 }
 
 // User is the authenticated caller.
