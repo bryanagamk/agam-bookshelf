@@ -1,0 +1,204 @@
+# Owner: BE-1 (AB-044). Invitation links, with which users create their own account (PRD D38).
+
+invitations:
+  get:
+    operationId: listInvitations
+    tags: [Users]
+    summary: List open invitations (admin)
+    x-required-role: admin
+    responses:
+      '200':
+        description: Invitations of all admins that can still be used.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/InvitationList
+            example:
+              items:
+                - id: 5
+                  label: Dewi, klub buku
+                  expires_at: '2026-12-29T10:00:00Z'
+                  created_at: '2026-12-22T10:00:00Z'
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+  post:
+    operationId: createInvitation
+    tags: [Users]
+    summary: Create an invitation link (admin)
+    description: |
+      The link works **once** and for **7 days**, and creates a `reader`. `token` is only in this
+      answer: the server stores a hash of it. There is no email delivery; the admin passes the link on.
+    x-required-role: admin
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/users.yaml#/InvitationCreate
+          example:
+            label: Dewi, klub buku
+    responses:
+      '201':
+        description: Created.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/InvitationCreated
+            example:
+              id: 5
+              label: Dewi, klub buku
+              expires_at: '2026-12-29T10:00:00Z'
+              created_at: '2026-12-22T10:00:00Z'
+              token: K7Q2MXW4ZB9TR3HVN6PDJY5FCA
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+invitation:
+  parameters:
+    - $ref: ../components/parameters.yaml#/InvitationId
+  delete:
+    operationId: withdrawInvitation
+    tags: [Users]
+    summary: Withdraw an invitation (admin)
+    description: The link stops working at once. Accounts that were made with other links stay.
+    x-required-role: admin
+    responses:
+      '204':
+        description: Withdrawn.
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+invitation-check:
+  post:
+    operationId: checkInvitation
+    tags: [Users]
+    summary: Ask whether an invitation can still be used
+    description: Changes nothing. It is a `POST` to keep the token out of the URL.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/users.yaml#/InvitationCheck
+          example:
+            token: K7Q2MXW4ZB9TR3HVN6PDJY5FCA
+    responses:
+      '200':
+        description: It can be used.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/InvitationStatus
+            example:
+              expires_at: '2026-12-29T10:00:00Z'
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        description: The invitation is unknown, used, withdrawn or expired, or was made by a former admin (`not_found`). The answer does not say which.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            example:
+              error:
+                code: not_found
+                message: Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari.
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+invitation-accept:
+  post:
+    operationId: acceptInvitation
+    tags: [Users]
+    summary: Create one's own account with an invitation
+    description: |
+      Creates a `reader`, uses up the invitation and logs in, like `login`. Any other answer than `201`
+      leaves the invitation as it is. `display_name` defaults to the local part of the email truncated
+      to 50 characters. The new user has `password_change_suggested: false`.
+    security: []
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/users.yaml#/InvitationAccept
+          example:
+            token: K7Q2MXW4ZB9TR3HVN6PDJY5FCA
+            email: dewi@example.com
+            password: pilihan-dewi-789
+            display_name: Dewi
+    responses:
+      '201':
+        description: Account created and logged in.
+        headers:
+          Set-Cookie:
+            description: Session cookie.
+            schema:
+              type: string
+            example: ab_session=q8Xv0n3fM2kZ7yTj1cWbR4uE9sLhA6pD; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/LoginResponse
+            example:
+              user:
+                id: 4
+                email: dewi@example.com
+                display_name: Dewi
+                role: reader
+                password_change_suggested: false
+                created_at: '2026-12-22T10:00:00Z'
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        description: The invitation is unknown, used, withdrawn or expired, or was made by a former admin (`not_found`). The answer does not say which.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            example:
+              error:
+                code: not_found
+                message: Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari.
+      '409':
+        description: Email already registered (`duplicate`).
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              duplicateEmail:
+                $ref: ../components/examples/users.yaml#/ErrorDuplicateEmail
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+      '503':
+        $ref: ../components/responses.yaml#/ServerBusy

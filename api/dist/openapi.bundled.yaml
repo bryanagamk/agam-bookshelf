@@ -555,6 +555,210 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '503':
           $ref: '#/components/responses/ServerBusy'
+  /api/invitations:
+    get:
+      operationId: listInvitations
+      tags:
+        - Users
+      summary: List open invitations (admin)
+      x-required-role: admin
+      responses:
+        '200':
+          description: Invitations of all admins that can still be used.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationList'
+              example:
+                items:
+                  - id: 5
+                    label: Dewi, klub buku
+                    expires_at: '2026-12-29T10:00:00Z'
+                    created_at: '2026-12-22T10:00:00Z'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      operationId: createInvitation
+      tags:
+        - Users
+      summary: Create an invitation link (admin)
+      description: |
+        The link works **once** and for **7 days**, and creates a `reader`. `token` is only in this
+        answer: the server stores a hash of it. There is no email delivery; the admin passes the link on.
+      x-required-role: admin
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationCreate'
+            example:
+              label: Dewi, klub buku
+      responses:
+        '201':
+          description: Created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationCreated'
+              example:
+                id: 5
+                label: Dewi, klub buku
+                expires_at: '2026-12-29T10:00:00Z'
+                created_at: '2026-12-22T10:00:00Z'
+                token: K7Q2MXW4ZB9TR3HVN6PDJY5FCA
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/invitations/{invitationId}:
+    parameters:
+      - $ref: '#/components/parameters/InvitationId'
+    delete:
+      operationId: withdrawInvitation
+      tags:
+        - Users
+      summary: Withdraw an invitation (admin)
+      description: The link stops working at once. Accounts that were made with other links stay.
+      x-required-role: admin
+      responses:
+        '204':
+          description: Withdrawn.
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/invitations/check:
+    post:
+      operationId: checkInvitation
+      tags:
+        - Users
+      summary: Ask whether an invitation can still be used
+      description: Changes nothing. It is a `POST` to keep the token out of the URL.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationCheck'
+            example:
+              token: K7Q2MXW4ZB9TR3HVN6PDJY5FCA
+      responses:
+        '200':
+          description: It can be used.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvitationStatus'
+              example:
+                expires_at: '2026-12-29T10:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The invitation is unknown, used, withdrawn or expired, or was made by a former admin (`not_found`). The answer does not say which.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: not_found
+                  message: Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari.
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/invitations/accept:
+    post:
+      operationId: acceptInvitation
+      tags:
+        - Users
+      summary: Create one's own account with an invitation
+      description: |
+        Creates a `reader`, uses up the invitation and logs in, like `login`. Any other answer than `201`
+        leaves the invitation as it is. `display_name` defaults to the local part of the email truncated
+        to 50 characters. The new user has `password_change_suggested: false`.
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvitationAccept'
+            example:
+              token: K7Q2MXW4ZB9TR3HVN6PDJY5FCA
+              email: dewi@example.com
+              password: pilihan-dewi-789
+              display_name: Dewi
+      responses:
+        '201':
+          description: Account created and logged in.
+          headers:
+            Set-Cookie:
+              description: Session cookie.
+              schema:
+                type: string
+              example: ab_session=q8Xv0n3fM2kZ7yTj1cWbR4uE9sLhA6pD; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoginResponse'
+              example:
+                user:
+                  id: 4
+                  email: dewi@example.com
+                  display_name: Dewi
+                  role: reader
+                  password_change_suggested: false
+                  created_at: '2026-12-22T10:00:00Z'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          description: The invitation is unknown, used, withdrawn or expired, or was made by a former admin (`not_found`). The answer does not say which.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              example:
+                error:
+                  code: not_found
+                  message: Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari.
+        '409':
+          description: Email already registered (`duplicate`).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                duplicateEmail:
+                  $ref: '#/components/examples/ErrorDuplicateEmail'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+        '503':
+          $ref: '#/components/responses/ServerBusy'
   /api/books:
     get:
       operationId: listBooks
@@ -2678,6 +2882,98 @@ components:
       properties:
         new_password:
           $ref: '#/components/schemas/Password'
+    Invitation:
+      type: object
+      required:
+        - id
+        - label
+        - expires_at
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          maxLength: 50
+          description: For whom it is, as a reminder for admins. May be empty; not shown to who opens the link.
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    InvitationList:
+      type: object
+      required:
+        - items
+      description: Bounded list (not paginated), newest first. Only invitations that can still be used.
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Invitation'
+    InvitationCreate:
+      type: object
+      additionalProperties: false
+      properties:
+        label:
+          type: string
+          maxLength: 50
+          default: ''
+    InvitationToken:
+      type: string
+      description: |
+        The secret of an invitation link, which is `/invite#<token>` below `APP_BASE_URL`. It is after
+        the `#`, and in the body of requests, so that it does not end up in logs.
+    InvitationCreated:
+      type: object
+      required:
+        - id
+        - label
+        - expires_at
+        - created_at
+        - token
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        label:
+          type: string
+          maxLength: 50
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        token:
+          $ref: '#/components/schemas/InvitationToken'
+    InvitationCheck:
+      type: object
+      additionalProperties: false
+      required:
+        - token
+      properties:
+        token:
+          $ref: '#/components/schemas/InvitationToken'
+    InvitationStatus:
+      type: object
+      required:
+        - expires_at
+      properties:
+        expires_at:
+          $ref: '#/components/schemas/Timestamp'
+    InvitationAccept:
+      type: object
+      additionalProperties: false
+      required:
+        - token
+        - email
+        - password
+      properties:
+        token:
+          $ref: '#/components/schemas/InvitationToken'
+        email:
+          $ref: '#/components/schemas/Email'
+        password:
+          $ref: '#/components/schemas/Password'
+        display_name:
+          $ref: '#/components/schemas/DisplayName'
     BookSort:
       type: string
       enum:
@@ -5462,6 +5758,14 @@ components:
       schema:
         $ref: '#/components/schemas/Id'
       example: 2
+    InvitationId:
+      name: invitationId
+      in: path
+      required: true
+      description: Invitation id (`invitations.id`).
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 5
     Q:
       name: q
       in: query

@@ -28,12 +28,21 @@ const failure = (status: number, code: string, details?: object) =>
 
 let users: User[]
 let sent: unknown[]
+let invitations: { id: number; label: string; expires_at: string; created_at: string }[]
 
 beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
 beforeEach(() => {
   users = [person(1, 'Agam', { role: 'admin' }), person(2, 'Budi')]
   sent = []
+  invitations = []
   server.use(
+    http.get('*/api/invitations', () => HttpResponse.json({ items: invitations })),
+    http.post('*/api/invitations', async ({ request }) => {
+      const { label } = (await request.json()) as { label: string }
+      const dates = { created_at: '2026-12-22T10:00:00Z', expires_at: '2026-12-29T10:00:00Z' }
+      invitations = [{ id: 5, label, ...dates }]
+      return HttpResponse.json({ ...invitations[0], token: 'RAHASIA' }, { status: 201 })
+    }),
     http.get('*/api/users', () => HttpResponse.json({ items: users, next_cursor: null })),
     http.get('*/api/auth/me', () => HttpResponse.json(users[0])),
     http.post('*/api/users', async ({ request }) => {
@@ -94,6 +103,44 @@ async function act(name: string, action: string) {
   await click('button', `Tindakan untuk ${name}`)
   await click('menuitem', action)
 }
+
+describe('invitations', () => {
+  it('makes a link, shows it once and lists what is open', async () => {
+    const user = userEvent.setup()
+    open()
+    await screen.findByRole('list', { name: 'Pengguna' })
+    expect(screen.queryByText('Undangan yang belum dipakai')).toBeNull()
+    await user.click(screen.getByRole('button', { name: 'Undang' }))
+    await user.type(await field('Untuk siapa'), 'Dewi, klub buku')
+    await user.click(screen.getByRole('button', { name: 'Buat link' }))
+    const link = `${window.location.origin}/invite#RAHASIA`
+    await screen.findByText(link)
+    await user.click(screen.getByRole('button', { name: 'Salin link' }))
+    await screen.findByRole('button', { name: 'Tersalin' })
+    expect(await navigator.clipboard.readText()).toBe(link)
+    await user.click(screen.getByRole('button', { name: 'Selesai' }))
+    const list = await screen.findByRole('list', { name: 'Undangan yang belum dipakai' })
+    expect(within(list).getByRole('listitem').textContent).toMatch(
+      /Dewi, klub buku.*Berlaku sampai 29 Des 2026/,
+    )
+    expect(screen.queryByText(link)).toBeNull()
+  })
+
+  it.each([204, 404])('withdraws one (%i)', async (status) => {
+    invitations = [{ id: 5, label: '', created_at: '2026-12-22', expires_at: '2026-12-29' }]
+    server.use(
+      http.delete('*/api/invitations/5', () => {
+        invitations = []
+        return status === 404 ? failure(404, 'not_found') : new HttpResponse(null, { status })
+      }),
+    )
+    open()
+    await click('button', 'Batalkan undangan Tanpa catatan')
+    await click('button', 'Batalkan undangan')
+    await screen.findByText('Undangan tidak berlaku lagi')
+    await waitFor(() => expect(screen.queryByText('Undangan yang belum dipakai')).toBeNull())
+  })
+})
 
 describe('list', () => {
   it('puts the own account and admins first, then sorts by name', async () => {

@@ -204,6 +204,96 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/invitations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List open invitations (admin) */
+        get: operations["listInvitations"];
+        put?: never;
+        /**
+         * Create an invitation link (admin)
+         * @description The link works **once** and for **7 days**, and creates a `reader`. `token` is only in this
+         *     answer: the server stores a hash of it. There is no email delivery; the admin passes the link on.
+         */
+        post: operations["createInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/{invitationId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Invitation id (`invitations.id`).
+                 * @example 5
+                 */
+                invitationId: components["parameters"]["InvitationId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Withdraw an invitation (admin)
+         * @description The link stops working at once. Accounts that were made with other links stay.
+         */
+        delete: operations["withdrawInvitation"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Ask whether an invitation can still be used
+         * @description Changes nothing. It is a `POST` to keep the token out of the URL.
+         */
+        post: operations["checkInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/invitations/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create one's own account with an invitation
+         * @description Creates a `reader`, uses up the invitation and logs in, like `login`. Any other answer than `201`
+         *     leaves the invitation as it is. `display_name` defaults to the local part of the email truncated
+         *     to 50 characters. The new user has `password_change_suggested: false`.
+         */
+        post: operations["acceptInvitation"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/books": {
         parameters: {
             query?: never;
@@ -1146,6 +1236,45 @@ export interface components {
         PasswordReset: {
             new_password: components["schemas"]["Password"];
         };
+        Invitation: {
+            id: components["schemas"]["Id"];
+            /** @description For whom it is, as a reminder for admins. May be empty; not shown to who opens the link. */
+            label: string;
+            expires_at: components["schemas"]["Timestamp"];
+            created_at: components["schemas"]["Timestamp"];
+        };
+        /** @description Bounded list (not paginated), newest first. Only invitations that can still be used. */
+        InvitationList: {
+            items: components["schemas"]["Invitation"][];
+        };
+        InvitationCreate: {
+            /** @default  */
+            label?: string;
+        };
+        /**
+         * @description The secret of an invitation link, which is `/invite#<token>` below `APP_BASE_URL`. It is after
+         *     the `#`, and in the body of requests, so that it does not end up in logs.
+         */
+        InvitationToken: string;
+        InvitationCreated: {
+            id: components["schemas"]["Id"];
+            label: string;
+            expires_at: components["schemas"]["Timestamp"];
+            created_at: components["schemas"]["Timestamp"];
+            token: components["schemas"]["InvitationToken"];
+        };
+        InvitationCheck: {
+            token: components["schemas"]["InvitationToken"];
+        };
+        InvitationStatus: {
+            expires_at: components["schemas"]["Timestamp"];
+        };
+        InvitationAccept: {
+            token: components["schemas"]["InvitationToken"];
+            email: components["schemas"]["Email"];
+            password: components["schemas"]["Password"];
+            display_name?: components["schemas"]["DisplayName"];
+        };
         /** @enum {string} */
         BookSort: "relevance" | "newest" | "title" | "last_read";
         /** @description Reading position as a percentage of the document (0–100, fractional allowed). */
@@ -1990,6 +2119,11 @@ export interface components {
          */
         UserId: components["schemas"]["Id"];
         /**
+         * @description Invitation id (`invitations.id`).
+         * @example 5
+         */
+        InvitationId: components["schemas"]["Id"];
+        /**
          * @description Free-text search. Interpreted by the server as an FTS5 **prefix** query (each term gets
          *     an implicit `*`); FTS5 syntax characters (`"`, `*`, `-`, `:`, `(`, `)`, `^`) are treated as
          *     literals, never as operators. Empty/whitespace-only `q` is ignored.
@@ -2580,6 +2714,248 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServerBusy"];
+        };
+    };
+    listInvitations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Invitations of all admins that can still be used. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "items": [
+                     *         {
+                     *           "id": 5,
+                     *           "label": "Dewi, klub buku",
+                     *           "expires_at": "2026-12-29T10:00:00Z",
+                     *           "created_at": "2026-12-22T10:00:00Z"
+                     *         }
+                     *       ]
+                     *     }
+                     */
+                    "application/json": components["schemas"]["InvitationList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+        };
+    };
+    createInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "label": "Dewi, klub buku"
+                 *     }
+                 */
+                "application/json": components["schemas"]["InvitationCreate"];
+            };
+        };
+        responses: {
+            /** @description Created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "id": 5,
+                     *       "label": "Dewi, klub buku",
+                     *       "expires_at": "2026-12-29T10:00:00Z",
+                     *       "created_at": "2026-12-22T10:00:00Z",
+                     *       "token": "K7Q2MXW4ZB9TR3HVN6PDJY5FCA"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["InvitationCreated"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    withdrawInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description Invitation id (`invitations.id`).
+                 * @example 5
+                 */
+                invitationId: components["parameters"]["InvitationId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Withdrawn. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    checkInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "token": "K7Q2MXW4ZB9TR3HVN6PDJY5FCA"
+                 *     }
+                 */
+                "application/json": components["schemas"]["InvitationCheck"];
+            };
+        };
+        responses: {
+            /** @description It can be used. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "expires_at": "2026-12-29T10:00:00Z"
+                     *     }
+                     */
+                    "application/json": components["schemas"]["InvitationStatus"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            /** @description The invitation is unknown, used, withdrawn or expired, or was made by a former admin (`not_found`). The answer does not say which. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    acceptInvitation: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /**
+                 * @example {
+                 *       "token": "K7Q2MXW4ZB9TR3HVN6PDJY5FCA",
+                 *       "email": "dewi@example.com",
+                 *       "password": "pilihan-dewi-789",
+                 *       "display_name": "Dewi"
+                 *     }
+                 */
+                "application/json": components["schemas"]["InvitationAccept"];
+            };
+        };
+        responses: {
+            /** @description Account created and logged in. */
+            201: {
+                headers: {
+                    /**
+                     * @description Session cookie.
+                     * @example ab_session=q8Xv0n3fM2kZ7yTj1cWbR4uE9sLhA6pD; Path=/; Max-Age=604800; HttpOnly; Secure; SameSite=Lax
+                     */
+                    "Set-Cookie"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "user": {
+                     *         "id": 4,
+                     *         "email": "dewi@example.com",
+                     *         "display_name": "Dewi",
+                     *         "role": "reader",
+                     *         "password_change_suggested": false,
+                     *         "created_at": "2026-12-22T10:00:00Z"
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["LoginResponse"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            403: components["responses"]["Forbidden"];
+            /** @description The invitation is unknown, used, withdrawn or expired, or was made by a former admin (`not_found`). The answer does not say which. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    /**
+                     * @example {
+                     *       "error": {
+                     *         "code": "not_found",
+                     *         "message": "Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari."
+                     *       }
+                     *     }
+                     */
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description Email already registered (`duplicate`). */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];

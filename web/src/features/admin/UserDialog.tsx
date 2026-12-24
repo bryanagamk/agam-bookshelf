@@ -21,11 +21,14 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog'
 import {
-  lengthOf,
-  NAME_MAX,
-  PASSWORD_MAX,
+  accountProblems,
+  INCOMPLETE_EMAIL,
+  nameProblem,
   PASSWORD_MIN,
+  passwordProblem,
+  problems,
   serverFieldErrors,
+  type AccountErrors,
 } from '@/features/auth/account-fields'
 import type { User } from '@/features/auth/current-user'
 import { cn } from '@/lib/utils'
@@ -120,22 +123,7 @@ export default function UserDialog({
   )
 }
 
-const INCOMPLETE_EMAIL = 'Tulis email lengkap, mis. nama@contoh.com.'
-
-type Fields = Partial<Record<'email' | 'display_name' | 'role' | 'password', string>>
-
-const nameProblem = (name: string) =>
-  lengthOf(name) > NAME_MAX ? `Nama paling panjang ${NAME_MAX} karakter.` : undefined
-
-function passwordProblem(password: string): string | undefined {
-  const length = lengthOf(password)
-  if (length < PASSWORD_MIN) return `Pakai minimal ${PASSWORD_MIN} karakter.`
-  if (length > PASSWORD_MAX) return `Pakai paling banyak ${PASSWORD_MAX} karakter.`
-}
-
-/** Hanya yang bermasalah. */
-const problems = (fields: Fields): Fields =>
-  Object.fromEntries(Object.entries(fields).filter(([, problem]) => problem))
+type Fields = AccountErrors & { role?: string }
 
 interface CredentialsFormProps {
   onDone: (credentials: Credentials) => void
@@ -150,15 +138,8 @@ function CreateUserForm({ onDone, onClose }: CredentialsFormProps) {
     const email = String(data.get('email')).trim()
     const display_name = String(data.get('display_name')).trim()
     const password = String(data.get('password'))
-    const next = problems({
-      email: !email
-        ? 'Isi email pengguna.'
-        : /^\S+@\S+$/.test(email)
-          ? undefined
-          : INCOMPLETE_EMAIL,
-      display_name: nameProblem(display_name),
-      password: passwordProblem(password),
-    })
+    const next: Fields = accountProblems({ email, display_name, password })
+    if (!email) next.email = 'Isi email pengguna.'
     setErrors(next)
     if (Object.keys(next).length > 0) {
       create.reset()

@@ -72,6 +72,15 @@ paths:
   /api/users/{userId}/reset-password:
     $ref: ./paths/users.yaml#/user-reset-password
 
+  /api/invitations:
+    $ref: ./paths/invitations.yaml#/invitations
+  /api/invitations/{invitationId}:
+    $ref: ./paths/invitations.yaml#/invitation
+  /api/invitations/check:
+    $ref: ./paths/invitations.yaml#/invitation-check
+  /api/invitations/accept:
+    $ref: ./paths/invitations.yaml#/invitation-accept
+
   # ---- Books & catalog (paths/books.yaml) ----
   /api/books:
     $ref: ./paths/books.yaml#/books

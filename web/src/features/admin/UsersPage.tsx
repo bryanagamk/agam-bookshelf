@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { Ellipsis, UserPlus } from 'lucide-react'
+import { Ellipsis, Link as LinkIcon, UserPlus } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { errorMessage } from '@/api/errors'
 import { deferMenu } from '@/components/deferred'
@@ -12,19 +12,22 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser, type User } from '@/features/auth/current-user'
 import { initials } from '@/lib/initials'
 import { cn } from '@/lib/utils'
+import { formatDate } from './format-date'
+import { InvitationList } from './InvitationList'
 import type { UserAction, UserTask } from './UserDialog'
 import { usersQuery } from './user-queries'
 
 /** Tidak dibutuhkan untuk tampilan pertama, jadi dimuat setelahnya. */
 const loadDialog = () => import('./UserDialog')
 const UserDialog = lazy(loadDialog)
+const loadInvite = () => import('./InviteDialog')
+const InviteDialog = lazy(loadInvite)
 
 const UserActions = deferMenu(async () => (await import('./UserActions')).UserActions, {
   className: 'w-52',
   align: 'end',
 })
 
-const date = new Intl.DateTimeFormat('id', { day: 'numeric', month: 'short', year: 'numeric' })
 const HIGHLIGHT_MS = 2500
 
 /** Anda, admin lain, lalu yang lain; masing-masing menurut nama. */
@@ -40,10 +43,12 @@ export function Component() {
   // Isinya dipertahankan selama animasi menutup.
   const [task, setTask] = useState<{ number: number; value: UserTask } | null>(null)
   const [open, setOpen] = useState(false)
+  const [invite, setInvite] = useState({ number: 0, open: false })
   const [shown, setShown] = useState<number | null>(null)
   useEffect(() => {
     // Gagal di sini tidak apa-apa: dicoba lagi saat dibuka.
     loadDialog().catch(() => {})
+    loadInvite().catch(() => {})
   }, [])
   useEffect(() => {
     if (shown === null) return
@@ -60,13 +65,36 @@ export function Component() {
       <PageHeader
         title="Pengguna"
         actions={
-          <Button className="rounded-full" onClick={() => start({ type: 'create' })}>
-            <UserPlus aria-hidden />
-            Tambah pengguna
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              className="rounded-full"
+              onClick={() => start({ type: 'create' })}
+            >
+              <UserPlus aria-hidden />
+              Tambah pengguna
+            </Button>
+            <Button
+              className="rounded-full"
+              onClick={() => setInvite(({ number }) => ({ number: number + 1, open: true }))}
+            >
+              <LinkIcon aria-hidden />
+              Undang
+            </Button>
+          </>
         }
       />
+      <InvitationList />
       <UserList myId={me?.id} shown={shown} onAction={(type, user) => start({ type, user })} />
+      {invite.number > 0 && (
+        <Suspense>
+          <InviteDialog
+            key={invite.number}
+            open={invite.open}
+            onOpenChange={(next) => setInvite((old) => ({ ...old, open: next }))}
+          />
+        </Suspense>
+      )}
       {task && (
         <Suspense>
           <UserDialog
@@ -188,7 +216,7 @@ function UserRow({
         </p>
       </div>
       <p className="shrink-0 text-sm text-muted-foreground max-md:hidden">
-        Bergabung {date.format(new Date(user.created_at))}
+        Bergabung {formatDate(user.created_at)}
       </p>
       <UserActions user={user} isMe={isMe} onAction={onAction}>
         <Button

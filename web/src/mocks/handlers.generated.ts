@@ -803,6 +803,829 @@ export const mockOperations: MockOperation[] = [
     ]
   },
   {
+    "operationId": "checkInvitation",
+    "method": "post",
+    "path": "/api/invitations/check",
+    "mswPath": "*/api/invitations/check",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "expires_at": "2026-12-29T10:00:00Z"
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "acceptInvitation",
+    "method": "post",
+    "path": "/api/invitations/accept",
+    "mswPath": "*/api/invitations/accept",
+    "defaultStatus": 201,
+    "responses": [
+      {
+        "status": 201,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "user": {
+              "id": 4,
+              "email": "dewi@example.com",
+              "display_name": "Dewi",
+              "role": "reader",
+              "password_change_suggested": false,
+              "created_at": "2026-12-22T10:00:00Z"
+            }
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Undangan ini tidak berlaku lagi. Link hanya bisa dipakai sekali dan dalam 7 hari."
+            }
+          }
+        }
+      },
+      {
+        "status": 409,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "duplicateEmail": {
+            "error": {
+              "code": "duplicate",
+              "message": "Email sudah terdaftar.",
+              "details": {
+                "field": "email"
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 503,
+        "contentType": "application/json",
+        "headers": {
+          "Retry-After": "5"
+        },
+        "examples": {
+          "default": {
+            "error": {
+              "code": "server_busy",
+              "message": "Server sedang sibuk. Coba lagi sebentar lagi.",
+              "details": {
+                "retry_after_seconds": 5
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "listAnnotatedBooks",
+    "method": "get",
+    "path": "/api/annotations/books",
+    "mswPath": "*/api/annotations/books",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "budi": {
+            "items": [
+              {
+                "book": {
+                  "id": 1,
+                  "title": "Clean Architecture",
+                  "cover_url": "/api/books/1/cover?v=20261205070000",
+                  "page_count": 432
+                },
+                "counts": {
+                  "bookmarks": 1,
+                  "highlights": 2,
+                  "notes": 2
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "importAnnotations",
+    "method": "post",
+    "path": "/api/annotations/import",
+    "mswPath": "*/api/annotations/import",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "dryRunValid": {
+            "dry_run": true,
+            "book": {
+              "id": 1,
+              "title": "Clean Architecture",
+              "cover_url": "/api/books/1/cover?v=20261205070000",
+              "page_count": 432
+            },
+            "header": {
+              "format_version": 1,
+              "book_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+              "book_title": "Clean Architecture",
+              "exported_by": "Budi",
+              "exported_at": "2026-12-22T10:00:00Z"
+            },
+            "summary": {
+              "total": 8,
+              "added": 8,
+              "skipped": 0,
+              "failed": 0
+            },
+            "items": [
+              {
+                "line": 14,
+                "kind": "highlight",
+                "status": "added",
+                "page": 12,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan."
+              },
+              {
+                "line": 20,
+                "kind": "page_note",
+                "status": "added",
+                "page": 15,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Catatan halaman tanpa highlight."
+              },
+              {
+                "line": 27,
+                "kind": "highlight",
+                "status": "added",
+                "page": 45,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Ketergantungan kode sumber harus mengarah ke dalam, menuju kebijakan tingkat tinggi."
+              },
+              {
+                "line": 32,
+                "kind": "highlight",
+                "status": "added",
+                "page": 102,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Gunakan antarmuka Repository<Order> sebagai port & adapter."
+              },
+              {
+                "line": 41,
+                "kind": "highlight",
+                "status": "added",
+                "page": 230,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Framework adalah detail."
+              },
+              {
+                "line": 43,
+                "kind": "page_note",
+                "status": "added",
+                "page": 230,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Catatan kedua di halaman yang sama, **tebal** dan _miring_."
+              },
+              {
+                "line": 48,
+                "kind": "bookmark",
+                "status": "added",
+                "page": 20,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Mulai bab 3"
+              },
+              {
+                "line": 49,
+                "kind": "bookmark",
+                "status": "added",
+                "page": 88,
+                "reason_code": null,
+                "reason": null,
+                "preview": null
+              }
+            ]
+          },
+          "reimport": {
+            "dry_run": false,
+            "book": {
+              "id": 1,
+              "title": "Clean Architecture",
+              "cover_url": "/api/books/1/cover?v=20261205070000",
+              "page_count": 432
+            },
+            "header": {
+              "format_version": 1,
+              "book_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+              "book_title": "Clean Architecture",
+              "exported_by": "Budi",
+              "exported_at": "2026-12-22T10:00:00Z"
+            },
+            "summary": {
+              "total": 8,
+              "added": 0,
+              "skipped": 8,
+              "failed": 0
+            },
+            "items": [
+              {
+                "line": 14,
+                "kind": "highlight",
+                "status": "skipped",
+                "page": 12,
+                "reason_code": "duplicate",
+                "reason": "Anotasi identik sudah ada.",
+                "preview": "Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan."
+              },
+              {
+                "line": 20,
+                "kind": "page_note",
+                "status": "skipped",
+                "page": 15,
+                "reason_code": "duplicate",
+                "reason": "Anotasi identik sudah ada.",
+                "preview": "Catatan halaman tanpa highlight."
+              },
+              {
+                "line": 27,
+                "kind": "highlight",
+                "status": "skipped",
+                "page": 45,
+                "reason_code": "duplicate",
+                "reason": "Anotasi identik sudah ada.",
+                "preview": "Ketergantungan kode sumber harus mengarah ke dalam, menuju kebijakan tingkat tinggi."
+              },
+              {
+                "line": 32,
+                "kind": "highlight",
+                "status": "skipped",
+                "page": 102,
+                "reason_code": "duplicate",
+                "reason": "Anotasi identik sudah ada.",
+                "preview": "Gunakan antarmuka Repository<Order> sebagai port & adapter."
+              },
+              {
+                "line": 41,
+                "kind": "highlight",
+                "status": "skipped",
+                "page": 230,
+                "reason_code": "duplicate",
+                "reason": "Anotasi identik sudah ada.",
+                "preview": "Framework adalah detail."
+              },
+              {
+                "line": 43,
+                "kind": "page_note",
+                "status": "skipped",
+                "page": 230,
+                "reason_code": "duplicate",
+                "reason": "Anotasi identik sudah ada.",
+                "preview": "Catatan kedua di halaman yang sama, **tebal** dan _miring_."
+              },
+              {
+                "line": 48,
+                "kind": "bookmark",
+                "status": "skipped",
+                "page": 20,
+                "reason_code": "duplicate",
+                "reason": "Bookmark di halaman ini sudah ada.",
+                "preview": "Mulai bab 3"
+              },
+              {
+                "line": 49,
+                "kind": "bookmark",
+                "status": "skipped",
+                "page": 88,
+                "reason_code": "duplicate",
+                "reason": "Bookmark di halaman ini sudah ada.",
+                "preview": null
+              }
+            ]
+          },
+          "partial": {
+            "dry_run": false,
+            "book": {
+              "id": 1,
+              "title": "Clean Architecture",
+              "cover_url": "/api/books/1/cover?v=20261205070000",
+              "page_count": 432
+            },
+            "header": {
+              "format_version": 1,
+              "book_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
+              "book_title": "Clean Architecture",
+              "exported_by": "Budi",
+              "exported_at": "2026-12-22T10:00:00Z"
+            },
+            "summary": {
+              "total": 17,
+              "added": 4,
+              "skipped": 1,
+              "failed": 12
+            },
+            "items": [
+              {
+                "line": 14,
+                "kind": "highlight",
+                "status": "added",
+                "page": 12,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan."
+              },
+              {
+                "line": 20,
+                "kind": "page_note",
+                "status": "added",
+                "page": 15,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Catatan halaman tanpa highlight."
+              },
+              {
+                "line": 26,
+                "kind": "highlight",
+                "status": "failed",
+                "page": 999,
+                "reason_code": "page_out_of_range",
+                "reason": "Halaman 999 di luar jangkauan (buku memiliki 432 halaman).",
+                "preview": "Halaman ini tidak ada di buku (page_count 432)."
+              },
+              {
+                "line": 30,
+                "kind": "page_note",
+                "status": "failed",
+                "page": null,
+                "reason_code": "invalid_page",
+                "reason": "Nomor halaman harus bilangan bulat ≥ 1.",
+                "preview": "Nomor halaman nol tidak valid."
+              },
+              {
+                "line": 36,
+                "kind": "highlight",
+                "status": "failed",
+                "page": 50,
+                "reason_code": "invalid_rects",
+                "reason": "Setiap rect harus 4 angka 0–1 dengan x+w ≤ 1 dan y+h ≤ 1.",
+                "preview": "Lebar rect melewati batas halaman."
+              },
+              {
+                "line": 39,
+                "kind": "highlight",
+                "status": "failed",
+                "page": 50,
+                "reason_code": "invalid_rects",
+                "reason": "Setiap rect harus 4 angka 0–1 dengan x+w ≤ 1 dan y+h ≤ 1.",
+                "preview": "Rect hanya berisi tiga angka."
+              },
+              {
+                "line": 44,
+                "kind": "highlight",
+                "status": "failed",
+                "page": 51,
+                "reason_code": "invalid_color",
+                "reason": "Warna harus salah satu dari: yellow, green, blue, red.",
+                "preview": "Warna ungu tidak didukung."
+              },
+              {
+                "line": 49,
+                "kind": "highlight",
+                "status": "failed",
+                "page": null,
+                "reason_code": "malformed_json",
+                "reason": "Data JSON pada komentar tidak valid.",
+                "preview": "JSON di komentar ini rusak."
+              },
+              {
+                "line": 53,
+                "kind": "highlight",
+                "status": "failed",
+                "page": 53,
+                "reason_code": "missing_quote",
+                "reason": "Highlight tidak memiliki kutipan (blockquote) tepat di atas komentar.",
+                "preview": null
+              },
+              {
+                "line": 59,
+                "kind": "page_note",
+                "status": "failed",
+                "page": 54,
+                "reason_code": "empty_body",
+                "reason": "Isi note kosong.",
+                "preview": null
+              },
+              {
+                "line": 63,
+                "kind": null,
+                "status": "failed",
+                "page": null,
+                "reason_code": "unknown_kind",
+                "reason": "Jenis anotasi \"drawing\" tidak dikenal.",
+                "preview": null
+              },
+              {
+                "line": 66,
+                "kind": "highlight",
+                "status": "added",
+                "page": 61,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Kutipan valid di halaman 61."
+              },
+              {
+                "line": 70,
+                "kind": "page_note",
+                "status": "failed",
+                "page": 70,
+                "reason_code": "content_too_long",
+                "reason": "Isi note melebihi 10.000 karakter.",
+                "preview": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
+              },
+              {
+                "line": 75,
+                "kind": "bookmark",
+                "status": "added",
+                "page": 20,
+                "reason_code": null,
+                "reason": null,
+                "preview": "Mulai bab 3"
+              },
+              {
+                "line": 76,
+                "kind": "bookmark",
+                "status": "failed",
+                "page": 500,
+                "reason_code": "page_out_of_range",
+                "reason": "Halaman 500 di luar jangkauan (buku memiliki 432 halaman).",
+                "preview": null
+              },
+              {
+                "line": 77,
+                "kind": "bookmark",
+                "status": "failed",
+                "page": null,
+                "reason_code": "invalid_page",
+                "reason": "Nomor halaman harus bilangan bulat ≥ 1.",
+                "preview": "Halaman dua"
+              },
+              {
+                "line": 78,
+                "kind": "bookmark",
+                "status": "skipped",
+                "page": 20,
+                "reason_code": "duplicate",
+                "reason": "Bookmark di halaman ini sudah ada.",
+                "preview": "Duplikat di file yang sama"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "tooLarge": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Ukuran file melebihi batas 5 MB.",
+              "details": {
+                "max_bytes": 5242880
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "shaMismatch": {
+            "error": {
+              "code": "sha_mismatch",
+              "message": "Buku dengan SHA-256 pada file ini tidak ada di koleksi.",
+              "details": {
+                "book_sha256": 0
+              }
+            }
+          },
+          "wrongVersion": {
+            "error": {
+              "code": "unsupported_format_version",
+              "message": "Versi format anotasi 2 tidak didukung.",
+              "details": {
+                "found": 2,
+                "supported": [
+                  1
+                ]
+              }
+            }
+          },
+          "invalidFormat": {
+            "error": {
+              "code": "invalid_format",
+              "message": "File bukan export anotasi Agam Bookshelf yang valid.",
+              "details": {
+                "line": 1
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 429,
+        "contentType": "application/json",
+        "headers": {
+          "Retry-After": "42"
+        },
+        "examples": {
+          "default": {
+            "error": {
+              "code": "rate_limited",
+              "message": "Terlalu banyak permintaan. Coba lagi sebentar lagi.",
+              "details": {
+                "retry_after_seconds": 42
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
     "operationId": "getUser",
     "method": "get",
     "path": "/api/users/{userId}",
@@ -1225,6 +2048,330 @@ export const mockOperations: MockOperation[] = [
     ]
   },
   {
+    "operationId": "listInvitations",
+    "method": "get",
+    "path": "/api/invitations",
+    "mswPath": "*/api/invitations",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "items": [
+              {
+                "id": 5,
+                "label": "Dewi, klub buku",
+                "expires_at": "2026-12-29T10:00:00Z",
+                "created_at": "2026-12-22T10:00:00Z"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "createInvitation",
+    "method": "post",
+    "path": "/api/invitations",
+    "mswPath": "*/api/invitations",
+    "defaultStatus": 201,
+    "responses": [
+      {
+        "status": 201,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "id": 5,
+            "label": "Dewi, klub buku",
+            "expires_at": "2026-12-29T10:00:00Z",
+            "created_at": "2026-12-22T10:00:00Z",
+            "token": "K7Q2MXW4ZB9TR3HVN6PDJY5FCA"
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "listContinueReading",
+    "method": "get",
+    "path": "/api/books/continue-reading",
+    "mswPath": "*/api/books/continue-reading",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "reading": {
+            "items": [
+              {
+                "id": 1,
+                "title": "Clean Architecture",
+                "authors": [
+                  "Robert C. Martin"
+                ],
+                "tags": [
+                  "arsitektur-perangkat-lunak",
+                  "pemrograman"
+                ],
+                "series": null,
+                "series_index": null,
+                "language": "en",
+                "published_year": 2017,
+                "page_count": 432,
+                "cover_url": "/api/books/1/cover?v=20261205070000",
+                "progress": {
+                  "book_id": 1,
+                  "page": 120,
+                  "percentage": 27.78,
+                  "status": "reading",
+                  "client_updated_at": "2026-12-21T20:14:05Z",
+                  "updated_at": "2026-12-21T20:14:06Z"
+                },
+                "created_at": "2026-12-05T07:00:00Z",
+                "updated_at": "2026-12-05T07:00:00Z"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "withdrawInvitation",
+    "method": "delete",
+    "path": "/api/invitations/{invitationId}",
+    "mswPath": "*/api/invitations/:invitationId",
+    "defaultStatus": 204,
+    "responses": [
+      {
+        "status": 204,
+        "contentType": null,
+        "headers": {},
+        "examples": {}
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
     "operationId": "listBooks",
     "method": "get",
     "path": "/api/books",
@@ -1431,97 +2578,6 @@ export const mockOperations: MockOperation[] = [
               }
             ],
             "next_cursor": null
-          }
-        }
-      },
-      {
-        "status": 400,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "bad_request",
-              "message": "Permintaan tidak valid."
-            }
-          }
-        }
-      },
-      {
-        "status": 401,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "unauthorized",
-              "message": "Silakan login terlebih dahulu."
-            }
-          }
-        }
-      },
-      {
-        "status": 422,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "validation_failed",
-              "message": "Beberapa field tidak valid.",
-              "details": {
-                "fields": {
-                  "page": "harus antara 1 dan 432"
-                }
-              }
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "operationId": "listContinueReading",
-    "method": "get",
-    "path": "/api/books/continue-reading",
-    "mswPath": "*/api/books/continue-reading",
-    "defaultStatus": 200,
-    "responses": [
-      {
-        "status": 200,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "reading": {
-            "items": [
-              {
-                "id": 1,
-                "title": "Clean Architecture",
-                "authors": [
-                  "Robert C. Martin"
-                ],
-                "tags": [
-                  "arsitektur-perangkat-lunak",
-                  "pemrograman"
-                ],
-                "series": null,
-                "series_index": null,
-                "language": "en",
-                "published_year": 2017,
-                "page_count": 432,
-                "cover_url": "/api/books/1/cover?v=20261205070000",
-                "progress": {
-                  "book_id": 1,
-                  "page": 120,
-                  "percentage": 27.78,
-                  "status": "reading",
-                  "client_updated_at": "2026-12-21T20:14:05Z",
-                  "updated_at": "2026-12-21T20:14:06Z"
-                },
-                "created_at": "2026-12-05T07:00:00Z",
-                "updated_at": "2026-12-05T07:00:00Z"
-              }
-            ]
           }
         }
       },
@@ -3847,6 +4903,153 @@ export const mockOperations: MockOperation[] = [
     ]
   },
   {
+    "operationId": "listPublicAnnotations",
+    "method": "get",
+    "path": "/api/books/{bookId}/annotations/public",
+    "mswPath": "*/api/books/:bookId/annotations/public",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forBudi": {
+            "book_id": 1,
+            "highlights": [
+              {
+                "id": 12,
+                "book_id": 1,
+                "page": 30,
+                "color": "blue",
+                "quote": "Tujuan arsitektur perangkat lunak adalah meminimalkan sumber daya manusia yang dibutuhkan untuk membangun dan memelihara sistem.",
+                "rects": [
+                  [
+                    0.11,
+                    0.2,
+                    0.76,
+                    0.019
+                  ],
+                  [
+                    0.11,
+                    0.224,
+                    0.62,
+                    0.019
+                  ]
+                ],
+                "is_public": true,
+                "note": {
+                  "id": 22,
+                  "book_id": 1,
+                  "highlight_id": 12,
+                  "page": 30,
+                  "body": "Kutipan favorit saya, cocok untuk slide presentasi tim.",
+                  "is_public": true,
+                  "created_at": "2026-12-19T08:21:00Z",
+                  "updated_at": "2026-12-19T08:21:00Z"
+                },
+                "owner": {
+                  "id": 3,
+                  "display_name": "Siti Rahma"
+                },
+                "created_at": "2026-12-19T08:20:00Z",
+                "updated_at": "2026-12-19T08:20:00Z"
+              }
+            ],
+            "page_notes": [
+              {
+                "id": 23,
+                "book_id": 1,
+                "highlight_id": null,
+                "page": 60,
+                "body": "Bab ini menjelaskan **prinsip SOLID** dengan contoh yang mudah diikuti.",
+                "is_public": true,
+                "owner": {
+                  "id": 3,
+                  "display_name": "Siti Rahma"
+                },
+                "created_at": "2026-12-19T08:30:00Z",
+                "updated_at": "2026-12-19T08:30:00Z"
+              }
+            ]
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "exportBookAnnotations",
+    "method": "get",
+    "path": "/api/books/{bookId}/annotations/export",
+    "mswPath": "*/api/books/:bookId/annotations/export",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "text/markdown",
+        "headers": {
+          "Content-Disposition": "attachment; filename=\"clean-architecture-anotasi.md\"",
+          "Content-Type": "text/markdown; charset=utf-8"
+        },
+        "examples": {
+          "budi": "---\nagam_annotations: 1\nbook_title: \"Clean Architecture\"\nbook_sha256: \"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\"\nexported_by: \"Budi\"\nexported_at: \"2026-12-22T10:00:00Z\"\n---\n\n# Clean Architecture — Anotasi\n\n## Halaman 12\n\n> Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.\n<!-- agam:highlight {\"page\":12,\"color\":\"yellow\",\"rects\":[[0.12,0.34,0.7,0.02]]} -->\n\n**Note:** Bandingkan dengan bab 5.\n\n## Halaman 15\n\n<!-- agam:note {\"page\":15} -->\nCatatan halaman tanpa highlight.\n\n## Halaman 45\n\n> Ketergantungan kode sumber harus mengarah ke dalam,\n> menuju kebijakan tingkat tinggi.\n<!-- agam:highlight {\"page\":45,\"color\":\"green\",\"rects\":[[0.1,0.52,0.78,0.018],[0.1,0.545,0.41,0.018]]} -->\n\n## Bookmarks\n\n- Halaman 20 — Mulai bab 3 <!-- agam:bookmark {\"page\":20} -->\n- Halaman 88 <!-- agam:bookmark {\"page\":88} -->\n"
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 404,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "not_found",
+              "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
     "operationId": "addBookToShelf",
     "method": "post",
     "path": "/api/shelves/{shelfId}/books/{bookId}",
@@ -4095,153 +5298,6 @@ export const mockOperations: MockOperation[] = [
     ]
   },
   {
-    "operationId": "listPublicAnnotations",
-    "method": "get",
-    "path": "/api/books/{bookId}/annotations/public",
-    "mswPath": "*/api/books/:bookId/annotations/public",
-    "defaultStatus": 200,
-    "responses": [
-      {
-        "status": 200,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "forBudi": {
-            "book_id": 1,
-            "highlights": [
-              {
-                "id": 12,
-                "book_id": 1,
-                "page": 30,
-                "color": "blue",
-                "quote": "Tujuan arsitektur perangkat lunak adalah meminimalkan sumber daya manusia yang dibutuhkan untuk membangun dan memelihara sistem.",
-                "rects": [
-                  [
-                    0.11,
-                    0.2,
-                    0.76,
-                    0.019
-                  ],
-                  [
-                    0.11,
-                    0.224,
-                    0.62,
-                    0.019
-                  ]
-                ],
-                "is_public": true,
-                "note": {
-                  "id": 22,
-                  "book_id": 1,
-                  "highlight_id": 12,
-                  "page": 30,
-                  "body": "Kutipan favorit saya, cocok untuk slide presentasi tim.",
-                  "is_public": true,
-                  "created_at": "2026-12-19T08:21:00Z",
-                  "updated_at": "2026-12-19T08:21:00Z"
-                },
-                "owner": {
-                  "id": 3,
-                  "display_name": "Siti Rahma"
-                },
-                "created_at": "2026-12-19T08:20:00Z",
-                "updated_at": "2026-12-19T08:20:00Z"
-              }
-            ],
-            "page_notes": [
-              {
-                "id": 23,
-                "book_id": 1,
-                "highlight_id": null,
-                "page": 60,
-                "body": "Bab ini menjelaskan **prinsip SOLID** dengan contoh yang mudah diikuti.",
-                "is_public": true,
-                "owner": {
-                  "id": 3,
-                  "display_name": "Siti Rahma"
-                },
-                "created_at": "2026-12-19T08:30:00Z",
-                "updated_at": "2026-12-19T08:30:00Z"
-              }
-            ]
-          }
-        }
-      },
-      {
-        "status": 401,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "unauthorized",
-              "message": "Silakan login terlebih dahulu."
-            }
-          }
-        }
-      },
-      {
-        "status": 404,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "not_found",
-              "message": "Data tidak ditemukan."
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "operationId": "exportBookAnnotations",
-    "method": "get",
-    "path": "/api/books/{bookId}/annotations/export",
-    "mswPath": "*/api/books/:bookId/annotations/export",
-    "defaultStatus": 200,
-    "responses": [
-      {
-        "status": 200,
-        "contentType": "text/markdown",
-        "headers": {
-          "Content-Disposition": "attachment; filename=\"clean-architecture-anotasi.md\"",
-          "Content-Type": "text/markdown; charset=utf-8"
-        },
-        "examples": {
-          "budi": "---\nagam_annotations: 1\nbook_title: \"Clean Architecture\"\nbook_sha256: \"9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08\"\nexported_by: \"Budi\"\nexported_at: \"2026-12-22T10:00:00Z\"\n---\n\n# Clean Architecture — Anotasi\n\n## Halaman 12\n\n> Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.\n<!-- agam:highlight {\"page\":12,\"color\":\"yellow\",\"rects\":[[0.12,0.34,0.7,0.02]]} -->\n\n**Note:** Bandingkan dengan bab 5.\n\n## Halaman 15\n\n<!-- agam:note {\"page\":15} -->\nCatatan halaman tanpa highlight.\n\n## Halaman 45\n\n> Ketergantungan kode sumber harus mengarah ke dalam,\n> menuju kebijakan tingkat tinggi.\n<!-- agam:highlight {\"page\":45,\"color\":\"green\",\"rects\":[[0.1,0.52,0.78,0.018],[0.1,0.545,0.41,0.018]]} -->\n\n## Bookmarks\n\n- Halaman 20 — Mulai bab 3 <!-- agam:bookmark {\"page\":20} -->\n- Halaman 88 <!-- agam:bookmark {\"page\":88} -->\n"
-        }
-      },
-      {
-        "status": 401,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "unauthorized",
-              "message": "Silakan login terlebih dahulu."
-            }
-          }
-        }
-      },
-      {
-        "status": 404,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "not_found",
-              "message": "Data tidak ditemukan."
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
     "operationId": "searchAnnotations",
     "method": "get",
     "path": "/api/annotations",
@@ -4431,566 +5487,6 @@ export const mockOperations: MockOperation[] = [
                 "fields": {
                   "page": "harus antara 1 dan 432"
                 }
-              }
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "operationId": "listAnnotatedBooks",
-    "method": "get",
-    "path": "/api/annotations/books",
-    "mswPath": "*/api/annotations/books",
-    "defaultStatus": 200,
-    "responses": [
-      {
-        "status": 200,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "budi": {
-            "items": [
-              {
-                "book": {
-                  "id": 1,
-                  "title": "Clean Architecture",
-                  "cover_url": "/api/books/1/cover?v=20261205070000",
-                  "page_count": 432
-                },
-                "counts": {
-                  "bookmarks": 1,
-                  "highlights": 2,
-                  "notes": 2
-                }
-              }
-            ]
-          }
-        }
-      },
-      {
-        "status": 401,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "unauthorized",
-              "message": "Silakan login terlebih dahulu."
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "operationId": "importAnnotations",
-    "method": "post",
-    "path": "/api/annotations/import",
-    "mswPath": "*/api/annotations/import",
-    "defaultStatus": 200,
-    "responses": [
-      {
-        "status": 200,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "dryRunValid": {
-            "dry_run": true,
-            "book": {
-              "id": 1,
-              "title": "Clean Architecture",
-              "cover_url": "/api/books/1/cover?v=20261205070000",
-              "page_count": 432
-            },
-            "header": {
-              "format_version": 1,
-              "book_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-              "book_title": "Clean Architecture",
-              "exported_by": "Budi",
-              "exported_at": "2026-12-22T10:00:00Z"
-            },
-            "summary": {
-              "total": 8,
-              "added": 8,
-              "skipped": 0,
-              "failed": 0
-            },
-            "items": [
-              {
-                "line": 14,
-                "kind": "highlight",
-                "status": "added",
-                "page": 12,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan."
-              },
-              {
-                "line": 20,
-                "kind": "page_note",
-                "status": "added",
-                "page": 15,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Catatan halaman tanpa highlight."
-              },
-              {
-                "line": 27,
-                "kind": "highlight",
-                "status": "added",
-                "page": 45,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Ketergantungan kode sumber harus mengarah ke dalam, menuju kebijakan tingkat tinggi."
-              },
-              {
-                "line": 32,
-                "kind": "highlight",
-                "status": "added",
-                "page": 102,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Gunakan antarmuka Repository<Order> sebagai port & adapter."
-              },
-              {
-                "line": 41,
-                "kind": "highlight",
-                "status": "added",
-                "page": 230,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Framework adalah detail."
-              },
-              {
-                "line": 43,
-                "kind": "page_note",
-                "status": "added",
-                "page": 230,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Catatan kedua di halaman yang sama, **tebal** dan _miring_."
-              },
-              {
-                "line": 48,
-                "kind": "bookmark",
-                "status": "added",
-                "page": 20,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Mulai bab 3"
-              },
-              {
-                "line": 49,
-                "kind": "bookmark",
-                "status": "added",
-                "page": 88,
-                "reason_code": null,
-                "reason": null,
-                "preview": null
-              }
-            ]
-          },
-          "reimport": {
-            "dry_run": false,
-            "book": {
-              "id": 1,
-              "title": "Clean Architecture",
-              "cover_url": "/api/books/1/cover?v=20261205070000",
-              "page_count": 432
-            },
-            "header": {
-              "format_version": 1,
-              "book_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-              "book_title": "Clean Architecture",
-              "exported_by": "Budi",
-              "exported_at": "2026-12-22T10:00:00Z"
-            },
-            "summary": {
-              "total": 8,
-              "added": 0,
-              "skipped": 8,
-              "failed": 0
-            },
-            "items": [
-              {
-                "line": 14,
-                "kind": "highlight",
-                "status": "skipped",
-                "page": 12,
-                "reason_code": "duplicate",
-                "reason": "Anotasi identik sudah ada.",
-                "preview": "Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan."
-              },
-              {
-                "line": 20,
-                "kind": "page_note",
-                "status": "skipped",
-                "page": 15,
-                "reason_code": "duplicate",
-                "reason": "Anotasi identik sudah ada.",
-                "preview": "Catatan halaman tanpa highlight."
-              },
-              {
-                "line": 27,
-                "kind": "highlight",
-                "status": "skipped",
-                "page": 45,
-                "reason_code": "duplicate",
-                "reason": "Anotasi identik sudah ada.",
-                "preview": "Ketergantungan kode sumber harus mengarah ke dalam, menuju kebijakan tingkat tinggi."
-              },
-              {
-                "line": 32,
-                "kind": "highlight",
-                "status": "skipped",
-                "page": 102,
-                "reason_code": "duplicate",
-                "reason": "Anotasi identik sudah ada.",
-                "preview": "Gunakan antarmuka Repository<Order> sebagai port & adapter."
-              },
-              {
-                "line": 41,
-                "kind": "highlight",
-                "status": "skipped",
-                "page": 230,
-                "reason_code": "duplicate",
-                "reason": "Anotasi identik sudah ada.",
-                "preview": "Framework adalah detail."
-              },
-              {
-                "line": 43,
-                "kind": "page_note",
-                "status": "skipped",
-                "page": 230,
-                "reason_code": "duplicate",
-                "reason": "Anotasi identik sudah ada.",
-                "preview": "Catatan kedua di halaman yang sama, **tebal** dan _miring_."
-              },
-              {
-                "line": 48,
-                "kind": "bookmark",
-                "status": "skipped",
-                "page": 20,
-                "reason_code": "duplicate",
-                "reason": "Bookmark di halaman ini sudah ada.",
-                "preview": "Mulai bab 3"
-              },
-              {
-                "line": 49,
-                "kind": "bookmark",
-                "status": "skipped",
-                "page": 88,
-                "reason_code": "duplicate",
-                "reason": "Bookmark di halaman ini sudah ada.",
-                "preview": null
-              }
-            ]
-          },
-          "partial": {
-            "dry_run": false,
-            "book": {
-              "id": 1,
-              "title": "Clean Architecture",
-              "cover_url": "/api/books/1/cover?v=20261205070000",
-              "page_count": 432
-            },
-            "header": {
-              "format_version": 1,
-              "book_sha256": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08",
-              "book_title": "Clean Architecture",
-              "exported_by": "Budi",
-              "exported_at": "2026-12-22T10:00:00Z"
-            },
-            "summary": {
-              "total": 17,
-              "added": 4,
-              "skipped": 1,
-              "failed": 12
-            },
-            "items": [
-              {
-                "line": 14,
-                "kind": "highlight",
-                "status": "added",
-                "page": 12,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan."
-              },
-              {
-                "line": 20,
-                "kind": "page_note",
-                "status": "added",
-                "page": 15,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Catatan halaman tanpa highlight."
-              },
-              {
-                "line": 26,
-                "kind": "highlight",
-                "status": "failed",
-                "page": 999,
-                "reason_code": "page_out_of_range",
-                "reason": "Halaman 999 di luar jangkauan (buku memiliki 432 halaman).",
-                "preview": "Halaman ini tidak ada di buku (page_count 432)."
-              },
-              {
-                "line": 30,
-                "kind": "page_note",
-                "status": "failed",
-                "page": null,
-                "reason_code": "invalid_page",
-                "reason": "Nomor halaman harus bilangan bulat ≥ 1.",
-                "preview": "Nomor halaman nol tidak valid."
-              },
-              {
-                "line": 36,
-                "kind": "highlight",
-                "status": "failed",
-                "page": 50,
-                "reason_code": "invalid_rects",
-                "reason": "Setiap rect harus 4 angka 0–1 dengan x+w ≤ 1 dan y+h ≤ 1.",
-                "preview": "Lebar rect melewati batas halaman."
-              },
-              {
-                "line": 39,
-                "kind": "highlight",
-                "status": "failed",
-                "page": 50,
-                "reason_code": "invalid_rects",
-                "reason": "Setiap rect harus 4 angka 0–1 dengan x+w ≤ 1 dan y+h ≤ 1.",
-                "preview": "Rect hanya berisi tiga angka."
-              },
-              {
-                "line": 44,
-                "kind": "highlight",
-                "status": "failed",
-                "page": 51,
-                "reason_code": "invalid_color",
-                "reason": "Warna harus salah satu dari: yellow, green, blue, red.",
-                "preview": "Warna ungu tidak didukung."
-              },
-              {
-                "line": 49,
-                "kind": "highlight",
-                "status": "failed",
-                "page": null,
-                "reason_code": "malformed_json",
-                "reason": "Data JSON pada komentar tidak valid.",
-                "preview": "JSON di komentar ini rusak."
-              },
-              {
-                "line": 53,
-                "kind": "highlight",
-                "status": "failed",
-                "page": 53,
-                "reason_code": "missing_quote",
-                "reason": "Highlight tidak memiliki kutipan (blockquote) tepat di atas komentar.",
-                "preview": null
-              },
-              {
-                "line": 59,
-                "kind": "page_note",
-                "status": "failed",
-                "page": 54,
-                "reason_code": "empty_body",
-                "reason": "Isi note kosong.",
-                "preview": null
-              },
-              {
-                "line": 63,
-                "kind": null,
-                "status": "failed",
-                "page": null,
-                "reason_code": "unknown_kind",
-                "reason": "Jenis anotasi \"drawing\" tidak dikenal.",
-                "preview": null
-              },
-              {
-                "line": 66,
-                "kind": "highlight",
-                "status": "added",
-                "page": 61,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Kutipan valid di halaman 61."
-              },
-              {
-                "line": 70,
-                "kind": "page_note",
-                "status": "failed",
-                "page": 70,
-                "reason_code": "content_too_long",
-                "reason": "Isi note melebihi 10.000 karakter.",
-                "preview": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx…"
-              },
-              {
-                "line": 75,
-                "kind": "bookmark",
-                "status": "added",
-                "page": 20,
-                "reason_code": null,
-                "reason": null,
-                "preview": "Mulai bab 3"
-              },
-              {
-                "line": 76,
-                "kind": "bookmark",
-                "status": "failed",
-                "page": 500,
-                "reason_code": "page_out_of_range",
-                "reason": "Halaman 500 di luar jangkauan (buku memiliki 432 halaman).",
-                "preview": null
-              },
-              {
-                "line": 77,
-                "kind": "bookmark",
-                "status": "failed",
-                "page": null,
-                "reason_code": "invalid_page",
-                "reason": "Nomor halaman harus bilangan bulat ≥ 1.",
-                "preview": "Halaman dua"
-              },
-              {
-                "line": 78,
-                "kind": "bookmark",
-                "status": "skipped",
-                "page": 20,
-                "reason_code": "duplicate",
-                "reason": "Bookmark di halaman ini sudah ada.",
-                "preview": "Duplikat di file yang sama"
-              }
-            ]
-          }
-        }
-      },
-      {
-        "status": 400,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "bad_request",
-              "message": "Permintaan tidak valid."
-            }
-          }
-        }
-      },
-      {
-        "status": 401,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "unauthorized",
-              "message": "Silakan login terlebih dahulu."
-            }
-          }
-        }
-      },
-      {
-        "status": 403,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "forbidden": {
-            "error": {
-              "code": "forbidden",
-              "message": "Anda tidak memiliki akses untuk tindakan ini."
-            }
-          },
-          "origin_mismatch": {
-            "error": {
-              "code": "origin_mismatch",
-              "message": "Origin permintaan tidak diizinkan."
-            }
-          }
-        }
-      },
-      {
-        "status": 413,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "tooLarge": {
-            "error": {
-              "code": "payload_too_large",
-              "message": "Ukuran file melebihi batas 5 MB.",
-              "details": {
-                "max_bytes": 5242880
-              }
-            }
-          }
-        }
-      },
-      {
-        "status": 415,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "unsupported_media_type",
-              "message": "Tipe konten tidak didukung."
-            }
-          }
-        }
-      },
-      {
-        "status": 422,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "shaMismatch": {
-            "error": {
-              "code": "sha_mismatch",
-              "message": "Buku dengan SHA-256 pada file ini tidak ada di koleksi.",
-              "details": {
-                "book_sha256": 0
-              }
-            }
-          },
-          "wrongVersion": {
-            "error": {
-              "code": "unsupported_format_version",
-              "message": "Versi format anotasi 2 tidak didukung.",
-              "details": {
-                "found": 2,
-                "supported": [
-                  1
-                ]
-              }
-            }
-          },
-          "invalidFormat": {
-            "error": {
-              "code": "invalid_format",
-              "message": "File bukan export anotasi Agam Bookshelf yang valid.",
-              "details": {
-                "line": 1
-              }
-            }
-          }
-        }
-      },
-      {
-        "status": 429,
-        "contentType": "application/json",
-        "headers": {
-          "Retry-After": "42"
-        },
-        "examples": {
-          "default": {
-            "error": {
-              "code": "rate_limited",
-              "message": "Terlalu banyak permintaan. Coba lagi sebentar lagi.",
-              "details": {
-                "retry_after_seconds": 42
               }
             }
           }

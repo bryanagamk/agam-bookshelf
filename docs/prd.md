@@ -11,7 +11,7 @@
 ## 1. Ringkasan Eksekutif
 * **Nama Produk (Working Title):** Agam Bookshelf
 * **Tujuan:** Membangun perpustakaan **PDF** pribadi dalam bentuk **1 aplikasi (single container)** yang sangat ringan, responsif di *desktop* dan *mobile*, mendukung sinkronisasi posisi baca, **bookmark, highlight, dan notes**, serta aman di-*deploy* di Railway dengan biaya serendah mungkin.
-* **Target pengguna:** teman atau komunitas, **10–30 orang** di tahun pertama. Akun dibuat oleh admin; tidak ada pendaftaran mandiri.
+* **Target pengguna:** teman atau komunitas, **10–30 orang** di tahun pertama. Akun dibuat oleh admin, atau oleh penggunanya sendiri lewat link undangan dari admin; tidak ada pendaftaran terbuka.
 * **Out of Scope:**
   * Format selain PDF (`.epub`, `.cbz`, `.mobi`, dll.).
   * Email delivery / *Send to Kindle*.
@@ -49,6 +49,7 @@
   * `admin`: upload, edit metadata, hapus buku, kelola user, **hapus anotasi publik milik siapa pun**.
   * `reader`: lihat katalog, unduh PDF, baca di *web reader*, kelola rak, progres baca, bookmark, highlight, dan notes miliknya.
 * **Bootstrap Admin:** Akun admin pertama dibuat otomatis saat startup jika tabel `users` kosong (dari `ADMIN_EMAIL` & `ADMIN_PASSWORD`).
+* **Link undangan:** Admin membuat link sekali pakai yang berlaku **7 hari**. Yang membukanya mengisi email, nama, dan kata sandinya sendiri, lalu langsung masuk sebagai `reader`. Undangan yang belum dipakai bisa dibatalkan.
 * **Rate limit login:** 5× gagal per IP → dikunci **15 menit** (HTTP 429).
 * **Pengingat ganti password:** user yang password-nya dibuat atau di-reset admin melihat saran untuk menggantinya. Saran bisa dilewati dan hilang setelah password diganti.
 * **Display name:** nama yang tampil di anotasi publik. Default diambil dari bagian depan email; bisa diubah oleh **user sendiri** (halaman profil) maupun **admin**.
@@ -144,6 +145,16 @@ CREATE TABLE sessions (
   user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   expires_at DATETIME NOT NULL,
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+
+-- Link undangan (D38); baris dihapus setelah dipakai, dibatalkan, atau kedaluwarsa
+CREATE TABLE invitations (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  token_hash TEXT UNIQUE NOT NULL,
+  label TEXT NOT NULL DEFAULT '',
+  created_by INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  expires_at DATETIME NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- PDF-only: 1 buku = 1 file, sehingga tabel book_files dihapus
@@ -399,7 +410,7 @@ Aturan:
 | D23 | Session | 7 hari *sliding*. |
 | D24 | Angka batas | `finished` ≥ 99%; note ≤ 10.000 karakter; import ≤ 5 MB (semula 1 MB, lihat D31); login lock 5×/15 menit; upload & import 30 req/menit/user; objek yatim dibersihkan setelah 24 jam. |
 | D25 | Infrastruktur | GitHub + Actions; domain `book.agamtech.id`; library PDF Go: `pdfcpu` (pure Go). |
-| D26 | Target pengguna | Teman/komunitas, 10–30 orang di tahun pertama; akun hanya dibuat admin. |
+| D26 | Target pengguna | Teman/komunitas, 10–30 orang di tahun pertama; akun dibuat admin atau lewat link undangan (D38). |
 | D27 | Password awal | Saran mengganti password setelah akun dibuat atau di-reset admin; bisa dilewati, tidak wajib. |
 | D28 | Fetch Info | Google Books utama, Open Library cadangan (diubah pemilik 2026-12-24); batas waktu 5 detik total. API key Google Books disediakan pemilik lewat `GOOGLE_BOOKS_API_KEY`; bila kosong, hanya Open Library yang dipakai. |
 | D29 | Unduh PDF | Semua user yang login boleh mengunduh PDF asli. |
@@ -411,3 +422,4 @@ Aturan:
 | D35 | Salah kata sandi lama | Setelah 5 kali salah, ganti kata sandi terkunci 15 menit untuk akun itu; user tetap login. |
 | D36 | Retensi backup | Backup database disimpan 7 hari. |
 | D37 | OPDS | Dibatalkan 2026-12-24 (keputusan pemilik): membaca lewat browser dan mengunduh PDF sudah cukup. |
+| D38 | Link undangan | Sekali pakai, berlaku 7 hari, selalu berperan `reader` (keputusan pemilik 2026-12-24). Hanya hash token yang disimpan. Undangan milik admin yang dihapus atau diturunkan perannya tidak berlaku lagi. |

@@ -1,5 +1,6 @@
 // Package user serves the login and profile endpoints (/api/auth/...) and the
-// management of users by admins (/api/users/...). Passwords and sessions are handled by internal/auth.
+// management of users by admins (/api/users/...), who can also invite them
+// (/api/invitations/...). Passwords and sessions are handled by internal/auth.
 package user
 
 import (
