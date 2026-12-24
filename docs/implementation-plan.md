@@ -100,7 +100,7 @@ flowchart LR
     A035[AB-035 All Annotations Page]
   end
   subgraph W3[Wave 3]
-    A036[AB-036 OPDS]
+    A036[AB-036 OPDS, dibatalkan]
     A037[AB-037 Hardening]
     A038[AB-038 Integrasi & E2E]
     A039[AB-039 Deploy Railway]
@@ -127,7 +127,7 @@ flowchart LR
   A013 & A016 & A023 --> A037
   W2B & W2F --> A038
   A012 & A038 --> A039
-  A036 & A037 & A039 --> A040
+  A037 & A039 --> A040
 ```
 
 ---
@@ -164,7 +164,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 
 ### 2.5 Legenda & DoD global
 
-**Legenda status:** `To Do` · `In Progress` · `In Review` · `Done` · `Blocked`
+**Legenda status:** `To Do` · `In Progress` · `In Review` · `Done` · `Blocked` · `Cancelled`
 **Estimasi:** S = ≤ 0,5 hari · M = 1 hari · L = 2 hari
 
 ### Definition of Done Global (berlaku untuk semua tiket)
@@ -481,7 +481,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-036 · Endpoint OPDS 1.2
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-013, AB-017, AB-018 · **Status** `To Do` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-013, AB-017, AB-018 · **Status** `Cancelled` (D37) |
 | **Deskripsi** | `/opds` dengan Basic Auth: root navigation, terbaru, per penulis, per tag, per seri, per shelf, OpenSearch + pencarian FTS, pagination `rel="next"`, link akuisisi `application/pdf` + cover/thumbnail. |
 | **DoD** | • Feed lolos validator Atom/OPDS.<br>• Diuji di **KOReader** dan **Moon+ Reader**: browse, search, dan download berhasil.<br>• Kredensial salah → 401 + `WWW-Authenticate`. |
 
@@ -513,9 +513,9 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-040 · UAT & rilis v1.0
 | Field | Isi |
 | :--- | :--- |
-| **Track** | Semua · **Estimasi** S · **Depends on** AB-036, AB-037, AB-039 · **Status** `To Do` |
-| **Deskripsi** | UAT di production terhadap seluruh fitur PRD §3 A–F, perbaikan bug minor, tag `v1.0.0`, changelog. |
-| **DoD** | • Checklist UAT PRD §3 A–F lulus.<br>• Tag `v1.0.0` dan changelog tersedia.<br>• Tidak ada bug terbuka berprioritas tinggi. |
+| **Track** | Semua · **Estimasi** S · **Depends on** AB-037, AB-039 · **Status** `To Do` |
+| **Deskripsi** | UAT di production terhadap seluruh fitur PRD §3 A–E, perbaikan bug minor, tag `v1.0.0`, changelog. |
+| **DoD** | • Checklist UAT PRD §3 A–E lulus.<br>• Tag `v1.0.0` dan changelog tersedia.<br>• Tidak ada bug terbuka berprioritas tinggi. |
 
 ---
 
@@ -561,11 +561,11 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-033 | UI bookmark, highlight & notes | FE-2 | 2 | L | 032 | Done |
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | Done |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | Done |
-| AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | To Do |
+| AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | Cancelled |
 | AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | In Review |
 | AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | In Progress |
 | AB-039 | Deploy ke Railway | OPS | 3 | M | 012, 038 | To Do |
-| AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 036, 037, 039 | To Do |
+| AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | To Do |
 
 ### Beban per Track (1 agent per track)
 

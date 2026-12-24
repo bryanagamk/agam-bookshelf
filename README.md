@@ -3,9 +3,9 @@
 A lightweight, single-service **PDF library**: upload PDFs, browse and search
 the catalog, read in the browser (pdf.js) with synced reading progress, and
 keep **bookmarks, highlights and notes** (private or public, exportable to
-Markdown). E-readers can browse the collection over **OPDS 1.2**.
+Markdown).
 
-Everything ships as **one Go binary**: the JSON API, the OPDS feed and the
+Everything ships as **one Go binary**: the JSON API and the
 React SPA (embedded with `go:embed`). Data lives in SQLite (WAL + FTS5,
 replicated by Litestream); PDFs and covers live in Cloudflare R2.
 Production: <https://book.agamtech.id> (Railway).
@@ -23,7 +23,7 @@ cmd/server/          main package (single binary)
 internal/server/     root router, SPA handler, central route registration (routes.go)
 internal/app/        app.Deps: shared dependencies passed to every Register(r, d)
 internal/httpx/      JSON response & error envelope helpers (WriteJSON, WriteError)
-internal/<feature>/  feature packages (db, auth, book, catalog, annotation, opds, …)
+internal/<feature>/  feature packages (db, auth, book, catalog, annotation, …)
 api/                 OpenAPI contract, split per domain (AB-002)
 web/                 Vite + React + TypeScript + Tailwind SPA
   web/embed.go       go:embed of the built SPA (web/dist/app) with placeholder fallback

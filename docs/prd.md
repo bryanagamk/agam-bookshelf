@@ -1,9 +1,10 @@
 # PRD: Agam Bookshelf — Modern Single-Service PDF Library
 
-> **Versi:** 2.2 · **Diperbarui:** 2026-12-23
+> **Versi:** 2.3 · **Diperbarui:** 2026-12-24
 > **Perubahan dari v1:** hanya mendukung **PDF**; tambah fitur **bookmark, highlight & notes** (termasuk anotasi publik dan export/import Markdown); keputusan teknis terbuka dikunci (lihat §7).
 > **Perubahan v2.1:** aturan duplikat, PDF berpassword, hapus buku/user, import parsial, display name, durasi session, angka batas, domain production (D17–D25).
 > **Perubahan v2.2:** hasil wawancara sebelum Wave 2: target pengguna, API key Google Books, warna highlight terakhir, batas import 5 MB, pengingat ganti password (D26–D34).
+> **Perubahan v2.3:** OPDS (§3.F) dibatalkan (D37).
 
 ---
 
@@ -18,7 +19,7 @@
   * Database server terpisah (PostgreSQL/MySQL).
   * Rendering PDF di server (cover dirender di *client*).
   * Highlight berbasis area/kotak untuk PDF hasil scan (hanya seleksi teks).
-  * Sinkronisasi anotasi ke aplikasi e-reader eksternal via OPDS.
+  * Akses dari aplikasi e-reader lewat OPDS (D37), termasuk sinkronisasi anotasinya.
 
 ---
 
@@ -113,7 +114,9 @@
 * **Pencarian Cepat:** Query FTS5 (*prefix match*, ranking `bm25`) berdasarkan judul, deskripsi, penulis, seri, dan tag.
 * **Rak Buku Virtual (Shelves):** User membuat *custom shelves*; shelf dapat dijadikan publik (*read-only* bagi user lain).
 
-### F. Konektivitas E-Reader (OPDS)
+### F. Konektivitas E-Reader (OPDS): dibatalkan (D37)
+> Tidak dikerjakan. Rancangannya disimpan bila suatu saat dibutuhkan.
+
 * **Endpoint `/opds`:** Feed XML **OPDS 1.2** dengan HTTP Basic Auth: buku terbaru, per penulis, per tag, per seri, per shelf, dan pencarian (OpenSearch). Link akuisisi PDF via redirect *presigned GET*. Anotasi tidak termasuk di OPDS.
 
 ---
@@ -355,7 +358,7 @@ Aturan:
   * `LITESTREAM_BUCKET`, `LITESTREAM_ENDPOINT`
   * `GOOGLE_BOOKS_API_KEY` (opsional, untuk cadangan Fetch Info)
   * `MAX_UPLOAD_MB` (default `500`)
-  * `APP_BASE_URL=https://book.agamtech.id` (dipakai untuk cek `Origin`, link OPDS, dan CORS R2)
+  * `APP_BASE_URL=https://book.agamtech.id` (dipakai untuk cek `Origin`, dan CORS R2)
 
 ---
 
@@ -363,7 +366,7 @@ Aturan:
 
 1. **Fase 1 — Fondasi & Storage (Hari 1–3):** Setup monorepo (`cmd/`, `internal/`, `web/`), kontrak API (OpenAPI), migrasi SQLite + FTS5, storage R2 (presigned), Dockerfile + Litestream, fondasi SPA, PDF reader dasar.
 2. **Fase 2 — Core Catalog, Reader & Anotasi (Hari 3–7):** Auth, upload PDF + cover di client, katalog + pencarian, sync progres, bookmark, highlight, notes, panel anotasi.
-3. **Fase 3 — Berbagi, Polish & OPDS (Hari 7–9):** Anotasi publik + moderasi, halaman "Semua Anotasi", export/import Markdown, shelves, Fetch Info, OPDS, hardening, E2E, deploy Railway.
+3. **Fase 3 — Berbagi & Polish (Hari 7–9):** Anotasi publik + moderasi, halaman "Semua Anotasi", export/import Markdown, shelves, Fetch Info, hardening, E2E, deploy Railway.
 
 ---
 
@@ -386,7 +389,7 @@ Aturan:
 | D13 | Visibilitas anotasi | Privat default; highlight & note halaman bisa publik; publik terlihat semua user login; admin bisa menghapus anotasi publik. Bookmark selalu privat. |
 | D14 | Fitur anotasi tambahan | Pilihan warna, export Markdown, import Markdown, halaman "Semua Anotasi" dengan pencarian. |
 | D15 | Import anotasi | Dicocokkan via SHA-256 file; mode merge (duplikat dilewati); hasil import menjadi milik pengimpor & privat. |
-| D16 | Fitur dipertahankan | Download PDF, Fetch Info (Open Library/Google Books, lihat D28), OPDS 1.2, Tags & Series. |
+| D16 | Fitur dipertahankan | Download PDF, Fetch Info (Open Library/Google Books, lihat D28), Tags & Series. |
 | D17 | Upload duplikat | Dilewati otomatis + info & link ke buku yang sudah ada. |
 | D18 | PDF berpassword | Ditolak saat upload jika butuh *user password*; *owner password* saja diterima. |
 | D19 | Hapus buku | Dialog menampilkan dampak (jumlah anotasi/user/shelf), lalu cascade permanen. |
@@ -407,3 +410,4 @@ Aturan:
 | D34 | PDF terlalu rumit | PDF dengan objek atau halaman melebihi batas ditolak permanen saat upload, dengan kode error dan pesan sendiri. |
 | D35 | Salah kata sandi lama | Setelah 5 kali salah, ganti kata sandi terkunci 15 menit untuk akun itu; user tetap login. |
 | D36 | Retensi backup | Backup database disimpan 7 hari. |
+| D37 | OPDS | Dibatalkan 2026-12-24 (keputusan pemilik): membaca lewat browser dan mengunduh PDF sudah cukup. |
