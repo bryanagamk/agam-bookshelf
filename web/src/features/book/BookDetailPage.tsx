@@ -10,7 +10,9 @@ import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { uploadPath } from '@/features/admin/paths'
 import { BookAnnotations } from '@/features/annotations-page/BookAnnotations'
+import { bookAnnotationsPath } from '@/features/annotations-page/params'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
@@ -55,7 +57,7 @@ function Book({ id }: { id: number }) {
       </StatusMessage>
     )
   }
-  return <Loading />
+  return <Loading id={id} />
 }
 
 function Detail({ book }: { book: BookDetail }) {
@@ -63,7 +65,7 @@ function Detail({ book }: { book: BookDetail }) {
   const isAdmin = useCurrentUser().data?.role === 'admin'
   return (
     <article>
-      <Back />
+      <Back id={book.id} />
       <div className={LAYOUT}>
         <BookCover book={book} eager className={COVER} />
         <div className="min-w-0 max-md:text-center">
@@ -136,16 +138,27 @@ function Detail({ book }: { book: BookDetail }) {
   )
 }
 
-/** Ke rak tempat buku ini dibuka, selama raknya masih terlihat oleh akun ini. */
-function Back() {
+/** Ke rak tempat buku ini dibuka, selama raknya masih terlihat oleh akun ini, atau ke halaman lain asalnya. */
+function Back({ id }: { id: number }) {
   const from = originOf(useLocation().state)
-  const { data, isPending } = useQuery({ ...shelvesQuery, enabled: from !== undefined })
+  const isAdmin = useCurrentUser().data?.role === 'admin'
+  // Riwayat browser bertahan setelah ganti akun, dan pembaca tidak bisa membuka halaman unggah.
+  const page =
+    from === bookAnnotationsPath(id)
+      ? 'Anotasi'
+      : from === uploadPath && isAdmin
+        ? 'Unggah buku'
+        : undefined
+  const isShelf = from?.startsWith('/shelves/') ?? false
+  const { data, isPending } = useQuery({ ...shelvesQuery, enabled: isShelf })
   // Sebelum daftar raknya ada, belum diketahui ke mana tombol ini menuju.
-  const isUnknown = from !== undefined && isPending
-  const shelf = data?.find(({ id }) => shelfPath(id) === from)
+  const isUnknown = isShelf && isPending
+  const shelf = isShelf && data?.find((item) => shelfPath(item.id) === from)
+  const [to, label] =
+    from && page ? [from, page] : shelf ? [shelfPath(shelf.id), shelf.name] : ['/', 'Katalog']
   return (
     <div className={cn('mb-4 md:mb-6', isUnknown && 'invisible')}>
-      <BackLink to={shelf ? shelfPath(shelf.id) : '/'}>{shelf?.name ?? 'Katalog'}</BackLink>
+      <BackLink to={to}>{label}</BackLink>
     </div>
   )
 }
@@ -268,10 +281,10 @@ function Facts({ book }: { book: BookDetail }) {
   )
 }
 
-function Loading() {
+function Loading({ id }: { id: number }) {
   return (
     <>
-      <Back />
+      <Back id={id} />
       <SkeletonGroup label="Memuat buku…" className={LAYOUT}>
         <Skeleton className={cn(COVER, 'aspect-2/3')} />
         <div className="max-md:grid max-md:justify-items-center">

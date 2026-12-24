@@ -81,8 +81,9 @@ export function useSaveProgress(bookId: number) {
       void refreshLists(client)
     },
     onError: (error) => {
-      // Sudah diarahkan ke halaman login.
-      if (error instanceof ApiError && error.code === 'unauthorized') return
+      // Sudah diarahkan ke halaman login, atau akunnya berganti dan ini bukan urusan akun yang baru.
+      if (error instanceof ApiError && ['unauthorized', 'session_changed'].includes(error.code))
+        return
       toast.error(`Progres belum tersimpan. ${errorMessage(error)}`)
       // Buku terhapus, atau progres di server lebih baru: tampilkan yang sebenarnya.
       if (error instanceof ApiError && [404, 409].includes(error.status))

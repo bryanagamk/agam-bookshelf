@@ -9,6 +9,8 @@ import { createQueryClient } from '@/app/query-client'
 import { Toaster } from '@/components/Toaster'
 import { toast } from '@/components/toast'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
+import { openedFrom } from '@/lib/came-from-app'
+import { guardLogout, mayLogOut } from '@/lib/logout-guard'
 import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
 import { Component as UploadPage } from '../UploadPage'
@@ -101,6 +103,13 @@ it('shows the result of every file, with links to the books', async () => {
 
   await userEvent.click(screen.getByRole('button', { name: 'Bersihkan daftar' }))
   expect(screen.getByRole('button', { name: 'Pilih PDF' })).toBeTruthy()
+})
+
+it('tells the page of a book where it was opened from', async () => {
+  const { router } = open()
+  await choose(pdf('satu.pdf'))
+  await userEvent.click(await screen.findByRole('link', { name: /Ditambahkan/ }))
+  expect(router.state.location.state).toEqual(openedFrom('/admin/upload'))
 })
 
 /** Jawaban `completeUpload` yang baru datang setelah `finish()`. */
@@ -291,4 +300,41 @@ it('accepts files dropped anywhere on the page', async () => {
   expect(drop.defaultPrevented).toBe(true)
   expect(screen.queryByText('Lepaskan untuk mengunggah')).toBeNull()
   expect(await screen.findByRole('link', { name: /Ditambahkan/ })).toBeTruthy()
+})
+
+it('asks before logging out while uploads are running, on any page', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+  const finish = held('satu.pdf')
+  const { router } = open()
+  await choose(pdf('satu.pdf'))
+  await screen.findByText('Memproses buku dan mencari infonya…')
+  await act(() => router.navigate('/'))
+  expect(await mayLogOut()).toBe(false)
+  expect(confirm.mock.calls[0]![0]).toMatch(/^Unggahan belum selesai\./)
+  confirm.mockReturnValue(true)
+  expect(await mayLogOut()).toBe(true)
+  finish()
+  await screen.findByText('Unggahan selesai: 1 buku ditambahkan.')
+  confirm.mockClear()
+  expect(await mayLogOut()).toBe(true)
+  expect(confirm).not.toHaveBeenCalled()
+  confirm.mockRestore()
+})
+
+it('keeps another question about logging out, and asks both', async () => {
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValue(true)
+  const ask = vi.fn(() => Promise.resolve(false))
+  const release = guardLogout(ask)
+  const finish = held('satu.pdf')
+  open()
+  await choose(pdf('satu.pdf'))
+  await screen.findByText('Memproses buku dan mencari infonya…')
+  expect(await mayLogOut()).toBe(false)
+  release()
+  expect(await mayLogOut()).toBe(true)
+  expect(ask).toHaveBeenCalledOnce()
+  expect(confirm).toHaveBeenCalledOnce()
+  finish()
+  await screen.findByRole('link', { name: /Ditambahkan/ })
+  confirm.mockRestore()
 })

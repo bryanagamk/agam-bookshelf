@@ -156,7 +156,7 @@ function EditForm({ book }: { book: BookDetail }) {
     setValues(sent)
     setDrafts({ authors: '', tags: '' })
     const changes = changesOf(before, sent)
-    const problems = check(sent)
+    const problems = check(sent, before)
     setErrors(problems)
     save.reset()
     if (Object.keys(problems).length > 0) return

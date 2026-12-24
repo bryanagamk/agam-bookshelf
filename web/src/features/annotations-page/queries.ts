@@ -71,8 +71,14 @@ export async function exportAnnotations(bookId: number): Promise<ExportFile> {
   })
   const content = await unwrap(request)
   const { response } = await request
-  const header = response.headers.get('Content-Disposition') ?? ''
-  return { name: /filename="([^"]+)"/.exec(header)?.[1] ?? 'anotasi.md', content }
+  return { name: fileNameIn(response.headers.get('Content-Disposition') ?? ''), content }
+}
+
+/** `filename*` memuat judul dalam aksara aslinya; ada hanya bila `filename` tidak bisa memuatnya. */
+function fileNameIn(disposition: string): string {
+  const full = /filename\*=UTF-8''([^;]+)/i.exec(disposition)?.[1]
+  if (full) return decodeURIComponent(full)
+  return /filename="([^"]+)"/.exec(disposition)?.[1] ?? 'anotasi.md'
 }
 
 /** Byte dikirim apa adanya: server yang menilai apakah isinya teks yang benar. */

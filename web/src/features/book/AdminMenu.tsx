@@ -14,7 +14,8 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu'
 import { Skeleton } from '@/components/ui/skeleton'
-import { cameFromApp, fromApp } from '@/lib/came-from-app'
+import { annotationsPath, bookAnnotationsPath } from '@/features/annotations-page/params'
+import { cameFromApp, fromApp, originOf } from '@/lib/came-from-app'
 import { editPath } from './book'
 import { matchesTitle, titleToType } from './confirm-title'
 import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
@@ -112,6 +113,9 @@ function DeleteBookDialog({
       onConfirm={async () => {
         await deleteBook()
         toast.success('Buku dihapus')
+        // Halaman anotasi buku ini ikut hilang.
+        if (originOf(state) === bookAnnotationsPath(book.id))
+          return navigate(annotationsPath, { replace: true })
         // Kembali ke katalog dengan filter dan posisi gulir yang tadi, bila datang dari sana.
         await (cameFromApp(state) ? navigate(-1) : navigate('/', { replace: true }))
       }}

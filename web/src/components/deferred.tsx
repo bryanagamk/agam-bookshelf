@@ -59,7 +59,12 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
     const release = useRef<ReturnType<typeof setTimeout>>(undefined)
     const element = useRef<HTMLElement>(null)
     const adoptRef = useRef<(props: ElementProps) => void>(null)
-    const cancel = useCallback(() => setPressed(false), [])
+    /** Seperti `pressed`, untuk yang selesai belakangan. */
+    const wanted = useRef(false)
+    const cancel = useCallback(() => {
+      wanted.current = false
+      setPressed(false)
+    }, [])
     const adopt = useCallback((given: ElementProps) => adoptRef.current?.(given), [])
 
     useEffect(() => {
@@ -71,6 +76,7 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
       )
       return () => {
         mounted = false
+        wanted.current = false
         clearTimeout(release.current)
       }
     }, [client])
@@ -87,12 +93,17 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
     }, [held])
 
     function press() {
+      wanted.current = true
       setPressed(true)
       loadOnce().then(
         (component) => setLoaded(() => component),
         () => {
-          setPressed(false)
-          toast.error('Menu gagal dimuat. Periksa koneksi internet Anda, lalu coba lagi.')
+          // Sudah dibatalkan: tidak ada lagi yang menunggu menunya.
+          if (!wanted.current) return
+          cancel()
+          toast.error(
+            'Menu gagal dimuat. Periksa koneksi internet Anda lalu coba lagi, atau muat ulang halaman ini.',
+          )
         },
       )
     }
@@ -111,10 +122,12 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
       onPointerEnter: () => void loadOnce().catch(() => {}),
       onPointerDown: () => setHeld(true),
       onKeyDown: (event: KeyboardEvent) => {
+        // Enter yang ditahan menjadi banyak klik, yang bergantian membuka dan membatalkan.
+        if (look && event.key === 'Enter' && event.repeat) event.preventDefault()
         if (event.key === 'Enter' || event.key === ' ') setHeld(true)
         if (look && event.key === 'ArrowDown') {
           event.preventDefault()
-          press()
+          if (!event.repeat) press()
         }
       },
       // Pengguna sudah beralih ke hal lain: jangan tiba-tiba membuka menu.

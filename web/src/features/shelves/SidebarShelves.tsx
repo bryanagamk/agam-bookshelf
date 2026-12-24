@@ -9,11 +9,14 @@ import {
   SidebarMenuButton,
   SidebarMenuItem,
 } from '@/components/ui/sidebar'
+import { useCurrentUser } from '@/features/auth/current-user'
 import { shelfPath, shelvesQuery } from './queries'
 
 /** Rak sendiri lalu rak publik orang lain. Bila gagal dimuat, halaman "Rak" yang menjelaskannya. */
 export function SidebarShelves() {
-  const { data: shelves = [] } = useQuery(shelvesQuery)
+  // Kerangka halaman tampil sebelum diketahui ada yang masuk.
+  const isSignedIn = useCurrentUser().data !== undefined
+  const { data: shelves = [] } = useQuery({ ...shelvesQuery, enabled: isSignedIn })
   const { pathname } = useLocation()
   const active = useRef<HTMLAnchorElement>(null)
   const isLoaded = shelves.length > 0

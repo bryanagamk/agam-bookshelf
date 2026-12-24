@@ -62,6 +62,15 @@ describe('session in <App />', () => {
     expect(here()).toBe('/shelves/1?q=a#x')
   })
 
+  it('asks for the shelves only once someone is logged in', async () => {
+    await api.POST('/api/auth/logout')
+    const shelves = vi.fn(UNAUTHORIZED)
+    server.use(http.get('*/api/shelves', shelves))
+    await renderApp('/profile')
+    await heading('Masuk')
+    expect(shelves).not.toHaveBeenCalled()
+  })
+
   it('never leaves the site after login', async () => {
     await api.POST('/api/auth/logout')
     await renderApp('/login?next=//evil.example/x')

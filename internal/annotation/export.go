@@ -5,7 +5,10 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"golang.org/x/text/unicode/norm"
 
@@ -72,29 +75,59 @@ func (h handlers) export(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.Header().Set("Content-Type", "text/markdown; charset=utf-8")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+fileName(e.meta.BookTitle)+`"`)
+	w.Header().Set("Content-Disposition", contentDisposition(e.meta.BookTitle, id))
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write(file) // the client may be gone
 }
 
-// fileName returns "clean-architecture-anotasi.md" for "Clean Architecture". It
-// has only a-z, 0-9 and "-", which is safe in a header and on every system.
-func fileName(title string) string {
-	const maxLen = 80
+// contentDisposition names the file "clean-architecture-anotasi.md" for "Clean
+// Architecture". The name in filename has only a-z, 0-9 and "-", which is safe in
+// a header and on every system. If letters are lost that way, it has the id of the
+// book as well, so that two books never share it by that, and filename* has the
+// title in its own script (RFC 6266), which all current browsers prefer.
+func contentDisposition(title string, bookID int64) string {
+	const suffix = "anotasi.md"
+	ascii, complete := slug(norm.NFKD.String(strings.ToLower(title)), func(r rune) bool {
+		return r >= 'a' && r <= 'z' || r >= '0' && r <= '9'
+	})
+	if complete && ascii != "" {
+		return fmt.Sprintf(`attachment; filename="%s-%s"`, ascii, suffix)
+	}
+	if ascii != "" {
+		ascii += "-"
+	}
+	header := fmt.Sprintf(`attachment; filename="%sbuku-%d-%s"`, ascii, bookID, suffix)
+	if full, _ := slug(norm.NFC.String(strings.ToLower(title)), isWordRune); full != "" {
+		// PathEscape leaves nothing unescaped that filename* does not allow, as the
+		// name has only letters, digits, accents, "-" and ".".
+		header += "; filename*=UTF-8''" + url.PathEscape(full+"-"+suffix)
+	}
+	return header
+}
+
+func isWordRune(r rune) bool {
+	return r != utf8.RuneError && (unicode.IsLetter(r) || unicode.IsNumber(r) || unicode.IsMark(r))
+}
+
+// slug joins the allowed parts of s with "-". Accents go with their letter. It is
+// incomplete if other letters or digits are left out.
+func slug(s string, allowed func(rune) bool) (_ string, complete bool) {
+	const maxLen = 80 // bytes; a single character may exceed it
 	var b strings.Builder
-	for _, r := range norm.NFKD.String(strings.ToLower(title)) {
+	complete = true
+	for _, r := range s {
 		switch {
-		case b.Len() >= maxLen:
-		case r >= 'a' && r <= 'z' || r >= '0' && r <= '9':
-			b.WriteRune(r)
-		case r < 0x300 || r > 0x36f: // not an accent, which goes with its letter
-			if s := b.String(); s != "" && !strings.HasSuffix(s, "-") {
+		case allowed(r):
+			if b.Len() < maxLen {
+				b.WriteRune(r)
+			}
+		case unicode.IsMark(r):
+		default:
+			complete = complete && !unicode.IsLetter(r) && !unicode.IsNumber(r)
+			if s := b.String(); s != "" && b.Len() < maxLen && !strings.HasSuffix(s, "-") {
 				b.WriteByte('-')
 			}
 		}
 	}
-	if slug := strings.Trim(b.String(), "-"); slug != "" {
-		return slug + "-anotasi.md"
-	}
-	return "anotasi.md"
+	return strings.Trim(b.String(), "-"), complete
 }

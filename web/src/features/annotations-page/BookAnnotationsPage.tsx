@@ -13,11 +13,12 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { bookPath, readerPath } from '@/features/book/book'
 import { bookQuery, type BookDetail } from '@/features/book/queries'
 import { Notice } from '@/features/catalog/Notice'
-import { fromApp, originOf } from '@/lib/came-from-app'
+import { openedFrom, originOf } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import { AnnotationRow, BookmarkRow } from './AnnotationRow'
 import { count } from './format'
 import { itemKey, type RowItem } from './groups'
+import { annotationsPath, bookAnnotationsPath } from './params'
 import { bookAnnotationsQuery, type BookAnnotations } from './queries'
 import { TransferButtons } from './TransferButtons'
 
@@ -82,7 +83,7 @@ function Detail({ book, annotations }: { book: BookDetail; annotations: BookAnno
         {fromBook ? (
           <BackLink to={bookPath(book.id)}>Detail buku</BackLink>
         ) : (
-          <BackLink to="/annotations">Anotasi</BackLink>
+          <BackLink to={annotationsPath}>Anotasi</BackLink>
         )}
       </div>
       <header className="mb-6 flex flex-wrap items-center justify-between gap-x-6 gap-y-4 md:mb-8">
@@ -94,6 +95,7 @@ function Detail({ book, annotations }: { book: BookDetail; annotations: BookAnno
             </h1>
             <Link
               to={bookPath(book.id)}
+              state={openedFrom(bookAnnotationsPath(book.id))}
               className="inline-flex min-h-11 items-center text-sm text-muted-foreground underline decoration-border decoration-1 underline-offset-4 hover:decoration-current dense:min-h-9"
             >
               Lihat detail buku
@@ -111,7 +113,7 @@ function Detail({ book, annotations }: { book: BookDetail; annotations: BookAnno
           description="Beri bookmark, highlight, atau catatan saat membaca. Semuanya terkumpul di sini."
         >
           <Button asChild className="rounded-full">
-            <Link to={readerPath(book.id)} state={fromApp}>
+            <Link to={readerPath(book.id)} state={openedFrom(bookAnnotationsPath(book.id))}>
               Baca buku
             </Link>
           </Button>
@@ -152,6 +154,7 @@ function Lists({ annotations }: { annotations: BookAnnotations }) {
     TABS.find((name) => sizes[name] > 0) ??
     'bookmark'
   const { book_id } = annotations
+  const from = bookAnnotationsPath(book_id)
   return (
     <Tabs
       value={tab}
@@ -168,7 +171,7 @@ function Lists({ annotations }: { annotations: BookAnnotations }) {
       </TabsList>
       <List value="bookmark" empty="Belum ada bookmark di buku ini.">
         {bookmarks.map((bookmark) => (
-          <BookmarkRow key={bookmark.id} bookmark={bookmark} />
+          <BookmarkRow key={bookmark.id} bookmark={bookmark} from={from} />
         ))}
       </List>
       <List value="highlight" empty="Belum ada highlight di buku ini.">
@@ -177,12 +180,13 @@ function Lists({ annotations }: { annotations: BookAnnotations }) {
             key={highlight.id}
             bookId={book_id}
             item={{ type: 'highlight', highlight }}
+            from={from}
           />
         ))}
       </List>
       <List value="note" empty="Belum ada catatan di buku ini.">
         {notes.map((item) => (
-          <AnnotationRow key={itemKey(item)} bookId={book_id} item={item} />
+          <AnnotationRow key={itemKey(item)} bookId={book_id} item={item} from={from} />
         ))}
       </List>
     </Tabs>
@@ -217,7 +221,7 @@ function NotFound() {
       description="Buku ini mungkin sudah dihapus, begitu juga anotasinya."
     >
       <Button asChild className="rounded-full">
-        <Link to="/annotations">Kembali ke Anotasi</Link>
+        <Link to={annotationsPath}>Kembali ke Anotasi</Link>
       </Button>
     </StatusMessage>
   )

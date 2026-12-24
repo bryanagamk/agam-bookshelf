@@ -1,14 +1,19 @@
 type Ask = () => Promise<boolean>
 
-let ask: Ask | null = null
+const guards = new Set<Ask>()
 
-/** Dipasang halaman yang punya ketikan belum tersimpan. Mengembalikan fungsi untuk melepasnya. */
+/**
+ * Dipasang selama ada yang hilang atau berhenti bila sesinya berakhir, mis. ketikan yang belum
+ * tersimpan. Mengembalikan fungsi untuk melepasnya.
+ */
 export function guardLogout(guard: Ask): () => void {
-  ask = guard
-  return () => {
-    if (ask === guard) ask = null
-  }
+  guards.add(guard)
+  return () => void guards.delete(guard)
 }
 
 /** Ditanyakan sebelum sesi diakhiri: sesudahnya, ketikan itu tidak bisa disimpan lagi. */
-export const mayLogOut: Ask = () => (ask ? ask() : Promise.resolve(true))
+export async function mayLogOut(): Promise<boolean> {
+  // Satu per satu: formulir dan unggahan bisa sama-sama belum selesai.
+  for (const ask of [...guards]) if (!(await ask())) return false
+  return true
+}

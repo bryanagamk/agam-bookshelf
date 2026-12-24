@@ -40,7 +40,8 @@ export function writeParams(params: AnnotationParams): URLSearchParams {
   return search
 }
 
-export const bookAnnotationsPath = (bookId: number) => `/annotations/${bookId}`
+export const annotationsPath = '/annotations'
+export const bookAnnotationsPath = (bookId: number) => `${annotationsPath}/${bookId}`
 
 /** Server hanya mencari kata; tanda baca saja tidak pernah menemukan apa pun. */
 export const hasWords = (q: string) => /[\p{L}\p{N}]/u.test(q)

@@ -77,8 +77,11 @@ const LISTS = {
   tags: { items: 30, length: 50, what: 'tag' },
 }
 
-/** Batas dari `BookUpdate` di api/components/schemas/books.yaml. */
-export function check(values: BookValues): FieldErrors {
+/**
+ * Batas dari `BookUpdate` di api/components/schemas/books.yaml. Formatnya sedikit lebih ketat, jadi
+ * yang sama dengan `before` (yang tersimpan) tidak ditolak: isian itu juga tidak dikirim.
+ */
+export function check(values: BookValues, before?: BookValues): FieldErrors {
   const errors: FieldErrors = {}
   for (const name of ['title', 'series', 'publisher', 'description'] as const) {
     if (lengthOf(values[name].trim()) > LIMITS[name])
@@ -98,5 +101,8 @@ export function check(values: BookValues): FieldErrors {
     errors.published_year = 'Tulis tahunnya saja, mis. 1998.'
   if (values.series.trim() && !/^(\d{1,6}([.,]\d{1,3})?|)$/.test(values.series_index.trim()))
     errors.series_index = 'Tulis angka, mis. 2 atau 2,5.'
+  for (const name of Object.keys(errors) as FieldName[]) {
+    if (JSON.stringify(values[name]) === JSON.stringify(before?.[name])) delete errors[name]
+  }
   return errors
 }

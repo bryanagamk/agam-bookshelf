@@ -4,12 +4,13 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
+import { setSessionCheck } from '@/api/client'
 import { createQueryClient } from '@/app/query-client'
 import { Toaster } from '@/components/Toaster'
 import { toast } from '@/components/toast'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
-import { fromApp } from '@/lib/came-from-app'
+import { fromApp, openedFrom } from '@/lib/came-from-app'
 import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
 import { Component as BookDetailPage } from './BookDetailPage'
@@ -58,7 +59,7 @@ afterEach(() => {
 })
 afterAll(() => server.close())
 
-function open(path = '/books/1', role: User['role'] = 'reader') {
+function open(path = '/books/1', role: User['role'] = 'reader', state: object = fromApp) {
   const client = createQueryClient()
   client.setDefaultOptions({ queries: { retry: false } })
   client.setQueryData(currentUserQuery.queryKey, { id: 2, role } as User)
@@ -67,8 +68,9 @@ function open(path = '/books/1', role: User['role'] = 'reader') {
       { path: '/', element: <h1>Katalog</h1> },
       { path: '/books/:bookId', element: <BookDetailPage /> },
       { path: '/read/:bookId', element: <h1>Reader</h1> },
+      { path: '/annotations', element: <h1>Anotasi</h1> },
     ],
-    { initialEntries: ['/?q=peta', { pathname: path, state: fromApp }], initialIndex: 1 },
+    { initialEntries: ['/?q=peta', { pathname: path, state }], initialIndex: 1 },
   )
   render(
     <QueryClientProvider client={client}>
@@ -192,6 +194,16 @@ describe('status', () => {
     expect(toastError).not.toHaveBeenCalled()
   })
 
+  it('leaves a changed account to the page that replaces this one', async () => {
+    const error = vi.spyOn(toast, 'error')
+    onTestFinished(setSessionCheck(() => Promise.resolve(false)))
+    const { client } = open()
+    await choose('Selesai')
+    await waitFor(() => expect(client.getMutationCache().getAll()[0]?.state.status).toBe('error'))
+    expect(writes).toEqual([])
+    expect(error).not.toHaveBeenCalled()
+  })
+
   it('says so when the book was deleted meanwhile', async () => {
     open()
     await title()
@@ -201,6 +213,25 @@ describe('status', () => {
     )
     await choose('Selesai')
     await screen.findByRole('heading', { name: 'Buku tidak ditemukan' })
+  })
+})
+
+describe('the way back', () => {
+  it.each<[string, User['role'], string, string]>([
+    ['/admin/upload', 'admin', 'Unggah buku', '/admin/upload'],
+    // Riwayat browser dari sebelum ganti akun.
+    ['/admin/upload', 'reader', 'Katalog', '/'],
+    ['/annotations/1', 'reader', 'Anotasi', '/annotations/1'],
+    ['/annotations/2', 'reader', 'Katalog', '/'],
+  ])('from %s as %s is "%s"', async (from, role, name, to) => {
+    const { router } = open('/books/1', role, openedFrom(from))
+    await title()
+    const back = screen.getByRole('link', { name })
+    expect(back.getAttribute('href')).toBe(to)
+    if (to === '/') return
+    await userEvent.click(back)
+    // Mundur di riwayat, bukan halaman baru.
+    await waitFor(() => expect(router.state.location.search).toBe('?q=peta'))
   })
 })
 
@@ -288,6 +319,19 @@ describe('admin', () => {
     await screen.findByRole('heading', { name: 'Katalog' })
     expect(router.state.location.search).toBe('?q=peta')
     expect(deleted).toHaveBeenCalledOnce()
+  })
+
+  it('does not return to the annotations of the deleted book', async () => {
+    server.use(
+      impact(0),
+      http.delete('*/api/books/:id', () => new HttpResponse(null, { status: 204 })),
+    )
+    const { router } = open('/books/1', 'admin', openedFrom('/annotations/1'))
+    const dialog = await openDialog()
+    await dialog.findByText(/Belum ada yang membaca/)
+    await userEvent.click(dialog.getByRole('button', { name: 'Hapus buku' }))
+    await screen.findByRole('heading', { name: 'Anotasi' })
+    expect(router.state.location.pathname).toBe('/annotations')
   })
 
   it('keeps the dialog open with the error when deleting fails', async () => {
