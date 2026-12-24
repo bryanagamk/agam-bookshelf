@@ -123,6 +123,8 @@ paths:
     $ref: ./paths/annotations.yaml#/book-annotations-export
   /api/annotations:
     $ref: ./paths/annotations.yaml#/annotations
+  /api/annotations/books:
+    $ref: ./paths/annotations.yaml#/annotations-books
   /api/annotations/import:
     $ref: ./paths/annotations.yaml#/annotations-import
   /api/bookmarks:

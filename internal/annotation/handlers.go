@@ -52,6 +52,7 @@ func register(r chi.Router, h handlers) {
 	r.Get("/books/{bookId}/annotations/export", h.export)
 
 	r.Get("/annotations", h.search)
+	r.Get("/annotations/books", h.annotatedBooks)
 	limiter := &rateLimiter{limit: importLimit, window: importWindow, now: h.now, accepted: map[int64][]time.Time{}}
 	r.With(limiter.middleware).Post("/annotations/import", h.importFile)
 

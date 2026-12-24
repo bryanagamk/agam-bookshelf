@@ -349,6 +349,25 @@ AnnotationSearchPage:
     next_cursor:
       $ref: ./common.yaml#/NextCursor
 
+AnnotatedBook:
+  type: object
+  required: [book, counts]
+  properties:
+    book:
+      $ref: ./books.yaml#/BookRef
+    counts:
+      $ref: ./books.yaml#/AnnotationCounts
+
+AnnotatedBookList:
+  type: object
+  description: Non-paginated list of the books with annotations of the current user.
+  required: [items]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/AnnotatedBook'
+
 # ---------- Import ----------
 
 ImportItemKind:

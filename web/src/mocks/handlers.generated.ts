@@ -4418,6 +4418,52 @@ export const mockOperations: MockOperation[] = [
     ]
   },
   {
+    "operationId": "listAnnotatedBooks",
+    "method": "get",
+    "path": "/api/annotations/books",
+    "mswPath": "*/api/annotations/books",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "budi": {
+            "items": [
+              {
+                "book": {
+                  "id": 1,
+                  "title": "Clean Architecture",
+                  "cover_url": "/api/books/1/cover?v=20261205070000",
+                  "page_count": 432
+                },
+                "counts": {
+                  "bookmarks": 1,
+                  "highlights": 2,
+                  "notes": 2
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
     "operationId": "importAnnotations",
     "method": "post",
     "path": "/api/annotations/import",

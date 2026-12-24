@@ -26,7 +26,7 @@ USER_A=surel:sandi USER_B=surel:sandi node e2e/reader/all-annotations.mjs http:/
   bukunya minimal 10 halaman berteks dan kedua akun belum punya anotasi di sana.
 - `public-layer.mjs` (AB-034): anotasi publik awalnya mati, hanya bisa dibaca, dihapus oleh admin,
   dan hilang setelah ditarik pemiliknya. Syaratnya sama; `USER_B` bukan admin.
-- `all-annotations.mjs` (AB-035): halaman Anotasi, tautan ke reader, lalu export dan import ke akun
+- `all-annotations.mjs` (AB-035): ringkasan per buku, anotasi satu buku, pencarian, tautan ke reader, lalu export dan import ke akun
   lain. Syaratnya sama dengan `annotations.mjs`, dan `file_sha256` bukunya harus benar.
 - `sample-pdf.mjs` membuat PDF yang letak setiap katanya diketahui, tanpa dependensi.
 

@@ -1,6 +1,5 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { CircleCheck, TriangleAlert } from 'lucide-react'
-import { useState } from 'react'
 import { ApiError, errorMessage } from '@/api/errors'
 import { BookCover } from '@/components/BookCover'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
@@ -17,7 +16,6 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { bookQuery } from '@/features/book/queries'
 import { countsText, countTotal } from './counts'
-import { BookPicker } from './BookPicker'
 import { fileSize } from './format'
 import { exportAnnotations, IMPORT_MAX_BYTES, type ExportFile } from './queries'
 
@@ -36,9 +34,8 @@ function save({ name, content }: ExportFile) {
 export default function ExportDialog(props: {
   open: boolean
   onClose: () => void
-  bookId?: number
+  bookId: number
 }) {
-  const [bookId, setBookId] = useState(props.bookId)
   return (
     <Dialog open={props.open} onOpenChange={(open) => !open && props.onClose()}>
       <DialogContent>
@@ -48,19 +45,7 @@ export default function ExportDialog(props: {
             Bookmark, highlight, dan catatan Anda dari satu buku, dalam satu berkas Markdown.
           </DialogDescription>
         </DialogHeader>
-        {bookId === undefined ? (
-          <DialogBody>
-            <h3 className="mb-2.5 text-sm font-semibold">Pilih buku</h3>
-            <BookPicker onSelect={setBookId} />
-          </DialogBody>
-        ) : (
-          <ExportBook
-            id={bookId}
-            isChosenHere={props.bookId === undefined}
-            onOther={() => setBookId(undefined)}
-            onClose={props.onClose}
-          />
-        )}
+        <ExportBook id={props.bookId} onClose={props.onClose} />
       </DialogContent>
     </Dialog>
   )
@@ -68,13 +53,9 @@ export default function ExportDialog(props: {
 
 function ExportBook({
   id,
-  isChosenHere,
-  onOther,
   onClose,
 }: {
   id: number
-  isChosenHere: boolean
-  onOther: () => void
   onClose: () => void
 }) {
   // Jumlahnya berubah setiap kali membaca.
@@ -98,8 +79,8 @@ function ExportBook({
           </p>
         </DialogBody>
         <DialogFooter>
-          <Button className="rounded-full" onClick={onOther}>
-            Pilih buku lain
+          <Button className="rounded-full" onClick={onClose}>
+            Selesai
           </Button>
         </DialogFooter>
       </>
@@ -163,11 +144,6 @@ function ExportBook({
         )}
       </DialogBody>
       <DialogFooter>
-        {isChosenHere && (
-          <Button variant="ghost" className="rounded-full" onClick={onOther}>
-            Pilih buku lain
-          </Button>
-        )}
         {file ? (
           <Button className="rounded-full" onClick={onClose}>
             Selesai

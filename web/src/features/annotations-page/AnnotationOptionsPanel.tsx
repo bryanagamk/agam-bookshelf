@@ -4,7 +4,6 @@ import {
   HIGHLIGHT_COLORS,
   type HighlightColor,
 } from '@/features/annotations/engine/color'
-import { BookPicker } from './BookPicker'
 import { TYPES, type AnnotationParams, type AnnotationType } from './params'
 
 export interface AnnotationOptionsProps {
@@ -65,10 +64,6 @@ export default function AnnotationOptionsPanel({
           value={params.color ?? ALL}
           onChange={(color) => onChange({ color: color === ALL ? undefined : color })}
         />
-        <div>
-          <h3 className="mb-2.5 text-sm font-semibold">Buku</h3>
-          <BookPicker selected={params.book} onSelect={(book) => onChange({ book })} />
-        </div>
       </div>
     </OptionsSurface>
   )

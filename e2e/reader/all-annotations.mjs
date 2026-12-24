@@ -1,4 +1,4 @@
-// The page with all annotations, export and import (AB-035) against the Go server and a browser.
+// The overview of annotated books, the annotations of one book, export and import (AB-035) against the Go server and a browser.
 //   USER_A=mail:password USER_B=mail:password node all-annotations.mjs http://localhost:8080 <bookId>
 // The book needs text on 10 pages; both users have no annotations yet. The address must be
 // APP_BASE_URL of the server.
@@ -57,13 +57,27 @@ await run(async (browser) => {
 
   // ---- The page --------------------------------------------------------------------------------
   await a.goto(`${base}/annotations`)
+  const row = a.getByRole('list', { name: 'Buku dengan anotasi' }).getByRole('link')
+  await row.waitFor()
+  check('the overview counts them', /1 bookmark.*71 highlight.*2 catatan/s.test(await row.textContent()), await row.textContent())
+  check('the overview fits on 360 px', await a.evaluate(fits))
+  await row.tap()
+  await a.getByRole('tab', { name: 'Bookmark 1' }).waitFor()
+  check('the page of a book fits on 360 px', await a.evaluate(fits))
+  await a.getByRole('tab', { name: 'Catatan 2' }).tap()
+  await a.waitForURL(/\/annotations\/\d+\?tab=note/)
+  await a.getByText('soal halaman empat').waitFor()
+  check('its notes: of a page and of a highlight', (await a.locator('[data-opens]').count()) === 2)
+
+  // ---- Everything across books: a filter that leaves out one page note --------------------------
+  await a.goto(`${base}/annotations?type=highlight`)
   const links = a.locator('[data-opens]')
   await links.first().waitFor()
   check('nothing is wider than 360 px', await a.evaluate(fits))
   const before = await links.count()
   await links.last().scrollIntoViewIfNeeded()
   await a.waitForFunction((n) => document.querySelectorAll('[data-opens]').length > n, before)
-  check('more is loaded while scrolling', (await links.count()) === 72, String(await links.count()))
+  check('more is loaded while scrolling', (await links.count()) === 71, String(await links.count()))
   const hrefs = await a.locator('main a').evaluateAll((all) => all.map((link) => link.href))
   check('the link in a note works', hrefs.includes('https://contoh.id/'))
 
@@ -81,8 +95,9 @@ await run(async (browser) => {
   await a.keyboard.press('Escape')
   await card.waitFor({ state: 'detached' })
   await a.touchscreen.tap(180, 480) // shows the controls
+  await sleep(500)
   await a.getByRole('link', { name: 'Kembali ke detail buku' }).tap()
-  await a.waitForURL(/\/annotations\?q=bintang/)
+  await a.waitForURL(/\/annotations\?.*q=bintang/)
   await links.first().waitFor()
   check('and back to the same search', (await links.count()) === 1)
 
@@ -146,7 +161,7 @@ await run(async (browser) => {
   await a.keyboard.press('Escape')
 
   // ---- Export ------------------------------------------------------------------------------------
-  await a.goto(`${base}/annotations?book=${book}`)
+  await a.goto(`${base}/annotations/${book}`)
   await a.getByRole('button', { name: 'Export' }).tap()
   const saving = a.waitForEvent('download')
   await a.getByRole('button', { name: 'Unduh .md' }).tap()

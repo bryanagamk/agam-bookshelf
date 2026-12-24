@@ -95,7 +95,7 @@
   * **Admin** dapat menghapus anotasi publik milik siapa pun (moderasi).
   * Bookmark selalu privat.
 * **Panel Anotasi di Reader:** Tab *Bookmark*, *Highlight & Notes*, dan *Publik*; diurutkan per halaman; klik untuk lompat ke posisi.
-* **Halaman "Semua Anotasi":** Daftar seluruh highlight & notes milik user lintas buku, dengan filter (buku, warna, tipe) dan **pencarian teks (FTS5)** pada kutipan dan isi note.
+* **Halaman "Anotasi":** Ringkasan buku yang punya anotasi milik user, dengan jumlah bookmark, highlight, dan catatannya. Klik buku membuka halaman detail berisi semuanya, beserta export. **Pencarian teks (FTS5)** pada kutipan dan isi note serta filter (warna, tipe) tetap lintas buku.
 * **Export Markdown:**
   * Per buku, user mengunduh semua highlight & notes **miliknya** sebagai file `.md` yang mudah dibaca manusia.
   * File menyertakan *front-matter* YAML (versi format, judul buku, **SHA-256 file PDF**, waktu export) dan data posisi (halaman, warna, *rect*) dalam komentar HTML tersembunyi per anotasi, sehingga bisa di-import kembali. Format detail didefinisikan di §4.1.
