@@ -57,7 +57,7 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 | 401 | `unauthorized` | No/expired/revoked session. **FE interceptor redirects to login only on this code.** | — |
 | 401 | `invalid_credentials` | `login`: wrong email or password. | — |
 | 403 | `forbidden` | Missing role (`x-required-role: admin`), or not the owner (e.g. editing another user's public highlight, modifying another user's public shelf). | — |
-| 403 | `origin_mismatch` | Mutating request (`POST/PUT/PATCH/DELETE`) whose `Origin` ≠ `APP_BASE_URL` (AB-037). | — |
+| 403 | `origin_mismatch` | Mutating request (`POST/PUT/PATCH/DELETE`) whose `Origin` ≠ `APP_BASE_URL` (AB-037), see §5. | — |
 | 404 | `not_found` | Missing resource **or not visible to the caller** (others' private annotations/shelves). Never leaks existence. Also expired/consumed upload sessions. | — |
 | 409 | `duplicate` | Unique constraint: user email, shelf name per owner, second note on a highlight. | `{field, existing_note_id?}` |
 | 409 | `last_admin` | Deleting/demoting the last admin. | — |
@@ -122,6 +122,8 @@ Cursor (keyset) pagination for unbounded collections: `listBooks`, `listShelfBoo
   Not part of the contract; absent in production builds.
 * **CSRF:** `SameSite=Lax` + `Origin` check on every mutating request (must equal `APP_BASE_URL`,
   else `403 origin_mismatch`). No CSRF token. `sendBeacon` requests carry `Origin` and are checked too.
+  Without `Origin`, a request with `Sec-Fetch-Site` (so from a browser) is refused; one without both
+  (curl, scripts) is accepted, except `text/plain` progress, which always needs `Origin`.
 
 ## 6. Rate limits
 

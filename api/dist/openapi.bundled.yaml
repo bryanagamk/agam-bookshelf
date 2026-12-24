@@ -18,8 +18,9 @@ info:
     * Authentication is an opaque session cookie `ab_session` (7-day sliding). Admin-only
       operations carry `x-required-role: admin` and document `403 forbidden`.
     * Rate-limited operations carry `x-rate-limit` and document `429 rate_limited` with `Retry-After`.
-    * State-changing requests must send an `Origin` header equal to `APP_BASE_URL`
-      (otherwise `403 origin_mismatch`).
+    * State-changing requests from a browser must come from `APP_BASE_URL`: any other `Origin`,
+      or none together with `Sec-Fetch-Site`, is refused with `403 origin_mismatch`.
+      Clients that send neither header are accepted.
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary

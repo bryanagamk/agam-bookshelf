@@ -129,8 +129,8 @@ highlight: `src/app/dev/desain/ReaderPreview.tsx`.
   satu per buku. Dikirim lagi saat online, tiap 30 detik, dan saat user itu membuka buku lagi.
 - Tab yang terlihat lagi mengikuti perangkat lain bila perangkat itu membaca lebih akhir.
 - Bila progres gagal dimuat, buku tidak dibuka: mulai dari halaman 1 akan menimpa posisi aslinya.
-- `sendBeacon` ditolak (403) bila alamat aplikasi berbeda dari `APP_BASE_URL`. Di dev: buka alamat
-  yang sama persis dengan `APP_BASE_URL`.
+- Semua permintaan yang mengubah data, termasuk login dan `sendBeacon`, ditolak (403) bila alamat
+  aplikasi berbeda dari `APP_BASE_URL`. Di dev: buka alamat yang sama persis dengan `APP_BASE_URL`.
 
 ## Highlight
 
