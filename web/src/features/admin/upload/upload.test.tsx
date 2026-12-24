@@ -14,7 +14,7 @@ import { server } from '@/mocks/node'
 import { Component as UploadPage } from '../UploadPage'
 import { closeQueue } from './open-queue'
 
-vi.mock('./cover', () => ({ renderCover: async () => null }))
+vi.mock('./cover', () => ({ readFirstPage: async () => ({ cover: null, text: '' }) }))
 vi.mock('./put', () => ({ put: async () => {} }))
 
 type Json = Record<string, unknown>

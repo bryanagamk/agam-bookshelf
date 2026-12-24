@@ -14,6 +14,7 @@ func TestFindISBN(t *testing.T) {
 		"978-3-030-33687-5.pdf":            "9783030336875",
 		"9783030336875_Buildings.pdf":      "9783030336875",
 		"Buku (ISBN 978 3 030 33687 5)":    "9783030336875",
+		"978-3-030-33687-5_12.pdf":         "", // a chapter
 		"978-3-030-33687-6":                "", // wrong check digit
 		"19783030336875":                   "", // part of a longer number
 		"0134494164":                       "", // may be anything

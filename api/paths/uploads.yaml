@@ -130,12 +130,13 @@ upload-complete:
          `cover_status: missing | invalid`;
       6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count, moves objects
          to `books/{uuid}.pdf` / `covers/{uuid}.jpg`, creates the book + FTS row → `200 status: created`.
-      7. asks Google Books (if the server has a key), then Open Library if Google Books does not have the
-         book, and **replaces** the metadata of the PDF by what the provider knows: title, authors,
-         description, ISBN, publisher, year, language; tags are added to those of the PDF. This only
-         happens if the ISBN (in the file name or the metadata) is the same, or if title and author
+      7. asks Crossref if there is a DOI in the file name, the metadata or `first_page_text` (there, title and
+         author must be on the page too); otherwise, or if Crossref does not know it, Google Books (if the
+         server has a key), then Open Library if Google Books does not have the book, and **replaces** the metadata of the PDF by what the provider knows: title, authors,
+         description, ISBN, publisher, year, language; tags are added to those of the PDF (from
+         Crossref: the name of the journal). With the latter two this only happens if the ISBN (in the file name or the metadata) is the same, or if title and author
          match; `info_source` says so. Otherwise, or if the providers fail, the book stays as in step 6.
-         It takes at most 10 s and **never fails the upload**.
+         It takes at most 15 s and **never fails the upload**.
 
       **Session lifecycle**
 
@@ -155,6 +156,14 @@ upload-complete:
       limit: 30
       window_seconds: 60
       key: user
+    requestBody:
+      required: false
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/uploads.yaml#/UploadComplete
+          example:
+            first_page_text: "Deep learning\nYann LeCun, Yoshua Bengio & Geoffrey Hinton\ndoi:10.1038/nature14539"
     responses:
       '200':
         description: Upload processed (created or skipped as duplicate).
@@ -229,6 +238,8 @@ upload-complete:
                   existing_book_id: 1
                   cover_status: ok
                   info_source: null
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
       '401':
         $ref: ../components/responses.yaml#/Unauthorized
       '403':
@@ -258,7 +269,7 @@ upload-complete:
                 details:
                   max_bytes: 524288000
       '422':
-        description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`). Session consumed, objects deleted.
+        description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`). Session consumed, objects deleted. Only an unacceptable request body (`validation_failed`) keeps the session.
         content:
           application/json:
             schema:

@@ -1,4 +1,4 @@
-import type { PDFDocumentLoadingTask } from 'pdfjs-dist/legacy/build/pdf.mjs'
+import type { PDFPageProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { documentOptions, loadPdfjs, type PdfjsModule } from '@/features/reader/pdf/pdfjs'
 import { disconnectedError, invalidError, passwordError, unreadableError } from './upload-error'
 
@@ -21,13 +21,23 @@ const TIMEOUT_MS = 30_000
 const HEADER = '%PDF-'
 const HEADER_WITHIN = 1024
 
+/** Batas server untuk `first_page_text`. */
+const MAX_TEXT = 20_000
+
+export interface FirstPage {
+  /** Halaman pertama sebagai JPEG, atau `null` bila tidak bisa digambar. */
+  cover: Blob | null
+  /** Untuk mengenali paper dari DOI-nya. Kosong untuk hasil scan. */
+  text: string
+}
+
 /**
- * Halaman pertama sebagai JPEG, atau `null` bila tidak bisa digambar. Melempar `UploadError` untuk
+ * Sampul dan teks dari halaman pertama. Melempar `UploadError` untuk
  * berkas yang pasti ditolak server, supaya tidak diunggah percuma.
  *
  * Panggil satu per satu: setiap dokumen punya worker sendiri, yang dilepas sebelum fungsi ini selesai.
  */
-export async function renderCover(file: File, signal: AbortSignal): Promise<Blob | null> {
+export async function readFirstPage(file: File, signal: AbortSignal): Promise<FirstPage> {
   const start = new TextDecoder('latin1').decode(await read(file, 0, HEADER_WITHIN))
   if (!start.includes(HEADER)) throw invalidError()
   const pdfjs = await loadPdfjs().catch(() => {
@@ -44,8 +54,16 @@ export async function renderCover(file: File, signal: AbortSignal): Promise<Blob
   signal.addEventListener('abort', onAbort)
   const timer = setTimeout(() => stop(new Error('timeout')), TIMEOUT_MS)
   const task = open(pdfjs, file, reading)
+  const result: FirstPage = { cover: null, text: '' }
+  const work = async () => {
+    const page = await (await task.promise).getPage(1)
+    // Yang satu tetap dipakai bila yang lain gagal.
+    result.cover = await draw(page).catch(() => null)
+    result.text = await textOf(page).catch(() => '')
+  }
   try {
-    return await Promise.race([draw(task), stopped])
+    await Promise.race([work(), stopped])
+    return result
   } catch (error) {
     signal.throwIfAborted()
     // Kelas error hilang saat melewati worker, jadi dikenali dari namanya.
@@ -53,7 +71,7 @@ export async function renderCover(file: File, signal: AbortSignal): Promise<Blob
     if (name === 'PasswordException') throw passwordError()
     if (name === 'InvalidPDFException') throw invalidError()
     if (name === 'UploadError') throw error
-    return null
+    return result
   } finally {
     clearTimeout(timer)
     signal.removeEventListener('abort', onAbort)
@@ -96,8 +114,13 @@ function open(pdfjs: PdfjsModule, file: File, reading: AbortController) {
   })
 }
 
-async function draw(task: PDFDocumentLoadingTask): Promise<Blob | null> {
-  const page = await (await task.promise).getPage(1)
+async function textOf(page: PDFPageProxy): Promise<string> {
+  const { items } = await page.getTextContent()
+  const text = items.map((item) => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join('')
+  return text.slice(0, MAX_TEXT)
+}
+
+async function draw(page: PDFPageProxy): Promise<Blob | null> {
   const { width, height } = page.getViewport({ scale: 1 })
   const scale = Math.min(MAX_WIDTH / width, Math.sqrt(MAX_PIXELS / (width * height)))
   const canvas = document.createElement('canvas')

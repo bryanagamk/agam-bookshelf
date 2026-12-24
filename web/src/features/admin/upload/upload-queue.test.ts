@@ -16,6 +16,8 @@ const result = (upload_id: string, change: Partial<Result> = {}) =>
 const later = (ms = 100) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 const seconds = (count: number) => vi.advanceTimersByTimeAsync(count * 1000)
 
+const NOTHING = { cover: null, text: '' }
+
 let sessions = 0
 let signedIn = true
 let deps: { [K in keyof UploadDeps]: ReturnType<typeof vi.fn<UploadDeps[K]>> }
@@ -27,7 +29,7 @@ beforeEach(() => {
   sessions = 0
   signedIn = true
   deps = {
-    renderCover: vi.fn(async () => new Blob(['jpeg'])),
+    readFirstPage: vi.fn(async () => ({ cover: new Blob(['jpeg']), text: 'doi:10.1234/abc' })),
     createUpload: vi.fn(async ({ filename, cover }) => {
       sessions += 1
       return {
@@ -68,6 +70,13 @@ const only = <S extends UploadState['step']>(step: S) => {
 const pdfPuts = () => deps.put.mock.calls.filter(([{ url }]) => url.endsWith('.pdf'))
 
 describe('order', () => {
+  it('sends the text of the first page, by which the server recognises papers', async () => {
+    queue.add([pdf('a.pdf')])
+    await seconds(5)
+    only('done')
+    expect(deps.completeUpload).toHaveBeenCalledWith('a.pdf#1', { first_page_text: 'doi:10.1234/abc' })
+  })
+
   it('renders one cover, sends three files and completes one at a time', async () => {
     const running = { cover: 0, put: 0, complete: 0 }
     const most = { ...running }
@@ -77,12 +86,12 @@ describe('order', () => {
       await later()
       running[kind] -= 1
     }
-    deps.renderCover.mockImplementation(async () => {
+    deps.readFirstPage.mockImplementation(async () => {
       running.cover += 1
       most.cover = Math.max(most.cover, running.cover)
       await later(1)
       running.cover -= 1
-      return null
+      return NOTHING
     })
     deps.put.mockImplementation(() => track('put'))
     deps.completeUpload.mockImplementation(async (id) => {
@@ -133,7 +142,7 @@ describe('results', () => {
   })
 
   it('keeps going when one file fails', async () => {
-    deps.renderCover.mockRejectedValueOnce(passwordError())
+    deps.readFirstPage.mockRejectedValueOnce(passwordError())
     queue.add([pdf('locked.pdf'), new File(['x'], 'note.txt'), pdf('empty.pdf', 0), pdf('ok.pdf')])
     await seconds(1)
     expect(steps()).toEqual(['failed', 'failed', 'failed', 'done'])
@@ -163,17 +172,17 @@ describe('results', () => {
     queue.add([huge, next])
     await seconds(1)
     expect(states()).toMatchObject(Array(2).fill({ message: 'Terlalu besar. Batasnya 100 MB.' }))
-    expect(deps.renderCover).not.toHaveBeenCalled()
+    expect(deps.readFirstPage).not.toHaveBeenCalled()
     expect(deps.createUpload).toHaveBeenCalledTimes(1)
   })
 
   it('uploads without a cover if the cover cannot be drawn or sent', async () => {
-    deps.renderCover.mockRejectedValueOnce(disconnectedError()).mockResolvedValue(null)
+    deps.readFirstPage.mockRejectedValueOnce(disconnectedError()).mockResolvedValue(NOTHING)
     queue.add([pdf('a.pdf')])
     await seconds(10)
     expect(deps.createUpload.mock.calls[0]![0]).not.toHaveProperty('cover')
 
-    deps.renderCover.mockResolvedValue(new Blob(['jpeg']))
+    deps.readFirstPage.mockResolvedValue({ cover: new Blob(['jpeg']), text: '' })
     deps.put.mockImplementation(async ({ url }) => {
       if (url.endsWith('.jpg')) throw disconnectedError()
     })
@@ -192,7 +201,7 @@ describe('results', () => {
 
 describe('temporary failures', () => {
   it('sends the file again in a new session, then offers a retry', async () => {
-    deps.renderCover.mockResolvedValue(null)
+    deps.readFirstPage.mockResolvedValue(NOTHING)
     deps.put.mockRejectedValue(disconnectedError())
     queue.add([pdf('a.pdf')])
     await seconds(60)
@@ -203,12 +212,12 @@ describe('temporary failures', () => {
     queue.retryFailed()
     await seconds(1)
     only('done')
-    expect(deps.renderCover).toHaveBeenCalledTimes(1)
+    expect(deps.readFirstPage).toHaveBeenCalledTimes(1)
   })
 
   it('says that it tries again, and why', async () => {
     deps.put.mockRejectedValue(disconnectedError())
-    deps.renderCover.mockResolvedValue(null)
+    deps.readFirstPage.mockResolvedValue(NOTHING)
     queue.add([pdf('a.pdf')])
     await seconds(1)
     expect(only('retrying')).toMatchObject({ loaded: 0, disconnected: true })
@@ -246,7 +255,7 @@ describe('temporary failures', () => {
 
   it('says so when the chosen file is gone', async () => {
     const file = pdf('a.pdf')
-    deps.renderCover.mockResolvedValue(null)
+    deps.readFirstPage.mockResolvedValue(NOTHING)
     deps.put.mockRejectedValue(disconnectedError())
     file.slice = () => ({ arrayBuffer: () => Promise.reject(new Error('gone')) }) as unknown as Blob
     queue.add([file])

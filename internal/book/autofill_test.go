@@ -1,10 +1,12 @@
 package book
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -101,5 +103,59 @@ func TestUploadInfoDoesNotOverwriteEdits(t *testing.T) {
 	res := decode[uploadResult](e, e.complete(e.upload("a.pdf", fixture(t, "text-with-metadata.pdf"), "")))
 	if b := e.get(1, res.Book.ID); res.InfoSource != nil || b.Title != "Diubah" || b.ISBN != "" {
 		t.Errorf("got %+v, %+v", res, b)
+	}
+}
+
+func TestUploadOfPaper(t *testing.T) {
+	const work = `{"message":{"type":"journal-article","title":["Agam Sample Book"],"author":[{"given":"Rina","family":"Pustaka"}],"container-title":["Jurnal Contoh"],"issued":{"date-parts":[[2024]]}}}`
+	page := func(text string) string {
+		b, _ := json.Marshal(map[string]string{"first_page_text": text})
+		return string(b)
+	}
+	for name, tt := range map[string]struct {
+		filename, body string
+		status         int
+		want           enrich.Source
+	}{
+		"first page":        {"a.pdf", page("Agam Sample Book\nRina Pustaka\ndoi:10.1234/abc"), 200, enrich.Crossref},
+		"file name":         {"10.1234_abc.pdf", "", 200, enrich.Crossref},
+		"cited":             {"a.pdf", page("Lain\ndoi:10.1234/abc"), 200, enrich.GoogleBooks},
+		"no DOI":            {"a.pdf", page("Agam"), 200, enrich.GoogleBooks},
+		"not in Crossref":   {"10.1234_lain.pdf", "{}", 200, enrich.GoogleBooks},
+		"longest text":      {"a.pdf", page(strings.Repeat("\u0001", maxFirstPage)), 200, enrich.GoogleBooks},
+		"text too long":     {"a.pdf", page(strings.Repeat("é", maxFirstPage+1)), 422, ""},
+		"unacceptable body": {"a.pdf", `[]`, 400, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			crossref := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				if r.URL.Path != "/works/10.1234/abc" {
+					w.WriteHeader(http.StatusNotFound)
+					return
+				}
+				answer(work)(w, r)
+			}))
+			t.Cleanup(crossref.Close)
+			gb := httptest.NewServer(answer(sampleVolume))
+			t.Cleanup(gb.Close)
+			e := newEnv(t, &enrich.Client{GoogleBooksURL: gb.URL, OpenLibraryURL: "http://127.0.0.1:1", CrossrefURL: crossref.URL, GoogleAPIKey: testKey})
+			id := e.upload(tt.filename, fixture(t, "text-with-metadata.pdf"), "")
+			rec := e.do(1, http.MethodPost, "/uploads/"+id+"/complete", "application/json", tt.body)
+			if rec.Code != tt.status {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body)
+			}
+			if tt.status != 200 {
+				if e.sessions() != 1 {
+					t.Error("the session has ended")
+				}
+				return
+			}
+			res := decode[uploadResult](e, rec)
+			if res.InfoSource == nil || *res.InfoSource != tt.want {
+				t.Fatalf("got %+v", res)
+			}
+			if tt.want == enrich.Crossref && (!slices.Contains(res.Book.Tags, "Jurnal Contoh") || !slices.Contains(res.Book.Tags, "pdf")) {
+				t.Errorf("tags %q", res.Book.Tags)
+			}
+		})
 	}
 }

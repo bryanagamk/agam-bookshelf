@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 
@@ -14,10 +15,13 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/pdfmeta"
 )
 
-// autofill replaces what the PDF says about a new book by what Google Books or
-// Open Library knows, if one of them certainly has this book. Otherwise, and
+var fileExtension = regexp.MustCompile(`(?i)\.pdf$`)
+
+// autofill replaces what the PDF says about a new book by what Crossref (for a
+// paper with a DOI), Google Books or Open Library knows, if one of them certainly
+// has this book. firstPage is the text of the first page, if known. Otherwise, and
 // after any failure, the book stays as it is: the upload has succeeded already.
-func (h *handlers) autofill(ctx context.Context, userID int64, filename string, result *uploadResult) {
+func (h *handlers) autofill(ctx context.Context, userID int64, filename, firstPage string, result *uploadResult) {
 	// The upload cannot be repeated, so this does not end with the request. The
 	// search has its own time limit.
 	ctx = context.WithoutCancel(ctx)
@@ -36,14 +40,21 @@ func (h *handlers) autofill(ctx context.Context, userID int64, filename string, 
 		warn("not loaded", err)
 		return
 	}
-	q := enrich.Query{Title: b.Title, ISBN: enrich.FindISBN(slices.Concat([]string{filename, b.Title, b.Description}, b.Tags)...)}
+	about := slices.Concat([]string{fileExtension.ReplaceAllString(filename, ""), b.Title, b.Description}, b.Tags)
+	q := enrich.Query{Title: b.Title, ISBN: enrich.FindISBN(about...)}
 	if q.Title == pdfmeta.FallbackTitle {
 		q.Title = ""
 	}
 	if len(b.Authors) > 0 {
 		q.Author = b.Authors[0]
 	}
-	found, warnings, err := h.enrichClient.Match(ctx, q)
+	// First, because a paper may also name the ISBN of the proceedings.
+	found, warnings := h.enrichClient.MatchPaper(ctx, about, firstPage)
+	if found == nil {
+		var more []error
+		found, more, err = h.enrichClient.Match(ctx, q)
+		warnings = append(warnings, more...)
+	}
 	for _, w := range warnings {
 		warn("provider problem", w)
 	}

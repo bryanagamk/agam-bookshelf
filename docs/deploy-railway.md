@@ -83,6 +83,7 @@ berkasnya hilang tidak bisa dipulihkan. Aturan bawaan R2 yang membatalkan unggah
 
 **Cari info buku** dan info otomatis saat upload bertanya ke Google Books dulu. Open Library, yang tidak butuh key, hanya
 ditanya bila Google Books gagal atau tidak menemukan bukunya. Tanpa key, hanya Open Library yang dipakai. Langkah ini boleh dilewati dan dikerjakan belakangan.
+Paper dengan DOI dicari di Crossref, yang tidak butuh key.
 
 1. Buka [Google Cloud Console](https://console.cloud.google.com), buat project baru, misalnya `agam-bookshelf`.
 2. Di **APIs & Services** → **Library**, cari **Books API**, lalu **Enable** **[belum dicek]**.

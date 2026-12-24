@@ -32,6 +32,21 @@ UploadCreate:
           maximum: 2097152
           description: Cover JPEG size, ≤ 2 MB.
 
+UploadComplete:
+  type: object
+  additionalProperties: false
+  properties:
+    first_page_text:
+      type: string
+      maxLength: 20000
+      description: |
+        Text of page 1, which the browser has open for the cover anyway. Only used to find the DOI of a
+        paper and to check that it is not that of a cited work; it is not stored and not passed on.
+
+InfoSource:
+  type: string
+  enum: [crossref, google_books, open_library]
+
 PresignedPut:
   type: object
   description: |
@@ -104,7 +119,7 @@ UploadResult:
         The provider whose info (title, authors, tags, …) the new book got automatically, see
         `completeUpload`. `null` if no provider certainly has the book, and for duplicates.
       oneOf:
-        - $ref: ./books.yaml#/EnrichSource
+        - $ref: '#/InfoSource'
         - type: "null"
     cover_status:
       $ref: '#/CoverStatus'

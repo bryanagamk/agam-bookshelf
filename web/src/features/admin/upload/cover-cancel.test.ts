@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { renderCover } from './cover'
+import { readFirstPage } from './cover'
 
 const received = vi.fn()
 class Transport {
@@ -27,7 +27,7 @@ it('hands nothing to pdf.js after it was cancelled', async () => {
     .mockReturnValueOnce(late)
   const file = { size: 10, slice: () => ({ arrayBuffer: reads }) } as unknown as File
   const abort = new AbortController()
-  const cover = renderCover(file, abort.signal)
+  const cover = readFirstPage(file, abort.signal)
   await vi.waitFor(() => expect(reads).toHaveBeenCalledTimes(2))
   abort.abort()
   await expect(cover).rejects.toMatchObject({ name: 'AbortError' })

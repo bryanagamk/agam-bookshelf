@@ -10,7 +10,7 @@ import { useKeepFocus } from './use-keep-focus'
 import { formatBytes, formatLoaded, percentOf } from './format'
 import { canCancel, canRetry, isActive, type UploadItem, type UploadQueue } from './upload-queue'
 
-const INFO_SOURCE = { google_books: 'Google Books', open_library: 'Open Library' }
+const INFO_SOURCE = { crossref: 'Crossref', google_books: 'Google Books', open_library: 'Open Library' }
 
 /** Hanya baris yang berubah yang digambar ulang: progres datang puluhan kali per detik. */
 export const UploadRow = memo(function UploadRow({
