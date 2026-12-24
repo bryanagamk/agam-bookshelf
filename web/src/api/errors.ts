@@ -33,7 +33,7 @@ export class ApiError extends Error {
   readonly status: number
   readonly code: ApiErrorCode | ClientErrorCode
   readonly details?: Record<string, unknown>
-  /** Dari header `Retry-After` (429); selalu > 0. */
+  /** Dari header `Retry-After` (429, 503); selalu > 0. */
   readonly retryAfterSeconds?: number
 
   constructor(init: ApiErrorInit) {

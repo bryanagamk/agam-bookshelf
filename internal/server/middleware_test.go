@@ -88,6 +88,19 @@ func TestAccessLog(t *testing.T) {
 	}
 }
 
+// Requests refused because of too much load must not look like faults: there may
+// be thousands of them.
+func TestAccessLogLevels(t *testing.T) {
+	for status, want := range map[int]string{200: "INFO", 429: "INFO", 499: "INFO", 500: "ERROR", 502: "ERROR", 503: "INFO"} {
+		var buf bytes.Buffer
+		stack(NewLogger(&buf), func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(status) }).
+			ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/api/books", nil))
+		if lines := logLines(t, &buf); len(lines) != 1 || lines[0]["level"] != want {
+			t.Errorf("%d: %v, want %s", status, lines, want)
+		}
+	}
+}
+
 func TestRecoverBeforeResponse(t *testing.T) {
 	var buf bytes.Buffer
 	h := stack(NewLogger(&buf), func(w http.ResponseWriter, _ *http.Request) {

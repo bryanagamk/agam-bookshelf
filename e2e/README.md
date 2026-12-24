@@ -1,0 +1,50 @@
+# Browser tests
+
+[Playwright](https://playwright.dev) drives the **real app**: the production build of the server with
+the embedded SPA, and a local MinIO in place of R2. No mocks and no `dev` build tag.
+
+```sh
+make e2e                                              # build the app, run everything (Chromium)
+make e2e E2E_ARGS="--project=desktop reading.spec"    # arguments for Playwright
+pnpm --dir e2e exec playwright show-report            # the last run, with traces of what failed
+```
+
+`make e2e` needs Go, Node.js, pnpm and `make`. The first run also installs the browser and builds the
+pinned MinIO with `go install` into `~/.cache/agam-bookshelf-e2e`, which takes a few minutes.
+`pnpm --dir e2e test` skips the build and uses the existing `bin/server`: run `make build` after
+changing the app.
+
+| Variable | Meaning |
+| :--- | :--- |
+| `E2E_SERVER_BIN` | Another server binary than `bin/server`. It gets only the variables that `harness/global-setup.ts` names |
+| `MINIO_BIN` | A MinIO binary, instead of building the pinned version |
+
+## How it works
+
+- `harness/` starts MinIO and the server on free ports (8130–8139 and 9130–9139) with random
+  credentials, a new database and an empty bucket, and stops and deletes all of it afterwards. The
+  server cannot reach the internet. Its log is in `test-results/logs/`; a failed test has the part of
+  its own time as attachment `server-log`.
+- `support/test.ts` has the fixtures: `newUser`, `openAs` (a signed-in browser of its own), `newBook`
+  and `read`. Every test makes its own users and books, because all of them run side by side against
+  one server.
+- `support/guard.ts` watches **every** test: a violation of the Content-Security-Policy, an uncaught
+  error, an error in the console or an answer of 500 or more makes it fail. `tests/guard.spec.ts`
+  proves that it sees them.
+- `tests/security.spec.ts` checks requests from other origins and the security headers.
+
+## Rules
+
+- `import { expect, test } from '../support/test.ts'`, never from `@playwright/test`: the guard is
+  in there. Open further browsers with `openAs`.
+- Find things by role and visible text. Wait for what must appear, never for an amount of time.
+- No retries: a test that fails sometimes has to be repaired.
+- Requests that change something need the `Origin` header of the app; `user.api` sends it, `page.request`
+  does not.
+- The project `mobile` runs the same tests on a phone of 360 × 740; differences of the layout belong
+  in `support/reader.ts`. Selecting text with a finger and Safari still have to be tried by hand.
+
+`fixtures/red-blue.jp2` is the image for the JPEG 2000 decoder: 120 × 160 pixels, the left half
+`#c81e1e`, the right half `#1e1ec8`, made from a PPM file with `opj_compress -i two.ppm -o red-blue.jp2`.
+
+`reader/` holds older scripts that are run by hand, see [its README](reader/README.md).

@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
+	"github.com/bryanagamk/agam-bookshelf/internal/audit"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 	"github.com/bryanagamk/agam-bookshelf/internal/textline"
@@ -112,20 +113,40 @@ func (h handlers) updateMe(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := auth.CurrentUser(r.Context())
-	var profile User
-	err := h.DB.Write(r.Context(), func(tx *sql.Tx) error {
+	var old, profile User
+	err := h.DB.Write(r.Context(), func(tx *sql.Tx) (err error) {
+		if old, err = get(r.Context(), tx, u.ID); err != nil { // no row if the user was deleted
+			return err
+		}
 		if _, err := tx.ExecContext(r.Context(), "UPDATE users SET display_name = ? WHERE id = ?", *body.DisplayName, u.ID); err != nil {
 			return err
 		}
-		var err error
-		profile, err = get(r.Context(), tx, u.ID) // no row if the user was deleted
+		profile, err = get(r.Context(), tx, u.ID)
 		return err
 	})
 	if err != nil {
 		h.fail(w, r, err)
 		return
 	}
+	h.auditUpdate(r, old, profile)
 	writeUser(w, profile)
+}
+
+// auditUpdate logs which fields of a user changed, if any did. The new role is
+// the only value: display names are personal data.
+func (h handlers) auditUpdate(r *http.Request, old, updated User) {
+	var fields []string
+	attrs := []any{"user_id", updated.ID}
+	if old.DisplayName != updated.DisplayName {
+		fields = append(fields, "display_name")
+	}
+	if old.Role != updated.Role {
+		fields = append(fields, "role")
+		attrs = append(attrs, "role", updated.Role)
+	}
+	if len(fields) > 0 {
+		audit.Log(r.Context(), h.Logger, "update_user", append(attrs, "fields", fields)...)
+	}
 }
 
 func (h handlers) changePassword(w http.ResponseWriter, r *http.Request) {
@@ -153,6 +174,8 @@ func (h handlers) changePassword(w http.ResponseWriter, r *http.Request) {
 	case err != nil:
 		h.fail(w, r, err)
 	default:
+		u, _ := auth.CurrentUser(r.Context())
+		audit.Log(r.Context(), h.Logger, "change_password", "user_id", u.ID)
 		w.WriteHeader(http.StatusNoContent)
 	}
 }
@@ -183,9 +206,15 @@ func writeUser(w http.ResponseWriter, v any) {
 // fail answers the errors that several endpoints have in common.
 func (h handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var locked *auth.LockedError
+	var busy *auth.BusyError
 	switch {
 	case errors.As(err, &locked):
 		writeLocked(w, locked, "Terlalu banyak percobaan login.")
+	case errors.As(err, &busy):
+		seconds := busy.Seconds()
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		httpx.WriteErrorDetails(w, http.StatusServiceUnavailable, "server_busy", "Server sedang sibuk. Coba lagi sebentar lagi.",
+			map[string]int{"retry_after_seconds": seconds})
 	case errors.Is(err, auth.ErrNoUser), errors.Is(err, sql.ErrNoRows):
 		// The user was deleted after the session was checked.
 		auth.WriteUnauthorized(w)

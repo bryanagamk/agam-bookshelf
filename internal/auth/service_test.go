@@ -300,14 +300,6 @@ func TestPasswordChangesDoNotBlockLogins(t *testing.T) {
 		longest.Store(max(longest.Load(), f.hasher.queue.Load())) // one hash at a time gets here
 		return derive(password, salt, time, memory, threads, n)
 	}
-	waitFor := func(what string, condition func() bool) {
-		t.Helper()
-		for deadline := time.Now().Add(30 * time.Second); !condition(); time.Sleep(time.Millisecond) {
-			if time.Now().After(deadline) {
-				t.Fatalf("timeout: %s", what)
-			}
-		}
-	}
 	changing := func() int {
 		f.changes.mu.Lock()
 		defer f.changes.mu.Unlock()
@@ -325,12 +317,12 @@ func TestPasswordChangesDoNotBlockLogins(t *testing.T) {
 		go func() { changes <- f.ChangePassword(changeCtx, "wrong", "password-2") }()
 	}
 	<-started
-	waitFor("all changes run or wait for their turn", func() bool { return changing() == n })
+	waitFor(t, "all changes run or wait for their turn", func() bool { return changing() == n })
 	go func() {
 		_, _, err := f.Login(context.Background(), testIP, "admin@example.com", "password-1")
 		login <- err
 	}()
-	waitFor("the login is in the queue", func() bool { return f.hasher.queue.Load() >= 2 })
+	waitFor(t, "the login is in the queue", func() bool { return f.hasher.queue.Load() >= 2 })
 	close(resume)
 	if err := <-login; err != nil {
 		t.Error(err)
@@ -621,4 +613,82 @@ func TestBasicAuth(t *testing.T) {
 		t.Errorf("locked: %d, Retry-After %q", rec.Code, rec.Header().Get("Retry-After"))
 	}
 	wantLocked(t, f.CheckLock(testIP), 15*time.Minute) // shared with the web login
+}
+
+// While the queue is full everything that needs a hash is refused, for known and
+// unknown emails alike. That is no failed attempt and logged only now and then.
+func TestFullQueue(t *testing.T) {
+	f := newFixture(t)
+	ctx, _ := f.get(f.login(t, "budi@example.com"))
+	basic := func(email, password string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodGet, "/opds", nil)
+		r.Header.Set("X-Forwarded-For", testIP.String())
+		r.SetBasicAuth(email, password)
+		rec := httptest.NewRecorder()
+		f.BasicAuth(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {})).ServeHTTP(rec, r)
+		return rec
+	}
+	if rec := basic("budi@example.com", "password-1"); rec.Code != 200 { // remembered from now on
+		t.Fatalf("status %d", rec.Code)
+	}
+
+	resume := f.hasher.block(t)
+	queued := f.hasher.fill(context.Background(), t, maxQueuedHashes)
+	wantBusy := func(what string, err error) {
+		t.Helper()
+		var busy *BusyError
+		if !errors.As(err, &busy) || busy.RetryAfter <= 0 {
+			t.Errorf("%s: %v, want busy", what, err)
+		}
+	}
+	for range 2 * maxFailures {
+		for _, email := range []string{"budi@example.com", "nobody@example.com"} {
+			_, _, err := f.Login(context.Background(), testIP, email, "wrong")
+			wantBusy("login as "+email, err)
+			rec := basic(email, "wrong")
+			if rec.Code != 503 || rec.Header().Get("Retry-After") != "5" || rec.Header().Get("WWW-Authenticate") != "" {
+				t.Errorf("Basic Auth as %s: %d %v", email, rec.Code, rec.Header())
+			}
+		}
+		wantBusy("password change", f.ChangePassword(ctx, "wrong", "password-2"))
+	}
+	_, err := f.HashPassword(context.Background(), "password-2")
+	wantBusy("new password", err)
+	// E-readers in use need no hash.
+	if rec := basic("budi@example.com", "password-1"); rec.Code != 200 {
+		t.Errorf("remembered password: %d", rec.Code)
+	}
+	if log := f.log.String(); strings.Count(log, "too many password checks") != 1 || strings.Contains(log, "ERROR") {
+		t.Errorf("log: %s", log)
+	}
+	f.advance(busyLogInterval)
+	for range 3 {
+		_, _ = f.HashPassword(context.Background(), "x")
+	}
+	if n := strings.Count(f.log.String(), "too many password checks"); n != 2 {
+		t.Errorf("%d warnings after a minute, want 2", n)
+	}
+
+	resume()
+	for range maxQueuedHashes {
+		if err := <-queued; err != nil {
+			t.Errorf("in the queue: %v", err)
+		}
+	}
+	if len(f.logins.clients) != 0 || len(f.changes.clients) != 0 {
+		t.Error("refused attempts are remembered")
+	}
+	// Nothing was counted: four wrong passwords still do not lock.
+	for range maxFailures - 1 {
+		if _, _, err := f.Login(context.Background(), testIP, "budi@example.com", "wrong"); !errors.Is(err, ErrInvalidCredentials) {
+			t.Error(err)
+		}
+		if err := f.ChangePassword(ctx, "wrong", "password-2"); !errors.Is(err, ErrInvalidCredentials) {
+			t.Error(err)
+		}
+	}
+	f.login(t, "budi@example.com")
+	if err := f.ChangePassword(ctx, "password-1", "password-2"); err != nil {
+		t.Error(err)
+	}
 }

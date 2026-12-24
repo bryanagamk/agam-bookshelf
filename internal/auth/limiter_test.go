@@ -88,8 +88,8 @@ func TestLimiterCountsRecentFailuresOnly(t *testing.T) {
 	}
 
 	c.advance(lockTime + sweepInterval)
-	if err := attempt(t, l, "203.0.113.8", false); err != nil || len(l.clients) != 1 {
-		t.Errorf("err %v, %d clients remembered, want 1", err, len(l.clients))
+	if err := attempt(t, l, "203.0.113.8", false); err != nil || len(l.clients) != 0 {
+		t.Errorf("err %v, %d clients remembered, want 0", err, len(l.clients))
 	}
 }
 
@@ -120,6 +120,59 @@ func TestLimiterWaitEndsWithRequest(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	done(false)
+	if err := attempt(t, l, ip, false); err != nil {
+		t.Error(err)
+	}
+}
+
+// Attempts beyond the limit are refused at once, without counting as failures,
+// and clients that have nothing to remember take no memory.
+func TestLimiterRefusesTooManyAttempts(t *testing.T) {
+	l := newLimiter[netip.Prefix](newClock().now)
+	const ip = "203.0.113.7"
+	key := clientKey(netip.MustParseAddr(ip))
+	first, err := l.begin(context.Background(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	waiting := make(chan error, maxClientAttempts)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	for range maxClientAttempts - 1 {
+		go func() {
+			_, err := l.begin(ctx, key)
+			waiting <- err
+		}()
+	}
+	users := func() int {
+		l.mu.Lock()
+		defer l.mu.Unlock()
+		if c := l.clients[key]; c != nil {
+			return c.users
+		}
+		return 0
+	}
+	waitFor(t, "all wait", func() bool { return users() == maxClientAttempts })
+	var busy *BusyError
+	if err := attempt(t, l, ip, true); !errors.As(err, &busy) {
+		t.Errorf("err = %v, want busy", err)
+	}
+	if err := attempt(t, l, "203.0.113.8", false); err != nil {
+		t.Errorf("another client: %v", err)
+	}
+	cancel()
+	for range maxClientAttempts - 1 {
+		if err := <-waiting; !errors.Is(err, context.Canceled) {
+			t.Errorf("err = %v", err)
+		}
+	}
+	if n := len(l.clients[key].failures); n != 0 || users() != 1 {
+		t.Errorf("%d failures and %d attempts, want 0 and 1", n, users())
+	}
+	first(false)
+	if len(l.clients) != 0 {
+		t.Errorf("%d clients remembered, want 0", len(l.clients))
+	}
 	if err := attempt(t, l, ip, false); err != nil {
 		t.Error(err)
 	}

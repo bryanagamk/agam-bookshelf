@@ -10,3 +10,5 @@ import (
 
 // registerLocalStorage does nothing: LocalFS exists in dev builds only.
 func registerLocalStorage(chi.Router, *app.Deps) {}
+
+func localStorageOrigin(*app.Deps) string { return "" }

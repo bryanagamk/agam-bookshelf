@@ -488,14 +488,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-037 · Security hardening
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-013, AB-016, AB-023 · **Status** `To Do` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-013, AB-016, AB-023 · **Status** `In Review` |
 | **Deskripsi** | Security headers (CSP mengizinkan domain R2 + worker pdf.js), cek `Origin` pada request mutasi, batas body JSON, batas ukuran import 5 MB, verifikasi rate limit (login 5×/15 menit, upload & import 30/menit/user), cek `Origin` terhadap `APP_BASE_URL`, audit log aksi admin, `govulncheck` + `pnpm audit` di CI. |
 | **DoD** | • Request mutasi cross-origin ditolak.<br>• securityheaders.com minimal **A**.<br>• Tidak ada vulnerability high/critical. |
 
 #### AB-038 · Integrasi FE–BE & E2E
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS (+ semua track untuk bug fixing) · **Estimasi** L · **Depends on** seluruh Wave 2 · **Status** `To Do` |
+| **Track** | OPS (+ semua track untuk bug fixing) · **Estimasi** L · **Depends on** seluruh Wave 2 · **Status** `In Progress` |
 | **Deskripsi** | Matikan MSW dan auth stub, jalankan FE melawan backend asli + MinIO. Playwright E2E: login → upload PDF → cari → baca → progres tersimpan → bookmark → highlight + note → jadikan publik → user lain melihat → export → user lain import → muncul di posisi yang sama → shelf → logout; serta alur admin (kelola user, edit metadata, moderasi anotasi). |
 | **DoD** | • Seluruh skenario E2E hijau di CI (viewport desktop & mobile).<br>• Contract test: respons asli sesuai OpenAPI.<br>• Bug blocker/critical = 0. |
 
@@ -562,8 +562,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | Done |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | Done |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | To Do |
-| AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | To Do |
-| AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | To Do |
+| AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | In Review |
+| AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | In Progress |
 | AB-039 | Deploy ke Railway | OPS | 3 | M | 012, 038 | To Do |
 | AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 036, 037, 039 | To Do |
 
@@ -590,7 +590,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Untuk tiket | Catatan |
 | :--- | :--- |
 | AB-004, AB-003, AB-005 | Tambahkan field ke `internal/app.Deps` (hanya menambah) dan wiring di `cmd/server/main.go`. Package infrastruktur di `Deps` tidak boleh mengimpor package fitur. Pakai `internal/httpx` untuk semua respons error. |
-| AB-008 | Image Go di Dockerfile harus ≥ 1.25.11 (`toolchain go1.25.11` di `go.mod`). Jalankan `pnpm --dir web build` sebelum `go build`; output SPA ada di `web/dist/app`. |
+| AB-008 | Image Go di Dockerfile harus ≥ versi pada baris `go` di `go.mod` (sekarang 1.26.12). Jalankan `pnpm --dir web build` sebelum `go build`; output SPA ada di `web/dist/app`. |
 | AB-009, AB-023 | Ikuti aturan escaping & penamaan `page_note` di `testdata/annotations/README.md`. Link check saat import dijalankan pada destination yang **sudah di-unescape**, agar `[x](<https://…>)` yang dibuat via API tetap bisa di-import ulang. Langkah `page_out_of_range` butuh `page_count` (validasi di AB-023, bukan `Decode`). |
 | AB-010 | Aktifkan MSW lewat `@/mocks/browser` saat `VITE_USE_MOCK=1`. Interceptor 401 hanya redirect untuk `code: unauthorized`. Perbaiki juga dev plugin `mockPublic` di `web/vite.config.ts`: `decodeURIComponent` dibungkus try/catch → `next()`. |
 | AB-011 | Mock `getBookFile` mengarah ke `/mock-assets/sample.pdf` (dev only, tanpa dukungan Range). |

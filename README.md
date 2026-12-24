@@ -29,12 +29,13 @@ web/                 Vite + React + TypeScript + Tailwind SPA
   web/embed.go       go:embed of the built SPA (web/dist/app) with placeholder fallback
 scripts/gen-testdata generator for the PDF fixtures
 testdata/pdf/        PDF fixtures (see testdata/pdf/README.md)
+e2e/                 browser tests of the production build (see e2e/README.md)
 docs/                PRD, implementation plan, deploy guide, runbook
 ```
 
 ## Prerequisites
 
-- Go **1.25+**
+- Go **1.26.12+** (an older Go, from 1.21, downloads it by itself)
 - Node.js **22+** (CI uses 24) and **pnpm 9** (`corepack enable` or `npm i -g pnpm@9`)
 - GNU Make, Bash
 
@@ -89,7 +90,9 @@ placeholder.
 | `make dev` | Go server + Vite dev server together (proxy `/api`, `/opds`) |
 | `make build` | Build the SPA, then one static binary `bin/server` (`CGO_ENABLED=0`) |
 | `make test` | `go test ./...` + `pnpm test` (Vitest) |
+| `make e2e` | Build the app and run the browser tests (Playwright) against it and a local MinIO, see [`e2e/README.md`](e2e/README.md) |
 | `make lint` | `go vet`, `golangci-lint`, `pnpm lint` (ESLint), `pnpm typecheck` (tsc) |
+| `make audit` | Known vulnerabilities: `govulncheck` (reachable Go code) and `pnpm audit` (high and critical, including dev dependencies). CI runs the same |
 | `make gen` | Code generation from the OpenAPI contract (`pnpm gen:api`, AB-002) |
 | `make docker-build` | Build the production image (`IMAGE`, default `agam-bookshelf:local`) |
 | `make docker-check` | Test that image: size < 50 MB compressed, container smoke test, backup and restore |

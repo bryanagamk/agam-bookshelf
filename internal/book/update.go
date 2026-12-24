@@ -6,12 +6,14 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/audit"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 	"github.com/bryanagamk/agam-bookshelf/internal/textline"
@@ -145,14 +147,50 @@ func (h *handlers) update(w http.ResponseWriter, r *http.Request) {
 		if invalid := u.clean(); len(invalid) > 0 {
 			return invalid
 		}
-		return h.DB.Write(ctx, func(tx *sql.Tx) error {
-			err := db.BooksFTS.Update(ctx, tx, id, func() error { return u.apply(ctx, tx, id) })
+		var old Detail
+		err := h.DB.Write(ctx, func(tx *sql.Tx) (err error) {
+			if old, err = Get(ctx, tx, userID, id); err != nil {
+				return err
+			}
+			err = db.BooksFTS.Update(ctx, tx, id, func() error { return u.apply(ctx, tx, id) })
 			if err == nil {
 				b, err = Get(ctx, tx, userID, id)
 			}
 			return err
 		})
+		if err != nil {
+			return err
+		}
+		if fields := changedFields(old, b); len(fields) > 0 {
+			audit.Log(ctx, h.Logger, "update_book", "book_id", id, "fields", fields)
+		}
+		return nil
 	})
+}
+
+// changedFields returns the names of the fields of update that differ. Clients may
+// send unchanged ones too, and removing a series also removes its index.
+func changedFields(old, updated Detail) (fields []string) {
+	for _, f := range []struct {
+		name     string
+		old, new any
+	}{
+		{"title", old.Title, updated.Title},
+		{"description", old.Description, updated.Description},
+		{"authors", old.Authors, updated.Authors},
+		{"tags", old.Tags, updated.Tags},
+		{"series", old.Series, updated.Series},
+		{"series_index", old.SeriesIndex, updated.SeriesIndex},
+		{"isbn", old.ISBN, updated.ISBN},
+		{"publisher", old.Publisher, updated.Publisher},
+		{"published_year", old.PublishedYear, updated.PublishedYear},
+		{"language", old.Language, updated.Language},
+	} {
+		if !reflect.DeepEqual(f.old, f.new) {
+			fields = append(fields, f.name)
+		}
+	}
+	return fields
 }
 
 // touched is the SQL for a new updated_at, given the current time. It always

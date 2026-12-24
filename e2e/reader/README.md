@@ -1,10 +1,11 @@
 # Pemeriksaan reader
 
-Bahan untuk AB-038: pemeriksaan di browser sungguhan yang tidak bisa dilakukan jsdom. Belum
-dijalankan CI. Playwright belum menjadi dependensi repo, jadi skrip memakai yang terpasang global:
+Pemeriksaan mendalam di browser sungguhan yang dijalankan dengan tangan, bukan oleh CI. Alur utamanya
+sudah diuji otomatis oleh `make e2e` (lihat [`../README.md`](../README.md)); skrip di sini memeriksa
+yang lebih rinci, mis. posisi highlight di berbagai putaran, dua perangkat, dan luring.
 
 ```sh
-export NODE_PATH=$(npm root -g)
+pnpm --dir e2e install && pnpm --dir e2e exec playwright install --only-shell chromium
 pnpm --dir web dev                                        # terminal lain
 node e2e/reader/highlight.mjs http://127.0.0.1:5173
 USER_A=surel:sandi USER_B=surel:sandi node e2e/reader/progress.mjs http://localhost:8080 1

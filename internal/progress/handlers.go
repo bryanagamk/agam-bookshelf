@@ -64,7 +64,8 @@ func (h handlers) put(w http.ResponseWriter, r *http.Request) {
 func (h handlers) beacon(w http.ResponseWriter, r *http.Request) {
 	if ct, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err == nil && ct == "text/plain" {
 		// Any website can send text/plain without a CORS preflight, and
-		// SameSite=Lax does not stop those on a subdomain of our own domain.
+		// SameSite=Lax does not stop those on a subdomain of our own domain. Unlike
+		// the check for all requests (internal/server), a missing Origin is refused too.
 		if r.Header.Get("Origin") != h.Config.AppBaseURL {
 			httpx.WriteError(w, http.StatusForbidden, "origin_mismatch", "Origin permintaan tidak diizinkan.")
 			return

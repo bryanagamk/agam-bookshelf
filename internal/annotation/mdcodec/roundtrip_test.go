@@ -111,7 +111,7 @@ func TestRoundTripRandom(t *testing.T) {
 			t.Fatalf("iteration %d: errors %v\n got %+q\nwant %+q\nfile:\n%s", i, f.Errors, got, want, data)
 		}
 		if h := (Header{1, bookSHA, m.BookTitle, m.ExportedBy, m.ExportedAt.UTC().Format(time.RFC3339)}); f.Header != h {
-			t.Fatalf("iteration %d: header\n got %+q\nwant %+q", i, f.Header, h)
+			t.Fatalf("iteration %d: header\n got %#v\nwant %#v", i, f.Header, h)
 		}
 	}
 }
@@ -217,7 +217,7 @@ func FuzzRoundTrip(f *testing.F) {
 		}
 		file := mustDecode(t, data)
 		if valid := strings.ToValidUTF8(clip(s), "\uFFFD"); file.Header.BookTitle != valid || file.Header.ExportedBy != valid {
-			t.Errorf("header: got %+q, want %+q", file.Header, valid)
+			t.Errorf("header: got title %+q, exported by %+q, want %+q", file.Header.BookTitle, file.Header.ExportedBy, valid)
 		}
 		if n := len(file.Items) + len(file.Errors); n != 4 {
 			t.Fatalf("%d entries, want 4\n%s", n, data)

@@ -81,6 +81,8 @@ users:
         $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed
+      '503':
+        $ref: ../components/responses.yaml#/ServerBusy
 
 user:
   parameters:
@@ -223,3 +225,5 @@ user-reset-password:
         $ref: ../components/responses.yaml#/UnsupportedMediaType
       '422':
         $ref: ../components/responses.yaml#/ValidationFailed
+      '503':
+        $ref: ../components/responses.yaml#/ServerBusy

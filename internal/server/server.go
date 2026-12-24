@@ -16,7 +16,10 @@ import (
 // New builds the root router. spa must contain index.html at its root; d is
 // passed to every feature package's Register function.
 //
-// Every request gets a request id, an access log line and panic recovery;
+// Every request gets a request id, an access log line and panic recovery, every
+// response the security headers (headers.go). Requests that change data must come
+// from APP_BASE_URL (origin.go).
+//
 // d.Authenticate applies to /api only (OPDS uses Basic Auth, the SPA is public).
 func New(spa fs.FS, d *app.Deps) http.Handler {
 	return newRouter(spa, d, registerAPIRoutes)
@@ -32,7 +35,9 @@ func newRouter(spa fs.FS, d *app.Deps, registerAPI func(chi.Router, *app.Deps)) 
 		d = &withLogger
 	}
 	r := chi.NewRouter()
+	r.Use(securityHeaders(d))
 	r.Use(requestID, accessLog(d.Logger), recoverer(d.Logger))
+	r.Use(checkOrigin(d))
 
 	r.Route("/api", func(api chi.Router) {
 		if d.Authenticate != nil {

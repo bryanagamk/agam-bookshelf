@@ -18,8 +18,9 @@ info:
     * Authentication is an opaque session cookie `ab_session` (7-day sliding). Admin-only
       operations carry `x-required-role: admin` and document `403 forbidden`.
     * Rate-limited operations carry `x-rate-limit` and document `429 rate_limited` with `Retry-After`.
-    * State-changing requests must send an `Origin` header equal to `APP_BASE_URL`
-      (otherwise `403 origin_mismatch`).
+    * State-changing requests from a browser must come from `APP_BASE_URL`: any other `Origin`,
+      or none together with `Sec-Fetch-Site`, is refused with `403 origin_mismatch`.
+      Clients that send neither header are accepted.
   license:
     name: Proprietary
     identifier: LicenseRef-Proprietary
@@ -171,6 +172,8 @@ paths:
               examples:
                 locked:
                   $ref: '#/components/examples/ErrorLoginLocked'
+        '503':
+          $ref: '#/components/responses/ServerBusy'
   /api/auth/logout:
     post:
       operationId: logout
@@ -319,6 +322,8 @@ paths:
               examples:
                 locked:
                   $ref: '#/components/examples/ErrorPasswordChangeLocked'
+        '503':
+          $ref: '#/components/responses/ServerBusy'
   /api/users:
     get:
       operationId: listUsers
@@ -402,6 +407,8 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '503':
+          $ref: '#/components/responses/ServerBusy'
   /api/users/{userId}:
     parameters:
       - $ref: '#/components/parameters/UserId'
@@ -546,6 +553,8 @@ paths:
           $ref: '#/components/responses/UnsupportedMediaType'
         '422':
           $ref: '#/components/responses/ValidationFailed'
+        '503':
+          $ref: '#/components/responses/ServerBusy'
   /api/books:
     get:
       operationId: listBooks
@@ -2551,6 +2560,7 @@ components:
         - rate_limited
         - missing_query
         - upstream_error
+        - server_busy
         - internal_error
     Error:
       type: object
@@ -5290,6 +5300,28 @@ components:
               details:
                 fields:
                   page: harus antara 1 dan 432
+    ServerBusy:
+      description: |
+        Too many password checks are waiting on the server (`server_busy`). Nothing was checked or
+        changed, it does not count as a failed attempt, and it says nothing about the account.
+        `Retry-After` gives the wait in seconds.
+      headers:
+        Retry-After:
+          description: Seconds until the client may retry.
+          schema:
+            type: integer
+            minimum: 1
+          example: 5
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: server_busy
+              message: Server sedang sibuk. Coba lagi sebentar lagi.
+              details:
+                retry_after_seconds: 5
     Forbidden:
       description: |
         Authenticated but not allowed: missing role (`x-required-role: admin`), not the owner of the

@@ -131,3 +131,26 @@ RateLimited:
           message: Terlalu banyak permintaan. Coba lagi sebentar lagi.
           details:
             retry_after_seconds: 42
+
+ServerBusy:
+  description: |
+    Too many password checks are waiting on the server (`server_busy`). Nothing was checked or
+    changed, it does not count as a failed attempt, and it says nothing about the account.
+    `Retry-After` gives the wait in seconds.
+  headers:
+    Retry-After:
+      description: Seconds until the client may retry.
+      schema:
+        type: integer
+        minimum: 1
+      example: 5
+  content:
+    application/json:
+      schema:
+        $ref: ./schemas/common.yaml#/Error
+      example:
+        error:
+          code: server_busy
+          message: Server sedang sibuk. Coba lagi sebentar lagi.
+          details:
+            retry_after_seconds: 5

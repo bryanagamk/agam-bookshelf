@@ -123,10 +123,7 @@ func respond(w http.ResponseWriter, r *http.Request, d *app.Deps, p *params, fn 
 	case errors.Is(err, ErrCursor):
 		httpx.WriteError(w, http.StatusBadRequest, "bad_request", "Cursor tidak valid untuk pencarian ini. Muat ulang dari halaman pertama.")
 	case err != nil:
-		if r.Context().Err() == nil { // else the client has gone
-			d.Logger.ErrorContext(r.Context(), "catalog query failed", "path", r.URL.Path, "err", err)
-		}
-		httpx.WriteError(w, http.StatusInternalServerError, "internal_error", "Terjadi kesalahan di server. Coba lagi.")
+		httpx.WriteInternalError(w, r, d.Logger, err)
 	default:
 		httpx.WriteJSON(w, http.StatusOK, result)
 	}

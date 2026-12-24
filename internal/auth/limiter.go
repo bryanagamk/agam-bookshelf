@@ -18,6 +18,11 @@ const (
 	sweepInterval = time.Minute
 )
 
+// maxClientAttempts limits how many attempts of one client run or wait for their
+// turn, so that one client cannot pile up requests. It is far above what the
+// e-readers and browsers behind one address send at once.
+const maxClientAttempts = 100
+
 // LockedError reports that the client gave too many wrong passwords and may not
 // try again for a while.
 type LockedError struct{ RetryAfter time.Duration }
@@ -107,7 +112,8 @@ func (c *client) lock(now time.Time) error {
 
 // begin starts an attempt; call done with its outcome. Attempts of one client
 // run one after the other, so parallel requests cannot get more guesses than
-// the limit. done reports whether this failure locked the client.
+// the limit. done reports whether this failure locked the client. The error is a
+// *LockedError, a *BusyError if too many attempts wait already, or that of ctx.
 func (l *limiter[K]) begin(ctx context.Context, key K) (done func(failed bool) (locked bool), err error) {
 	l.mu.Lock()
 	l.sweep()
@@ -115,6 +121,10 @@ func (l *limiter[K]) begin(ctx context.Context, key K) (done func(failed bool) (
 	if c == nil {
 		c = &client{turn: make(chan struct{}, 1)}
 		l.clients[key] = c
+	}
+	if c.users >= maxClientAttempts {
+		l.mu.Unlock()
+		return nil, errBusy()
 	}
 	c.users++
 	l.mu.Unlock()
@@ -124,7 +134,7 @@ func (l *limiter[K]) begin(ctx context.Context, key K) (done func(failed bool) (
 	case <-ctx.Done():
 		l.mu.Lock()
 		defer l.mu.Unlock()
-		c.users--
+		l.leave(key, c)
 		return nil, ctx.Err()
 	}
 	done = func(failed bool) (locked bool) {
@@ -137,8 +147,8 @@ func (l *limiter[K]) begin(ctx context.Context, key K) (done func(failed bool) (
 				c.failures, c.lockedUntil, locked = nil, now.Add(lockTime), true
 			}
 		}
-		c.users--
 		<-c.turn
+		l.leave(key, c)
 		return locked
 	}
 	l.mu.Lock()
@@ -149,6 +159,21 @@ func (l *limiter[K]) begin(ctx context.Context, key K) (done func(failed bool) (
 		return nil, err
 	}
 	return done, nil
+}
+
+// leave ends an attempt. A client with nothing to remember is removed at once:
+// attempts that are refused because the server is busy cost next to nothing, so
+// many addresses could otherwise fill the memory before the next sweep.
+func (l *limiter[K]) leave(key K, c *client) {
+	if c.users--; c.idle(l.now()) {
+		delete(l.clients, key)
+	}
+}
+
+// idle reports whether the client can be removed.
+func (c *client) idle(now time.Time) bool {
+	c.forget(now)
+	return c.users == 0 && len(c.failures) == 0 && c.lock(now) == nil
 }
 
 // reset forgets the failures of a client. Call it during an attempt.
@@ -165,7 +190,7 @@ func (c *client) forget(now time.Time) {
 	}
 }
 
-// sweep removes clients without a lock or recent failures. A failure costs a
+// sweep removes clients whose lock or failures have expired. A failure costs a
 // password hash, which bounds how many entries there can be between sweeps.
 func (l *limiter[K]) sweep() {
 	now := l.now()
@@ -174,7 +199,7 @@ func (l *limiter[K]) sweep() {
 	}
 	l.swept = now
 	for key, c := range l.clients {
-		if c.forget(now); c.users == 0 && len(c.failures) == 0 && c.lock(now) == nil {
+		if c.idle(now) {
 			delete(l.clients, key)
 		}
 	}

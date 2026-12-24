@@ -1,8 +1,5 @@
-// Helpers for the reader checks. Playwright is not a dependency of this repo yet (AB-038), so it
-// comes from NODE_PATH; see README.md.
-import { createRequire } from 'node:module'
-
-const { chromium } = createRequire(import.meta.url)('playwright')
+// Helpers for the reader checks; see README.md.
+import { chromium } from '@playwright/test'
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 

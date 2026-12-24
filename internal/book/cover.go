@@ -15,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/audit"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 	"github.com/bryanagamk/agam-bookshelf/internal/storage"
@@ -101,6 +102,7 @@ func (h *handlers) replaceCover(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, err)
 		return
 	}
+	audit.Log(r.Context(), h.Logger, "replace_cover", "book_id", id)
 	h.purge(r.Context())
 	httpx.WriteJSON(w, http.StatusOK, b)
 }

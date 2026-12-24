@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 	"sync/atomic"
+	"time"
 
 	"golang.org/x/crypto/argon2"
 )
@@ -29,7 +30,29 @@ const (
 // without a limit. One slot still does more than 20 logins per second.
 const maxConcurrentHashes = 1
 
+// maxQueuedHashes limits how many hashes run or wait at once, and so how long
+// anybody waits: with 1 slot and 20 hashes per second (50 ms each), the last of
+// 40 is done after 40 × 50 ms = 2 seconds. Without a limit, requests from many
+// addresses, which the login lock does not stop, make everybody wait for as long
+// as they like. Changing a password takes two hashes, so up to twice as long.
+const maxQueuedHashes = 40
+
+// busyRetryAfter is what those who are refused are told to wait. It is longer
+// than the queue takes, so that they do not come back to a full one.
+const busyRetryAfter = 5 * time.Second
+
 var errBadHash = errors.New("malformed argon2id hash")
+
+// BusyError reports that too many password checks are waiting already. It says
+// nothing about the password or the account, and is not a failed attempt.
+type BusyError struct{ RetryAfter time.Duration }
+
+func (e *BusyError) Error() string { return "too many password checks are waiting" }
+
+// Seconds is RetryAfter in whole seconds, rounded up, for the Retry-After header.
+func (e *BusyError) Seconds() int { return wholeSeconds(e.RetryAfter) }
+
+func errBusy() error { return &BusyError{RetryAfter: busyRetryAfter} }
 
 type deriveFunc func(password, salt []byte, time, memory uint32, threads uint8, keyLen uint32) []byte
 
@@ -43,9 +66,26 @@ func newHasher() *hasher {
 	return &hasher{slots: make(chan struct{}, maxConcurrentHashes), derive: argon2.IDKey}
 }
 
-// key waits for a free slot (or the end of ctx) and derives a key.
+// enter takes a place in the queue, or reports false if it is full. Leave it
+// with h.queue.Add(-1).
+func (h *hasher) enter() bool {
+	for {
+		n := h.queue.Load()
+		if n >= maxQueuedHashes {
+			return false
+		}
+		if h.queue.CompareAndSwap(n, n+1) {
+			return true
+		}
+	}
+}
+
+// key waits for a free slot (or the end of ctx) and derives a key. If the queue
+// is full it returns a *BusyError at once.
 func (h *hasher) key(ctx context.Context, password string, salt []byte, time, memory uint32, threads uint8, keyLen uint32) ([]byte, error) {
-	h.queue.Add(1)
+	if !h.enter() {
+		return nil, errBusy()
+	}
 	defer h.queue.Add(-1)
 	select {
 	case h.slots <- struct{}{}:

@@ -256,6 +256,16 @@ describe('create', () => {
     await waitFor(async () => expect(document.activeElement).toBe(await field('Email')))
   })
 
+  it('keeps what was typed when the server is busy', async () => {
+    server.use(http.post('*/api/users', () => failure(503, 'server_busy')))
+    open()
+    await click('button', 'Tambah pengguna')
+    await userEvent.type(await field('Email'), 'dewi@example.com')
+    await click('button', 'Buat akun')
+    await screen.findByText('Pesan server_busy')
+    expect((await field('Email')).value).toBe('dewi@example.com')
+  })
+
   it('cannot be closed while the account is being created', async () => {
     server.use(
       http.post('*/api/users', async () => {
@@ -319,6 +329,15 @@ it('resets a password and shows the new one', async () => {
   await screen.findByRole('heading', { name: 'Kata sandi diganti' })
   expect(sent).toEqual([['2', { new_password: password }]])
   expect(screen.getByText(password)).toBeTruthy()
+})
+
+it('does not show a new password when the server was too busy to reset it', async () => {
+  server.use(http.post('*/api/users/:id/reset-password', () => failure(503, 'server_busy')))
+  open()
+  await act('Budi', 'Atur ulang kata sandi')
+  await click('button', 'Ganti kata sandi')
+  await screen.findByText('Pesan server_busy')
+  expect(screen.queryByRole('heading', { name: 'Kata sandi diganti' })).toBeNull()
 })
 
 it('leads to the login page after resetting the own password', async () => {

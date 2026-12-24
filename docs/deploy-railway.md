@@ -189,7 +189,8 @@ Setelah daftar uji di [§6](#6-daftar-uji-setelah-deploy) lulus dengan alamat Ra
 5. Ubah `APP_BASE_URL` menjadi `https://book.agamtech.id`, lalu deploy.
 6. Pastikan alamat itu ada di CORS ([§1.3](#13-cors-di-bucket-buku)).
 
-Semua orang perlu masuk lagi di alamat baru, karena sesi login berlaku per alamat.
+Semua orang perlu masuk lagi di alamat baru, karena sesi login berlaku per alamat. Setelah langkah 5, alamat Railway
+yang lama tidak bisa lagi dipakai untuk masuk atau mengubah data.
 
 ## 4. Variabel environment
 
@@ -251,8 +252,8 @@ Kerjakan **sebelum** mengunggah buku sungguhan dalam jumlah banyak.
   [§2](#2-google-books-opsional).
 - [ ] **8. Unduh.** Tombol ikon panah ke bawah (Unduh PDF) di sebelah tombol baca. Berkasnya terbuka dan bernama sesuai judul buku.
 - [ ] **9. Backup muncul di R2.** Di bucket **backup** ada folder `db/` berisi berkas. Cari `level=ERROR` di log Railway
-  (baris dari Litestream): tidak boleh ada. Log aplikasi memakai bentuk lain, `"level":"ERROR"`; satu baris dengan
-  `"path":"/api/books"` tanpa `catalog query failed` hanya berarti pengguna pindah halaman saat katalog dimuat.
+  (baris dari Litestream): tidak boleh ada. Log aplikasi memakai bentuk lain, `"level":"ERROR"`, dan juga tidak
+  boleh ada: pengguna yang pindah halaman saat katalog dimuat dicatat sebagai `INFO` dengan status 499.
   Penjelasannya di [runbook §2](runbook.md#2-memantau-backup).
 - [ ] **10. Redeploy.** Tekan **Redeploy**. Setelah hidup lagi, buku dan posisi baca masih ada, dan log **tidak** memuat
   `NEW EMPTY database`.
@@ -345,7 +346,7 @@ Buka log deployment di Railway dan cari potongan pesan ini. Pesan `entrypoint:` 
 | Unggahan berhenti dengan "Berkas gagal dikirim. Periksa koneksi", padahal internet lancar | CORS bucket buku belum ada atau alamatnya tidak persis sama | [§1.3](#13-cors-di-bucket-buku) |
 | "Penyimpanan di server menolak berkas ini (kode 403)" | Token hanya bisa membaca, atau tidak mencakup bucket buku | [§1.2](#12-buat-token-dengan-hak-seperlunya) |
 | Katalog terbuka, tetapi buku tidak bisa dibaca | CORS, atau berkasnya tidak ada di `books/` | [§1.3](#13-cors-di-bucket-buku) |
-| Posisi baca kadang tidak tersimpan saat tab ditutup | `APP_BASE_URL` tidak sama dengan alamat yang dibuka | Samakan, lalu deploy |
+| Tidak bisa masuk, dan log berisi `request from another origin refused` | `APP_BASE_URL` tidak sama dengan alamat yang dibuka | Samakan, lalu deploy |
 | Log: `Fetch Info: provider problem` dengan `google_books: status 400` | Key Google salah | Buat atau salin ulang key |
 | ... dengan `google_books: status 403` | Books API belum aktif, pembatasan key salah, atau Google tidak mengenali lokasi server | Uji key dengan perintah di [§2](#2-google-books-opsional). Bila berhasil di komputermu tetapi 403 di Railway, laporkan |
 | ... dengan `google_books: status 429` | Kuota habis | Coba lagi besok |

@@ -16,6 +16,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/audit"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
@@ -103,6 +104,9 @@ func (h *handlers) completeUpload(w http.ResponseWriter, r *http.Request) {
 		h.autofill(r.Context(), user.ID, result.filename, &result)
 	}
 
+	if err == nil && result.Status == statusCreated {
+		audit.Log(r.Context(), h.Logger, "create_book", "book_id", result.Book.ID)
+	}
 	var refused *refusal
 	if err == nil || errors.As(err, &refused) && refused.final {
 		h.purge(r.Context()) // the session has ended

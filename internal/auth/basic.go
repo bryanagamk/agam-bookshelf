@@ -40,10 +40,16 @@ func (s *Service) BasicAuth(next http.Handler) http.Handler {
 			return ok && e.hash == a.hash && hmac.Equal(e.mac, mac)
 		})
 		var locked *LockedError
+		var busy *BusyError
 		switch {
 		case errors.As(err, &locked):
 			w.Header().Set("Retry-After", strconv.Itoa(locked.Seconds()))
 			http.Error(w, "Terlalu banyak percobaan login.", http.StatusTooManyRequests)
+			return
+		case errors.As(err, &busy):
+			// Not 401: the reader would ask for the password again.
+			w.Header().Set("Retry-After", strconv.Itoa(busy.Seconds()))
+			http.Error(w, "Server sedang sibuk. Coba lagi sebentar lagi.", http.StatusServiceUnavailable)
 			return
 		case errors.Is(err, ErrInvalidCredentials):
 			basicUnauthorized(w)
@@ -65,4 +71,6 @@ func basicUnauthorized(w http.ResponseWriter) {
 }
 
 // Seconds is RetryAfter in whole seconds, rounded up, for the Retry-After header.
-func (e *LockedError) Seconds() int { return int((e.RetryAfter + time.Second - 1) / time.Second) }
+func (e *LockedError) Seconds() int { return wholeSeconds(e.RetryAfter) }
+
+func wholeSeconds(d time.Duration) int { return int((d + time.Second - 1) / time.Second) }

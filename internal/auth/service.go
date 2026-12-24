@@ -13,6 +13,7 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"golang.org/x/text/unicode/norm"
@@ -32,6 +33,9 @@ const (
 	// extend its session.
 	renewTimeout    = 2 * time.Second
 	cleanupInterval = time.Hour
+	// busyLogInterval is how often at most a full queue is logged: a flood of
+	// logins must not become a flood of warnings.
+	busyLogInterval = time.Minute
 )
 
 var (
@@ -51,6 +55,8 @@ type Service struct {
 	logins  *limiter[netip.Prefix] // by clientKey
 	changes *limiter[int64]        // password changes, by user id
 
+	busyLogged atomic.Int64 // Unix time of the last warning about a full queue
+
 	basicMu sync.Mutex
 	basic   map[int64]basicEntry // by user id
 }
@@ -67,9 +73,30 @@ func New(database *db.DB, secret config.Secret, log *slog.Logger) *Service {
 }
 
 // HashPassword returns the argon2id hash to store in users.password_hash. It is
-// slow and may have to wait: do not call it inside db.Write.
+// slow and may have to wait: do not call it inside db.Write. The error is a
+// *BusyError if too many others wait already.
 func (s *Service) HashPassword(ctx context.Context, password string) (string, error) {
-	return s.hasher.hash(ctx, password)
+	hash, err := s.hasher.hash(ctx, password)
+	s.warnBusy(ctx, err)
+	return hash, err
+}
+
+func (s *Service) verify(ctx context.Context, hash, password string) (bool, error) {
+	ok, err := s.hasher.verify(ctx, hash, password)
+	s.warnBusy(ctx, err)
+	return ok, err
+}
+
+// warnBusy logs now and then that the queue for hashing is full.
+func (s *Service) warnBusy(ctx context.Context, err error) {
+	var busy *BusyError
+	if !errors.As(err, &busy) {
+		return
+	}
+	last, now := s.busyLogged.Load(), s.now().Unix()
+	if now-last >= int64(busyLogInterval/time.Second) && s.busyLogged.CompareAndSwap(last, now) {
+		s.log.WarnContext(ctx, "too many password checks at once, refusing more", "limit", maxQueuedHashes)
+	}
 }
 
 // NormalizeEmail returns the form in which the emails of new accounts are stored:
@@ -118,7 +145,7 @@ func (s *Service) check(ctx context.Context, ip netip.Addr, email, password stri
 	case trusted != nil && trusted(a):
 		return a, nil
 	}
-	ok, err := s.hasher.verify(ctx, a.hash, password)
+	ok, err := s.verify(ctx, a.hash, password)
 	if err != nil {
 		return account{}, err
 	}
@@ -130,7 +157,8 @@ func (s *Service) check(ctx context.Context, ip netip.Addr, email, password stri
 }
 
 // Login checks the password and starts a session. Send the returned cookie with
-// SetCookie. The error is ErrInvalidCredentials, a *LockedError or unexpected.
+// SetCookie. The error is ErrInvalidCredentials, a *LockedError, a *BusyError or
+// unexpected.
 func (s *Service) Login(ctx context.Context, ip netip.Addr, email, password string) (User, *http.Cookie, error) {
 	a, err := s.check(ctx, ip, email, password, nil)
 	if err != nil {
@@ -182,7 +210,7 @@ func (s *Service) Logout(r *http.Request) (*http.Cookie, error) {
 // sessions of that user and withdraws the advice to change the password.
 // ErrInvalidCredentials means that current is wrong. Repeated wrong passwords
 // lock this operation for the user, in all sessions, but neither the session nor
-// logins: the error is then a *LockedError.
+// logins: the error is then a *LockedError. A *BusyError changes nothing.
 func (s *Service) ChangePassword(ctx context.Context, current, next string) error {
 	u, ok := CurrentUser(ctx)
 	if !ok {
@@ -208,7 +236,7 @@ func (s *Service) ChangePassword(ctx context.Context, current, next string) erro
 	if err != nil {
 		return err
 	}
-	if ok, err := s.hasher.verify(ctx, oldHash, current); err != nil {
+	if ok, err := s.verify(ctx, oldHash, current); err != nil {
 		return err
 	} else if !ok {
 		failed = true
