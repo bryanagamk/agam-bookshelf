@@ -252,8 +252,8 @@ Kerjakan **sebelum** mengunggah buku sungguhan dalam jumlah banyak.
   [§2](#2-google-books-opsional).
 - [ ] **8. Unduh.** Tombol ikon panah ke bawah (Unduh PDF) di sebelah tombol baca. Berkasnya terbuka dan bernama sesuai judul buku.
 - [ ] **9. Backup muncul di R2.** Di bucket **backup** ada folder `db/` berisi berkas. Cari `level=ERROR` di log Railway
-  (baris dari Litestream): tidak boleh ada. Log aplikasi memakai bentuk lain, `"level":"ERROR"`; satu baris dengan
-  `"path":"/api/books"` tanpa `catalog query failed` hanya berarti pengguna pindah halaman saat katalog dimuat.
+  (baris dari Litestream): tidak boleh ada. Log aplikasi memakai bentuk lain, `"level":"ERROR"`, dan juga tidak
+  boleh ada: pengguna yang pindah halaman saat katalog dimuat dicatat sebagai `INFO` dengan status 499.
   Penjelasannya di [runbook §2](runbook.md#2-memantau-backup).
 - [ ] **10. Redeploy.** Tekan **Redeploy**. Setelah hidup lagi, buku dan posisi baca masih ada, dan log **tidak** memuat
   `NEW EMPTY database`.

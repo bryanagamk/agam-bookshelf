@@ -1,6 +1,7 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"encoding/json"
@@ -308,4 +309,24 @@ func TestContinueReading(t *testing.T) {
 	wantIDs(t, "user 2", ids(decode[page](t, get(t, h, 2, target)).Items), list[5])
 	wantIDs(t, "user 3", ids(decode[page](t, get(t, h, 3, target)).Items))
 	dbtest.CheckFTS(t, d)
+}
+
+// Leaving a page while the catalog loads is normal and not an error.
+func TestClientGoneIsNotAnError(t *testing.T) {
+	var log bytes.Buffer
+	r := chi.NewRouter()
+	Register(r, &app.Deps{DB: dbtest.New(t), Logger: slog.New(slog.NewTextHandler(&log, nil))})
+	for _, target := range []string{"/books", "/books?q=bumi", "/books/continue-reading", "/authors", "/tags", "/series"} {
+		req := request(1, target)
+		ctx, cancel := context.WithCancel(req.Context())
+		cancel()
+		rec := httptest.NewRecorder()
+		r.ServeHTTP(rec, req.WithContext(ctx))
+		if rec.Code != 499 {
+			t.Errorf("%s: status %d, want 499", target, rec.Code)
+		}
+	}
+	if s := log.String(); strings.Contains(s, "ERROR") || strings.Contains(s, "bumi") {
+		t.Errorf("log: %s", s)
+	}
 }
