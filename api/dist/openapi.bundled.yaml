@@ -16,7 +16,8 @@ info:
     * Unbounded collections use cursor pagination: `?cursor=&limit=` (default 24, max 100)
       and respond with `{"items": [...], "next_cursor": "…" | null}`.
     * Authentication is an opaque session cookie `ab_session` (7-day sliding). Admin-only
-      operations carry `x-required-role: admin` and document `403 forbidden`.
+      operations carry `x-required-role: admin`, those that contributors may use too
+      `x-required-role: contributor`; both document `403 forbidden`.
     * Rate-limited operations carry `x-rate-limit` and document `429 rate_limited` with `Retry-After`.
     * State-changing requests from a browser must come from `APP_BASE_URL`: any other `Origin`,
       or none together with `Sec-Fetch-Site`, is refused with `403 origin_mismatch`.
@@ -859,8 +860,8 @@ paths:
       operationId: updateBook
       tags:
         - Books
-      summary: Edit book metadata (admin)
-      x-required-role: admin
+      summary: Edit book metadata (admin, or contributor for own uploads)
+      x-required-role: contributor
       requestBody:
         required: true
         content:
@@ -898,12 +899,12 @@ paths:
       operationId: deleteBook
       tags:
         - Books
-      summary: Delete a book permanently (admin)
+      summary: Delete a book permanently (admin, or contributor for own uploads)
       description: |
         Deletes the record, the PDF and cover objects in R2, all reading progress, shelf entries and
         **all annotations of all users** for the book (cascade, PRD D19). The UI must show
         `getBookDeleteImpact` first. Irreversible.
-      x-required-role: admin
+      x-required-role: contributor
       responses:
         '204':
           description: Deleted.
@@ -1003,7 +1004,7 @@ paths:
       operationId: replaceBookCover
       tags:
         - Books
-      summary: Replace the cover (admin)
+      summary: Replace the cover (admin, or contributor for own uploads)
       description: |
         Raw JPEG body (the client converts/resizes to JPEG, max width 600 px). Max 2 MB.
         The old cover object is deleted. Returns the book with a new versioned `cover_url`.
@@ -1011,7 +1012,7 @@ paths:
         * `400` — the body did not arrive completely (cut off or too slow).
         * `415` — `Content-Type` is not `image/jpeg`, **or** the content is not an intact JPEG or has
           more than 1.5 million pixels (width × height).
-      x-required-role: admin
+      x-required-role: contributor
       requestBody:
         required: true
         content:
@@ -1059,8 +1060,8 @@ paths:
       operationId: getBookDeleteImpact
       tags:
         - Books
-      summary: Preview what deleting a book removes (admin)
-      x-required-role: admin
+      summary: Preview what deleting a book removes (admin, or contributor for own uploads)
+      x-required-role: contributor
       responses:
         '200':
           description: Impact counts.
@@ -1084,7 +1085,7 @@ paths:
       operationId: enrichBook
       tags:
         - Books
-      summary: Fetch Info candidates (admin)
+      summary: Fetch Info candidates (admin, or contributor for own uploads)
       description: |
         Queries Google Books, then Open Library if Google Books fails or finds nothing. Google Books
         is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
@@ -1100,7 +1101,7 @@ paths:
         With neither a valid ISBN nor a usable title → `422 missing_query`, and no provider is asked.
         An empty `candidates` list is a normal 200; `502` only when every active provider failed. A
         provider whose repeated search failed counts as failed. Never writes to the DB.
-      x-required-role: admin
+      x-required-role: contributor
       parameters:
         - name: isbn
           in: query
@@ -1244,7 +1245,7 @@ paths:
       operationId: createUpload
       tags:
         - Uploads
-      summary: Start an upload (presigned PUT URLs for PDF + cover) (admin)
+      summary: Start an upload (presigned PUT URLs for PDF + cover) (contributor)
       description: |
         Validates the file name (`.pdf`) and declared size (≤ `MAX_UPLOAD_MB`, default 500 MB) and
         returns presigned R2 PUT URLs (TTL 15 minutes) for the PDF and, if requested, the cover JPEG.
@@ -1253,7 +1254,7 @@ paths:
         **Rate limit:** the `uploads` bucket (30 requests/min/user) is shared with `completeUpload`, so
         every file costs **2 requests** (≈ 15 files/min). AB-027 must honour `Retry-After` on `429`
         (pause the queue, then resume) instead of failing the file.
-      x-required-role: admin
+      x-required-role: contributor
       x-rate-limit:
         bucket: uploads
         limit: 30
@@ -1345,7 +1346,7 @@ paths:
       operationId: completeUpload
       tags:
         - Uploads
-      summary: Finish an upload and create the book (admin)
+      summary: Finish an upload and create the book (contributor)
       description: |
         The server streams the uploaded PDF object from R2 and:
 
@@ -1387,7 +1388,7 @@ paths:
         | `429` | kept | kept | wait `Retry-After`, then call `completeUpload` again |
 
         Expired sessions (24 h) are purged with their objects by the background cleanup job.
-      x-required-role: admin
+      x-required-role: contributor
       x-rate-limit:
         bucket: uploads
         limit: 30
@@ -2715,7 +2716,11 @@ components:
       type: string
       enum:
         - admin
+        - contributor
         - reader
+      description: |
+        Each role may do everything the next one may do. A `contributor` uploads books and may edit
+        and delete **only the books they uploaded** (PRD D39).
     User:
       type: object
       required:
@@ -3159,6 +3164,7 @@ components:
             - file_sha256
             - my_annotation_counts
             - my_shelf_ids
+            - can_edit
           properties:
             description:
               type: string
@@ -3179,12 +3185,17 @@ components:
               description: Ids of the current user's own shelves that contain this book.
               items:
                 $ref: '#/components/schemas/Id'
+            can_edit:
+              type: boolean
+              description: |
+                Whether the current user may edit and delete the book: admins every book, contributors
+                those they uploaded.
     BookUpdate:
       type: object
       additionalProperties: false
       minProperties: 1
       description: |
-        Partial metadata update (admin). Omitted fields are unchanged. `authors` and `tags`
+        Partial metadata update (`can_edit`). Omitted fields are unchanged. `authors` and `tags`
         **replace** the whole list (names are upserted; orphan relations removed). Send
         `series: null` (or `""`) to remove the book from its series; this also clears `series_index`.
         The server re-syncs `authors_text`, `tags_text` and `books_fts` in the same transaction.
@@ -4665,6 +4676,7 @@ components:
           notes: 2
         my_shelf_ids:
           - 1
+        can_edit: true
     BookUpdateBumiManusia:
       summary: Edit description and tags
       value:
@@ -4705,6 +4717,7 @@ components:
           highlights: 0
           notes: 0
         my_shelf_ids: []
+        can_edit: true
     DeleteImpactCleanArchitecture:
       summary: Impact of deleting book 1
       value:

@@ -208,7 +208,7 @@ it('explains on another page why the uploads stopped, without naming a page they
   await act(() => router.navigate('/'))
   refuseNow()
   expect(
-    (await screen.findAllByText('Tidak diunggah: akun Anda bukan admin lagi.')).length,
+    (await screen.findAllByText('Tidak diunggah: akun Anda tidak lagi boleh mengunggah.')).length,
   ).toBeGreaterThan(0)
   expect(screen.queryByText(/Lihat di halaman/)).toBeNull()
 })
@@ -220,7 +220,7 @@ it('says the same when the changed role is noticed first', async () => {
   await screen.findByText('Memproses buku dan mencari infonya…')
   await act(() => router.navigate('/'))
   act(() => void client.setQueryData(currentUserQuery.queryKey, { id: 1, role: 'reader' } as User))
-  expect((await screen.findAllByText(/bukan admin lagi/)).length).toBeGreaterThan(0)
+  expect((await screen.findAllByText(/tidak lagi boleh mengunggah/)).length).toBeGreaterThan(0)
 })
 
 it('drops the queue when the server says that the user is no admin any more', async () => {
@@ -236,7 +236,7 @@ it('drops the queue when the server says that the user is no admin any more', as
   // Di aplikasi, `RequireUser` yang memakai query ini.
   const stop = new QueryObserver(client, { ...currentUserQuery, enabled: true }).subscribe(() => {})
   await choose(pdf('satu.pdf'))
-  await screen.findByText(/bukan admin lagi/)
+  await screen.findByText(/tidak lagi boleh mengunggah/)
   await waitFor(() => expect(client.getQueryData(currentUserQuery.queryKey)?.role).toBe('reader'))
   expect(asked).toHaveBeenCalled()
   stop()

@@ -401,6 +401,6 @@ func pathID(r *http.Request) int64 {
 
 func checkRole(invalid map[string]string, role *auth.Role) {
 	if role != nil && !role.Valid() {
-		invalid["role"] = "harus admin atau reader"
+		invalid["role"] = "harus admin, contributor, atau reader"
 	}
 }

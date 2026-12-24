@@ -56,7 +56,7 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 | 400 | `bad_request` | Unparsable JSON, wrong param type, malformed/mismatched `cursor`, cover body that did not arrive completely (`replaceBookCover`). | — |
 | 401 | `unauthorized` | No/expired/revoked session. **FE interceptor redirects to login only on this code.** | — |
 | 401 | `invalid_credentials` | `login`: wrong email or password. | — |
-| 403 | `forbidden` | Missing role (`x-required-role: admin`), or not the owner (e.g. editing another user's public highlight, modifying another user's public shelf). | — |
+| 403 | `forbidden` | Missing role (`x-required-role`), or not the owner (e.g. a contributor editing a book of somebody else, editing another user's public highlight, modifying another user's public shelf). | — |
 | 403 | `origin_mismatch` | Mutating request (`POST/PUT/PATCH/DELETE`) whose `Origin` ≠ `APP_BASE_URL` (AB-037), see §5. | — |
 | 404 | `not_found` | Missing resource **or not visible to the caller** (others' private annotations/shelves). Never leaks existence. Also expired/consumed upload sessions. | — |
 | 409 | `duplicate` | Unique constraint: user email, shelf name per owner, second note on a highlight. | `{field, existing_note_id?}` |
@@ -107,8 +107,10 @@ Cursor (keyset) pagination for unbounded collections: `listBooks`, `listShelfBoo
   of that user's sessions; deleting a user deletes their sessions.
 * OpenAPI: `securitySchemes.cookieAuth` (apiKey in cookie). Global default; public operations
   (`login`, `logout`, `getHealth`, `checkInvitation`, `acceptInvitation`) declare `security: []`.
-* **Roles:** `admin`, `reader`. Admin-only operations carry the vendor extension
+* **Roles:** `admin`, `contributor`, `reader`; each may do what the next one may do. Admin-only operations carry the vendor extension
   **`x-required-role: admin`** and document `403`. Middleware: `auth.RequireRole("admin")` (AB-004).
+  Uploading and changing books is `x-required-role: contributor`. Contributors may only change the
+  books they uploaded (`books.uploaded_by`), others → `403`; `BookDetail.can_edit` tells clients.
 * **Ownership:** users only read/modify their own progress, shelves and annotations.
   * Other users' **private** annotations and shelves are invisible → `404`.
   * Other users' **public annotations** are readable **only through `listPublicAnnotations`**.

@@ -31,6 +31,7 @@ import {
   type AccountErrors,
 } from '@/features/auth/account-fields'
 import type { User } from '@/features/auth/current-user'
+import { ROLE_NAMES } from '@/features/auth/roles'
 import { cn } from '@/lib/utils'
 import { temporaryPassword } from './temporary-password'
 import {
@@ -149,7 +150,7 @@ function CreateUserForm({ onDone, onClose }: CredentialsFormProps) {
       {
         email,
         password,
-        role: data.get('role') === 'admin' ? 'admin' : 'reader',
+        role: data.get('role') as User['role'],
         ...(display_name && { display_name }),
       },
       {
@@ -257,8 +258,10 @@ function EditUserForm({ user, isMe, onClose }: { user: User; isMe: boolean; onCl
           update.reset()
         }}
         warning={
-          isMe && user.role === 'admin' && role === 'reader' && !isLastAdmin
-            ? 'Setelah disimpan, Anda tidak bisa lagi mengelola buku dan pengguna.'
+          isMe && user.role === 'admin' && role !== 'admin' && !isLastAdmin
+            ? role === 'reader'
+              ? 'Setelah disimpan, Anda tidak bisa lagi mengelola buku dan pengguna.'
+              : 'Setelah disimpan, Anda tidak bisa lagi mengelola pengguna dan buku orang lain.'
             : undefined
         }
       />
@@ -363,9 +366,13 @@ function TemporaryPasswordField({ error }: { error?: string }) {
   )
 }
 
-const ROLES: { value: User['role']; label: string; description: string }[] = [
-  { value: 'reader', label: 'Pembaca', description: 'Membaca, menandai, dan membuat rak.' },
-  { value: 'admin', label: 'Admin', description: 'Juga mengelola buku dan pengguna.' },
+const ROLES: { value: User['role']; description: string }[] = [
+  { value: 'reader', description: 'Membaca, menandai, dan membuat rak.' },
+  {
+    value: 'contributor',
+    description: 'Juga mengunggah buku, serta mengedit dan menghapus unggahannya sendiri.',
+  },
+  { value: 'admin', description: 'Mengelola semua buku dan pengguna.' },
 ]
 
 function RoleField({
@@ -381,7 +388,7 @@ function RoleField({
   return (
     <fieldset aria-describedby={warning && warningId}>
       <legend className="mb-1 text-sm font-medium">Peran</legend>
-      {ROLES.map(({ value, label, description }) => (
+      {ROLES.map(({ value, description }) => (
         <label key={value} className="flex min-h-11 cursor-pointer items-start gap-3 py-2">
           <input
             type="radio"
@@ -392,7 +399,7 @@ function RoleField({
             className="mt-0.5 size-4 shrink-0 accent-primary"
           />
           <span className="text-sm">
-            <span className="font-medium">{label}</span>
+            <span className="font-medium">{ROLE_NAMES[value]}</span>
             <span className="block text-muted-foreground">{description}</span>
           </span>
         </label>

@@ -7,6 +7,8 @@ import { watch } from './guard.ts'
 import { type Book, json, sample, type Sample, signIn, unique, upload, type User } from './library.ts'
 import { Reader } from './reader.ts'
 
+type Role = 'admin' | 'contributor' | 'reader'
+
 interface TestFixtures {
   /**
    * What went wrong unnoticed (see guard.ts); the test fails when anything is left in it. Only a
@@ -14,7 +16,7 @@ interface TestFixtures {
    */
   problems: string[]
   /** Creates a user of whom no other test knows. */
-  newUser: (role?: 'admin' | 'reader', name?: string) => Promise<User>
+  newUser: (role?: Role, name?: string) => Promise<User>
   /** A page in a browser of its own, in which `user` is signed in. */
   openAs: (user: User) => Promise<Page>
   /** A book that is already in the library. */
@@ -30,7 +32,7 @@ interface WorkerFixtures {
   librarian: APIRequestContext
 }
 
-const createUser = async (root: APIRequestContext, role: 'admin' | 'reader', name: string) => {
+const createUser = async (root: APIRequestContext, role: Role, name: string) => {
   const account = { email: `${unique('user')}@e2e.test`, password: unique('sandi-') }
   const { id } = await json<{ id: number }>(
     await root.post('/api/users', { data: { ...account, role, display_name: name } }),

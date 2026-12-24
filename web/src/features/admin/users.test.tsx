@@ -342,6 +342,16 @@ describe('edit', () => {
     expect(sent).toEqual([{ role: 'admin' }])
   })
 
+  it('makes somebody a contributor', async () => {
+    open()
+    await act('Budi', 'Ubah nama atau peran')
+    await click('radio', /Kontributor/)
+    await click('button', 'Simpan')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(sent).toEqual([{ role: 'contributor' }])
+    expect(await screen.findByText('Kontributor')).toBeTruthy()
+  })
+
   it('updates the own name everywhere', async () => {
     const { client } = open()
     await act('Agam', 'Ubah nama atau peran')

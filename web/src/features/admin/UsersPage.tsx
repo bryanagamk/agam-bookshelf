@@ -10,6 +10,7 @@ import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser, type User } from '@/features/auth/current-user'
+import { ROLE_NAMES } from '@/features/auth/roles'
 import { initials } from '@/lib/initials'
 import { cn } from '@/lib/utils'
 import { formatDate } from './format-date'
@@ -30,9 +31,11 @@ const UserActions = deferMenu(async () => (await import('./UserActions')).UserAc
 
 const HIGHLIGHT_MS = 2500
 
-/** Anda, admin lain, lalu yang lain; masing-masing menurut nama. */
+const ROLE_ORDER: Record<User['role'], number> = { admin: 1, contributor: 2, reader: 3 }
+
+/** Anda, admin lain, kontributor, lalu pembaca; masing-masing menurut nama. */
 const inOrder = (users: User[], myId?: number) => {
-  const rank = (user: User) => (user.id === myId ? 0 : user.role === 'admin' ? 1 : 2)
+  const rank = (user: User) => (user.id === myId ? 0 : ROLE_ORDER[user.role])
   return users.toSorted(
     (a, b) => rank(a) - rank(b) || a.display_name.localeCompare(b.display_name, 'id'),
   )
@@ -202,7 +205,7 @@ function UserRow({
             {user.display_name}
           </span>
           {isMe && <span className="shrink-0 text-muted-foreground">Anda</span>}
-          {user.role === 'admin' && <Badge variant="secondary">Admin</Badge>}
+          {user.role !== 'reader' && <Badge variant="secondary">{ROLE_NAMES[user.role]}</Badge>}
         </p>
         <p className="text-muted-foreground md:flex md:gap-2">
           <span className="block truncate" title={user.email}>

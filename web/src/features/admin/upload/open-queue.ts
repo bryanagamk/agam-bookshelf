@@ -2,8 +2,9 @@ import type { QueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import { toast } from '@/components/toast'
 import { currentUserQuery } from '@/features/auth/current-user'
+import { canUpload } from '@/features/auth/roles'
 import { put } from './put'
-import { disconnectedError, NOT_ADMIN } from './upload-error'
+import { disconnectedError, NOT_ALLOWED } from './upload-error'
 import { isActive, UploadQueue, type UploadItem } from './upload-queue'
 
 /** Server memproses satu berkas pada satu waktu, paling lama 10 menit; admin lain bisa mengantre. */
@@ -17,14 +18,14 @@ export function setQueueWatched(value: boolean): void {
   watched = value
 }
 
-/** Satu antrean per admin, yang tetap ada saat halamannya ditinggalkan. */
+/** Satu antrean per user, yang tetap ada saat halamannya ditinggalkan. */
 export function openQueue(client: QueryClient, userId: number): UploadQueue {
   if (current?.userId === userId) return current.queue
   closeQueue()
 
   let told = false
-  const tellNotAdmin = () => {
-    if (!told && !watched) toast.error(NOT_ADMIN)
+  const tellNotAllowed = () => {
+    if (!told && !watched) toast.error(NOT_ALLOWED)
     told = true
   }
   const queue = new UploadQueue({
@@ -47,7 +48,7 @@ export function openQueue(client: QueryClient, userId: number): UploadQueue {
       ),
     isCurrentUser: () => client.getQueryData(currentUserQuery.queryKey)?.id === userId,
     onForbidden: () => {
-      tellNotAdmin()
+      tellNotAllowed()
       void client.invalidateQueries({ queryKey: currentUserQuery.queryKey })
     },
     onCreated: () => void client.invalidateQueries({ queryKey: ['books'] }),
@@ -58,9 +59,9 @@ export function openQueue(client: QueryClient, userId: number): UploadQueue {
     if (event.type !== 'updated' || event.action.type !== 'success') return
     if (event.query.queryHash !== JSON.stringify(currentUserQuery.queryKey)) return
     const user = client.getQueryData(currentUserQuery.queryKey)
-    if (user?.id === userId && user.role === 'admin') queue.resume()
+    if (user?.id === userId && canUpload(user)) queue.resume()
     else {
-      if (user?.id === userId && queue.getSnapshot().items.some(isActive)) tellNotAdmin()
+      if (user?.id === userId && queue.getSnapshot().items.some(isActive)) tellNotAllowed()
       closeQueue()
     }
   })
@@ -128,7 +129,7 @@ function guardWhileBusy(queue: UploadQueue): () => void {
 
 function announce(items: readonly UploadItem[]): void {
   // Sudah diberitahukan tersendiri.
-  if (items.some(({ state }) => state.step === 'failed' && state.message === NOT_ADMIN)) return
+  if (items.some(({ state }) => state.step === 'failed' && state.message === NOT_ALLOWED)) return
   const failed = items.filter(({ state }) => state.step === 'failed').length
   const added = items.filter(({ state }) => state.step === 'done' && !state.duplicate).length
   if (failed > 0) toast.error(`${failed} PDF gagal diunggah. Lihat di halaman Unggah buku.`)

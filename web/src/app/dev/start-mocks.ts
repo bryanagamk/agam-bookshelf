@@ -52,7 +52,7 @@ export async function startMocks(): Promise<void> {
   let invitations: { id: number; label: string; expires_at: string; created_at: string }[] = []
   let failures = 0
   worker.use(
-    ...catalogHandlers(),
+    ...catalogHandlers(() => currentUser()?.role === 'admin'),
     http.get('*/api/users', () =>
       HttpResponse.json({ items: [...members].sort((a, b) => a.id - b.id), next_cursor: null }),
     ),
@@ -75,7 +75,7 @@ export async function startMocks(): Promise<void> {
       const user = member(params.userId)
       if (!user) return error('updateUser', 404)
       const change = (await request.json()) as Partial<User>
-      if (change.role === 'reader' && isLastAdmin(user)) return error('updateUser', 409)
+      if (change.role && change.role !== 'admin' && isLastAdmin(user)) return error('updateUser', 409)
       Object.assign(user, change)
       if (user.id === currentUser()?.id) setUser(user)
       return HttpResponse.json(user)

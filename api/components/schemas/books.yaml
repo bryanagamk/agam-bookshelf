@@ -94,6 +94,7 @@ BookDetail:
         - file_sha256
         - my_annotation_counts
         - my_shelf_ids
+        - can_edit
       properties:
         description:
           type: string
@@ -114,6 +115,11 @@ BookDetail:
           description: Ids of the current user's own shelves that contain this book.
           items:
             $ref: ./common.yaml#/Id
+        can_edit:
+          type: boolean
+          description: |
+            Whether the current user may edit and delete the book: admins every book, contributors
+            those they uploaded.
 
 AnnotationCounts:
   type: object
@@ -156,7 +162,7 @@ BookUpdate:
   additionalProperties: false
   minProperties: 1
   description: |
-    Partial metadata update (admin). Omitted fields are unchanged. `authors` and `tags`
+    Partial metadata update (`can_edit`). Omitted fields are unchanged. `authors` and `tags`
     **replace** the whole list (names are upserted; orphan relations removed). Send
     `series: null` (or `""`) to remove the book from its series; this also clears `series_index`.
     The server re-syncs `authors_text`, `tags_text` and `books_fts` in the same transaction.

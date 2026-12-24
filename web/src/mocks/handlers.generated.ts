@@ -2677,7 +2677,8 @@ export const mockOperations: MockOperation[] = [
             },
             "my_shelf_ids": [
               1
-            ]
+            ],
+            "can_edit": true
           }
         }
       },
@@ -2751,7 +2752,8 @@ export const mockOperations: MockOperation[] = [
               "highlights": 0,
               "notes": 0
             },
-            "my_shelf_ids": []
+            "my_shelf_ids": [],
+            "can_edit": true
           }
         }
       },
@@ -3070,7 +3072,8 @@ export const mockOperations: MockOperation[] = [
               "highlights": 0,
               "notes": 0
             },
-            "my_shelf_ids": []
+            "my_shelf_ids": [],
+            "can_edit": true
           }
         }
       },

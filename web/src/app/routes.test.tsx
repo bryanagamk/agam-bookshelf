@@ -66,9 +66,7 @@ describe('routes', () => {
   })
 
   it.each([
-    ['/books/1/edit', 'Edit buku'],
     ['/admin', 'Kelola'],
-    ['/admin/upload', 'Unggah buku'],
     ['/admin/users', 'Pengguna'],
   ])('%s shows "%s" to admins only', async (path, heading) => {
     renderApp(path)
@@ -78,6 +76,23 @@ describe('routes', () => {
     renderApp(path)
     expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
     await waitFor(() => expect(document.title).toBe(`${heading} · Agam Bookshelf`))
+  })
+
+  it.each([
+    ['/books/1/edit', 'Edit buku'],
+    ['/admin/upload', 'Unggah buku'],
+  ])('%s shows "%s" to contributors, not to readers', async (path, heading) => {
+    renderApp(path)
+    const refusal = { level: 1, name: 'Khusus admin dan kontributor' }
+    expect(await screen.findByRole('heading', refusal)).toBeTruthy()
+    cleanup()
+    server.use(http.get('*/api/auth/me', () => HttpResponse.json({ ...admin, role: 'contributor' })))
+    renderApp(path)
+    expect(await screen.findByRole('heading', { level: 1, name: heading })).toBeTruthy()
+    const links = screen.getAllByRole('link').map((link) => link.getAttribute('href'))
+    expect(links).toContain('/admin/upload')
+    expect(links).not.toContain('/admin/users')
+    expect(links).not.toContain('/admin')
   })
 
   it('moves focus to the main content after navigating', async () => {

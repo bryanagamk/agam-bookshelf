@@ -2,7 +2,10 @@
 
 UserRole:
   type: string
-  enum: [admin, reader]
+  enum: [admin, contributor, reader]
+  description: |
+    Each role may do everything the next one may do. A `contributor` uploads books and may edit
+    and delete **only the books they uploaded** (PRD D39).
 
 DisplayName:
   type: string

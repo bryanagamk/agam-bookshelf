@@ -356,7 +356,7 @@ export interface paths {
         put?: never;
         post?: never;
         /**
-         * Delete a book permanently (admin)
+         * Delete a book permanently (admin, or contributor for own uploads)
          * @description Deletes the record, the PDF and cover objects in R2, all reading progress, shelf entries and
          *     **all annotations of all users** for the book (cascade, PRD D19). The UI must show
          *     `getBookDeleteImpact` first. Irreversible.
@@ -364,7 +364,7 @@ export interface paths {
         delete: operations["deleteBook"];
         options?: never;
         head?: never;
-        /** Edit book metadata (admin) */
+        /** Edit book metadata (admin, or contributor for own uploads) */
         patch: operations["updateBook"];
         trace?: never;
     };
@@ -422,7 +422,7 @@ export interface paths {
          */
         get: operations["getBookCover"];
         /**
-         * Replace the cover (admin)
+         * Replace the cover (admin, or contributor for own uploads)
          * @description Raw JPEG body (the client converts/resizes to JPEG, max width 600 px). Max 2 MB.
          *     The old cover object is deleted. Returns the book with a new versioned `cover_url`.
          *
@@ -451,7 +451,7 @@ export interface paths {
             };
             cookie?: never;
         };
-        /** Preview what deleting a book removes (admin) */
+        /** Preview what deleting a book removes (admin, or contributor for own uploads) */
         get: operations["getBookDeleteImpact"];
         put?: never;
         post?: never;
@@ -475,7 +475,7 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Fetch Info candidates (admin)
+         * Fetch Info candidates (admin, or contributor for own uploads)
          * @description Queries Google Books, then Open Library if Google Books fails or finds nothing. Google Books
          *     is only active if the server has an API key for it (`GOOGLE_BOOKS_API_KEY`); without one it is
          *     skipped silently. All candidates are from the same provider. The limit is **5 s in total** for both, with a generic User-Agent. By default
@@ -570,7 +570,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Start an upload (presigned PUT URLs for PDF + cover) (admin)
+         * Start an upload (presigned PUT URLs for PDF + cover) (contributor)
          * @description Validates the file name (`.pdf`) and declared size (≤ `MAX_UPLOAD_MB`, default 500 MB) and
          *     returns presigned R2 PUT URLs (TTL 15 minutes) for the PDF and, if requested, the cover JPEG.
          *     Nothing is created in the DB yet. Uncompleted uploads are purged after 24 h.
@@ -602,7 +602,7 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Finish an upload and create the book (admin)
+         * Finish an upload and create the book (contributor)
          * @description The server streams the uploaded PDF object from R2 and:
          *
          *     1. if the PDF object does not exist yet → `409 upload_incomplete` (session **kept**, retryable).
@@ -1167,8 +1167,12 @@ export interface components {
          *     the first 50 characters** (code points).
          */
         DisplayName: string;
-        /** @enum {string} */
-        UserRole: "admin" | "reader";
+        /**
+         * @description Each role may do everything the next one may do. A `contributor` uploads books and may edit
+         *     and delete **only the books they uploaded** (PRD D39).
+         * @enum {string}
+         */
+        UserRole: "admin" | "contributor" | "reader";
         User: {
             id: components["schemas"]["Id"];
             email: components["schemas"]["Email"];
@@ -1362,9 +1366,14 @@ export interface components {
             my_annotation_counts: components["schemas"]["AnnotationCounts"];
             /** @description Ids of the current user's own shelves that contain this book. */
             my_shelf_ids: components["schemas"]["Id"][];
+            /**
+             * @description Whether the current user may edit and delete the book: admins every book, contributors
+             *     those they uploaded.
+             */
+            can_edit: boolean;
         };
         /**
-         * @description Partial metadata update (admin). Omitted fields are unchanged. `authors` and `tags`
+         * @description Partial metadata update (`can_edit`). Omitted fields are unchanged. `authors` and `tags`
          *     **replace** the whole list (names are upserted; orphan relations removed). Send
          *     `series: null` (or `""`) to remove the book from its series; this also clears `series_index`.
          *     The server re-syncs `authors_text`, `tags_text` and `books_fts` in the same transaction.

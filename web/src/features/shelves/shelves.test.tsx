@@ -105,6 +105,7 @@ beforeEach(() => {
         my_shelf_ids: shelves
           .filter(({ owner, books }) => owner === ME && books.includes(Number(params.id)))
           .map(({ id }) => id),
+        can_edit: false,
       }),
     ),
     http.get('*/api/shelves', () => HttpResponse.json({ items: shelves.map(shown) })),

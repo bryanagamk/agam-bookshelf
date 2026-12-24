@@ -5,6 +5,7 @@ import { Link, useNavigationType } from 'react-router'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { canUpload } from '@/features/auth/roles'
 import type { Book } from '@/features/book/book'
 import { usePageTitle } from '@/lib/use-page-title'
 import { BookBrowser } from './BookBrowser'
@@ -110,18 +111,18 @@ function useKeepInView(changed: boolean) {
 }
 
 function EmptyLibrary() {
-  const isAdmin = useCurrentUser().data?.role === 'admin'
+  const mayUpload = canUpload(useCurrentUser().data)
   return (
     <Notice
       icon={BookOpen}
       title="Perpustakaan masih kosong"
       description={
-        isAdmin
+        mayUpload
           ? 'Unggah PDF pertama, lalu semua pembaca bisa membukanya dari sini.'
-          : 'Buku yang diunggah admin akan muncul di sini.'
+          : 'Buku yang sudah diunggah akan muncul di sini.'
       }
     >
-      {isAdmin && (
+      {mayUpload && (
         <Button asChild className="rounded-full">
           <Link to="/admin/upload">
             <Upload aria-hidden />

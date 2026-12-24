@@ -47,6 +47,7 @@
 * **Masa berlaku session:** **7 hari *sliding*** — diperpanjang otomatis setiap kali dipakai; logout otomatis setelah 7 hari tidak aktif. Ganti/reset password mencabut semua session lain.
 * **Role-Based Access:**
   * `admin`: upload, edit metadata, hapus buku, kelola user, **hapus anotasi publik milik siapa pun**.
+  * `contributor`: semua hak `reader`, ditambah upload buku serta edit dan hapus **buku yang ia upload sendiri** (D39). Ditunjuk oleh admin.
   * `reader`: lihat katalog, unduh PDF, baca di *web reader*, kelola rak, progres baca, bookmark, highlight, dan notes miliknya.
 * **Bootstrap Admin:** Akun admin pertama dibuat otomatis saat startup jika tabel `users` kosong (dari `ADMIN_EMAIL` & `ADMIN_PASSWORD`).
 * **Link undangan:** Admin membuat link sekali pakai yang berlaku **7 hari**. Yang membukanya mengisi email, nama, dan kata sandinya sendiri, lalu langsung masuk sebagai `reader`. Undangan yang belum dipakai bisa dibatalkan.
@@ -135,7 +136,7 @@ CREATE TABLE users (
   email TEXT UNIQUE NOT NULL,
   display_name TEXT NOT NULL DEFAULT '',
   password_hash TEXT NOT NULL,             -- argon2id
-  role TEXT NOT NULL DEFAULT 'reader' CHECK (role IN ('admin','reader')),
+  role TEXT NOT NULL DEFAULT 'reader' CHECK (role IN ('admin','contributor','reader')),
   password_change_suggested INTEGER NOT NULL DEFAULT 0, -- saran ganti password (D27)
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -175,6 +176,7 @@ CREATE TABLE books (
   cover_key TEXT DEFAULT '',               -- key cover di R2
   authors_text TEXT DEFAULT '',            -- denormalisasi untuk FTS (dikelola service layer)
   tags_text TEXT DEFAULT '',               -- denormalisasi untuk FTS (dikelola service layer)
+  uploaded_by INTEGER REFERENCES users(id) ON DELETE SET NULL, -- D39; NULL = hanya admin yang mengelola
   created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
   updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
 );
@@ -423,3 +425,4 @@ Aturan:
 | D36 | Retensi backup | Backup database disimpan 7 hari. |
 | D37 | OPDS | Dibatalkan 2026-12-24 (keputusan pemilik): membaca lewat browser dan mengunduh PDF sudah cukup. |
 | D38 | Link undangan | Sekali pakai, berlaku 7 hari, selalu berperan `reader` (keputusan pemilik 2026-12-24). Hanya hash token yang disimpan. Undangan milik admin yang dihapus atau diturunkan perannya tidak berlaku lagi. |
+| D39 | Peran kontributor | Upload tidak dibuka untuk semua `reader`; admin menunjuk `contributor`, yang hanya mengelola buku unggahannya sendiri (keputusan pemilik 2026-12-24). Buku lama dan buku milik user yang dihapus hanya dikelola admin. |

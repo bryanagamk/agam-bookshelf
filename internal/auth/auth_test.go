@@ -32,6 +32,11 @@ func TestRequireRole(t *testing.T) {
 		{"reader on admin route", &User{1, RoleReader}, RoleAdmin, 403, "forbidden"},
 		{"admin", &User{1, RoleAdmin}, RoleAdmin, 204, ""},
 		{"admin on reader route", &User{1, RoleAdmin}, RoleReader, 204, ""},
+		{"contributor", &User{1, RoleContributor}, RoleContributor, 204, ""},
+		{"contributor on reader route", &User{1, RoleContributor}, RoleReader, 204, ""},
+		{"contributor on admin route", &User{1, RoleContributor}, RoleAdmin, 403, "forbidden"},
+		{"reader on contributor route", &User{1, RoleReader}, RoleContributor, 403, "forbidden"},
+		{"admin on contributor route", &User{1, RoleAdmin}, RoleContributor, 204, ""},
 		{"unknown role", &User{1, "owner"}, RoleReader, 403, "forbidden"},
 	}
 	for _, tt := range tests {

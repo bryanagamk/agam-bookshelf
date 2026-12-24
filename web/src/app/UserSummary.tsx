@@ -1,9 +1,8 @@
 import { UserRound } from 'lucide-react'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { ROLE_NAMES } from '@/features/auth/roles'
 import { initials } from '@/lib/initials'
-
-const ROLES = { admin: 'Admin', reader: 'Pembaca' }
 
 export function UserAvatar({ className }: { className?: string }) {
   const { data: user } = useCurrentUser()
@@ -23,7 +22,7 @@ export function UserSummary() {
       <span className="truncate font-semibold text-sidebar-accent-foreground">
         {user?.display_name ?? 'Akun'}
       </span>
-      {user && <span className="truncate text-xs">{ROLES[user.role]}</span>}
+      {user && <span className="truncate text-xs">{ROLE_NAMES[user.role]}</span>}
     </span>
   )
 }

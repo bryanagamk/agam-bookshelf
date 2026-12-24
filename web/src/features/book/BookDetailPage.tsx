@@ -11,7 +11,6 @@ import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { BookAnnotations } from '@/features/annotations-page/BookAnnotations'
-import { useCurrentUser } from '@/features/auth/current-user'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
 import { openedFrom, originOf } from '@/lib/came-from-app'
@@ -60,7 +59,6 @@ function Book({ id }: { id: number }) {
 
 function Detail({ book }: { book: BookDetail }) {
   usePageTitle(book.title)
-  const isAdmin = useCurrentUser().data?.role === 'admin'
   return (
     <article>
       <Back />
@@ -110,7 +108,7 @@ function Detail({ book }: { book: BookDetail }) {
                   </Button>
                 </ShelfMenu>
                 <DownloadButton book={book} />
-                {isAdmin && (
+                {book.can_edit && (
                   <AdminMenu book={book}>
                     <Button
                       variant="secondary"

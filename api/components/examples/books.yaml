@@ -196,6 +196,7 @@ BookDetailCleanArchitecture:
       highlights: 2
       notes: 2
     my_shelf_ids: [1]
+    can_edit: true
 
 BookDetailBumiManusiaUpdated:
   summary: Book 2 after an admin metadata edit
@@ -223,6 +224,7 @@ BookDetailBumiManusiaUpdated:
       highlights: 0
       notes: 0
     my_shelf_ids: []
+    can_edit: true
 
 BookUpdateBumiManusia:
   summary: Edit description and tags

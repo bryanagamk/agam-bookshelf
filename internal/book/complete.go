@@ -264,7 +264,7 @@ func (h *handlers) saveUpload(ctx context.Context, u upload, meta pdfmeta.Metada
 			return errors.New("the book with the same file was deleted during the upload")
 		default:
 			result.Status = statusCreated
-			if bookID, err = insertBook(ctx, tx, meta, pdfKey, coverKey); err != nil {
+			if bookID, err = insertBook(ctx, tx, u.userID, meta, pdfKey, coverKey); err != nil {
 				return err
 			}
 		}
@@ -423,7 +423,7 @@ func (h *handlers) uploadedCover(ctx context.Context, u upload) (data []byte, st
 }
 
 // insertBook adds the book described by the PDF. Its keywords become tags.
-func insertBook(ctx context.Context, tx *sql.Tx, meta pdfmeta.Metadata, pdfKey, coverKey string) (id int64, err error) {
+func insertBook(ctx context.Context, tx *sql.Tx, userID int64, meta pdfmeta.Metadata, pdfKey, coverKey string) (id int64, err error) {
 	// Nobody sees an error about these: save what can be saved.
 	meta.Title = textline.Repair(meta.Title)
 	for _, names := range [][]string{meta.Authors, meta.Keywords} {
@@ -441,9 +441,9 @@ func insertBook(ctx context.Context, tx *sql.Tx, meta pdfmeta.Metadata, pdfKey, 
 	if invalid := u.clean(); len(invalid) > 0 {
 		return 0, fmt.Errorf("unusable metadata: %v", map[string]string(invalid))
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO books (title, description, storage_key, file_size_bytes, file_sha256, page_count, cover_key, authors_text, tags_text)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		*u.Title, *u.Description, pdfKey, meta.Size, meta.SHA256, meta.PageCount, coverKey, strings.Join(*u.Authors, ", "), strings.Join(*u.Tags, ", "))
+	res, err := tx.ExecContext(ctx, `INSERT INTO books (title, description, storage_key, file_size_bytes, file_sha256, page_count, cover_key, authors_text, tags_text, uploaded_by)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		*u.Title, *u.Description, pdfKey, meta.Size, meta.SHA256, meta.PageCount, coverKey, strings.Join(*u.Authors, ", "), strings.Join(*u.Tags, ", "), userID)
 	if err != nil {
 		return 0, err
 	}
