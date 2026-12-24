@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
@@ -97,11 +98,15 @@ var (
 )
 
 func (h *handlers) completeUpload(w http.ResponseWriter, r *http.Request) {
+	firstPage, ok := h.uploadHints(w, r)
+	if !ok {
+		return
+	}
 	user, _ := auth.CurrentUser(r.Context())
 	result, err := h.process(r.Context(), user.ID, chi.URLParam(r, "uploadId"))
 	if err == nil && result.Status == statusCreated {
 		// Not in process, so that the next upload need not wait for the providers.
-		h.autofill(r.Context(), user.ID, result.filename, &result)
+		h.autofill(r.Context(), user.ID, result.filename, firstPage, &result)
 	}
 
 	if err == nil && result.Status == statusCreated {
@@ -121,6 +126,35 @@ func (h *handlers) completeUpload(w http.ResponseWriter, r *http.Request) {
 	default:
 		httpx.WriteError(w, refused.status, refused.code, refused.message)
 	}
+}
+
+const (
+	maxFirstPage      = 20_000    // characters
+	maxUploadComplete = 256 << 10 // bytes; escaped, a character can take 12
+)
+
+// uploadHints reads the optional body, schema UploadComplete of the API contract.
+// It writes the error response and returns false if that is not acceptable. Pages
+// are not read on the server, see package pdfmeta, but the browser has the first
+// one open for the cover.
+func (h *handlers) uploadHints(w http.ResponseWriter, r *http.Request) (firstPage string, ok bool) {
+	if r.ContentLength == 0 {
+		return "", true
+	}
+	var body struct {
+		FirstPageText *string `json:"first_page_text"`
+	}
+	if !httpx.DecodeJSON(w, r, maxUploadComplete, &body) {
+		return "", false
+	}
+	if body.FirstPageText == nil {
+		return "", true
+	}
+	if utf8.RuneCountInString(*body.FirstPageText) > maxFirstPage {
+		httpx.WriteValidationError(w, map[string]string{"first_page_text": fmt.Sprintf("maksimal %d karakter", maxFirstPage)})
+		return "", false
+	}
+	return *body.FirstPageText, true
 }
 
 // upload is an upload session that is being processed.

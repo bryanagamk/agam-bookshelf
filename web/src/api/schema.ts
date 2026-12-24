@@ -533,12 +533,13 @@ export interface paths {
          *        `cover_status: missing | invalid`;
          *     6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count, moves objects
          *        to `books/{uuid}.pdf` / `covers/{uuid}.jpg`, creates the book + FTS row → `200 status: created`.
-         *     7. asks Google Books (if the server has a key), then Open Library if Google Books does not have the
-         *        book, and **replaces** the metadata of the PDF by what the provider knows: title, authors,
-         *        description, ISBN, publisher, year, language; tags are added to those of the PDF. This only
-         *        happens if the ISBN (in the file name or the metadata) is the same, or if title and author
+         *     7. asks Crossref if there is a DOI in the file name, the metadata or `first_page_text` (there, title and
+         *        author must be on the page too); otherwise, or if Crossref does not know it, Google Books (if the
+         *        server has a key), then Open Library if Google Books does not have the book, and **replaces** the metadata of the PDF by what the provider knows: title, authors,
+         *        description, ISBN, publisher, year, language; tags are added to those of the PDF (from
+         *        Crossref: the name of the journal). With the latter two this only happens if the ISBN (in the file name or the metadata) is the same, or if title and author
          *        match; `info_source` says so. Otherwise, or if the providers fail, the book stays as in step 6.
-         *        It takes at most 10 s and **never fails the upload**.
+         *        It takes at most 15 s and **never fails the upload**.
          *
          *     **Session lifecycle**
          *
@@ -1385,6 +1386,15 @@ export interface components {
              */
             expires_at: components["schemas"]["Timestamp"];
         };
+        UploadComplete: {
+            /**
+             * @description Text of page 1, which the browser has open for the cover anyway. Only used to find the DOI of a
+             *     paper and to check that it is not that of a cited work; it is not stored and not passed on.
+             */
+            first_page_text?: string;
+        };
+        /** @enum {string} */
+        InfoSource: "crossref" | "google_books" | "open_library";
         /**
          * @description Outcome of the cover object of the upload session (cover problems never fail the upload):
          *     * `ok` — cover stored; `book.cover_url` is set.
@@ -1410,7 +1420,7 @@ export interface components {
              * @description The provider whose info (title, authors, tags, …) the new book got automatically, see
              *     `completeUpload`. `null` if no provider certainly has the book, and for duplicates.
              */
-            info_source: components["schemas"]["EnrichSource"] | null;
+            info_source: components["schemas"]["InfoSource"] | null;
             cover_status: components["schemas"]["CoverStatus"];
             /** Format: uuid */
             upload_id: string;
@@ -3181,7 +3191,16 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                /**
+                 * @example {
+                 *       "first_page_text": "Deep learning\nYann LeCun, Yoshua Bengio & Geoffrey Hinton\ndoi:10.1038/nature14539"
+                 *     }
+                 */
+                "application/json": components["schemas"]["UploadComplete"];
+            };
+        };
         responses: {
             /** @description Upload processed (created or skipped as duplicate). */
             200: {
@@ -3192,6 +3211,7 @@ export interface operations {
                     "application/json": components["schemas"]["UploadResult"];
                 };
             };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
@@ -3232,7 +3252,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`). Session consumed, objects deleted. */
+            /** @description Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`). Session consumed, objects deleted. Only an unacceptable request body (`validation_failed`) keeps the session. */
             422: {
                 headers: {
                     [name: string]: unknown;

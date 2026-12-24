@@ -65,7 +65,7 @@
 * **Edit Metadata Manual:** Judul, deskripsi, penulis, tag, seri & nomor urut seri, ISBN, penerbit, tahun, bahasa, serta ganti *cover*.
 * **Hapus Buku:** Dialog konfirmasi menampilkan **dampak penghapusan** (jumlah anotasi dan jumlah user terdampak, jumlah shelf yang memuat buku). Setelah dikonfirmasi, buku, file R2, cover, progres, dan seluruh anotasi semua user terhapus permanen.
 * **Fetch Info:** Tombol di form edit yang memanggil **Google Books** (utama, bila API key diisi) / **Open Library** (*fallback*) berdasarkan ISBN atau judul+penulis. Hasil ditampilkan sebagai kandidat; user memilih field yang diterapkan, termasuk saran tag.
-* **Info otomatis saat upload:** Buku baru langsung memakai info dari sumber yang sama (Google Books dulu, Open Library hanya bila tidak ada di Google), bila ISBN-nya sama atau judul dan penulisnya cocok. Bila tidak ditemukan, metadata PDF dibiarkan apa adanya.
+* **Info otomatis saat upload:** Buku baru langsung memakai info dari sumber yang sama (Google Books dulu, Open Library hanya bila tidak ada di Google), bila ISBN-nya sama atau judul dan penulisnya cocok. Bila tidak ditemukan, metadata PDF dibiarkan apa adanya. Paper dengan DOI (di nama file, metadata, atau halaman pertama) lebih dulu dicari di **Crossref**; nama jurnalnya menjadi tag.
 * **Download:** User dapat mengunduh file PDF asli.
 
 ### C. Web Reader & Sinkronisasi Progres

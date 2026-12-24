@@ -1,5 +1,6 @@
 // Package enrich looks up book metadata, for the "Fetch Info" button and for new
-// books: Google Books first if there is an API key for it, then Open Library. It
+// books: Google Books first if there is an API key for it, then Open Library.
+// New papers are looked up in Crossref by their DOI. It
 // only returns candidates and stores nothing. The JSON form of Result is EnrichResponse in
 // api/components/schemas/books.yaml.
 package enrich
@@ -37,6 +38,7 @@ type Source string
 const (
 	OpenLibrary Source = "open_library"
 	GoogleBooks Source = "google_books"
+	Crossref    Source = "crossref" // only for MatchPaper
 )
 
 // Query says what to search for. A valid ISBN is enough and wins over title and
@@ -69,7 +71,8 @@ type Candidate struct {
 	CoverImageURL *string  `json:"cover_image_url"`
 	Tags          []string `json:"tags"` // never nil
 
-	subtitle string // for Match
+	subtitle   string // for Match
+	familyName string // of the first author, for MatchPaper
 }
 
 // Result has at most 10 candidates, all from the same provider, best first.
@@ -100,11 +103,12 @@ type Client struct {
 	HTTPClient     *http.Client // its CheckRedirect is not used
 	OpenLibraryURL string       // default https://openlibrary.org
 	GoogleBooksURL string       // default https://www.googleapis.com
+	CrossrefURL    string       // default https://api.crossref.org
 	// GoogleAPIKey is optional. Google Books refuses requests without one, so it
 	// is only asked if this is set. The key never appears in errors.
 	GoogleAPIKey config.Secret
 
-	total, google time.Duration // for tests
+	total, google, crossref time.Duration // for tests
 }
 
 // Search asks Google Books (if there is a key), and Open Library if that fails,
@@ -314,7 +318,7 @@ func (c *Client) getJSON(ctx context.Context, base, path string, params url.Valu
 	}
 	defer func() { _ = resp.Body.Close() }()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("status %d", resp.StatusCode)
+		return statusError(resp.StatusCode)
 	}
 	b, err := io.ReadAll(io.LimitReader(resp.Body, maxResponse+1))
 	if err != nil {
@@ -332,6 +336,11 @@ func (c *Client) getJSON(ctx context.Context, base, path string, params url.Valu
 	}
 	return nil
 }
+
+// statusError is an HTTP status other than 200.
+type statusError int
+
+func (e statusError) Error() string { return fmt.Sprintf("status %d", int(e)) }
 
 func checkRedirect(req *http.Request, via []*http.Request) error {
 	first := via[0].URL

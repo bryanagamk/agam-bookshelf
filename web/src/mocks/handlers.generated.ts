@@ -2807,6 +2807,19 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
         "status": 401,
         "contentType": "application/json",
         "headers": {},

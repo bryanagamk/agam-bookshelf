@@ -1,6 +1,7 @@
 import { ApiError, errorMessage } from '@/api/errors'
 import type { components } from '@/api/schema'
 import type { Book } from '@/features/book/book'
+import type { FirstPage } from './cover'
 import { Slots } from './slots'
 import {
   invalidError,
@@ -55,7 +56,7 @@ export interface UploadSnapshot {
 }
 
 export interface UploadDeps {
-  renderCover: (file: File, signal: AbortSignal) => Promise<Blob | null>
+  readFirstPage: (file: File, signal: AbortSignal) => Promise<FirstPage>
   createUpload: (
     body: components['schemas']['UploadCreate'],
     signal: AbortSignal,
@@ -66,7 +67,10 @@ export interface UploadDeps {
     signal: AbortSignal,
     onProgress?: (loaded: number) => void,
   ) => Promise<void>
-  completeUpload: (uploadId: string) => Promise<Result>
+  completeUpload: (
+    uploadId: string,
+    body: components['schemas']['UploadComplete'],
+  ) => Promise<Result>
   /** Apakah admin yang memilih berkasnya masih yang masuk di tab ini. */
   isCurrentUser: () => boolean
   onCreated: () => void
@@ -79,7 +83,7 @@ interface Job {
   file: File
   abort: AbortController
   /** `undefined`: belum dibuat. */
-  cover?: Blob | null
+  firstPage?: FirstPage
   /** Ada bila PDF-nya sudah terkirim. */
   uploadId?: string
 }
@@ -217,9 +221,10 @@ export class UploadQueue {
   private async run(job: Job): Promise<void> {
     const { signal } = job.abort
     try {
-      if (job.cover === undefined) {
-        job.cover = await this.preparing.use(signal, () => this.prepare(job))
-        this.patch(job, { coverUrl: job.cover && URL.createObjectURL(job.cover) })
+      if (!job.firstPage) {
+        job.firstPage = await this.preparing.use(signal, () => this.prepare(job))
+        const { cover } = job.firstPage
+        this.patch(job, { coverUrl: cover && URL.createObjectURL(cover) })
       }
       const { book, status, cover_status, info_source } = await this.deliver(job)
       const duplicate = status === 'skipped_duplicate'
@@ -240,7 +245,7 @@ export class UploadQueue {
     }
   }
 
-  private async prepare(job: Job): Promise<Blob | null> {
+  private async prepare(job: Job): Promise<FirstPage> {
     const { file, abort } = job
     const attempt = <T>(work: () => Promise<T>) =>
       this.persist(job, () => {
@@ -254,9 +259,9 @@ export class UploadQueue {
     if (this.maxBytes === null && file.size > USUAL_MAX_BYTES)
       await attempt(() => this.deps.createUpload(describe(file), abort.signal))
     try {
-      return await attempt(() => this.deps.renderCover(file, abort.signal))
+      return await attempt(() => this.deps.readFirstPage(file, abort.signal))
     } catch (error) {
-      if (error instanceof UploadError && error.temporary) return null
+      if (error instanceof UploadError && error.temporary) return { cover: null, text: '' }
       throw error
     }
   }
@@ -281,7 +286,8 @@ export class UploadQueue {
 
   /** Setiap percobaan memakai sesi baru, karena URL-nya hanya berlaku 15 menit. */
   private async upload(job: Job): Promise<string> {
-    const { file, cover, abort } = job
+    const { file, firstPage, abort } = job
+    const cover = firstPage?.cover
     this.set(job, { step: 'uploading', loaded: 0 })
     const session = await this.deps.createUpload(
       { ...describe(file), ...(cover && { cover: { size_bytes: cover.size } }) },
@@ -316,7 +322,7 @@ export class UploadQueue {
   private async complete(job: Job): Promise<Result> {
     this.set(job, { step: 'processing' })
     try {
-      return await this.deps.completeUpload(job.uploadId!)
+      return await this.deps.completeUpload(job.uploadId!, { first_page_text: job.firstPage?.text ?? '' })
     } catch (error) {
       this.set(job, { step: 'uploaded' })
       throw error

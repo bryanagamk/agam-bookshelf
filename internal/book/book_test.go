@@ -66,7 +66,7 @@ func newEnvWith(t *testing.T, client *enrich.Client, database *db.DB) *env {
 	t.Cleanup(func() { _ = local.Close() })
 	e := &env{T: t, db: database, store: &flakyStorage{Storage: local}, log: &bytes.Buffer{}}
 	if client == nil {
-		client = &enrich.Client{OpenLibraryURL: "http://127.0.0.1:1"} // must not be asked
+		client = &enrich.Client{OpenLibraryURL: "http://127.0.0.1:1", CrossrefURL: "http://127.0.0.1:1"} // must not be asked
 	}
 	r := chi.NewRouter()
 	deps := &app.Deps{Config: &config.Config{MaxUploadMB: 1}, DB: e.db, Storage: e.store, Logger: slog.New(slog.NewTextHandler(e.log, nil))}

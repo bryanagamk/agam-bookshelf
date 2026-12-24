@@ -142,7 +142,9 @@ func plainWords(s string) []string {
 var (
 	isbn13 = regexp.MustCompile(`(?:^|\D)(97[89](?:[\s\p{Pd}]?\d){10})(?:\D|$)`)
 	// Ten digits alone may be anything.
-	isbn10 = regexp.MustCompile(`(?i)isbn(?:\p{Pd}?10)?[\s:_]*(\d(?:[\s\p{Pd}]?\d){8}[\s\p{Pd}]?[\dx])(?:[^\dx]|$)`)
+	// Springer names the file of a chapter after the book: 978-3-030-33687-5_12.pdf.
+	chapter = regexp.MustCompile(`^_\d{1,3}(?:\D|$)`)
+	isbn10  = regexp.MustCompile(`(?i)isbn(?:\p{Pd}?10)?[\s:_]*(\d(?:[\s\p{Pd}]?\d){8}[\s\p{Pd}]?[\dx])(?:[^\dx]|$)`)
 )
 
 // FindISBN returns the first ISBN in the texts, such as a file name, with 13
@@ -151,7 +153,7 @@ func FindISBN(texts ...string) string {
 	for _, pattern := range []*regexp.Regexp{isbn13, isbn10} {
 		for _, s := range texts {
 			for m := pattern.FindStringSubmatchIndex(s); m != nil; m = pattern.FindStringSubmatchIndex(s) {
-				if isbn, ok := NormalizeISBN(s[m[2]:m[3]]); ok {
+				if isbn, ok := NormalizeISBN(s[m[2]:m[3]]); ok && !chapter.MatchString(s[m[3]:]) {
 					return isbn
 				}
 				s = s[m[3]:] // the character after it may begin the next one

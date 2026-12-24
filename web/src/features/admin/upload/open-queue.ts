@@ -28,19 +28,20 @@ export function openQueue(client: QueryClient, userId: number): UploadQueue {
     told = true
   }
   const queue = new UploadQueue({
-    renderCover: async (file, signal) => {
+    readFirstPage: async (file, signal) => {
       // Dimuat saat dipakai, supaya halamannya tetap ringan.
-      const { renderCover } = await import('./cover').catch(() => {
+      const { readFirstPage } = await import('./cover').catch(() => {
         throw disconnectedError()
       })
-      return renderCover(file, signal)
+      return readFirstPage(file, signal)
     },
     put,
     createUpload: (body, signal) => unwrap(api.POST('/api/uploads', { body, signal })),
-    completeUpload: (uploadId) =>
+    completeUpload: (uploadId, body) =>
       unwrap(
         api.POST('/api/uploads/{uploadId}/complete', {
           params: { path: { uploadId } },
+          body,
           signal: AbortSignal.timeout(COMPLETE_TIMEOUT_MS),
         }),
       ),
