@@ -8,6 +8,7 @@ import (
 	"reflect"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/enrich"
@@ -96,8 +97,9 @@ func TestUploadWithoutInfoKeepsThePDF(t *testing.T) {
 // What an admin typed while the providers were asked is not overwritten.
 func TestUploadInfoDoesNotOverwriteEdits(t *testing.T) {
 	var e *env
+	var once sync.Once // two queries run at the same time, and one may outlive the test
 	e = newAutofillEnv(t, func(w http.ResponseWriter, r *http.Request) {
-		e.patch(int64(e.count("SELECT max(id) FROM books")), `{"title":"Diubah"}`)
+		once.Do(func() { e.patch(int64(e.count("SELECT max(id) FROM books")), `{"title":"Diubah"}`) })
 		answer(sampleVolume)(w, r)
 	})
 	res := decode[uploadResult](e, e.complete(e.upload("a.pdf", fixture(t, "text-with-metadata.pdf"), "")))
