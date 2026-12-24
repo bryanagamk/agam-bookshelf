@@ -175,6 +175,24 @@ export const mockOperations: MockOperation[] = [
             }
           }
         }
+      },
+      {
+        "status": 503,
+        "contentType": "application/json",
+        "headers": {
+          "Retry-After": "5"
+        },
+        "examples": {
+          "default": {
+            "error": {
+              "code": "server_busy",
+              "message": "Server sedang sibuk. Coba lagi sebentar lagi.",
+              "details": {
+                "retry_after_seconds": 5
+              }
+            }
+          }
+        }
       }
     ]
   },
@@ -503,6 +521,24 @@ export const mockOperations: MockOperation[] = [
             }
           }
         }
+      },
+      {
+        "status": 503,
+        "contentType": "application/json",
+        "headers": {
+          "Retry-After": "5"
+        },
+        "examples": {
+          "default": {
+            "error": {
+              "code": "server_busy",
+              "message": "Server sedang sibuk. Coba lagi sebentar lagi.",
+              "details": {
+                "retry_after_seconds": 5
+              }
+            }
+          }
+        }
       }
     ]
   },
@@ -741,6 +777,24 @@ export const mockOperations: MockOperation[] = [
                 "fields": {
                   "page": "harus antara 1 dan 432"
                 }
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 503,
+        "contentType": "application/json",
+        "headers": {
+          "Retry-After": "5"
+        },
+        "examples": {
+          "default": {
+            "error": {
+              "code": "server_busy",
+              "message": "Server sedang sibuk. Coba lagi sebentar lagi.",
+              "details": {
+                "retry_after_seconds": 5
               }
             }
           }
@@ -1145,6 +1199,24 @@ export const mockOperations: MockOperation[] = [
                 "fields": {
                   "page": "harus antara 1 dan 432"
                 }
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 503,
+        "contentType": "application/json",
+        "headers": {
+          "Retry-After": "5"
+        },
+        "examples": {
+          "default": {
+            "error": {
+              "code": "server_busy",
+              "message": "Server sedang sibuk. Coba lagi sebentar lagi.",
+              "details": {
+                "retry_after_seconds": 5
               }
             }
           }

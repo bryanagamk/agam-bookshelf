@@ -1072,7 +1072,7 @@ export interface components {
          *     See `docs/api-conventions.md` §Error codes for the HTTP status and `details` shape of each.
          * @enum {string}
          */
-        ErrorCode: "bad_request" | "validation_failed" | "unauthorized" | "invalid_credentials" | "forbidden" | "origin_mismatch" | "not_found" | "duplicate" | "last_admin" | "upload_incomplete" | "payload_too_large" | "unsupported_media_type" | "password_protected" | "invalid_pdf" | "pdf_too_complex" | "sha_mismatch" | "unsupported_format_version" | "invalid_format" | "rate_limited" | "missing_query" | "upstream_error" | "internal_error";
+        ErrorCode: "bad_request" | "validation_failed" | "unauthorized" | "invalid_credentials" | "forbidden" | "origin_mismatch" | "not_found" | "duplicate" | "last_admin" | "upload_incomplete" | "payload_too_large" | "unsupported_media_type" | "password_protected" | "invalid_pdf" | "pdf_too_complex" | "sha_mismatch" | "unsupported_format_version" | "invalid_format" | "rate_limited" | "missing_query" | "upstream_error" | "server_busy" | "internal_error";
         /** @description Error envelope returned by every non-2xx/3xx JSON response. */
         Error: {
             error: {
@@ -1786,6 +1786,35 @@ export interface components {
             };
         };
         /**
+         * @description Too many password checks are waiting on the server (`server_busy`). Nothing was checked or
+         *     changed, it does not count as a failed attempt, and it says nothing about the account.
+         *     `Retry-After` gives the wait in seconds.
+         */
+        ServerBusy: {
+            headers: {
+                /**
+                 * @description Seconds until the client may retry.
+                 * @example 5
+                 */
+                "Retry-After"?: number;
+                [name: string]: unknown;
+            };
+            content: {
+                /**
+                 * @example {
+                 *       "error": {
+                 *         "code": "server_busy",
+                 *         "message": "Server sedang sibuk. Coba lagi sebentar lagi.",
+                 *         "details": {
+                 *           "retry_after_seconds": 5
+                 *         }
+                 *       }
+                 *     }
+                 */
+                "application/json": components["schemas"]["Error"];
+            };
+        };
+        /**
          * @description Authenticated but not allowed: missing role (`x-required-role: admin`), not the owner of the
          *     resource, or a mutating request whose `Origin` does not match `APP_BASE_URL`
          *     (`code: origin_mismatch`).
@@ -2100,6 +2129,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            503: components["responses"]["ServerBusy"];
         };
     };
     logout: {
@@ -2243,6 +2273,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+            503: components["responses"]["ServerBusy"];
         };
     };
     listUsers: {
@@ -2327,6 +2358,7 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServerBusy"];
         };
     };
     getUser: {
@@ -2494,6 +2526,7 @@ export interface operations {
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
+            503: components["responses"]["ServerBusy"];
         };
     };
     listBooks: {

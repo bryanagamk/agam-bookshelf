@@ -58,6 +58,7 @@ ErrorCode:
     - rate_limited
     - missing_query
     - upstream_error
+    - server_busy
     - internal_error
 
 Error:

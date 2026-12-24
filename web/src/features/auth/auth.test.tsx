@@ -126,6 +126,19 @@ describe('login form', () => {
     await screen.findByText('Email atau kata sandi salah.')
   })
 
+  it('shows that the server is busy and allows another attempt', async () => {
+    const attempts = vi.fn(reply('login', 503, { 'Retry-After': '5' }))
+    server.use(http.post('*/api/auth/login', attempts))
+    renderPage('/login')
+    fill()
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }))
+    const alert = await screen.findByText('Server sedang sibuk. Coba lagi sebentar lagi.')
+    expect(alert.getAttribute('role')).toBe('alert')
+    expect(password().value).toBe('rahasia')
+    fireEvent.click(screen.getByRole('button', { name: 'Masuk' }))
+    await waitFor(() => expect(attempts).toHaveBeenCalledTimes(2))
+  })
+
   it('reveals the password on request', async () => {
     renderPage('/login')
     const toggle = screen.getByRole('button', { name: 'Tampilkan kata sandi' })
@@ -293,6 +306,20 @@ describe('profile', () => {
     const button = screen.getByRole('button', { name: /^Coba lagi dalam 1[45]:/ })
     await userEvent.click(button)
     expect(attempts).toHaveBeenCalledOnce()
+    expect(router.state.location.pathname).toBe('/profile')
+  })
+
+  it('shows that the server is busy without blaming the password', async () => {
+    server.use(
+      http.patch('*/api/auth/me/password', reply('changeMyPassword', 503, { 'Retry-After': '5' })),
+    )
+    const { router } = renderPage('/profile', me('budi'))
+    const current = await screen.findByLabelText('Kata sandi saat ini')
+    await userEvent.type(current, 'rahasia-budi-123')
+    await userEvent.type(screen.getByLabelText('Kata sandi baru'), 'lebih-rahasia-456{Enter}')
+    await screen.findByText('Server sedang sibuk. Coba lagi sebentar lagi.')
+    expect(current.getAttribute('aria-invalid')).not.toBe('true')
+    expect(screen.getByRole('button', { name: 'Ganti kata sandi' })).toBeTruthy()
     expect(router.state.location.pathname).toBe('/profile')
   })
 

@@ -52,6 +52,9 @@ func accessLog(log *slog.Logger) func(http.Handler) http.Handler {
 				case r.URL.Path == healthPath:
 					// Probes would drown everything else; healthHandler logs failures.
 					level = slog.LevelDebug
+				case status == http.StatusServiceUnavailable:
+					// Refused on purpose because of too much load (server_busy), not a
+					// fault. An error for each would drown real ones in an attack.
 				case status >= 500:
 					level = slog.LevelError
 				}

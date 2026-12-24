@@ -74,6 +74,7 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 | 422 | `invalid_format` | `importAnnotations`: missing/invalid front-matter, invalid UTF-8, missing `book_sha256`. | `{line?}` |
 | 429 | `rate_limited` | See §6. Always with `Retry-After` header. | `{retry_after_seconds}` |
 | 502 | `upstream_error` | `enrichBook`: every active metadata provider failed/timed out. | — |
+| 503 | `server_busy` | `login`, `changeMyPassword`, `createUser`, `resetUserPassword`: too many password checks are waiting (see §6). Nothing was checked or changed and no failure is counted. Always with `Retry-After` header. | `{retry_after_seconds}` |
 | 500 | `internal_error` | Unexpected server error (logged with request id; message is generic). | — |
 
 `/healthz` is the exception: it always returns the `Health` object (`200` or `503`).
@@ -136,6 +137,11 @@ Declared on operations as `x-rate-limit: {bucket, limit, window_seconds, key}` a
 | `password_change_failures` | `changeMyPassword` | 5 **wrong current passwords** per user, over all sessions → password change locked 15 min (valid requests get `429` while locked). The user stays logged in and `login` is not locked. A successful change resets the count. |
 | `uploads` | `createUpload`, `completeUpload` (shared bucket) | 30 requests / minute / user. Each file costs **2 requests** (init + complete) → ≈ 15 files/min. AB-027 must honour `Retry-After` on `429` (pause the queue and resume) rather than failing files. |
 | `import` | `importAnnotations` (dry-run and real) | 30 requests / minute / user. |
+
+**Password checks** run one at a time (they need much memory). At most 40 run or wait on the whole server,
+about 2 seconds of work; more are refused at once with `503 server_busy` + `Retry-After`. The same goes for
+more than 100 attempts at once of one login client or of one user changing the password. This is overload, not a
+limit per client, so it is not a `429` and never counts towards a lock. `/opds` answers `503` as plain text.
 
 **Client IP** (login lock key) = the **right-most** entry of `X-Forwarded-For`, i.e. the address
 appended by the trusted Railway edge proxy. Never use the left-most entry (client-controlled, trivially

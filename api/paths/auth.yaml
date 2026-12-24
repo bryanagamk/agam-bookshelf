@@ -89,6 +89,8 @@ login:
             examples:
               locked:
                 $ref: ../components/examples/users.yaml#/ErrorLoginLocked
+      '503':
+        $ref: ../components/responses.yaml#/ServerBusy
 
 logout:
   post:
@@ -236,3 +238,5 @@ me-password:
             examples:
               locked:
                 $ref: ../components/examples/users.yaml#/ErrorPasswordChangeLocked
+      '503':
+        $ref: ../components/responses.yaml#/ServerBusy

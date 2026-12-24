@@ -20,7 +20,7 @@ api/
 │   └── annotations.yaml         # /api/books/{bookId}/annotations*, /api/annotations*, /api/bookmarks*, /api/highlights*, /api/notes*
 ├── components/
 │   ├── parameters.yaml          # shared params (ids, cursor, limit, q, catalog filters)
-│   ├── responses.yaml           # shared error responses (400/401/403/404/409/413/415/422/429)
+│   ├── responses.yaml           # shared error responses (400/401/403/404/409/413/415/422/429/503)
 │   ├── schemas/                 # schemas split per domain (+ common.yaml: Id, Timestamp, Error, ErrorCode, UserRef)
 │   └── examples/                # named, coherent sample data (feeds the MSW mocks)
 ├── redocly.yaml                 # lint rules (recommended-strict + project rules)

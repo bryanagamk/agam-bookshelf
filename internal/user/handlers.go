@@ -183,9 +183,15 @@ func writeUser(w http.ResponseWriter, v any) {
 // fail answers the errors that several endpoints have in common.
 func (h handlers) fail(w http.ResponseWriter, r *http.Request, err error) {
 	var locked *auth.LockedError
+	var busy *auth.BusyError
 	switch {
 	case errors.As(err, &locked):
 		writeLocked(w, locked, "Terlalu banyak percobaan login.")
+	case errors.As(err, &busy):
+		seconds := busy.Seconds()
+		w.Header().Set("Retry-After", strconv.Itoa(seconds))
+		httpx.WriteErrorDetails(w, http.StatusServiceUnavailable, "server_busy", "Server sedang sibuk. Coba lagi sebentar lagi.",
+			map[string]int{"retry_after_seconds": seconds})
 	case errors.Is(err, auth.ErrNoUser), errors.Is(err, sql.ErrNoRows):
 		// The user was deleted after the session was checked.
 		auth.WriteUnauthorized(w)
