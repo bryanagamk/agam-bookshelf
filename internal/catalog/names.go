@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/binary"
 	"slices"
+	"strconv"
 	"strings"
 
 	"golang.org/x/text/unicode/norm"
@@ -14,9 +15,10 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
 
-// Name is an author, tag or series with its number of books.
+// Name is an author, tag, series, publisher or language with its number of
+// books. The name of a language is its code.
 type Name struct {
-	ID        int64  `json:"id,omitempty"` // a series has none
+	ID        int64  `json:"id,omitempty"` // only authors and tags have one
 	Name      string `json:"name"`
 	BookCount int64  `json:"book_count"`
 }
@@ -32,16 +34,20 @@ const (
 	authorNames = "SELECT a.id, a.name, count(*) FROM book_authors ba JOIN authors a ON a.id = ba.author_id GROUP BY a.id"
 	tagNames    = "SELECT t.id, t.name, count(*) FROM book_tags bt JOIN tags t ON t.id = bt.tag_id GROUP BY t.id"
 	seriesNames = "SELECT 0, series, count(*) FROM books WHERE series <> '' GROUP BY series"
+
+	publisherNames = "SELECT 0, publisher, count(*) FROM books WHERE publisher <> '' GROUP BY publisher"
+	languageNames  = "SELECT 0, language, count(*) FROM books WHERE language <> '' GROUP BY language"
 )
 
 // listNames returns the names that begin with prefix, sorted by name. Both
-// ignore case.
+// ignore case. With mostUsed, names with more books come first; then a name
+// whose number of books changes between two pages can be missed or listed twice.
 //
 // It reads all names, a few thousand short rows at most, because SQLite can
 // ignore case only for ASCII letters.
-func listNames(ctx context.Context, tx db.Queryer, query, prefix, cur string, limit int) (NamePage, error) {
+func listNames(ctx context.Context, tx db.Queryer, query, prefix string, mostUsed bool, cur string, limit int) (NamePage, error) {
 	prefix = fold(strings.TrimSpace(prefix))
-	fp := fingerprint(query, prefix)
+	fp := fingerprint(query, prefix, strconv.FormatBool(mostUsed))
 	after, err := decodeCursor(cur, fp)
 	if err != nil {
 		return NamePage{}, err
@@ -64,6 +70,9 @@ func listNames(ctx context.Context, tx db.Queryer, query, prefix, cur string, li
 		if e.ID == 0 {
 			sum := sha256.Sum256([]byte(e.Name.Name))
 			e.pos.id = binary.BigEndian.Uint64(sum[:])
+		}
+		if mostUsed { // inverted, so that the highest number has the lowest key
+			e.pos.key = string(binary.BigEndian.AppendUint64(nil, ^uint64(e.BookCount))) + e.pos.key //nolint:gosec // G115: a count is positive
 		}
 		if after == nil || e.pos.compare(*after) > 0 {
 			list = append(list, e)

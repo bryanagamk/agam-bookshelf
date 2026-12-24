@@ -1,7 +1,7 @@
 import { SlidersHorizontal } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
-import { FILTERS } from './catalog-params'
+import { valuesOf } from './catalog-params'
 import type { CatalogOptionsProps } from './OptionsPanel'
 
 const TITLE = 'Tampilan dan filter'
@@ -14,7 +14,7 @@ export function CatalogOptions(props: CatalogOptionsProps) {
   const [open, setOpen] = useState(false)
   const [opened, setOpened] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  const active = FILTERS.filter((name) => props.params[name]).length
+  const active = props.filters.flatMap((name) => valuesOf(props.params, name)).length
   useEffect(() => {
     // Gagal di sini tidak apa-apa: dicoba lagi saat dibuka.
     loadPanel().catch(() => {})

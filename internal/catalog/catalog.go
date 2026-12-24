@@ -1,6 +1,6 @@
 // Package catalog serves the read side of the book collection: the catalog with
 // search, filters and sorting, "continue reading", and the lists of authors,
-// tags and series.
+// tags, series, publishers and languages.
 //
 // Other packages build on it: Books returns the book cards of the API, and
 // ServeBooks answers any request with the parameters of listBooks, optionally
@@ -32,9 +32,14 @@ func Register(r chi.Router, d *app.Deps) {
 	r.Get("/authors", names(d, authorNames))
 	r.Get("/tags", names(d, tagNames))
 	r.Get("/series", names(d, seriesNames))
+	r.Get("/publishers", names(d, publisherNames))
+	r.Get("/languages", names(d, languageNames))
 }
 
 const defaultLimit, maxLimit = 24, 100
+
+// maxValues is how many values one filter may have.
+const maxValues = 20
 
 // ServeBooks answers a request with the parameters of listBooks. A shelfID other
 // than 0 restricts it to that shelf. Then check must refuse users who may not see
@@ -47,14 +52,16 @@ func ServeBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, shelfID int
 	}
 	p := parseParams(r)
 	q := Query{
-		ShelfID: shelfID,
-		Text:    p.text("q", 200),
-		Author:  p.text("author", 200),
-		Tag:     p.text("tag", 50),
-		Series:  p.text("series", 200),
-		Sort:    Sort(p.values.Get("sort")),
-		Cursor:  p.values.Get("cursor"),
-		Limit:   p.limit(defaultLimit, maxLimit),
+		ShelfID:    shelfID,
+		Text:       p.text("q", 200),
+		Languages:  p.texts("language", 200),
+		Tags:       p.texts("tag", 50),
+		Authors:    p.texts("author", 200),
+		Publishers: p.texts("publisher", 200),
+		Series:     p.text("series", 200),
+		Sort:       Sort(p.values.Get("sort")),
+		Cursor:     p.values.Get("cursor"),
+		Limit:      p.limit(defaultLimit, maxLimit),
 	}
 	if q.Sort != "" && !q.Sort.valid() {
 		p.invalid("sort", "harus relevance, newest, title, atau last_read")
@@ -94,8 +101,12 @@ func names(d *app.Deps, query string) http.HandlerFunc {
 		p := parseParams(r)
 		prefix := p.text("q", 100)
 		limit := p.limit(defaultLimit, maxLimit)
+		sort := p.values.Get("sort")
+		if sort != "" && sort != "name" && sort != "book_count" {
+			p.invalid("sort", "harus name atau book_count")
+		}
 		respond(w, r, d, p, func(ctx context.Context, tx *sql.Tx, _ int64) (any, error) {
-			return listNames(ctx, tx, query, prefix, p.values.Get("cursor"), limit)
+			return listNames(ctx, tx, query, prefix, sort == "book_count", p.values.Get("cursor"), limit)
 		})
 	}
 }
@@ -156,6 +167,20 @@ func (p *params) text(name string, maxRunes int) string {
 		p.invalid(name, "maksimal "+strconv.Itoa(maxRunes)+" karakter")
 	}
 	return s
+}
+
+// texts returns all values of a parameter that may be repeated.
+func (p *params) texts(name string, maxRunes int) []string {
+	list := p.values[name]
+	if len(list) > maxValues {
+		p.invalid(name, "maksimal "+strconv.Itoa(maxValues)+" nilai")
+	}
+	for _, s := range list {
+		if utf8.RuneCountInString(s) > maxRunes {
+			p.invalid(name, "setiap nilai maksimal "+strconv.Itoa(maxRunes)+" karakter")
+		}
+	}
+	return list
 }
 
 // boolean returns nil if the parameter is not there.

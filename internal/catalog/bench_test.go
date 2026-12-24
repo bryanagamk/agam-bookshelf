@@ -30,6 +30,8 @@ func BenchmarkCatalog(b *testing.B) {
 	h := newHandler(d)
 	first := decode[page](b, get(b, h, 1, "/books?q=a&limit=24"))
 	common := commonWords(b, d)
+	tag := first.Items[0].Tags[0]
+	publisher := decode[NamePage](b, get(b, h, 1, "/publishers?sort=book_count&limit=1")).Items[0].Name
 	for _, bm := range []struct{ name, target string }{
 		{"newest", "/books"},
 		{"title", "/books?sort=title"},
@@ -45,9 +47,18 @@ func BenchmarkCatalog(b *testing.B) {
 		{"search_common_letters", "/books?q=" + url.QueryEscape("a k s m p b t d n l r i")},
 		{"search_common_words", "/books?q=" + url.QueryEscape(firstRunes(strings.Join(common[:60], " "), 200))},
 		{"search_common_phrase", "/books?q=" + url.QueryEscape(firstRunes(strings.Join(common[:60], "-"), 200))},
-		{"search_and_filter", "/books?q=a&tag=" + url.QueryEscape(first.Items[0].Tags[0])},
+		{"search_and_filter", "/books?q=a&tag=" + url.QueryEscape(tag)},
 		{"filter_tag", "/books?sort=title&tag=" + url.QueryEscape(decode[page](b, get(b, h, 1, "/books?limit=1")).Items[0].Tags[0])},
+		{"filter_language_common", "/books?language=id"},
+		{"filter_language_common_by_title", "/books?language=id&sort=title"},
+		{"filter_language_rare", "/books?language=jv"},
+		{"filter_languages", "/books?language=id&language=en"},
+		{"filter_publisher", "/books?publisher=" + url.QueryEscape(publisher)},
+		{"filter_all", "/books?language=id&language=en&tag=" + url.QueryEscape(tag) + "&publisher=" + url.QueryEscape(publisher)},
 		{"authors", "/authors?q=a"},
+		{"authors_most_used", "/authors?sort=book_count"},
+		{"publishers", "/publishers"},
+		{"languages", "/languages"},
 		{"continue_reading", "/books/continue-reading"},
 	} {
 		for _, clients := range []int{1, 4} {

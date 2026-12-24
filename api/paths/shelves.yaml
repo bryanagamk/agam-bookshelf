@@ -202,8 +202,10 @@ shelf-books:
     parameters:
       - $ref: ../components/parameters.yaml#/Q
       - $ref: ../components/parameters.yaml#/BookSort
-      - $ref: ../components/parameters.yaml#/AuthorFilter
+      - $ref: ../components/parameters.yaml#/LanguageFilter
       - $ref: ../components/parameters.yaml#/TagFilter
+      - $ref: ../components/parameters.yaml#/AuthorFilter
+      - $ref: ../components/parameters.yaml#/PublisherFilter
       - $ref: ../components/parameters.yaml#/SeriesFilter
       - $ref: ../components/parameters.yaml#/Cursor
       - $ref: ../components/parameters.yaml#/Limit

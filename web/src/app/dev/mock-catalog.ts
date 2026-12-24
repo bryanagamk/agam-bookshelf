@@ -45,6 +45,16 @@ const SUBJECTS = [
   'Benang Tenun',
 ]
 const FORMS = ['', 'Sejarah ', 'Catatan ', 'Seni Merawat ', 'Pengantar ', 'Kisah ']
+const PUBLISHERS = [
+  'Pustaka Pesisir',
+  'Gramedia Pustaka Utama',
+  'Bentang Pustaka',
+  'Penerbit Universitas Khatulistiwa Raya',
+  'Mizan',
+  "O'Reilly Media, Inc.",
+  'Balai Pustaka',
+  'Komunitas Bambu',
+]
 const TAGS = ['novel', 'sejarah', 'esai', 'masakan', 'sains', 'keuangan', 'puisi', 'anak']
 
 function book(id: number, change: Partial<Book> = {}): Book {
@@ -58,7 +68,7 @@ function book(id: number, change: Partial<Book> = {}): Book {
     tags: [at(TAGS, 3), at(TAGS, 5)].filter((tag, index, all) => all.indexOf(tag) === index),
     series: inSeries ? 'Trilogi Pesisir' : null,
     series_index: inSeries ? Math.floor(id / 6) : null,
-    language: 'id',
+    language: { 4: 'en', 7: 'jv', 9: 'und' }[id % 11] ?? 'id',
     published_year: 1980 + ((id * 13) % 46),
     page_count: 90 + ((id * 37) % 500),
     download_allowed: false,
@@ -123,6 +133,9 @@ const LONG_DESCRIPTION = Array.from(
     `Bagian ${index + 1} membahas cara komunitas merawat naskah, dari pencatatan sederhana sampai pemindaian, beserta kesalahan yang sering terjadi dan biaya yang jarang dihitung sejak awal.`,
 ).join('\n\n')
 
+const publisherOf = ({ id }: Book) =>
+  id === 3 ? '' : PUBLISHERS[Math.floor(((id * 7) % 23) / 3) % PUBLISHERS.length]!
+
 /** Buku 2 berdeskripsi sangat panjang; buku 3 hampir tanpa metadata. */
 function detail(item: Book, my_shelf_ids: number[] = []): BookDetail {
   const bare = item.id === 3
@@ -135,7 +148,7 @@ function detail(item: Book, my_shelf_ids: number[] = []): BookDetail {
         ? LONG_DESCRIPTION
         : `${item.title} mengikuti orang-orang yang hidupnya berubah oleh laut, pasar, dan surat yang datang terlambat. Ditulis dengan bahasa yang tenang dan penuh detail keseharian.`,
     isbn: bare ? '' : `97860200${String(item.id).padStart(5, '0')}`,
-    publisher: bare ? '' : 'Pustaka Pesisir',
+    publisher: publisherOf(item),
     file_size_bytes: item.page_count * 31_000,
     file_sha256: String(item.id).padStart(64, '0'),
     my_annotation_counts: { bookmarks: marked, highlights: marked * 3, notes: marked },
@@ -245,11 +258,13 @@ export function catalogHandlers(isAdmin: () => boolean) {
     const counts = new Map<string, number>()
     for (const name of books.flatMap(pick)) counts.set(name, (counts.get(name) ?? 0) + 1)
     return ({ request }: { request: Request }) => {
-      const q = new URL(request.url).searchParams.get('q')?.toLowerCase() ?? ''
+      const search = new URL(request.url).searchParams
+      const q = search.get('q')?.toLowerCase() ?? ''
       const items = [...counts]
         .map(([name, book_count], id) => ({ id: id + 1, name, book_count }))
         .filter(({ name }) => name.toLowerCase().startsWith(q))
         .sort((a, b) => a.name.localeCompare(b.name, 'id'))
+      if (search.get('sort') === 'book_count') items.sort((a, b) => b.book_count - a.book_count)
       return HttpResponse.json({ items, next_cursor: null })
     }
   }
@@ -304,6 +319,10 @@ export function catalogHandlers(isAdmin: () => boolean) {
     const search = new URL(request.url).searchParams
     const terms = (search.get('q') ?? '').toLowerCase().split(/\s+/).filter(Boolean)
     const sort = search.get('sort')
+    const matches = (name: string, values: string[]) => {
+      const wanted = search.getAll(name)
+      return wanted.length === 0 || values.some((value) => wanted.includes(value))
+    }
     const items = from.filter((item) => {
       const words = [item.title, ...item.authors, ...item.tags, item.series ?? '']
         .join(' ')
@@ -311,9 +330,11 @@ export function catalogHandlers(isAdmin: () => boolean) {
         .split(/[^\p{L}\p{N}]+/u)
       return (
         terms.every((term) => words.some((word) => word.startsWith(term))) &&
-        (!search.get('tag') || item.tags.includes(search.get('tag')!)) &&
-        (!search.get('author') || item.authors.includes(search.get('author')!)) &&
-        (!search.get('series') || item.series === search.get('series'))
+        matches('language', [item.language]) &&
+        matches('tag', item.tags) &&
+        matches('author', item.authors) &&
+        matches('publisher', [publisherOf(item)]) &&
+        matches('series', [item.series ?? ''])
       )
     })
     items.sort(byCreated)
@@ -478,6 +499,14 @@ export function catalogHandlers(isAdmin: () => boolean) {
     http.get(
       '*/api/series',
       names((item) => (item.series ? [item.series] : [])),
+    ),
+    http.get(
+      '*/api/publishers',
+      names((item) => [publisherOf(item)].filter(Boolean)),
+    ),
+    http.get(
+      '*/api/languages',
+      names((item) => [item.language]),
     ),
   ]
 }

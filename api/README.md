@@ -13,7 +13,7 @@ api/
 │   ├── system.yaml              # /healthz
 │   ├── auth.yaml                # /api/auth/*
 │   ├── users.yaml               # /api/users*
-│   ├── books.yaml               # /api/books*, /api/authors, /api/tags, /api/series (catalog, file, cover, enrich)
+│   ├── books.yaml               # /api/books*, /api/authors, /api/tags, /api/series, /api/publishers, /api/languages (catalog, file, cover, enrich)
 │   ├── uploads.yaml             # /api/uploads*
 │   ├── progress.yaml            # /api/books/{bookId}/progress
 │   ├── shelves.yaml             # /api/shelves*
