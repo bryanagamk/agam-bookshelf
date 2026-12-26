@@ -83,6 +83,7 @@ function open(me = users[0]) {
   const router = createMemoryRouter(
     [
       { path: '/admin/users', element: <UsersPage /> },
+      { path: '/admin/users/:userId', element: <h1>Satu pengguna</h1> },
       { path: '/login', element: <LoginPage /> },
       { path: '/', element: <h1>Katalog</h1> },
     ],
@@ -163,6 +164,16 @@ describe('list', () => {
     expect(rows[0]!.textContent).toMatch(/Anda.*Admin.*agam@example\.com/)
     expect(rows[3]!.textContent).toContain('Sandi sementara')
     expect(rows[2]!.textContent).not.toMatch(/Admin|Pembaca|Sandi/)
+  })
+
+  it('opens the page of a user from the row, and the menu from its button', async () => {
+    const { router } = open()
+    await act('Budi', 'Ubah nama atau peran')
+    await screen.findByRole('dialog')
+    expect(router.state.location.pathname).toBe('/admin/users')
+    await userEvent.keyboard('{Escape}')
+    await click('link', 'Budi')
+    expect(router.state.location.pathname).toBe('/admin/users/2')
   })
 
   it('loads every page', async () => {

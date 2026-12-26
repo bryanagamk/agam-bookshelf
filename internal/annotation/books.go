@@ -40,10 +40,13 @@ func loadAnnotatedBooks(ctx context.Context, q db.Queryer, userID int64) ([]anno
 		GROUP BY b.id ORDER BY max(a.created_at) DESC, b.id DESC`, []any{userID})
 }
 
+// annotatedBookList is the AnnotatedBookList schema of the API.
+type annotatedBookList struct {
+	Items []annotatedBook `json:"items"`
+}
+
 func (h handlers) annotatedBooks(w http.ResponseWriter, r *http.Request) {
-	var page struct {
-		Items []annotatedBook `json:"items"`
-	}
+	var page annotatedBookList
 	err := h.view(r.Context(), func(q db.Queryer) (err error) {
 		page.Items, err = loadAnnotatedBooks(r.Context(), q, userID(r))
 		return err

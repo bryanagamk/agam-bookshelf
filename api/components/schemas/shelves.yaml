@@ -28,7 +28,9 @@ Shelf:
 ShelfList:
   type: object
   required: [items]
-  description: Bounded list (not paginated). Own shelves first (by name), then others' public shelves (by owner, name).
+  description: |
+    Bounded list (not paginated). `listShelves`: own shelves first (by name), then others' public
+    shelves (by owner, name). `listUserShelves`: all shelves of one user, by name.
   properties:
     items:
       type: array

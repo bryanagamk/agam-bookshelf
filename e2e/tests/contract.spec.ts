@@ -187,6 +187,20 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
   resetUserPassword: async ({ newUser }) => ({
     success: { path: { userId: (await newUser()).id }, body: { new_password: 'sandi-yang-baru' } },
   }),
+  listUserReading: async ({ reader }) => ({
+    success: [{ path: { userId: reader.id } }, { path: { userId: reader.id }, query: 'limit=1' }],
+  }),
+  listUserShelves: async ({ reader }) => ({ success: { path: { userId: reader.id } } }),
+  listUserShelfBooks: async ({ reader, admin, shelf }) => ({
+    success: { path: { userId: reader.id, shelfId: shelf } },
+    // The shelf exists, but not for this user.
+    errors: { 404: { path: { userId: admin.id, shelfId: shelf } } },
+  }),
+  listUserAnnotatedBooks: async ({ reader }) => ({ success: { path: { userId: reader.id } } }),
+  getUserBookAnnotations: async ({ reader, book }) => ({
+    success: { path: { userId: reader.id, bookId: book.id } },
+    errors: { 404: { path: { userId: reader.id, bookId: MISSING } } },
+  }),
 
   // ---- Invitations ----
   listInvitations: async ({ add, admin }) => {

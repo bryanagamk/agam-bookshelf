@@ -86,14 +86,15 @@ Per-item import failures are **not** HTTP errors: they appear in the `200` impor
 
 Cursor (keyset) pagination for unbounded collections: `listBooks`, `listShelfBooks`, `listAuthors`,
 `listTags`, `listSeries`, `listPublishers`, `listLanguages`, `listBookReviews`, `listUsers`,
-`searchAnnotations`.
+`listUserReading`, `listUserShelfBooks`, `searchAnnotations`.
 
 * Request: `?cursor=<opaque>&limit=<n>`; `limit` default **24**, min 1, max **100** (out of range → `422`).
 * Response: `{"items": [...], "next_cursor": "<opaque>" | null}`; `null` = last page.
 * Cursors are opaque (base64url of the sort key + id) and only valid with the same filters/sort; a bad
   cursor → `400 bad_request`. Pagination must be stable (no duplicates or gaps) — tie-break on `id`.
 * Small bounded collections return `{"items": [...]}` without `next_cursor`: `listContinueReading`
-  (`limit` ≤ 24), `listShelves`, `listAnnotatedBooks`, `listInvitations`. Per-book bundles (`getBookAnnotations`, `listPublicAnnotations`)
+  (`limit` ≤ 24), `listShelves`, `listAnnotatedBooks`, `listUserShelves`, `listUserAnnotatedBooks`,
+  `listInvitations`. Per-book bundles (`getBookAnnotations`, `getUserBookAnnotations`, `listPublicAnnotations`)
   return all items for the book in one object.
 
 ## 5. Authentication, authorization & CSRF
@@ -123,6 +124,11 @@ Cursor (keyset) pagination for unbounded collections: `listBooks`, `listShelfBoo
   * Admin moderation: admins may `DELETE` other users' **public** highlights/notes (`deleteHighlight`,
     `deleteNote`, marked `x-moderation`); this is audit-logged. Admins cannot edit them.
     The same holds for reviews (`deleteReview`).
+  * Admins **read** everything of one user, also what is private (PRD D43), only through the `GET`
+    operations below `/api/users/{userId}/`: `listUserReading`, `listUserShelves`,
+    `listUserShelfBooks`, `listUserAnnotatedBooks`, `getUserBookAnnotations`. They change nothing.
+    Progress in their answers is that of the user in the path (`UserBook`), never that of the admin.
+    All other operations treat admins as above: private shelves and annotations of others are `404`.
 * **Dev stub (AB-004):** builds with tag `dev` accept `X-Dev-User: <id>:<role>` instead of the cookie.
   Not part of the contract; absent in production builds.
 * **CSRF:** `SameSite=Lax` + `Origin` check on every mutating request (must equal `APP_BASE_URL`,

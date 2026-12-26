@@ -4,14 +4,17 @@ import { usePageTitle } from '@/lib/use-page-title'
 /** Judul halaman (h1) sekaligus judul tab browser. Satu per halaman. */
 export function PageHeader({
   title,
+  tabTitle = title,
   description,
   actions,
 }: {
   title: string
+  /** Judul tab browser, bila `title` tidak boleh tertinggal di riwayat browser. */
+  tabTitle?: string
   description?: ReactNode
   actions?: ReactNode
 }) {
-  usePageTitle(title)
+  usePageTitle(tabTitle)
   return (
     <header className="mb-6 flex flex-wrap items-end justify-between gap-x-6 gap-y-4 md:mb-8">
       <div className="min-w-0">

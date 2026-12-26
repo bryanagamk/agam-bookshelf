@@ -1,10 +1,12 @@
 // Package annotation serves the bookmarks, highlights and notes of users
-// (/api/books/{bookId}/annotations…, /api/annotations…, /api/bookmarks, /api/highlights, /api/notes).
+// (/api/books/{bookId}/annotations…, /api/annotations…, /api/bookmarks, /api/highlights, /api/notes,
+// and for admins /api/users/{userId}/annotations/books and …/books/{bookId}/annotations).
 //
 //   - model.go: the API types and the queries that load them
 //   - store.go: access rules and writes, for use inside db.Write
 //   - public.go: the public annotations of others, and their moderation
 //   - books.go: the books with annotations, and how many
+//   - user.go: all annotations of one user, for admins
 //   - search.go: the search across books
 //   - export.go, import.go: Markdown files, limits.go: how many at a time
 //   - validate.go: checks that need no database. Everything that passes them

@@ -38,7 +38,7 @@ tags:
   - name: Auth
     description: Login, logout and the current user's profile. Owner track BE-1 (AB-013, AB-014).
   - name: Users
-    description: Admin user management. Owner track BE-1 (AB-014).
+    description: Admin user management, and what each user reads (read-only). Owner track BE-1 (AB-014, AB-049).
   - name: Books
     description: Catalog, search, book detail, metadata, file & cover access, Fetch Info. Owner track BE-2 (AB-015, AB-017, AB-018).
   - name: Uploads
@@ -558,6 +558,158 @@ paths:
           $ref: '#/components/responses/ValidationFailed'
         '503':
           $ref: '#/components/responses/ServerBusy'
+  /api/users/{userId}/reading:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listUserReading
+      tags:
+        - Users
+      summary: List the books a user has opened, with their progress (admin)
+      description: |
+        Every book with progress of the user, the last read first (`progress.updated_at`). Reading
+        this list changes nothing, neither for that user nor for the admin.
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of books with the progress of the user in the path.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserBookPage'
+              examples:
+                budi:
+                  $ref: '#/components/examples/UserReadingBudi'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/users/{userId}/shelves:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listUserShelves
+      tags:
+        - Users
+      summary: List all shelves of a user, also private ones (admin)
+      description: |
+        Only the shelves of that user, by name. `is_owner` is about the admin who asks: it is `true`
+        only for admins who look at themselves.
+      x-required-role: admin
+      responses:
+        '200':
+          description: The shelves of the user in the path.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShelfList'
+              examples:
+                budi:
+                  $ref: '#/components/examples/UserShelvesBudi'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/users/{userId}/shelves/{shelfId}/books:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/ShelfId'
+    get:
+      operationId: listUserShelfBooks
+      tags:
+        - Users
+      summary: List the books on a shelf of a user, also a private one (admin)
+      description: |
+        Newest books of the library first, like `listShelfBooks`. `404` also if the shelf belongs to
+        somebody else than the user in the path.
+      x-required-role: admin
+      parameters:
+        - $ref: '#/components/parameters/Cursor'
+        - $ref: '#/components/parameters/Limit'
+      responses:
+        '200':
+          description: A page of books with the progress of the user in the path.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserBookPage'
+              examples:
+                favorit:
+                  $ref: '#/components/examples/UserShelfBooksBudi'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/users/{userId}/annotations/books:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+    get:
+      operationId: listUserAnnotatedBooks
+      tags:
+        - Users
+      summary: List the books in which a user has annotations, with counts (admin)
+      description: Like `listAnnotatedBooks`, for the user in the path. Private annotations count too.
+      x-required-role: admin
+      responses:
+        '200':
+          description: The books, the last annotated first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnnotatedBookList'
+              examples:
+                budi:
+                  $ref: '#/components/examples/AnnotatedBooksBudi'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+  /api/users/{userId}/books/{bookId}/annotations:
+    parameters:
+      - $ref: '#/components/parameters/UserId'
+      - $ref: '#/components/parameters/BookId'
+    get:
+      operationId: getUserBookAnnotations
+      tags:
+        - Users
+      summary: All bookmarks, highlights and notes of a user in a book, also private ones (admin)
+      description: Like `getBookAnnotations`, for the user in the path. `is_public` tells what others can see.
+      x-required-role: admin
+      responses:
+        '200':
+          description: The annotations of the user in the path.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BookAnnotations'
+              examples:
+                budi:
+                  $ref: '#/components/examples/BookAnnotationsBudi'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /api/invitations:
     get:
       operationId: listInvitations
@@ -3203,6 +3355,378 @@ components:
       properties:
         new_password:
           $ref: '#/components/schemas/Password'
+    BookRef:
+      type: object
+      description: Minimal book identity embedded in annotation search results and import reports.
+      required:
+        - id
+        - title
+        - cover_url
+        - page_count
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        title:
+          type: string
+        cover_url:
+          type:
+            - string
+            - 'null'
+        page_count:
+          type: integer
+          minimum: 1
+    Percentage:
+      type: number
+      minimum: 0
+      maximum: 100
+      description: Reading position as a percentage of the document (0–100, fractional allowed).
+    ReadingStatus:
+      type: string
+      enum:
+        - unread
+        - reading
+        - finished
+    ReadingProgress:
+      type: object
+      description: |
+        Progress for one book: of the current user, except in `UserBook`, where it is that of the user
+        in the path.
+
+        **Never opened** (no `reading_progress` row) is represented in exactly two ways:
+        * embedded in `Book.progress` → `null` (catalog badge: none);
+        * `getProgress` → `200` with this same object shape filled with defaults:
+          `{book_id, page: 1, percentage: 0, status: "unread", client_updated_at: null, updated_at: null}`.
+
+        `client_updated_at`/`updated_at` are `null` only in that default object.
+      required:
+        - book_id
+        - page
+        - percentage
+        - status
+        - client_updated_at
+        - updated_at
+      properties:
+        book_id:
+          $ref: '#/components/schemas/Id'
+        page:
+          type: integer
+          minimum: 1
+        percentage:
+          $ref: '#/components/schemas/Percentage'
+        status:
+          $ref: '#/components/schemas/ReadingStatus'
+        client_updated_at:
+          description: Client clock of the write that produced this state (last-write-wins key), or the server time if that clock was more than 1 minute ahead.
+          type:
+            - string
+            - 'null'
+          format: date-time
+        updated_at:
+          description: Server time of the last accepted write.
+          type:
+            - string
+            - 'null'
+          format: date-time
+    UserBook:
+      type: object
+      required:
+        - book
+        - progress
+      description: |
+        A book as one user has it. Not a `Book`, whose `progress` is that of the current user: here it
+        is the progress of **the user in the path**, never that of the admin who asks.
+      properties:
+        book:
+          $ref: '#/components/schemas/BookRef'
+        progress:
+          description: Of the user in the path; `null` when that user never opened the book.
+          anyOf:
+            - $ref: '#/components/schemas/ReadingProgress'
+            - type: 'null'
+    UserBookPage:
+      type: object
+      required:
+        - items
+        - next_cursor
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/UserBook'
+        next_cursor:
+          $ref: '#/components/schemas/NextCursor'
+    ShelfName:
+      type: string
+      minLength: 1
+      maxLength: 100
+      description: Trimmed; unique per owner (case-sensitive, as in `UNIQUE (user_id, name)`).
+    UserRef:
+      type: object
+      description: Minimal public identity of a user (used for owners of public annotations/shelves).
+      required:
+        - id
+        - display_name
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        display_name:
+          type: string
+          minLength: 1
+          maxLength: 50
+    Shelf:
+      type: object
+      required:
+        - id
+        - name
+        - is_public
+        - owner
+        - is_owner
+        - book_count
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        name:
+          $ref: '#/components/schemas/ShelfName'
+        is_public:
+          type: boolean
+        owner:
+          $ref: '#/components/schemas/UserRef'
+        is_owner:
+          type: boolean
+          description: '`true` when the current user owns the shelf (only then may it be modified).'
+        book_count:
+          type: integer
+          minimum: 0
+    ShelfList:
+      type: object
+      required:
+        - items
+      description: |
+        Bounded list (not paginated). `listShelves`: own shelves first (by name), then others' public
+        shelves (by owner, name). `listUserShelves`: all shelves of one user, by name.
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Shelf'
+    AnnotationCounts:
+      type: object
+      required:
+        - bookmarks
+        - highlights
+        - notes
+      properties:
+        bookmarks:
+          type: integer
+          minimum: 0
+        highlights:
+          type: integer
+          minimum: 0
+        notes:
+          type: integer
+          minimum: 0
+          description: Highlight notes + page notes.
+    AnnotatedBook:
+      type: object
+      required:
+        - book
+        - counts
+      properties:
+        book:
+          $ref: '#/components/schemas/BookRef'
+        counts:
+          $ref: '#/components/schemas/AnnotationCounts'
+    AnnotatedBookList:
+      type: object
+      description: Non-paginated list of the books with annotations of the current user, or in `listUserAnnotatedBooks` of the user in the path.
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnnotatedBook'
+    Page:
+      type: integer
+      minimum: 1
+      description: 1-based PDF page number; must be ≤ the book's `page_count` (else `422`).
+    BookmarkLabel:
+      type: string
+      maxLength: 200
+      description: Optional label; empty string when none.
+    Bookmark:
+      type: object
+      description: Bookmarks are always private (only the owner, and admins through `getUserBookAnnotations`).
+      required:
+        - id
+        - book_id
+        - page
+        - label
+        - created_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        book_id:
+          $ref: '#/components/schemas/Id'
+        page:
+          $ref: '#/components/schemas/Page'
+        label:
+          $ref: '#/components/schemas/BookmarkLabel'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+    HighlightColor:
+      type: string
+      enum:
+        - yellow
+        - green
+        - blue
+        - red
+    Quote:
+      type: string
+      minLength: 1
+      maxLength: 10000
+      description: Selected text as extracted from the pdf.js text layer (plain text).
+    Rect:
+      type: array
+      description: |
+        One rectangle `[x, y, w, h]` normalised to the page size (0–1, origin top-left, as rendered
+        by pdf.js at any zoom). Every number must be within 0–1 inclusive **and** the rectangle must lie
+        on the page: `x + w ≤ 1` and `y + h ≤ 1` (server check with tolerance 1e-6; violation →
+        `422 validation_failed`, `details: {fields: {rects: …}, reason_code: "invalid_rects"}`;
+        in imports → item `invalid_rects`). JSON Schema cannot express the sum constraint.
+      minItems: 4
+      maxItems: 4
+      items:
+        type: number
+        minimum: 0
+        maximum: 1
+      examples:
+        - - 0.12
+          - 0.34
+          - 0.7
+          - 0.02
+    Rects:
+      type: array
+      description: Line rectangles of one text selection (merged per line by the highlight engine).
+      minItems: 1
+      maxItems: 200
+      items:
+        $ref: '#/components/schemas/Rect'
+    NoteBody:
+      type: string
+      minLength: 1
+      maxLength: 10000
+      description: |
+        Plain text with simple Markdown (bold, italic, lists, links). Max 10 000 characters
+        (Unicode code points). Stored verbatim; clients must render it sanitised (no raw HTML).
+
+        **Link rule** (so that everything creatable can be exported and re-imported): `createNote` /
+        `updateNote` reject with `422 validation_failed`,
+        `details: {fields: {body: …}, reason_code: "unsafe_content"}` a body containing a Markdown
+        link/image `[…](dest)` whose `dest` (after trimming whitespace and an optional `<`) does not start
+        with `http:`, `https:`, `mailto:` (case-insensitive) or `#` (fragment link). Schemeless/relative
+        links (`foo`, `/x`, `//host`) and other schemes (`javascript:`, `data:`, `vbscript:` …) are rejected.
+        Raw `<` text (e.g. `List<String>`, `a < b`) is **allowed** in API notes: the exporter escapes `<`,
+        `>` and `&`, so it round-trips; the raw-HTML check applies to imported files only.
+    Note:
+      type: object
+      required:
+        - id
+        - book_id
+        - highlight_id
+        - page
+        - body
+        - is_public
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        book_id:
+          $ref: '#/components/schemas/Id'
+        highlight_id:
+          description: '`null` = page note; otherwise the highlight this note is attached to.'
+          type:
+            - integer
+            - 'null'
+          format: int64
+        page:
+          $ref: '#/components/schemas/Page'
+        body:
+          $ref: '#/components/schemas/NoteBody'
+        is_public:
+          type: boolean
+          description: |
+            **Effective** visibility. For a highlight note this always equals the highlight's
+            `is_public` (the stored column is ignored).
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    Highlight:
+      type: object
+      required:
+        - id
+        - book_id
+        - page
+        - color
+        - quote
+        - rects
+        - is_public
+        - note
+        - created_at
+        - updated_at
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        book_id:
+          $ref: '#/components/schemas/Id'
+        page:
+          $ref: '#/components/schemas/Page'
+        color:
+          $ref: '#/components/schemas/HighlightColor'
+        quote:
+          $ref: '#/components/schemas/Quote'
+        rects:
+          $ref: '#/components/schemas/Rects'
+        is_public:
+          type: boolean
+        note:
+          description: The attached note (max one), or `null`.
+          anyOf:
+            - $ref: '#/components/schemas/Note'
+            - type: 'null'
+        created_at:
+          $ref: '#/components/schemas/Timestamp'
+        updated_at:
+          $ref: '#/components/schemas/Timestamp'
+    BookAnnotations:
+      type: object
+      description: |
+        All annotations for one book in one request (AB-021): of the **current user**, except in
+        `getUserBookAnnotations`, where they are those of the user in the path.
+        Each list is sorted by `page`, then `created_at`. Highlight notes are embedded in
+        `highlights[].note`; `page_notes` only contains notes with `highlight_id = null`.
+      required:
+        - book_id
+        - bookmarks
+        - highlights
+        - page_notes
+      properties:
+        book_id:
+          $ref: '#/components/schemas/Id'
+        bookmarks:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bookmark'
+        highlights:
+          type: array
+          items:
+            $ref: '#/components/schemas/Highlight'
+        page_notes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Note'
     Invitation:
       type: object
       required:
@@ -3302,57 +3826,6 @@ components:
         - newest
         - title
         - last_read
-    Percentage:
-      type: number
-      minimum: 0
-      maximum: 100
-      description: Reading position as a percentage of the document (0–100, fractional allowed).
-    ReadingStatus:
-      type: string
-      enum:
-        - unread
-        - reading
-        - finished
-    ReadingProgress:
-      type: object
-      description: |
-        The current user's progress for one book.
-
-        **Never opened** (no `reading_progress` row) is represented in exactly two ways:
-        * embedded in `Book.progress` → `null` (catalog badge: none);
-        * `getProgress` → `200` with this same object shape filled with defaults:
-          `{book_id, page: 1, percentage: 0, status: "unread", client_updated_at: null, updated_at: null}`.
-
-        `client_updated_at`/`updated_at` are `null` only in that default object.
-      required:
-        - book_id
-        - page
-        - percentage
-        - status
-        - client_updated_at
-        - updated_at
-      properties:
-        book_id:
-          $ref: '#/components/schemas/Id'
-        page:
-          type: integer
-          minimum: 1
-        percentage:
-          $ref: '#/components/schemas/Percentage'
-        status:
-          $ref: '#/components/schemas/ReadingStatus'
-        client_updated_at:
-          description: Client clock of the write that produced this state (last-write-wins key), or the server time if that clock was more than 1 minute ahead.
-          type:
-            - string
-            - 'null'
-          format: date-time
-        updated_at:
-          description: Server time of the last accepted write.
-          type:
-            - string
-            - 'null'
-          format: date-time
     Book:
       type: object
       description: Catalog card. Returned by list endpoints and embedded in other responses.
@@ -3521,23 +3994,6 @@ components:
       type: string
       pattern: ^[0-9a-f]{64}$
       description: Lower-case hex SHA-256 of the PDF file.
-    AnnotationCounts:
-      type: object
-      required:
-        - bookmarks
-        - highlights
-        - notes
-      properties:
-        bookmarks:
-          type: integer
-          minimum: 0
-        highlights:
-          type: integer
-          minimum: 0
-        notes:
-          type: integer
-          minimum: 0
-          description: Highlight notes + page notes.
     BookDetail:
       description: Full book record for the detail page (AB-026) and edit form (AB-028).
       allOf:
@@ -4125,58 +4581,6 @@ components:
             applied:
               type: boolean
               description: '`false` when the write was ignored because a newer state exists (stale device).'
-    ShelfName:
-      type: string
-      minLength: 1
-      maxLength: 100
-      description: Trimmed; unique per owner (case-sensitive, as in `UNIQUE (user_id, name)`).
-    UserRef:
-      type: object
-      description: Minimal public identity of a user (used for owners of public annotations/shelves).
-      required:
-        - id
-        - display_name
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        display_name:
-          type: string
-          minLength: 1
-          maxLength: 50
-    Shelf:
-      type: object
-      required:
-        - id
-        - name
-        - is_public
-        - owner
-        - is_owner
-        - book_count
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        name:
-          $ref: '#/components/schemas/ShelfName'
-        is_public:
-          type: boolean
-        owner:
-          $ref: '#/components/schemas/UserRef'
-        is_owner:
-          type: boolean
-          description: '`true` when the current user owns the shelf (only then may it be modified).'
-        book_count:
-          type: integer
-          minimum: 0
-    ShelfList:
-      type: object
-      required:
-        - items
-      description: Bounded list (not paginated). Own shelves first (by name), then others' public shelves (by owner, name).
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/Shelf'
     ShelfCreate:
       type: object
       additionalProperties: false
@@ -4197,186 +4601,6 @@ components:
           $ref: '#/components/schemas/ShelfName'
         is_public:
           type: boolean
-    Page:
-      type: integer
-      minimum: 1
-      description: 1-based PDF page number; must be ≤ the book's `page_count` (else `422`).
-    BookmarkLabel:
-      type: string
-      maxLength: 200
-      description: Optional label; empty string when none.
-    Bookmark:
-      type: object
-      description: Bookmarks are always private (owner only).
-      required:
-        - id
-        - book_id
-        - page
-        - label
-        - created_at
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        book_id:
-          $ref: '#/components/schemas/Id'
-        page:
-          $ref: '#/components/schemas/Page'
-        label:
-          $ref: '#/components/schemas/BookmarkLabel'
-        created_at:
-          $ref: '#/components/schemas/Timestamp'
-    HighlightColor:
-      type: string
-      enum:
-        - yellow
-        - green
-        - blue
-        - red
-    Quote:
-      type: string
-      minLength: 1
-      maxLength: 10000
-      description: Selected text as extracted from the pdf.js text layer (plain text).
-    Rect:
-      type: array
-      description: |
-        One rectangle `[x, y, w, h]` normalised to the page size (0–1, origin top-left, as rendered
-        by pdf.js at any zoom). Every number must be within 0–1 inclusive **and** the rectangle must lie
-        on the page: `x + w ≤ 1` and `y + h ≤ 1` (server check with tolerance 1e-6; violation →
-        `422 validation_failed`, `details: {fields: {rects: …}, reason_code: "invalid_rects"}`;
-        in imports → item `invalid_rects`). JSON Schema cannot express the sum constraint.
-      minItems: 4
-      maxItems: 4
-      items:
-        type: number
-        minimum: 0
-        maximum: 1
-      examples:
-        - - 0.12
-          - 0.34
-          - 0.7
-          - 0.02
-    Rects:
-      type: array
-      description: Line rectangles of one text selection (merged per line by the highlight engine).
-      minItems: 1
-      maxItems: 200
-      items:
-        $ref: '#/components/schemas/Rect'
-    NoteBody:
-      type: string
-      minLength: 1
-      maxLength: 10000
-      description: |
-        Plain text with simple Markdown (bold, italic, lists, links). Max 10 000 characters
-        (Unicode code points). Stored verbatim; clients must render it sanitised (no raw HTML).
-
-        **Link rule** (so that everything creatable can be exported and re-imported): `createNote` /
-        `updateNote` reject with `422 validation_failed`,
-        `details: {fields: {body: …}, reason_code: "unsafe_content"}` a body containing a Markdown
-        link/image `[…](dest)` whose `dest` (after trimming whitespace and an optional `<`) does not start
-        with `http:`, `https:`, `mailto:` (case-insensitive) or `#` (fragment link). Schemeless/relative
-        links (`foo`, `/x`, `//host`) and other schemes (`javascript:`, `data:`, `vbscript:` …) are rejected.
-        Raw `<` text (e.g. `List<String>`, `a < b`) is **allowed** in API notes: the exporter escapes `<`,
-        `>` and `&`, so it round-trips; the raw-HTML check applies to imported files only.
-    Note:
-      type: object
-      required:
-        - id
-        - book_id
-        - highlight_id
-        - page
-        - body
-        - is_public
-        - created_at
-        - updated_at
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        book_id:
-          $ref: '#/components/schemas/Id'
-        highlight_id:
-          description: '`null` = page note; otherwise the highlight this note is attached to.'
-          type:
-            - integer
-            - 'null'
-          format: int64
-        page:
-          $ref: '#/components/schemas/Page'
-        body:
-          $ref: '#/components/schemas/NoteBody'
-        is_public:
-          type: boolean
-          description: |
-            **Effective** visibility. For a highlight note this always equals the highlight's
-            `is_public` (the stored column is ignored).
-        created_at:
-          $ref: '#/components/schemas/Timestamp'
-        updated_at:
-          $ref: '#/components/schemas/Timestamp'
-    Highlight:
-      type: object
-      required:
-        - id
-        - book_id
-        - page
-        - color
-        - quote
-        - rects
-        - is_public
-        - note
-        - created_at
-        - updated_at
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        book_id:
-          $ref: '#/components/schemas/Id'
-        page:
-          $ref: '#/components/schemas/Page'
-        color:
-          $ref: '#/components/schemas/HighlightColor'
-        quote:
-          $ref: '#/components/schemas/Quote'
-        rects:
-          $ref: '#/components/schemas/Rects'
-        is_public:
-          type: boolean
-        note:
-          description: The attached note (max one), or `null`.
-          anyOf:
-            - $ref: '#/components/schemas/Note'
-            - type: 'null'
-        created_at:
-          $ref: '#/components/schemas/Timestamp'
-        updated_at:
-          $ref: '#/components/schemas/Timestamp'
-    BookAnnotations:
-      type: object
-      description: |
-        All of the **current user's** annotations for one book in one request (AB-021).
-        Each list is sorted by `page`, then `created_at`. Highlight notes are embedded in
-        `highlights[].note`; `page_notes` only contains notes with `highlight_id = null`.
-      required:
-        - book_id
-        - bookmarks
-        - highlights
-        - page_notes
-      properties:
-        book_id:
-          $ref: '#/components/schemas/Id'
-        bookmarks:
-          type: array
-          items:
-            $ref: '#/components/schemas/Bookmark'
-        highlights:
-          type: array
-          items:
-            $ref: '#/components/schemas/Highlight'
-        page_notes:
-          type: array
-          items:
-            $ref: '#/components/schemas/Note'
     PublicHighlight:
       allOf:
         - $ref: '#/components/schemas/Highlight'
@@ -4430,26 +4654,6 @@ components:
 
         Result items are always of type `highlight` or `page_note` (see `AnnotationSearchItem`).
         Bookmarks are not part of the search.
-    BookRef:
-      type: object
-      description: Minimal book identity embedded in annotation search results and import reports.
-      required:
-        - id
-        - title
-        - cover_url
-        - page_count
-      properties:
-        id:
-          $ref: '#/components/schemas/Id'
-        title:
-          type: string
-        cover_url:
-          type:
-            - string
-            - 'null'
-        page_count:
-          type: integer
-          minimum: 1
     HighlightSearchItem:
       type: object
       required:
@@ -4499,26 +4703,6 @@ components:
             $ref: '#/components/schemas/AnnotationSearchItem'
         next_cursor:
           $ref: '#/components/schemas/NextCursor'
-    AnnotatedBook:
-      type: object
-      required:
-        - book
-        - counts
-      properties:
-        book:
-          $ref: '#/components/schemas/BookRef'
-        counts:
-          $ref: '#/components/schemas/AnnotationCounts'
-    AnnotatedBookList:
-      type: object
-      description: Non-paginated list of the books with annotations of the current user.
-      required:
-        - items
-      properties:
-        items:
-          type: array
-          items:
-            $ref: '#/components/schemas/AnnotatedBook'
     ImportHeader:
       type: object
       description: Front-matter of the imported file. String fields are informational plain text.
@@ -4990,6 +5174,164 @@ components:
         error:
           code: last_admin
           message: Admin terakhir tidak dapat dihapus atau diturunkan rolenya.
+    UserReadingBudi:
+      summary: What Budi reads, seen by an admin
+      value:
+        items:
+          - book:
+              id: 1
+              title: Clean Architecture
+              cover_url: /api/books/1/cover?v=20261205070000
+              page_count: 432
+            progress:
+              book_id: 1
+              page: 120
+              percentage: 27.78
+              status: reading
+              client_updated_at: '2026-12-21T20:14:05Z'
+              updated_at: '2026-12-21T20:14:06Z'
+          - book:
+              id: 4
+              title: Laskar Pelangi
+              cover_url: /api/books/4/cover?v=20261207090000
+              page_count: 529
+            progress:
+              book_id: 4
+              page: 529
+              percentage: 100
+              status: finished
+              client_updated_at: '2026-12-15T21:02:11Z'
+              updated_at: '2026-12-15T21:02:12Z'
+        next_cursor: null
+    UserShelvesBudi:
+      summary: All shelves of Budi, seen by an admin
+      value:
+        items:
+          - id: 1
+            name: Favorit
+            is_public: true
+            owner:
+              id: 2
+              display_name: Budi
+            is_owner: false
+            book_count: 2
+          - id: 2
+            name: Untuk dibaca
+            is_public: false
+            owner:
+              id: 2
+              display_name: Budi
+            is_owner: false
+            book_count: 2
+    UserShelfBooksBudi:
+      summary: The books on a shelf of Budi, seen by an admin
+      value:
+        items:
+          - book:
+              id: 4
+              title: Laskar Pelangi
+              cover_url: /api/books/4/cover?v=20261207090000
+              page_count: 529
+            progress:
+              book_id: 4
+              page: 529
+              percentage: 100
+              status: finished
+              client_updated_at: '2026-12-15T21:02:11Z'
+              updated_at: '2026-12-15T21:02:12Z'
+          - book:
+              id: 1
+              title: Clean Architecture
+              cover_url: /api/books/1/cover?v=20261205070000
+              page_count: 432
+            progress:
+              book_id: 1
+              page: 120
+              percentage: 27.78
+              status: reading
+              client_updated_at: '2026-12-21T20:14:05Z'
+              updated_at: '2026-12-21T20:14:06Z'
+        next_cursor: null
+    AnnotatedBooksBudi:
+      summary: Budi has annotations in one book
+      value:
+        items:
+          - book:
+              id: 1
+              title: Clean Architecture
+              cover_url: /api/books/1/cover?v=20261205070000
+              page_count: 432
+            counts:
+              bookmarks: 1
+              highlights: 2
+              notes: 2
+    BookAnnotationsBudi:
+      summary: Everything Budi has on Clean Architecture
+      value:
+        book_id: 1
+        bookmarks:
+          - id: 1
+            book_id: 1
+            page: 20
+            label: Mulai bab 3
+            created_at: '2026-12-20T13:00:00Z'
+          - id: 2
+            book_id: 1
+            page: 88
+            label: ''
+            created_at: '2026-12-21T19:40:00Z'
+        highlights:
+          - id: 10
+            book_id: 1
+            page: 12
+            color: yellow
+            quote: Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.
+            rects:
+              - - 0.12
+                - 0.34
+                - 0.7
+                - 0.02
+            is_public: true
+            note:
+              id: 20
+              book_id: 1
+              highlight_id: 10
+              page: 12
+              body: Bandingkan dengan bab 5.
+              is_public: true
+              created_at: '2026-12-20T13:06:00Z'
+              updated_at: '2026-12-20T13:06:00Z'
+            created_at: '2026-12-20T13:05:00Z'
+            updated_at: '2026-12-20T13:05:00Z'
+          - id: 11
+            book_id: 1
+            page: 45
+            color: green
+            quote: |-
+              Ketergantungan kode sumber harus mengarah ke dalam,
+              menuju kebijakan tingkat tinggi.
+            rects:
+              - - 0.1
+                - 0.52
+                - 0.78
+                - 0.018
+              - - 0.1
+                - 0.545
+                - 0.41
+                - 0.018
+            is_public: false
+            note: null
+            created_at: '2026-12-21T19:45:00Z'
+            updated_at: '2026-12-21T19:45:00Z'
+        page_notes:
+          - id: 21
+            book_id: 1
+            highlight_id: null
+            page: 15
+            body: Catatan halaman tanpa highlight.
+            is_public: false
+            created_at: '2026-12-20T13:10:00Z'
+            updated_at: '2026-12-20T13:10:00Z'
     BookPageNewest:
       summary: Catalog, sort=newest (all 5 books)
       value:
@@ -5425,73 +5767,6 @@ components:
           - name: id
             book_count: 4
         next_cursor: null
-    BookAnnotationsBudi:
-      summary: Everything Budi has on Clean Architecture
-      value:
-        book_id: 1
-        bookmarks:
-          - id: 1
-            book_id: 1
-            page: 20
-            label: Mulai bab 3
-            created_at: '2026-12-20T13:00:00Z'
-          - id: 2
-            book_id: 1
-            page: 88
-            label: ''
-            created_at: '2026-12-21T19:40:00Z'
-        highlights:
-          - id: 10
-            book_id: 1
-            page: 12
-            color: yellow
-            quote: Arsitektur yang baik membuat sistem mudah dipahami dan dikembangkan.
-            rects:
-              - - 0.12
-                - 0.34
-                - 0.7
-                - 0.02
-            is_public: true
-            note:
-              id: 20
-              book_id: 1
-              highlight_id: 10
-              page: 12
-              body: Bandingkan dengan bab 5.
-              is_public: true
-              created_at: '2026-12-20T13:06:00Z'
-              updated_at: '2026-12-20T13:06:00Z'
-            created_at: '2026-12-20T13:05:00Z'
-            updated_at: '2026-12-20T13:05:00Z'
-          - id: 11
-            book_id: 1
-            page: 45
-            color: green
-            quote: |-
-              Ketergantungan kode sumber harus mengarah ke dalam,
-              menuju kebijakan tingkat tinggi.
-            rects:
-              - - 0.1
-                - 0.52
-                - 0.78
-                - 0.018
-              - - 0.1
-                - 0.545
-                - 0.41
-                - 0.018
-            is_public: false
-            note: null
-            created_at: '2026-12-21T19:45:00Z'
-            updated_at: '2026-12-21T19:45:00Z'
-        page_notes:
-          - id: 21
-            book_id: 1
-            highlight_id: null
-            page: 15
-            body: Catatan halaman tanpa highlight.
-            is_public: false
-            created_at: '2026-12-20T13:10:00Z'
-            updated_at: '2026-12-20T13:10:00Z'
     PublicAnnotationsForBudi:
       summary: Other users' public annotations on Clean Architecture (seen by Budi)
       value:
@@ -5683,19 +5958,6 @@ components:
               created_at: '2026-12-20T13:05:00Z'
               updated_at: '2026-12-20T13:05:00Z'
         next_cursor: null
-    AnnotatedBooksBudi:
-      summary: Budi has annotations in one book
-      value:
-        items:
-          - book:
-              id: 1
-              title: Clean Architecture
-              cover_url: /api/books/1/cover?v=20261205070000
-              page_count: 432
-            counts:
-              bookmarks: 1
-              highlights: 2
-              notes: 2
     ImportReportValidBasicDryRun:
       summary: Siti previews testdata/annotations/valid-basic.md (dry run, nothing stored)
       value:
@@ -6435,6 +6697,22 @@ components:
       schema:
         $ref: '#/components/schemas/Id'
       example: 2
+    ShelfId:
+      name: shelfId
+      in: path
+      required: true
+      description: Shelf id (`shelves.id`).
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 1
+    BookId:
+      name: bookId
+      in: path
+      required: true
+      description: Book id (`books.id`).
+      schema:
+        $ref: '#/components/schemas/Id'
+      example: 1
     InvitationId:
       name: invitationId
       in: path
@@ -6545,14 +6823,6 @@ components:
         type: string
         maxLength: 200
       example: Tetralogi Buru
-    BookId:
-      name: bookId
-      in: path
-      required: true
-      description: Book id (`books.id`).
-      schema:
-        $ref: '#/components/schemas/Id'
-      example: 1
     NameQ:
       name: q
       in: query
@@ -6584,14 +6854,6 @@ components:
         type: string
         format: uuid
       example: 0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90
-    ShelfId:
-      name: shelfId
-      in: path
-      required: true
-      description: Shelf id (`shelves.id`).
-      schema:
-        $ref: '#/components/schemas/Id'
-      example: 1
     BookmarkId:
       name: bookmarkId
       in: path

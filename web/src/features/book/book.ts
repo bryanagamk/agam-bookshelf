@@ -2,6 +2,12 @@ import type { components } from '@/api/schema'
 
 export type Book = components['schemas']['Book']
 
+export const READING_STATUS: Record<components['schemas']['ReadingStatus'], string> = {
+  unread: 'Belum dibaca',
+  reading: 'Sedang dibaca',
+  finished: 'Selesai',
+}
+
 /** Persen untuk ditampilkan: buku yang sedang dibaca tidak pernah tertulis 0% atau 100%. */
 export function shownPercent(progress: { percentage: number; status: string }): number {
   const rounded = Math.round(progress.percentage)

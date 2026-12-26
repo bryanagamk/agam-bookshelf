@@ -81,6 +81,28 @@ describe('routes', () => {
     await waitFor(() => expect(document.title).toBe(`${heading} · Agam Bookshelf`))
   })
 
+  it.each(['/admin/users/2', '/admin/users/2/shelves/2', '/admin/users/2/annotations/1'])(
+    '%s asks for the activity of a user only as an admin',
+    async (path) => {
+      const asked: string[] = []
+      const note = ({ request }: { request: Request }) => {
+        const { pathname } = new URL(request.url)
+        if (pathname.startsWith('/api/users')) asked.push(pathname)
+      }
+      server.events.on('request:start', note)
+      onTestFinished(() => server.events.removeListener('request:start', note))
+      server.use(http.get('*/api/auth/me', () => HttpResponse.json({ ...admin, role: 'contributor' })))
+      renderApp(path)
+      expect(await screen.findByRole('heading', { level: 1, name: 'Khusus admin' })).toBeTruthy()
+      expect(asked).toEqual([])
+      cleanup()
+      server.use(http.get('*/api/auth/me', () => HttpResponse.json(admin)))
+      renderApp(path)
+      expect(await screen.findByRole('list', { name: /^(Buku|Anotasi)$/ })).toBeTruthy()
+      await waitFor(() => expect(document.title).toBe('Aktivitas pengguna · Agam Bookshelf'))
+    },
+  )
+
   it.each([
     ['/books/1/edit', 'Edit buku'],
     ['/admin/upload', 'Unggah buku'],

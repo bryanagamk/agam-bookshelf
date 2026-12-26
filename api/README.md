@@ -148,11 +148,16 @@ Every endpoint named in tickets AB-004 and AB-013…AB-023. `A` = `x-required-ro
 | AB-035 | `GET /api/annotations/books` | `listAnnotatedBooks` | books with counts, not paginated |
 | AB-023 | `GET /api/books/{bookId}/annotations/export` | `exportBookAnnotations` | `text/markdown` |
 | AB-023 | `POST /api/annotations/import?dry_run=true\|false` | `importAnnotations` | preview / save, 413, 422, 429 |
+| AB-049 | `GET /api/users/{userId}/reading` | `listUserReading` | A, opened books + progress of that user, last read first |
+| AB-049 | `GET /api/users/{userId}/shelves` | `listUserShelves` | A, also private ones |
+| AB-049 | `GET /api/users/{userId}/shelves/{shelfId}/books` | `listUserShelfBooks` | A, + progress of that user |
+| AB-049 | `GET /api/users/{userId}/annotations/books` | `listUserAnnotatedBooks` | A, books with counts, not paginated |
+| AB-049 | `GET /api/users/{userId}/books/{bookId}/annotations` | `getUserBookAnnotations` | A, bundle, also private ones |
 | AB-046 | `GET /api/books/{bookId}/reviews` | `listBookReviews` | + summary and own review |
 | AB-046 | `PUT /api/books/{bookId}/reviews/mine` | `saveMyReview` | upsert, 403 for admins |
 | AB-046 | `DELETE /api/reviews/{reviewId}` | `deleteReview` | `x-moderation`, audit log |
 
-Total: **56 operations**. Ticket paths use `{id}`; the spec uses descriptive names (`{bookId}`,
+Total: **74 operations**. Ticket paths use `{id}`; the spec uses descriptive names (`{bookId}`,
 `{shelfId}`, …) — the URLs are identical.
 
 ## Sample dataset (shared by all examples / MSW seed)

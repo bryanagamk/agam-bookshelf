@@ -33,6 +33,7 @@ func (s Sort) valid() bool {
 type Query struct {
 	UserID  int64 // whose progress is shown and sorted by
 	ShelfID int64 // only books on this shelf; the caller checks access to it
+	Opened  bool  // only books of which the user has progress
 
 	Text string // words to search for
 	// Exact names, of which a book needs one per filter. Empty ones are ignored.
@@ -57,6 +58,9 @@ func (q Query) fingerprint(order Sort, searching bool, match string) string {
 	}
 	if q.DownloadAllowed != nil {
 		parts = append(parts, strconv.FormatBool(*q.DownloadAllowed))
+	}
+	if q.Opened {
+		parts = append(parts, "opened", strconv.FormatInt(q.UserID, 10))
 	}
 	return fingerprint(parts...)
 }
@@ -129,6 +133,9 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	}
 	if q.ShelfID != 0 {
 		f.add("b.id IN (SELECT book_id FROM shelf_books WHERE shelf_id = ?)", q.ShelfID)
+	}
+	if q.Opened {
+		f.add("EXISTS (SELECT 1 FROM reading_progress o WHERE o.user_id = ? AND o.book_id = b.id)", q.UserID)
 	}
 	if match != "" && order != SortRelevance {
 		f.add("b.id IN (SELECT rowid FROM books_fts WHERE books_fts MATCH ?)", match)

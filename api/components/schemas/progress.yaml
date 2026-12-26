@@ -13,7 +13,8 @@ Percentage:
 ReadingProgress:
   type: object
   description: |
-    The current user's progress for one book.
+    Progress for one book: of the current user, except in `UserBook`, where it is that of the user
+    in the path.
 
     **Never opened** (no `reading_progress` row) is represented in exactly two ways:
     * embedded in `Book.progress` → `null` (catalog badge: none);

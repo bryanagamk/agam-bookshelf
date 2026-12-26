@@ -66,7 +66,7 @@ BookmarkLabel:
 
 Bookmark:
   type: object
-  description: Bookmarks are always private (owner only).
+  description: Bookmarks are always private (only the owner, and admins through `getUserBookAnnotations`).
   required: [id, book_id, page, label, created_at]
   properties:
     id:
@@ -233,7 +233,8 @@ HighlightUpdate:
 BookAnnotations:
   type: object
   description: |
-    All of the **current user's** annotations for one book in one request (AB-021).
+    All annotations for one book in one request (AB-021): of the **current user**, except in
+    `getUserBookAnnotations`, where they are those of the user in the path.
     Each list is sorted by `page`, then `created_at`. Highlight notes are embedded in
     `highlights[].note`; `page_notes` only contains notes with `highlight_id = null`.
   required: [book_id, bookmarks, highlights, page_notes]
@@ -360,7 +361,7 @@ AnnotatedBook:
 
 AnnotatedBookList:
   type: object
-  description: Non-paginated list of the books with annotations of the current user.
+  description: Non-paginated list of the books with annotations of the current user, or in `listUserAnnotatedBooks` of the user in the path.
   required: [items]
   properties:
     items:

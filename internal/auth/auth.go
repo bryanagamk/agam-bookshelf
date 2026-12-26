@@ -15,8 +15,10 @@ package auth
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"net/http"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 )
 
@@ -95,10 +97,16 @@ func WriteUnauthorized(w http.ResponseWriter) {
 // foreign key error, and answer with WriteUnauthorized.
 func CheckUser(ctx context.Context, tx *sql.Tx) error {
 	u, _ := CurrentUser(ctx)
-	var exists bool
-	err := tx.QueryRowContext(ctx, "SELECT EXISTS (SELECT 1 FROM users WHERE id = ?)", u.ID).Scan(&exists)
-	if err == nil && !exists {
+	err := FindUser(ctx, tx, u.ID)
+	if errors.Is(err, sql.ErrNoRows) {
 		err = ErrNoUser
 	}
 	return err
+}
+
+// FindUser returns sql.ErrNoRows if no user has this id. It is for requests about
+// another user; for the current one there is CheckUser.
+func FindUser(ctx context.Context, q db.Queryer, id int64) error {
+	var found bool
+	return q.QueryRowContext(ctx, "SELECT 1 FROM users WHERE id = ?", id).Scan(&found)
 }
