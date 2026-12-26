@@ -541,6 +541,20 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Dari Kelola → Pengguna, admin membuka halaman satu user: buku bacaan dan progresnya, raknya, dan anotasinya, termasuk yang privat (PRD D43, `contract-change`, disetujui pemilik 2026-12-26). |
 | **DoD** | • Endpoint baru hanya membaca dan hanya untuk `admin`: `contributor` dan `reader` mendapat `403` (test).<br>• Endpoint lama tidak berubah: isi privat orang lain tetap `404`, juga untuk admin (test).<br>• Membuka halaman ini tidak mengubah progres, "terakhir dibaca", atau data lain milik user itu (test).<br>• Alur lengkap hijau di browser, desktop dan mobile. |
 
+#### AB-050 · PWA: aplikasi terbuka tanpa internet
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-2 + BE-1 · **Estimasi** M · **Depends on** AB-037, AB-038 · **Status** `In Progress` |
+| **Deskripsi** | Manifest, ikon, dan service worker; aplikasi bisa dipasang dan terbuka tanpa internet dengan akun terakhir (PRD §3.G, D44). |
+| **DoD** | • Setelah sekali dibuka online, aplikasi terbuka tanpa internet, juga di alamat dalam (test browser, build produksi).<br>• Deploy baru sampai ke pengguna tanpa halaman rusak atau versi yang tertahan; ada cara mematikan service worker dari server (test).<br>• Service worker tidak menyimpan jawaban `/api` atau URL bertanda tangan; setelah keluar atau ganti akun tidak ada data akun lama (test).<br>• Halaman yang butuh internet mengatakannya dengan jelas dan pulih sendiri saat online. |
+
+#### AB-051 · Simpan buku untuk offline
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-050 · **Status** `To Do` |
+| **Deskripsi** | Tombol "Simpan untuk offline", halaman buku offline, reader yang membaca dari perangkat, serta sinkronisasi progres dan anotasi (PRD §3.G, D44). |
+| **DoD** | • Dua buku tersimpan bisa dibuka bergantian tanpa internet, dari awal aplikasi dibuka, dan semua halamannya terbaca (test browser).<br>• Progres, highlight, note, dan bookmark yang dibuat, diubah, atau dihapus offline sampai di server tepat sekali, juga setelah aplikasi ditutup (test).<br>• Simpan yang terputus, memori penuh, buku yang dihapus di server, dan sesi habis tidak merusak atau menghilangkan data tanpa pemberitahuan (test).<br>• Keluar akun menghapus buku offline, setelah memperingatkan bila ada yang belum terkirim (test).<br>• PDF besar (±100 MB) tidak membuat aplikasi kehabisan memori.<br>• Diuji pemilik di iPhone dalam mode pesawat. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -614,6 +628,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-047 | Panel filter katalog | BE-2 + FE-1 | 3 | M | 017, 025 | Done |
 | AB-048 | Filter rating di katalog | BE-2 + FE-1 | 3 | S | 046, 047 | Done |
 | AB-049 | Aktivitas pengguna untuk admin | BE-1 + FE-1 | 3 | M | 019, 020, 023, 029 | Done |
+| AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | In Progress |
+| AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | To Do |
 
 ### Beban per Track (1 agent per track)
 

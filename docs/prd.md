@@ -118,6 +118,13 @@
 * **Rak Buku Virtual (Shelves):** User membuat *custom shelves*; shelf dapat dijadikan publik (*read-only* bagi user lain).
 * **Ulasan:** Rating 1–5 dan komentar di halaman detail buku, ditulis user selain admin dan terbaca semua user yang login (D41).
 
+### G. Mode Offline (PWA, D44)
+* **Aplikasi:** bisa dipasang di layar utama dan terbuka tanpa internet.
+* **Simpan untuk offline:** tombol di detail buku untuk semua user. Buku yang disimpan bisa dibuka dan dibaca penuh tanpa internet, dan user bisa berpindah antar buku yang tersimpan.
+* **Sinkronisasi:** progres, highlight, note, dan bookmark yang dibuat saat offline tersimpan di perangkat dan dikirim saat online lagi.
+* **Buku offline:** daftar buku yang tersimpan beserta ukurannya, dan bisa dihapus dari perangkat. Data di server tidak terpengaruh.
+* **Butuh internet:** pencarian katalog, rak, unggah, edit, dan halaman admin.
+
 ### F. Konektivitas E-Reader (OPDS): dibatalkan (D37)
 > Tidak dikerjakan. Rancangannya disimpan bila suatu saat dibutuhkan.
 
@@ -432,3 +439,4 @@ Aturan:
 | D41 | Rating & komentar | Permintaan pemilik 2026-12-24: semua user selain `admin` bisa memberi rating dan komentar, dan semua user yang login bisa membacanya. Rincian: satu ulasan per user per buku, rating 1–5 wajib, komentar opsional (teks polos, maks. 2.000 karakter), bisa diubah dan dihapus pemiliknya. `admin` tidak menulis ulasan, tetapi bisa menghapusnya (moderasi, seperti anotasi publik). |
 | D42 | Filter katalog | Permintaan pemilik 2026-12-24: cari buku menurut bahasa, tag, penulis, dan penerbit. Letaknya kartu di kanan katalog, bukan sidebar: sidebar berisi navigasi semua halaman, bisa diciutkan, dan tidak ada di ponsel. Di layar yang lebih sempit isinya ada di lembar filter. Beberapa nilai dalam satu filter berarti ATAU; antarfilter DAN. Ditambah filter rating (permintaan pemilik di hari yang sama): pilih satu batas, misalnya "4 ke atas", dibandingkan dengan rata-rata ulasan; buku tanpa ulasan tidak ikut. |
 | D43 | Aktivitas pengguna | Keputusan pemilik 2026-12-26: di Kelola → Pengguna, admin melihat buku bacaan, progres, rak, dan anotasi tiap user, **termasuk yang privat** (rak, highlight, catatan, bookmark). Hanya melihat, tidak mengubah. Tulisan "Hanya Anda" di aplikasi tidak diubah, karena saat ini penggunanya hanya pemilik; tinjau lagi sebelum mengundang orang lain. `contributor` dan `reader` tidak mendapat hak ini. |
+| D44 | Mode offline (PWA) | Keputusan pemilik 2026-12-26: aplikasi dijadikan PWA. Semua user bisa memilih sendiri buku yang disimpan untuk offline; tidak ada penyimpanan otomatis. Buku tersimpan di dalam aplikasi, bukan sebagai berkas unduhan, sehingga tidak bergantung pada izin unduhan (D40). Keluar akun menghapus buku offline dari perangkat. Ini bukan proteksi salinan. |
