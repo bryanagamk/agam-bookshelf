@@ -81,6 +81,8 @@ export function UserBooks({
 function Row(props: { item: UserBook; eager: boolean; from: string }) {
   const { item, eager, from } = props
   const { book, progress } = item
+  // Ditandai belum dibaca tanpa pernah dibuka: halaman 1 dan 0% tidak berarti apa-apa.
+  const hasPosition = progress && (progress.status !== 'unread' || progress.percentage > 0)
   return (
     <li>
       <Link
@@ -100,7 +102,8 @@ function Row(props: { item: UserBook; eager: boolean; from: string }) {
           {progress ? (
             <>
               <span className="mt-0.5 block text-sm text-muted-foreground">
-                {READING_STATUS[progress.status]} · halaman {progress.page} dari {book.page_count}
+                {READING_STATUS[progress.status]}
+                {hasPosition && ` · halaman ${progress.page} dari ${book.page_count}`}
               </span>
               {/* Pada buku yang ditandai belum dibaca, waktunya bukan waktu membaca. */}
               {progress.status !== 'unread' && progress.updated_at && (
@@ -113,7 +116,7 @@ function Row(props: { item: UserBook; eager: boolean; from: string }) {
             <span className="mt-0.5 block text-sm text-muted-foreground">Belum dibuka</span>
           )}
         </span>
-        {progress && (
+        {hasPosition && (
           <span className="flex shrink-0 items-center gap-3 text-sm font-medium tabular-nums">
             <Progress
               value={shownPercent(progress)}

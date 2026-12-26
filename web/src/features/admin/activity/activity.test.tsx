@@ -192,8 +192,7 @@ describe('reading', () => {
       /Sedang dibaca · halaman 50 dari 200.*Terakhir dibaca 20 Des 2026.*25%/,
     )
     expect(finished!.textContent).toMatch(/Selesai · halaman 200 dari 200.*100%/)
-    expect(unread!.textContent).toMatch(/Belum dibaca/)
-    expect(unread!.textContent).not.toMatch(/Terakhir/)
+    expect(unread!.textContent).toMatch(/Belum dibaca$/)
     expect(document.title).toBe('Aktivitas pengguna · Agam Bookshelf')
     // Hanya bagian yang terbuka yang diminta, dan tidak ada yang ditulis.
     expect(requests.toSorted()).toEqual(['GET /api/users/2', 'GET /api/users/2/reading'])

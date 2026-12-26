@@ -73,9 +73,7 @@ function Header({ user }: { user: User }) {
         <AvatarFallback aria-hidden>{initials(user.display_name)}</AvatarFallback>
       </Avatar>
       <div className="min-w-0">
-        <h1 className="line-clamp-3 text-2xl font-bold tracking-tight wrap-anywhere">
-          {user.display_name}
-        </h1>
+        <h1 className="text-2xl font-bold tracking-tight wrap-anywhere">{user.display_name}</h1>
         <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-muted-foreground">
           <span className="min-w-0 wrap-anywhere">{user.email}</span>
           <Badge variant="secondary">{ROLE_NAMES[user.role]}</Badge>

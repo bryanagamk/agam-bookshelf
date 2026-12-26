@@ -43,8 +43,8 @@ export function LoadFailed(props: {
 export function Visibility({ isPublic }: { isPublic: boolean }) {
   const Icon = isPublic ? Globe : Lock
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap">
-      <Icon aria-hidden className="size-3.5" />
+    <span className="whitespace-nowrap">
+      <Icon aria-hidden className="mr-1 inline size-3.5 align-[-0.125em]" />
       {isPublic ? 'Publik' : 'Privat'}
     </span>
   )
