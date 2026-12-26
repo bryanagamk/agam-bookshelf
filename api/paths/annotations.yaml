@@ -6,6 +6,7 @@
 #   * Another user's PUBLIC highlight / page note: PATCH -> 403 for everyone; DELETE -> 403 for
 #     readers, allowed for admins (moderation, written to the audit log).
 #   * Bookmarks are always private.
+#   * Admins read all annotations of a user below /api/users/{userId} (users.yaml), not here.
 
 book-annotations:
   parameters:

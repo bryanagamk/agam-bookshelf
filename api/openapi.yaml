@@ -38,7 +38,7 @@ tags:
   - name: Auth
     description: Login, logout and the current user's profile. Owner track BE-1 (AB-013, AB-014).
   - name: Users
-    description: Admin user management. Owner track BE-1 (AB-014).
+    description: Admin user management, and what each user reads (read-only). Owner track BE-1 (AB-014, AB-049).
   - name: Books
     description: Catalog, search, book detail, metadata, file & cover access, Fetch Info. Owner track BE-2 (AB-015, AB-017, AB-018).
   - name: Uploads
@@ -74,6 +74,16 @@ paths:
     $ref: ./paths/users.yaml#/user
   /api/users/{userId}/reset-password:
     $ref: ./paths/users.yaml#/user-reset-password
+  /api/users/{userId}/reading:
+    $ref: ./paths/users.yaml#/user-reading
+  /api/users/{userId}/shelves:
+    $ref: ./paths/users.yaml#/user-shelves
+  /api/users/{userId}/shelves/{shelfId}/books:
+    $ref: ./paths/users.yaml#/user-shelf-books
+  /api/users/{userId}/annotations/books:
+    $ref: ./paths/users.yaml#/user-annotated-books
+  /api/users/{userId}/books/{bookId}/annotations:
+    $ref: ./paths/users.yaml#/user-book-annotations
 
   /api/invitations:
     $ref: ./paths/invitations.yaml#/invitations

@@ -227,3 +227,31 @@ InvitationAccept:
       $ref: '#/Password'
     display_name:
       $ref: '#/DisplayName'
+
+# ---- What one user reads, for admins (PRD D43) ----
+
+UserBook:
+  type: object
+  required: [book, progress]
+  description: |
+    A book as one user has it. Not a `Book`, whose `progress` is that of the current user: here it
+    is the progress of **the user in the path**, never that of the admin who asks.
+  properties:
+    book:
+      $ref: ./books.yaml#/BookRef
+    progress:
+      description: Of the user in the path; `null` when that user never opened the book.
+      anyOf:
+        - $ref: ./progress.yaml#/ReadingProgress
+        - type: "null"
+
+UserBookPage:
+  type: object
+  required: [items, next_cursor]
+  properties:
+    items:
+      type: array
+      items:
+        $ref: '#/UserBook'
+    next_cursor:
+      $ref: ./common.yaml#/NextCursor

@@ -4,7 +4,7 @@
 //
 // Other packages build on it: Books returns the book cards of the API, and
 // ServeBooks answers any request with the parameters of listBooks, optionally
-// for one shelf.
+// for one shelf. ServeUserBooks shows admins the books of another user.
 package catalog
 
 import (
@@ -24,8 +24,10 @@ import (
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 )
 
-// Register adds the catalog routes, for all logged-in users.
+// Register adds the catalog routes, for all logged-in users, and what a user has
+// read, for admins.
 func Register(r chi.Router, d *app.Deps) {
+	r.With(auth.RequireRole(auth.RoleAdmin)).Get("/users/{userId}/reading", userReading(d))
 	r = r.With(auth.RequireRole(auth.RoleReader))
 	r.Get("/books", func(w http.ResponseWriter, r *http.Request) { _ = ServeBooks(w, r, d, 0, nil) })
 	r.Get("/books/continue-reading", continueReading(d))

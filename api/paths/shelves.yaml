@@ -1,7 +1,8 @@
 # Owner: OPS (AB-020). Edit only via PRs for that track.
 #
 # Visibility: own shelves are read/write; other users' public shelves are read-only;
-# other users' private shelves are invisible (404). Mutations on a visible-but-not-owned
+# other users' private shelves are invisible (404), also to admins, who read them through
+# listUserShelves and listUserShelfBooks (users.yaml). Mutations on a visible-but-not-owned
 # shelf -> 403.
 
 shelves:

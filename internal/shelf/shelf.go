@@ -1,7 +1,9 @@
 // Package shelf serves the shelves of the users (/api/shelves).
 //
 // Users change only their own shelves. The public shelves of others can be read;
-// their private ones look as if they did not exist. Admins have no other rights.
+// their private ones look as if they did not exist. That holds for admins too,
+// except below /api/users/{userId}/shelves, where they read all shelves of one
+// user (PRD D43) and can change nothing.
 package shelf
 
 import (
@@ -33,11 +35,14 @@ type Owner struct {
 
 var errNotOwner = errors.New("the shelf belongs to another user")
 
-// visible selects the shelves that user ?1 may see.
-const visible = `SELECT s.id, s.name, s.is_public, u.id, u.display_name, s.user_id = ?1,
+// selectShelf selects shelves as user ?1 sees them, but does not check whether
+// they may.
+const selectShelf = `SELECT s.id, s.name, s.is_public, u.id, u.display_name, s.user_id = ?1,
 		(SELECT count(*) FROM shelf_books sb WHERE sb.shelf_id = s.id)
-	FROM shelves s JOIN users u ON u.id = s.user_id
-	WHERE (s.user_id = ?1 OR s.is_public)`
+	FROM shelves s JOIN users u ON u.id = s.user_id`
+
+// visible selects the shelves that user ?1 may see.
+const visible = selectShelf + " WHERE (s.user_id = ?1 OR s.is_public)"
 
 func scan(row interface{ Scan(...any) error }) (s Shelf, err error) {
 	err = row.Scan(&s.ID, &s.Name, &s.IsPublic, &s.Owner.ID, &s.Owner.DisplayName, &s.IsOwner, &s.BookCount)
@@ -47,8 +52,12 @@ func scan(row interface{ Scan(...any) error }) (s Shelf, err error) {
 // list returns the shelves of the user by name, then the public ones of others
 // by owner and name.
 func list(ctx context.Context, tx *sql.Tx, userID int64) ([]Shelf, error) {
-	rows, err := tx.QueryContext(ctx, visible+` ORDER BY s.user_id <> ?1, u.display_name COLLATE NOCASE, u.id,
+	return query(ctx, tx, visible+` ORDER BY s.user_id <> ?1, u.display_name COLLATE NOCASE, u.id,
 		s.name COLLATE NOCASE, s.id`, userID)
+}
+
+func query(ctx context.Context, tx *sql.Tx, stmt string, args ...any) ([]Shelf, error) {
+	rows, err := tx.QueryContext(ctx, stmt, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -62,6 +71,21 @@ func list(ctx context.Context, tx *sql.Tx, userID int64) ([]Shelf, error) {
 		shelves = append(shelves, s)
 	}
 	return shelves, rows.Err()
+}
+
+// listOf returns all shelves of ownerID by name, also the private ones, as seen
+// by viewerID. Only admins may get them.
+func listOf(ctx context.Context, tx *sql.Tx, viewerID, ownerID int64) ([]Shelf, error) {
+	if err := auth.FindUser(ctx, tx, ownerID); err != nil {
+		return nil, err
+	}
+	return query(ctx, tx, selectShelf+" WHERE s.user_id = ?2 ORDER BY s.name COLLATE NOCASE, s.id", viewerID, ownerID)
+}
+
+// checkOwnedBy returns sql.ErrNoRows if ownerID has no such shelf.
+func checkOwnedBy(ctx context.Context, tx *sql.Tx, ownerID, id int64) error {
+	var found bool
+	return tx.QueryRowContext(ctx, "SELECT 1 FROM shelves WHERE id = ? AND user_id = ?", id, ownerID).Scan(&found)
 }
 
 // get returns sql.ErrNoRows if the user cannot see such a shelf.

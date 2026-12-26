@@ -227,3 +227,160 @@ user-reset-password:
         $ref: ../components/responses.yaml#/ValidationFailed
       '503':
         $ref: ../components/responses.yaml#/ServerBusy
+
+# ---- What one user reads, for admins (AB-049, PRD D43) ----
+#
+# All of these only read, and they are the only way for an admin to see what is private: the
+# other operations keep answering 404 for private shelves and annotations of somebody else.
+
+user-reading:
+  parameters:
+    - $ref: ../components/parameters.yaml#/UserId
+  get:
+    operationId: listUserReading
+    tags: [Users]
+    summary: List the books a user has opened, with their progress (admin)
+    description: |
+      Every book with progress of the user, the last read first (`progress.updated_at`). Reading
+      this list changes nothing, neither for that user nor for the admin.
+    x-required-role: admin
+    parameters:
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: A page of books with the progress of the user in the path.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/UserBookPage
+            examples:
+              budi:
+                $ref: ../components/examples/users.yaml#/UserReadingBudi
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+user-shelves:
+  parameters:
+    - $ref: ../components/parameters.yaml#/UserId
+  get:
+    operationId: listUserShelves
+    tags: [Users]
+    summary: List all shelves of a user, also private ones (admin)
+    description: |
+      Only the shelves of that user, by name. `is_owner` is about the admin who asks: it is `true`
+      only for admins who look at themselves.
+    x-required-role: admin
+    responses:
+      '200':
+        description: The shelves of the user in the path.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/shelves.yaml#/ShelfList
+            examples:
+              budi:
+                $ref: ../components/examples/users.yaml#/UserShelvesBudi
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+user-shelf-books:
+  parameters:
+    - $ref: ../components/parameters.yaml#/UserId
+    - $ref: ../components/parameters.yaml#/ShelfId
+  get:
+    operationId: listUserShelfBooks
+    tags: [Users]
+    summary: List the books on a shelf of a user, also a private one (admin)
+    description: |
+      Newest books of the library first, like `listShelfBooks`. `404` also if the shelf belongs to
+      somebody else than the user in the path.
+    x-required-role: admin
+    parameters:
+      - $ref: ../components/parameters.yaml#/Cursor
+      - $ref: ../components/parameters.yaml#/Limit
+    responses:
+      '200':
+        description: A page of books with the progress of the user in the path.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/users.yaml#/UserBookPage
+            examples:
+              favorit:
+                $ref: ../components/examples/users.yaml#/UserShelfBooksBudi
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+user-annotated-books:
+  parameters:
+    - $ref: ../components/parameters.yaml#/UserId
+  get:
+    operationId: listUserAnnotatedBooks
+    tags: [Users]
+    summary: List the books in which a user has annotations, with counts (admin)
+    description: Like `listAnnotatedBooks`, for the user in the path. Private annotations count too.
+    x-required-role: admin
+    responses:
+      '200':
+        description: The books, the last annotated first.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/AnnotatedBookList
+            examples:
+              budi:
+                $ref: ../components/examples/annotations.yaml#/AnnotatedBooksBudi
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound
+
+user-book-annotations:
+  parameters:
+    - $ref: ../components/parameters.yaml#/UserId
+    - $ref: ../components/parameters.yaml#/BookId
+  get:
+    operationId: getUserBookAnnotations
+    tags: [Users]
+    summary: All bookmarks, highlights and notes of a user in a book, also private ones (admin)
+    description: Like `getBookAnnotations`, for the user in the path. `is_public` tells what others can see.
+    x-required-role: admin
+    responses:
+      '200':
+        description: The annotations of the user in the path.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/BookAnnotations
+            examples:
+              budi:
+                $ref: ../components/examples/annotations.yaml#/BookAnnotationsBudi
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '404':
+        $ref: ../components/responses.yaml#/NotFound

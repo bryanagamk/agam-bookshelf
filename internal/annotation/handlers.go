@@ -46,6 +46,10 @@ func newHandlers(d *app.Deps, now func() time.Time) handlers {
 func Register(r chi.Router, d *app.Deps) { register(r, newHandlers(d, time.Now)) }
 
 func register(r chi.Router, h handlers) {
+	admin := r.With(auth.RequireRole(auth.RoleAdmin))
+	admin.Get("/users/{userId}/annotations/books", h.annotatedBooksOfUser)
+	admin.Get("/users/{userId}/books/{bookId}/annotations", h.bookAnnotationsOfUser)
+
 	r = r.With(auth.RequireRole(auth.RoleReader))
 	r.Get("/books/{bookId}/annotations", h.bookAnnotations)
 	r.Get("/books/{bookId}/annotations/public", h.publicAnnotations)

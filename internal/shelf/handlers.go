@@ -25,6 +25,9 @@ type handlers struct{ *app.Deps }
 // Register adds the routes of this package below /api.
 func Register(r chi.Router, d *app.Deps) {
 	h := handlers{d}
+	admin := r.With(auth.RequireRole(auth.RoleAdmin))
+	admin.Get("/users/{userId}/shelves", h.listOfUser)
+	admin.Get("/users/{userId}/shelves/{shelfId}/books", h.booksOfUser)
 	r = r.With(auth.RequireRole(auth.RoleReader))
 	r.Get("/shelves", h.list)
 	r.Post("/shelves", h.create)
@@ -104,6 +107,31 @@ func (h handlers) books(w http.ResponseWriter, r *http.Request) {
 			_, err := get(ctx, tx, u.ID, id)
 			return err
 		})(tx)
+	})
+	if err != nil {
+		h.fail(w, r, err)
+	}
+}
+
+// listOfUser shows an admin all shelves of one user.
+func (h handlers) listOfUser(w http.ResponseWriter, r *http.Request) {
+	u, _ := auth.CurrentUser(r.Context())
+	var shelves []Shelf
+	err := view(r.Context(), h.DB, func(tx *sql.Tx) (err error) {
+		shelves, err = listOf(r.Context(), tx, u.ID, pathID(r, "userId"))
+		return err
+	})
+	h.respond(w, r, err, http.StatusOK, map[string]any{"items": shelves})
+}
+
+// booksOfUser shows an admin the books on any shelf of one user, with the
+// progress of that user.
+func (h handlers) booksOfUser(w http.ResponseWriter, r *http.Request) {
+	userID, id := pathID(r, "userId"), pathID(r, "shelfId")
+	// By time, not by title: the cursor in the URL holds the key of the last book.
+	q := catalog.Query{UserID: userID, ShelfID: id, Sort: catalog.SortNewest}
+	err := catalog.ServeUserBooks(w, r, h.Deps, q, func(ctx context.Context, tx *sql.Tx) error {
+		return checked(ctx, func(tx *sql.Tx) error { return checkOwnedBy(ctx, tx, userID, id) })(tx)
 	})
 	if err != nil {
 		h.fail(w, r, err)

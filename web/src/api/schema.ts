@@ -204,6 +204,149 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/users/{userId}/reading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description User id (`users.id`).
+                 * @example 2
+                 */
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the books a user has opened, with their progress (admin)
+         * @description Every book with progress of the user, the last read first (`progress.updated_at`). Reading
+         *     this list changes nothing, neither for that user nor for the admin.
+         */
+        get: operations["listUserReading"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}/shelves": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description User id (`users.id`).
+                 * @example 2
+                 */
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List all shelves of a user, also private ones (admin)
+         * @description Only the shelves of that user, by name. `is_owner` is about the admin who asks: it is `true`
+         *     only for admins who look at themselves.
+         */
+        get: operations["listUserShelves"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}/shelves/{shelfId}/books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description User id (`users.id`).
+                 * @example 2
+                 */
+                userId: components["parameters"]["UserId"];
+                /**
+                 * @description Shelf id (`shelves.id`).
+                 * @example 1
+                 */
+                shelfId: components["parameters"]["ShelfId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the books on a shelf of a user, also a private one (admin)
+         * @description Newest books of the library first, like `listShelfBooks`. `404` also if the shelf belongs to
+         *     somebody else than the user in the path.
+         */
+        get: operations["listUserShelfBooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}/annotations/books": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description User id (`users.id`).
+                 * @example 2
+                 */
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * List the books in which a user has annotations, with counts (admin)
+         * @description Like `listAnnotatedBooks`, for the user in the path. Private annotations count too.
+         */
+        get: operations["listUserAnnotatedBooks"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/users/{userId}/books/{bookId}/annotations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description User id (`users.id`).
+                 * @example 2
+                 */
+                userId: components["parameters"]["UserId"];
+                /**
+                 * @description Book id (`books.id`).
+                 * @example 1
+                 */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        /**
+         * All bookmarks, highlights and notes of a user in a book, also private ones (admin)
+         * @description Like `getBookAnnotations`, for the user in the path. `is_public` tells what others can see.
+         */
+        get: operations["getUserBookAnnotations"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/invitations": {
         parameters: {
             query?: never;
@@ -1410,6 +1553,183 @@ export interface components {
         PasswordReset: {
             new_password: components["schemas"]["Password"];
         };
+        /** @description Minimal book identity embedded in annotation search results and import reports. */
+        BookRef: {
+            id: components["schemas"]["Id"];
+            title: string;
+            cover_url: string | null;
+            page_count: number;
+        };
+        /** @description Reading position as a percentage of the document (0–100, fractional allowed). */
+        Percentage: number;
+        /** @enum {string} */
+        ReadingStatus: "unread" | "reading" | "finished";
+        /**
+         * @description Progress for one book: of the current user, except in `UserBook`, where it is that of the user
+         *     in the path.
+         *
+         *     **Never opened** (no `reading_progress` row) is represented in exactly two ways:
+         *     * embedded in `Book.progress` → `null` (catalog badge: none);
+         *     * `getProgress` → `200` with this same object shape filled with defaults:
+         *       `{book_id, page: 1, percentage: 0, status: "unread", client_updated_at: null, updated_at: null}`.
+         *
+         *     `client_updated_at`/`updated_at` are `null` only in that default object.
+         */
+        ReadingProgress: {
+            book_id: components["schemas"]["Id"];
+            page: number;
+            percentage: components["schemas"]["Percentage"];
+            status: components["schemas"]["ReadingStatus"];
+            /**
+             * Format: date-time
+             * @description Client clock of the write that produced this state (last-write-wins key), or the server time if that clock was more than 1 minute ahead.
+             */
+            client_updated_at: string | null;
+            /**
+             * Format: date-time
+             * @description Server time of the last accepted write.
+             */
+            updated_at: string | null;
+        };
+        /**
+         * @description A book as one user has it. Not a `Book`, whose `progress` is that of the current user: here it
+         *     is the progress of **the user in the path**, never that of the admin who asks.
+         */
+        UserBook: {
+            book: components["schemas"]["BookRef"];
+            /** @description Of the user in the path; `null` when that user never opened the book. */
+            progress: components["schemas"]["ReadingProgress"] | null;
+        };
+        UserBookPage: {
+            items: components["schemas"]["UserBook"][];
+            next_cursor: components["schemas"]["NextCursor"];
+        };
+        /** @description Trimmed; unique per owner (case-sensitive, as in `UNIQUE (user_id, name)`). */
+        ShelfName: string;
+        /** @description Minimal public identity of a user (used for owners of public annotations/shelves). */
+        UserRef: {
+            id: components["schemas"]["Id"];
+            display_name: string;
+        };
+        Shelf: {
+            id: components["schemas"]["Id"];
+            name: components["schemas"]["ShelfName"];
+            is_public: boolean;
+            owner: components["schemas"]["UserRef"];
+            /** @description `true` when the current user owns the shelf (only then may it be modified). */
+            is_owner: boolean;
+            book_count: number;
+        };
+        /**
+         * @description Bounded list (not paginated). `listShelves`: own shelves first (by name), then others' public
+         *     shelves (by owner, name). `listUserShelves`: all shelves of one user, by name.
+         */
+        ShelfList: {
+            items: components["schemas"]["Shelf"][];
+        };
+        AnnotationCounts: {
+            bookmarks: number;
+            highlights: number;
+            /** @description Highlight notes + page notes. */
+            notes: number;
+        };
+        AnnotatedBook: {
+            book: components["schemas"]["BookRef"];
+            counts: components["schemas"]["AnnotationCounts"];
+        };
+        /** @description Non-paginated list of the books with annotations of the current user, or in `listUserAnnotatedBooks` of the user in the path. */
+        AnnotatedBookList: {
+            items: components["schemas"]["AnnotatedBook"][];
+        };
+        /** @description 1-based PDF page number; must be ≤ the book's `page_count` (else `422`). */
+        Page: number;
+        /** @description Optional label; empty string when none. */
+        BookmarkLabel: string;
+        /** @description Bookmarks are always private (only the owner, and admins through `getUserBookAnnotations`). */
+        Bookmark: {
+            id: components["schemas"]["Id"];
+            book_id: components["schemas"]["Id"];
+            page: components["schemas"]["Page"];
+            label: components["schemas"]["BookmarkLabel"];
+            created_at: components["schemas"]["Timestamp"];
+        };
+        /** @enum {string} */
+        HighlightColor: "yellow" | "green" | "blue" | "red";
+        /** @description Selected text as extracted from the pdf.js text layer (plain text). */
+        Quote: string;
+        /**
+         * @description One rectangle `[x, y, w, h]` normalised to the page size (0–1, origin top-left, as rendered
+         *     by pdf.js at any zoom). Every number must be within 0–1 inclusive **and** the rectangle must lie
+         *     on the page: `x + w ≤ 1` and `y + h ≤ 1` (server check with tolerance 1e-6; violation →
+         *     `422 validation_failed`, `details: {fields: {rects: …}, reason_code: "invalid_rects"}`;
+         *     in imports → item `invalid_rects`). JSON Schema cannot express the sum constraint.
+         * @example [
+         *       0.12,
+         *       0.34,
+         *       0.7,
+         *       0.02
+         *     ]
+         */
+        Rect: number[];
+        /** @description Line rectangles of one text selection (merged per line by the highlight engine). */
+        Rects: components["schemas"]["Rect"][];
+        /**
+         * @description Plain text with simple Markdown (bold, italic, lists, links). Max 10 000 characters
+         *     (Unicode code points). Stored verbatim; clients must render it sanitised (no raw HTML).
+         *
+         *     **Link rule** (so that everything creatable can be exported and re-imported): `createNote` /
+         *     `updateNote` reject with `422 validation_failed`,
+         *     `details: {fields: {body: …}, reason_code: "unsafe_content"}` a body containing a Markdown
+         *     link/image `[…](dest)` whose `dest` (after trimming whitespace and an optional `<`) does not start
+         *     with `http:`, `https:`, `mailto:` (case-insensitive) or `#` (fragment link). Schemeless/relative
+         *     links (`foo`, `/x`, `//host`) and other schemes (`javascript:`, `data:`, `vbscript:` …) are rejected.
+         *     Raw `<` text (e.g. `List<String>`, `a < b`) is **allowed** in API notes: the exporter escapes `<`,
+         *     `>` and `&`, so it round-trips; the raw-HTML check applies to imported files only.
+         */
+        NoteBody: string;
+        Note: {
+            id: components["schemas"]["Id"];
+            book_id: components["schemas"]["Id"];
+            /**
+             * Format: int64
+             * @description `null` = page note; otherwise the highlight this note is attached to.
+             */
+            highlight_id: number | null;
+            page: components["schemas"]["Page"];
+            body: components["schemas"]["NoteBody"];
+            /**
+             * @description **Effective** visibility. For a highlight note this always equals the highlight's
+             *     `is_public` (the stored column is ignored).
+             */
+            is_public: boolean;
+            created_at: components["schemas"]["Timestamp"];
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        Highlight: {
+            id: components["schemas"]["Id"];
+            book_id: components["schemas"]["Id"];
+            page: components["schemas"]["Page"];
+            color: components["schemas"]["HighlightColor"];
+            quote: components["schemas"]["Quote"];
+            rects: components["schemas"]["Rects"];
+            is_public: boolean;
+            /** @description The attached note (max one), or `null`. */
+            note: components["schemas"]["Note"] | null;
+            created_at: components["schemas"]["Timestamp"];
+            updated_at: components["schemas"]["Timestamp"];
+        };
+        /**
+         * @description All annotations for one book in one request (AB-021): of the **current user**, except in
+         *     `getUserBookAnnotations`, where they are those of the user in the path.
+         *     Each list is sorted by `page`, then `created_at`. Highlight notes are embedded in
+         *     `highlights[].note`; `page_notes` only contains notes with `highlight_id = null`.
+         */
+        BookAnnotations: {
+            book_id: components["schemas"]["Id"];
+            bookmarks: components["schemas"]["Bookmark"][];
+            highlights: components["schemas"]["Highlight"][];
+            page_notes: components["schemas"]["Note"][];
+        };
         Invitation: {
             id: components["schemas"]["Id"];
             /** @description For whom it is, as a reminder for admins. May be empty; not shown to who opens the link. */
@@ -1451,36 +1771,6 @@ export interface components {
         };
         /** @enum {string} */
         BookSort: "relevance" | "newest" | "title" | "last_read";
-        /** @description Reading position as a percentage of the document (0–100, fractional allowed). */
-        Percentage: number;
-        /** @enum {string} */
-        ReadingStatus: "unread" | "reading" | "finished";
-        /**
-         * @description The current user's progress for one book.
-         *
-         *     **Never opened** (no `reading_progress` row) is represented in exactly two ways:
-         *     * embedded in `Book.progress` → `null` (catalog badge: none);
-         *     * `getProgress` → `200` with this same object shape filled with defaults:
-         *       `{book_id, page: 1, percentage: 0, status: "unread", client_updated_at: null, updated_at: null}`.
-         *
-         *     `client_updated_at`/`updated_at` are `null` only in that default object.
-         */
-        ReadingProgress: {
-            book_id: components["schemas"]["Id"];
-            page: number;
-            percentage: components["schemas"]["Percentage"];
-            status: components["schemas"]["ReadingStatus"];
-            /**
-             * Format: date-time
-             * @description Client clock of the write that produced this state (last-write-wins key), or the server time if that clock was more than 1 minute ahead.
-             */
-            client_updated_at: string | null;
-            /**
-             * Format: date-time
-             * @description Server time of the last accepted write.
-             */
-            updated_at: string | null;
-        };
         /** @description Catalog card. Returned by list endpoints and embedded in other responses. */
         Book: {
             id: components["schemas"]["Id"];
@@ -1550,12 +1840,6 @@ export interface components {
         };
         /** @description Lower-case hex SHA-256 of the PDF file. */
         Sha256: string;
-        AnnotationCounts: {
-            bookmarks: number;
-            highlights: number;
-            /** @description Highlight notes + page notes. */
-            notes: number;
-        };
         /** @description Full book record for the detail page (AB-026) and edit form (AB-028). */
         BookDetail: components["schemas"]["Book"] & {
             description: string;
@@ -1826,26 +2110,6 @@ export interface components {
             /** @description `false` when the write was ignored because a newer state exists (stale device). */
             applied: boolean;
         };
-        /** @description Trimmed; unique per owner (case-sensitive, as in `UNIQUE (user_id, name)`). */
-        ShelfName: string;
-        /** @description Minimal public identity of a user (used for owners of public annotations/shelves). */
-        UserRef: {
-            id: components["schemas"]["Id"];
-            display_name: string;
-        };
-        Shelf: {
-            id: components["schemas"]["Id"];
-            name: components["schemas"]["ShelfName"];
-            is_public: boolean;
-            owner: components["schemas"]["UserRef"];
-            /** @description `true` when the current user owns the shelf (only then may it be modified). */
-            is_owner: boolean;
-            book_count: number;
-        };
-        /** @description Bounded list (not paginated). Own shelves first (by name), then others' public shelves (by owner, name). */
-        ShelfList: {
-            items: components["schemas"]["Shelf"][];
-        };
         ShelfCreate: {
             name: components["schemas"]["ShelfName"];
             /** @default false */
@@ -1854,94 +2118,6 @@ export interface components {
         ShelfUpdate: {
             name?: components["schemas"]["ShelfName"];
             is_public?: boolean;
-        };
-        /** @description 1-based PDF page number; must be ≤ the book's `page_count` (else `422`). */
-        Page: number;
-        /** @description Optional label; empty string when none. */
-        BookmarkLabel: string;
-        /** @description Bookmarks are always private (owner only). */
-        Bookmark: {
-            id: components["schemas"]["Id"];
-            book_id: components["schemas"]["Id"];
-            page: components["schemas"]["Page"];
-            label: components["schemas"]["BookmarkLabel"];
-            created_at: components["schemas"]["Timestamp"];
-        };
-        /** @enum {string} */
-        HighlightColor: "yellow" | "green" | "blue" | "red";
-        /** @description Selected text as extracted from the pdf.js text layer (plain text). */
-        Quote: string;
-        /**
-         * @description One rectangle `[x, y, w, h]` normalised to the page size (0–1, origin top-left, as rendered
-         *     by pdf.js at any zoom). Every number must be within 0–1 inclusive **and** the rectangle must lie
-         *     on the page: `x + w ≤ 1` and `y + h ≤ 1` (server check with tolerance 1e-6; violation →
-         *     `422 validation_failed`, `details: {fields: {rects: …}, reason_code: "invalid_rects"}`;
-         *     in imports → item `invalid_rects`). JSON Schema cannot express the sum constraint.
-         * @example [
-         *       0.12,
-         *       0.34,
-         *       0.7,
-         *       0.02
-         *     ]
-         */
-        Rect: number[];
-        /** @description Line rectangles of one text selection (merged per line by the highlight engine). */
-        Rects: components["schemas"]["Rect"][];
-        /**
-         * @description Plain text with simple Markdown (bold, italic, lists, links). Max 10 000 characters
-         *     (Unicode code points). Stored verbatim; clients must render it sanitised (no raw HTML).
-         *
-         *     **Link rule** (so that everything creatable can be exported and re-imported): `createNote` /
-         *     `updateNote` reject with `422 validation_failed`,
-         *     `details: {fields: {body: …}, reason_code: "unsafe_content"}` a body containing a Markdown
-         *     link/image `[…](dest)` whose `dest` (after trimming whitespace and an optional `<`) does not start
-         *     with `http:`, `https:`, `mailto:` (case-insensitive) or `#` (fragment link). Schemeless/relative
-         *     links (`foo`, `/x`, `//host`) and other schemes (`javascript:`, `data:`, `vbscript:` …) are rejected.
-         *     Raw `<` text (e.g. `List<String>`, `a < b`) is **allowed** in API notes: the exporter escapes `<`,
-         *     `>` and `&`, so it round-trips; the raw-HTML check applies to imported files only.
-         */
-        NoteBody: string;
-        Note: {
-            id: components["schemas"]["Id"];
-            book_id: components["schemas"]["Id"];
-            /**
-             * Format: int64
-             * @description `null` = page note; otherwise the highlight this note is attached to.
-             */
-            highlight_id: number | null;
-            page: components["schemas"]["Page"];
-            body: components["schemas"]["NoteBody"];
-            /**
-             * @description **Effective** visibility. For a highlight note this always equals the highlight's
-             *     `is_public` (the stored column is ignored).
-             */
-            is_public: boolean;
-            created_at: components["schemas"]["Timestamp"];
-            updated_at: components["schemas"]["Timestamp"];
-        };
-        Highlight: {
-            id: components["schemas"]["Id"];
-            book_id: components["schemas"]["Id"];
-            page: components["schemas"]["Page"];
-            color: components["schemas"]["HighlightColor"];
-            quote: components["schemas"]["Quote"];
-            rects: components["schemas"]["Rects"];
-            is_public: boolean;
-            /** @description The attached note (max one), or `null`. */
-            note: components["schemas"]["Note"] | null;
-            created_at: components["schemas"]["Timestamp"];
-            updated_at: components["schemas"]["Timestamp"];
-        };
-        /**
-         * @description All of the **current user's** annotations for one book in one request (AB-021).
-         *     Each list is sorted by `page`, then `created_at`. Highlight notes are embedded in
-         *     `highlights[].note`; `page_notes` only contains notes with `highlight_id = null`.
-         */
-        BookAnnotations: {
-            book_id: components["schemas"]["Id"];
-            bookmarks: components["schemas"]["Bookmark"][];
-            highlights: components["schemas"]["Highlight"][];
-            page_notes: components["schemas"]["Note"][];
         };
         PublicHighlight: components["schemas"]["Highlight"] & {
             owner: components["schemas"]["UserRef"];
@@ -1970,13 +2146,6 @@ export interface components {
          * @enum {string}
          */
         AnnotationTypeFilter: "highlight" | "note" | "page_note";
-        /** @description Minimal book identity embedded in annotation search results and import reports. */
-        BookRef: {
-            id: components["schemas"]["Id"];
-            title: string;
-            cover_url: string | null;
-            page_count: number;
-        };
         HighlightSearchItem: {
             /**
              * @description discriminator enum property added by openapi-typescript
@@ -1999,14 +2168,6 @@ export interface components {
         AnnotationSearchPage: {
             items: components["schemas"]["AnnotationSearchItem"][];
             next_cursor: components["schemas"]["NextCursor"];
-        };
-        AnnotatedBook: {
-            book: components["schemas"]["BookRef"];
-            counts: components["schemas"]["AnnotationCounts"];
-        };
-        /** @description Non-paginated list of the books with annotations of the current user. */
-        AnnotatedBookList: {
-            items: components["schemas"]["AnnotatedBook"][];
         };
         /** @description Front-matter of the imported file. String fields are informational plain text. */
         ImportHeader: {
@@ -2387,6 +2548,16 @@ export interface components {
          */
         UserId: components["schemas"]["Id"];
         /**
+         * @description Shelf id (`shelves.id`).
+         * @example 1
+         */
+        ShelfId: components["schemas"]["Id"];
+        /**
+         * @description Book id (`books.id`).
+         * @example 1
+         */
+        BookId: components["schemas"]["Id"];
+        /**
          * @description Invitation id (`invitations.id`).
          * @example 5
          */
@@ -2451,11 +2622,6 @@ export interface components {
          */
         SeriesFilter: string;
         /**
-         * @description Book id (`books.id`).
-         * @example 1
-         */
-        BookId: components["schemas"]["Id"];
-        /**
          * @description Case-insensitive name prefix filter (for autocomplete).
          * @example pram
          */
@@ -2470,11 +2636,6 @@ export interface components {
          * @example 0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90
          */
         UploadId: string;
-        /**
-         * @description Shelf id (`shelves.id`).
-         * @example 1
-         */
-        ShelfId: components["schemas"]["Id"];
         /**
          * @description Bookmark id.
          * @example 1
@@ -3017,6 +3178,191 @@ export interface operations {
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
             503: components["responses"]["ServerBusy"];
+        };
+    };
+    listUserReading: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
+                 *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
+                 *     mismatched cursor yields `400 bad_request`.
+                 * @example eyJpZCI6MjQsInNvcnQiOiJuZXdlc3QifQ
+                 */
+                cursor?: components["parameters"]["Cursor"];
+                /**
+                 * @description Page size. Values outside 1–100 are rejected with `422 validation_failed`.
+                 * @example 24
+                 */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description User id (`users.id`).
+                 * @example 2
+                 */
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of books with the progress of the user in the path. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserBookPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listUserShelves: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description User id (`users.id`).
+                 * @example 2
+                 */
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The shelves of the user in the path. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ShelfList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    listUserShelfBooks: {
+        parameters: {
+            query?: {
+                /**
+                 * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
+                 *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
+                 *     mismatched cursor yields `400 bad_request`.
+                 * @example eyJpZCI6MjQsInNvcnQiOiJuZXdlc3QifQ
+                 */
+                cursor?: components["parameters"]["Cursor"];
+                /**
+                 * @description Page size. Values outside 1–100 are rejected with `422 validation_failed`.
+                 * @example 24
+                 */
+                limit?: components["parameters"]["Limit"];
+            };
+            header?: never;
+            path: {
+                /**
+                 * @description User id (`users.id`).
+                 * @example 2
+                 */
+                userId: components["parameters"]["UserId"];
+                /**
+                 * @description Shelf id (`shelves.id`).
+                 * @example 1
+                 */
+                shelfId: components["parameters"]["ShelfId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description A page of books with the progress of the user in the path. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserBookPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listUserAnnotatedBooks: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description User id (`users.id`).
+                 * @example 2
+                 */
+                userId: components["parameters"]["UserId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The books, the last annotated first. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AnnotatedBookList"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    getUserBookAnnotations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /**
+                 * @description User id (`users.id`).
+                 * @example 2
+                 */
+                userId: components["parameters"]["UserId"];
+                /**
+                 * @description Book id (`books.id`).
+                 * @example 1
+                 */
+                bookId: components["parameters"]["BookId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The annotations of the user in the path. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BookAnnotations"];
+                };
+            };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
         };
     };
     listInvitations: {
