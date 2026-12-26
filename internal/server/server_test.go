@@ -11,6 +11,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
+	"github.com/bryanagamk/agam-bookshelf/internal/config"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
 )
 
@@ -91,6 +92,43 @@ func TestSPAFallbackAndStaticFiles(t *testing.T) {
 	}
 	if rec := do(t, h, http.MethodPost, "/books/1"); rec.Code != http.StatusMethodNotAllowed {
 		t.Errorf("POST to SPA: status = %d, want 405", rec.Code)
+	}
+}
+
+func TestServiceWorkerAndManifest(t *testing.T) {
+	spa := testSPA()
+	spa["sw.js"] = &fstest.MapFile{Data: []byte("/* worker of the build */")}
+	spa["manifest.webmanifest"] = &fstest.MapFile{Data: []byte("{}")}
+	on := New(spa, nil)
+	off := New(spa, &app.Deps{Config: &config.Config{ServiceWorkerOff: true}})
+	for _, tt := range []struct {
+		name        string
+		h           http.Handler
+		target      string
+		contentType string
+		contains    string
+	}{
+		{"worker", on, "/sw.js", "text/javascript; charset=utf-8", "worker of the build"},
+		{"worker, switched off", off, "/sw.js", "text/javascript; charset=utf-8", "unregister()"},
+		{"manifest", on, "/manifest.webmanifest", "application/manifest+json", "{}"},
+		{"manifest, switched off", off, "/manifest.webmanifest", "application/manifest+json", "{}"},
+		{"other file, switched off", off, "/favicon.svg", "image/svg+xml", "<svg/>"},
+	} {
+		rec := do(t, tt.h, http.MethodGet, tt.target)
+		if rec.Code != http.StatusOK || !strings.Contains(rec.Body.String(), tt.contains) {
+			t.Errorf("%s: %d %q", tt.name, rec.Code, rec.Body.String())
+		}
+		if got := rec.Header().Get("Content-Type"); got != tt.contentType {
+			t.Errorf("%s: Content-Type = %q, want %q", tt.name, got, tt.contentType)
+		}
+		// Otherwise a browser could keep an old worker after a deploy.
+		if got := rec.Header().Get("Cache-Control"); got != "no-cache" {
+			t.Errorf("%s: Cache-Control = %q, want no-cache", tt.name, got)
+		}
+	}
+	// A build without a worker must answer 404 and never the page.
+	if rec := do(t, New(testSPA(), nil), http.MethodGet, "/sw.js"); rec.Code != http.StatusNotFound {
+		t.Errorf("missing worker: status = %d, want 404", rec.Code)
 	}
 }
 

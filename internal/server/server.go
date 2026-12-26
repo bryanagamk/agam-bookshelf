@@ -52,7 +52,7 @@ func newRouter(spa fs.FS, d *app.Deps, registerAPI func(chi.Router, *app.Deps)) 
 	registerRootRoutes(r, d)
 
 	// Everything else is the SPA (client-side routing).
-	r.Handle("/*", spaHandler(spa))
+	r.Handle("/*", spaHandler(spa, d.Config != nil && d.Config.ServiceWorkerOff))
 	return r
 }
 

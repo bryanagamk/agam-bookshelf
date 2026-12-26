@@ -7,6 +7,7 @@ import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { focusMain } from '@/lib/focus-main'
+import { CHUNK_FAILED } from './chunk-failed'
 
 export function NotFoundPage() {
   return (
@@ -22,12 +23,11 @@ export function NotFoundPage() {
   )
 }
 
-/** Pesan tiap browser saat `import()` gagal, dan pesan Vite untuk CSS-nya. */
-const CHUNK_FAILED =
-  /dynamically imported module|module script failed|JavaScript MIME type|preload CSS/i
+const isChunkFailure = (error: unknown) =>
+  error instanceof Error && CHUNK_FAILED.test(error.message)
 
 function describe(error: unknown): string {
-  if (error instanceof Error && CHUNK_FAILED.test(error.message))
+  if (isChunkFailure(error))
     return 'Koneksi internet terputus, atau aplikasi baru saja diperbarui. Muat ulang halaman ini.'
   return errorMessage(error)
 }
@@ -40,6 +40,12 @@ export function PageError() {
     // Yang tadi mendapat fokus sudah hilang bersama halamannya.
     if (document.activeElement === document.body) focusMain()
   }, [])
+  useEffect(() => {
+    if (!isChunkFailure(error)) return
+    const reload = () => window.location.reload()
+    window.addEventListener('online', reload)
+    return () => window.removeEventListener('online', reload)
+  }, [error])
   return (
     <StatusMessage
       icon={TriangleAlert}

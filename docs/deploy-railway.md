@@ -212,6 +212,7 @@ Isi nilainya **tanpa tanda kutip**. Semua contoh di bawah palsu.
 | `LITESTREAM_BUCKET` | **Wajib** | Nama bucket **backup** | `agam-bookshelf-db` |
 | `LITESTREAM_ENDPOINT` | **Wajib** | Sama dengan `R2_ENDPOINT` | `https://0123456789abcdef0123456789abcdef.r2.cloudflarestorage.com` |
 | `GOOGLE_BOOKS_API_KEY` | Opsional | Key dari [§2](#2-google-books-opsional). Kosong = hanya Open Library | `contoh-key-google` |
+| `SERVICE_WORKER` | Opsional | Hanya untuk keadaan darurat: `off` mematikan mode offline aplikasi, lihat [runbook](runbook.md#9-mematikan-service-worker). Bawaan `on` | `on` |
 | `MAX_UPLOAD_MB` | Opsional | Batas ukuran satu PDF, 1–5120. Bawaan 500 | `500` |
 | `GOMEMLIMIT` | Disarankan | Batas lunak memori, lihat [runbook §8](runbook.md#8-berhenti-exit-code-dan-memori) | `200MiB` |
 | `RAILWAY_DEPLOYMENT_DRAINING_SECONDS` | Disarankan | Dibaca oleh Railway, bukan aplikasi: waktu berhenti sebelum dimatikan paksa | `30` |

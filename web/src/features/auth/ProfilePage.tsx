@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useRef, useState, type ReactNode, type SubmitEvent } from 'react'
+import { useRef, useState, type SubmitEvent } from 'react'
 import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import { FormError } from '@/components/FormError'
@@ -10,6 +10,8 @@ import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import { lengthOf, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, serverFieldErrors } from './account-fields'
 import { useCurrentUser, type User } from './current-user'
+import { InstallSection } from './InstallSection'
+import { Section } from './ProfileSection'
 import { formatCountdown, formatUntil, useCountdown } from './use-countdown'
 import { useSetUser } from './use-set-user'
 
@@ -38,26 +40,9 @@ export function Component() {
         >
           <PasswordForm user={user} />
         </Section>
+        <InstallSection />
       </div>
     </>
-  )
-}
-
-function Section(props: { id: string; title: string; description: string; children: ReactNode }) {
-  return (
-    <section
-      id={props.id}
-      aria-labelledby={`${props.id}-judul`}
-      className="grid scroll-mt-16 gap-x-12 gap-y-5 py-8 md:scroll-mt-0 lg:grid-cols-[17rem_minmax(0,1fr)]"
-    >
-      <div>
-        <h2 id={`${props.id}-judul`} className="font-semibold">
-          {props.title}
-        </h2>
-        <p className="mt-1 text-sm text-muted-foreground">{props.description}</p>
-      </div>
-      {props.children}
-    </section>
   )
 }
 

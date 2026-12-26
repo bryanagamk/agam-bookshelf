@@ -1,8 +1,9 @@
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query'
-import { CloudAlert, SearchX, X } from 'lucide-react'
+import { SearchX, X } from 'lucide-react'
 import { useMemo, useRef, type Ref } from 'react'
 import { ApiError, errorMessage } from '@/api/errors'
 import type { components } from '@/api/schema'
+import { LoadFailed } from '@/components/LoadFailed'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
 import type { Shelf } from '@/features/shelves/queries'
@@ -178,11 +179,12 @@ function Results({
 
   if (!data && error) {
     return (
-      <Notice icon={CloudAlert} title="Buku gagal dimuat" description={errorMessage(error)}>
-        <Button className="rounded-full" loading={isFetching} onClick={() => void query.refetch()}>
-          Coba lagi
-        </Button>
-      </Notice>
+      <LoadFailed
+        title="Buku gagal dimuat"
+        error={error}
+        isFetching={isFetching}
+        onRetry={() => void query.refetch()}
+      />
     )
   }
   if (!data) {

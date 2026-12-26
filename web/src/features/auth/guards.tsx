@@ -1,6 +1,7 @@
-import { CloudAlert, ShieldAlert } from 'lucide-react'
+import { ShieldAlert } from 'lucide-react'
 import { Link, Outlet } from 'react-router'
-import { ApiError, errorMessage } from '@/api/errors'
+import { ApiError } from '@/api/errors'
+import { LoadFailed } from '@/components/LoadFailed'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
@@ -19,15 +20,13 @@ export function RequireUser({ fullScreen = false }: { fullScreen?: boolean }) {
 
   const failed = error && !(error instanceof ApiError && error.code === 'unauthorized')
   const content = failed ? (
-    <StatusMessage
-      icon={CloudAlert}
+    <LoadFailed
+      page
       title="Akun gagal dimuat"
-      description={errorMessage(error)}
-    >
-      <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
-        Coba lagi
-      </Button>
-    </StatusMessage>
+      error={error}
+      isFetching={isFetching}
+      onRetry={() => void refetch()}
+    />
   ) : (
     <SkeletonGroup className="space-y-4">
       <Skeleton className="h-8 w-48" />

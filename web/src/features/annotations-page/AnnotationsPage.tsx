@@ -1,8 +1,9 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
-import { CloudAlert, SearchX, X } from 'lucide-react'
+import { SearchX, X } from 'lucide-react'
 import { lazy, Suspense, useEffect, useMemo, useRef } from 'react'
 import { useSearchParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
+import { LoadFailed } from '@/components/LoadFailed'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
@@ -156,11 +157,12 @@ function Results({ params, onChange }: { params: AnnotationParams; onChange: Cha
 
   if (!data && error) {
     return (
-      <Notice icon={CloudAlert} title="Anotasi gagal dimuat" description={errorMessage(error)}>
-        <Button className="rounded-full" loading={isFetching} onClick={() => retry(query.refetch)}>
-          Coba lagi
-        </Button>
-      </Notice>
+      <LoadFailed
+        title="Anotasi gagal dimuat"
+        error={error}
+        isFetching={isFetching}
+        onRetry={() => retry(query.refetch)}
+      />
     )
   }
   if (!data) {

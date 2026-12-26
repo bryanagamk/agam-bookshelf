@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { openedFrom } from '@/lib/came-from-app'
 import { mockOperations } from '@/mocks/handlers.generated'
@@ -514,6 +514,26 @@ describe('export', () => {
     await within(dialog).findByText(/anotasi-peta-rempah\.md \(1 KB\) diunduh/)
     expect(names).toEqual(['anotasi-peta-rempah.md'])
     expect(within(dialog).queryByRole('alert')).toBeNull()
+  })
+
+  it('leaves saving to the share sheet in the installed app on an iPhone', async () => {
+    const share = vi.fn(() => Promise.resolve())
+    Object.defineProperty(navigator, 'standalone', { value: true, configurable: true })
+    Object.defineProperty(navigator, 'share', { value: share, configurable: true })
+    onTestFinished(() => {
+      Reflect.deleteProperty(navigator, 'standalone')
+      Reflect.deleteProperty(navigator, 'share')
+    })
+    const names = downloads()
+    openBook()
+    await click('Export')
+    await click('Unduh .md')
+    await screen.findByText(/anotasi-peta-rempah\.md \(1 KB\) siap disimpan/)
+    await click('Simpan berkas')
+    expect(share).toHaveBeenCalledWith({
+      files: [expect.objectContaining({ name: 'anotasi-peta-rempah.md' })],
+    })
+    expect(names).toEqual([])
   })
 
   it('prefers the full name of a title in another script', async () => {

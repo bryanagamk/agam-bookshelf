@@ -6,12 +6,13 @@ import {
   useQuery,
   useQueryClient,
 } from '@tanstack/react-query'
-import { BookOpen, CloudAlert, FolderX } from 'lucide-react'
+import { BookOpen, FolderX } from 'lucide-react'
 import { lazy, Suspense, useEffect } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { api, unwrap } from '@/api/client'
-import { ApiError, errorMessage } from '@/api/errors'
+import { ApiError } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
+import { LoadFailed } from '@/components/LoadFailed'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
@@ -63,11 +64,13 @@ function ShelfView({ shelfId }: { shelfId: string }) {
   if (isFetching) return <Loading />
   if (error) {
     return (
-      <StatusMessage icon={CloudAlert} title="Rak gagal dimuat" description={errorMessage(error)}>
-        <Button className="rounded-full" onClick={() => void refetch()}>
-          Coba lagi
-        </Button>
-      </StatusMessage>
+      <LoadFailed
+        page
+        title="Rak gagal dimuat"
+        error={error}
+        isFetching={isFetching}
+        onRetry={() => void refetch()}
+      />
     )
   }
   return <NotFound />

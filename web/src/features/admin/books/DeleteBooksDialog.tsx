@@ -12,7 +12,7 @@ import type { Book } from './queries'
 const NAMED = 3
 
 /** Dampaknya ditampilkan dulu, dan jumlah bukunya harus diketik: tidak ada jalan kembali. */
-export function DeleteBooksDialog({
+export default function DeleteBooksDialog({
   books,
   attempt,
   open,

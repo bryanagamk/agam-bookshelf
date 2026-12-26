@@ -1,10 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookX, CloudAlert, Highlighter } from 'lucide-react'
+import { BookX, Highlighter } from 'lucide-react'
 import { useMemo, type ReactNode } from 'react'
 import { Link, useLocation, useParams, useSearchParams } from 'react-router'
-import { ApiError, errorMessage } from '@/api/errors'
+import { ApiError } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
 import { BookCover } from '@/components/BookCover'
+import { LoadFailed } from '@/components/LoadFailed'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
@@ -41,22 +42,16 @@ function Page({ id }: { id: number }) {
   const error = (!book.data && book.error) || (!annotations.data && annotations.error)
   if (error) {
     return (
-      <StatusMessage
-        icon={CloudAlert}
+      <LoadFailed
+        page
         title="Anotasi gagal dimuat"
-        description={errorMessage(error)}
-      >
-        <Button
-          className="rounded-full"
-          loading={book.isFetching || annotations.isFetching}
-          onClick={() => {
-            if (!book.data) void book.refetch()
-            if (!annotations.data) void annotations.refetch()
-          }}
-        >
-          Coba lagi
-        </Button>
-      </StatusMessage>
+        error={error}
+        isFetching={book.isFetching || annotations.isFetching}
+        onRetry={() => {
+          if (!book.data) void book.refetch()
+          if (!annotations.data) void annotations.refetch()
+        }}
+      />
     )
   }
   return (

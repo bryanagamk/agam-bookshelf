@@ -7,6 +7,7 @@ import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { bundleBudget } from './scripts/bundle-budget.ts'
 import { precompress } from './scripts/precompress.ts'
+import { serviceWorker } from './scripts/service-worker.ts'
 import { thirdPartyNotices } from './scripts/third-party-notices.ts'
 
 // Go server address used by the dev proxy (see `make dev`).
@@ -70,6 +71,7 @@ export default defineConfig({
     mockPublic(),
     bundleBudget(),
     thirdPartyNotices(),
+    serviceWorker(),
     precompress(),
   ],
   resolve: {

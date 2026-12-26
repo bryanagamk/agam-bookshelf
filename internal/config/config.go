@@ -48,6 +48,9 @@ type Config struct {
 	// GoogleBooksAPIKey is GOOGLE_BOOKS_API_KEY. It is optional: if empty, Fetch
 	// Info does not use Google Books.
 	GoogleBooksAPIKey Secret
+	// ServiceWorkerOff is SERVICE_WORKER=off: browsers remove the service worker
+	// of the app and its files (docs/runbook.md).
+	ServiceWorkerOff bool
 }
 
 // R2 is the S3-compatible bucket for PDFs and covers.
@@ -104,6 +107,7 @@ func parse(getenv func(string) string, lenient bool) (*Config, error) {
 		AppBaseURL:    p.origin("APP_BASE_URL"),
 
 		GoogleBooksAPIKey: Secret(p.value("GOOGLE_BOOKS_API_KEY")),
+		ServiceWorkerOff:  !p.onOff("SERVICE_WORKER"),
 	}
 	// .env.example has an endpoint and bucket but no keys; in dev that means
 	// "no R2". Setting only one of the keys is still reported as an error.
@@ -160,6 +164,18 @@ func (p *parser) integer(key string, def, lo, hi int64) int64 {
 		return def
 	}
 	return n
+}
+
+// onOff is true unless the variable is "off".
+func (p *parser) onOff(key string) bool {
+	switch strings.ToLower(p.value(key)) {
+	case "", "on":
+		return true
+	case "off":
+		return false
+	}
+	p.fail(key, "must be on or off")
+	return true
 }
 
 // secret returns the value untrimmed: whitespace may be part of a secret.

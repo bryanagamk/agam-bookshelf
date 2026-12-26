@@ -3,6 +3,7 @@ import { CircleCheck, TriangleAlert } from 'lucide-react'
 import { ApiError, errorMessage } from '@/api/errors'
 import { BookCover } from '@/components/BookCover'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
+import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -15,6 +16,7 @@ import {
 } from '@/components/ui/dialog'
 import { Skeleton } from '@/components/ui/skeleton'
 import { bookQuery } from '@/features/book/queries'
+import { isIosStandalone } from '@/pwa/standalone'
 import { countsText, countTotal } from './counts'
 import { fileSize } from './format'
 import { exportAnnotations, IMPORT_MAX_BYTES, type ExportFile } from './queries'
@@ -29,6 +31,21 @@ function save({ name, content }: ExportFile) {
   link.download = name
   link.click()
   setTimeout(() => URL.revokeObjectURL(url), KEEP_MS)
+}
+
+/**
+ * Lembar bagikan iPhone, dengan pilihan "Simpan ke File". Hanya boleh dibuka langsung dari ketukan,
+ * jadi berkasnya sudah harus siap.
+ */
+async function share({ name, content }: ExportFile) {
+  // iOS tidak mengenal text/markdown.
+  const files = [new File([content], name, { type: 'text/plain' })]
+  try {
+    await navigator.share({ files })
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') return // ditutup pengguna
+    toast.error('Berkas belum tersimpan. Coba lagi, atau buka aplikasi ini di Safari.')
+  }
 }
 
 export default function ExportDialog(props: {
@@ -66,8 +83,11 @@ function ExportBook({
   const download = useMutation({
     networkMode: 'always',
     mutationFn: () => exportAnnotations(id),
-    onSuccess: save,
+    onSuccess: (exported) => {
+      if (!viaShareSheet) save(exported)
+    },
   })
+  const viaShareSheet = isIosStandalone()
   const file = download.data
   const isGone = [error, download.error].some((e) => e instanceof ApiError && e.status === 404)
   if (isGone) {
@@ -125,7 +145,8 @@ function ExportBook({
             <p className="flex gap-2.5 text-sm">
               <CircleCheck aria-hidden className="mt-0.5 size-4 shrink-0 text-primary" />
               <span className="min-w-0 wrap-anywhere">
-                {file.name} ({fileSize(file.content.size)}) diunduh.
+                {file.name} ({fileSize(file.content.size)}){' '}
+                {viaShareSheet ? 'siap disimpan.' : 'diunduh.'}
               </span>
             </p>
           )}
@@ -145,9 +166,20 @@ function ExportBook({
       </DialogBody>
       <DialogFooter>
         {file ? (
-          <Button className="rounded-full" onClick={onClose}>
-            Selesai
-          </Button>
+          <>
+            <Button
+              variant={viaShareSheet ? 'secondary' : 'default'}
+              className="rounded-full"
+              onClick={onClose}
+            >
+              Selesai
+            </Button>
+            {viaShareSheet && (
+              <Button className="rounded-full" onClick={() => void share(file)}>
+                Simpan berkas
+              </Button>
+            )}
+          </>
         ) : (
           <Button
             className="rounded-full"

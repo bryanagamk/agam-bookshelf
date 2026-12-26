@@ -2,6 +2,7 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { ChevronRight } from 'lucide-react'
 import { Link, useParams, useSearchParams } from 'react-router'
 import { BackLink } from '@/components/BackLink'
+import { LoadFailed } from '@/components/LoadFailed'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
 import { Badge } from '@/components/ui/badge'
@@ -14,7 +15,7 @@ import { fromApp } from '@/lib/came-from-app'
 import { initials } from '@/lib/initials'
 import { usePageTitle } from '@/lib/use-page-title'
 import { userAnnotationsPath, userPath, usersPath, userShelfPath } from '../paths'
-import { LoadFailed, Nothing, RowsSkeleton, TAB_TITLE, UserNotFound, Visibility } from './parts'
+import { Nothing, RowsSkeleton, TAB_TITLE, UserNotFound, Visibility } from './parts'
 import {
   idIn,
   isGone,

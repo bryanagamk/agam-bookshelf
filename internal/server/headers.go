@@ -50,6 +50,7 @@ func contentSecurityPolicy(storage string) string {
 		// WebAssembly: the JPEG 2000 and JBIG2 decoders of pdf.js.
 		"script-src 'self' 'wasm-unsafe-eval'",
 		"worker-src 'self'",
+		"manifest-src 'self'",
 		// pdf.js, sonner and the scroll lock of Radix add <style> elements.
 		"style-src 'self' 'unsafe-inline'",
 		"font-src 'self'",

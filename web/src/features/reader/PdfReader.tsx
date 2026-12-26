@@ -4,6 +4,7 @@ import { TextField } from '@/components/TextField'
 import { Button } from '@/components/ui/button'
 import { PortalContainerProvider } from '@/components/ui/portal-container'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { useOnline } from '@/lib/use-online'
 import type { PDFDocumentLoadingTask, PDFDocumentProxy } from 'pdfjs-dist/legacy/build/pdf.mjs'
 import { DocumentView, type PdfReaderHandle } from './DocumentView'
 import { clampPage, type PagePoint, type Size } from './layout'
@@ -265,12 +266,26 @@ function LoadingMessage({ percent }: { percent: number | null }) {
 }
 
 function ErrorMessage({ error, onRetry }: { error: ReaderError; onRetry: () => void }) {
-  const { title, description } = READER_ERROR_TEXT[error.code]
+  const isOnline = useOnline()
+  const isOffline = !isOnline && error.code === 'network'
+  const retry = useEffectEvent(onRetry)
+  useEffect(() => {
+    if (!isOffline) return
+    const onOnline = () => retry()
+    window.addEventListener('online', onOnline)
+    return () => window.removeEventListener('online', onOnline)
+  }, [isOffline])
+  const { title, description } = isOffline
+    ? {
+        title: 'Butuh internet',
+        description: 'Anda sedang offline. Buku ini dimuat sendiri begitu tersambung lagi.',
+      }
+    : READER_ERROR_TEXT[error.code]
   return (
     <div className="agam-message" role="alert">
       <h2>{title}</h2>
       <p>{description}</p>
-      <Button onClick={onRetry}>Coba lagi</Button>
+      {!isOffline && <Button onClick={onRetry}>Coba lagi</Button>}
     </div>
   )
 }

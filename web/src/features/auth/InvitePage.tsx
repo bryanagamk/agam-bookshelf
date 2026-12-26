@@ -74,6 +74,9 @@ function Invitation({ token }: { token: string }) {
         >
           Coba lagi
         </Button>
+        <Button asChild size="lg" variant="outline" className="mt-3 w-full rounded-full">
+          <Link to={LOGIN_PATH}>Sudah punya akun? Masuk</Link>
+        </Button>
       </AuthPage>
     )
   }

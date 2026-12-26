@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { Bookmark, ChevronRight, CloudAlert, Highlighter, NotebookPen } from 'lucide-react'
+import { Bookmark, ChevronRight, Highlighter, NotebookPen } from 'lucide-react'
 import { Link } from 'react-router'
-import { errorMessage } from '@/api/errors'
 import { BookCover } from '@/components/BookCover'
+import { LoadFailed } from '@/components/LoadFailed'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -18,11 +18,12 @@ export function AnnotatedBooks() {
   const { data: books, error, isFetching, refetch } = useQuery(annotatedBooksQuery)
   if (!books && error) {
     return (
-      <Notice icon={CloudAlert} title="Anotasi gagal dimuat" description={errorMessage(error)}>
-        <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
-          Coba lagi
-        </Button>
-      </Notice>
+      <LoadFailed
+        title="Anotasi gagal dimuat"
+        error={error}
+        isFetching={isFetching}
+        onRetry={() => void refetch()}
+      />
     )
   }
   if (!books) {
