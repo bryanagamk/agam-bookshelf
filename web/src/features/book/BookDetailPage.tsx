@@ -10,7 +10,7 @@ import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { collectionPath, uploadPath } from '@/features/admin/paths'
+import { collectionPath, isUserPath, uploadPath } from '@/features/admin/paths'
 import { BookAnnotations } from '@/features/annotations-page/BookAnnotations'
 import { bookAnnotationsPath } from '@/features/annotations-page/params'
 import { useCurrentUser } from '@/features/auth/current-user'
@@ -153,7 +153,9 @@ function Back({ id }: { id: number }) {
         ? 'Unggah buku'
         : from === collectionPath && user?.role === 'admin'
           ? 'Koleksi'
-          : undefined
+          : from && isUserPath(from) && user?.role === 'admin'
+            ? 'Aktivitas pengguna'
+            : undefined
   const isShelf = from?.startsWith('/shelves/') ?? false
   const { data, isPending } = useQuery({ ...shelvesQuery, enabled: isShelf })
   // Sebelum daftar raknya ada, belum diketahui ke mana tombol ini menuju.

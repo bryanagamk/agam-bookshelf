@@ -53,23 +53,29 @@ export function AnnotatedBooks() {
       </Notice>
     )
   }
+  return <BookList books={books} pathOf={bookAnnotationsPath} className="mt-4 md:mt-6" />
+}
+
+/** Dipakai juga untuk anotasi user lain di halaman admin; `pathOf` = tujuan barisnya. */
+export function BookList(props: {
+  books: AnnotatedBook[]
+  pathOf: (bookId: number) => string
+  className?: string
+}) {
+  const { books, pathOf, className } = props
   return (
-    <ul aria-label="Buku dengan anotasi" className="mt-4 max-w-3xl divide-y md:mt-6">
+    <ul aria-label="Buku dengan anotasi" className={cn('max-w-3xl divide-y', className)}>
       {books.map((item) => (
-        <BookRow key={item.book.id} item={item} />
+        <BookRow key={item.book.id} item={item} to={pathOf(item.book.id)} />
       ))}
     </ul>
   )
 }
 
-function BookRow({ item: { book, counts } }: { item: AnnotatedBook }) {
+function BookRow({ item: { book, counts }, to }: { item: AnnotatedBook; to: string }) {
   return (
     <li>
-      <Link
-        to={bookAnnotationsPath(book.id)}
-        state={fromApp}
-        className="group flex items-center gap-4 rounded-md py-4"
-      >
+      <Link to={to} state={fromApp} className="group flex items-center gap-4 rounded-md py-4">
         <BookCover book={{ ...book, authors: [] }} className="w-14 shrink-0 rounded-md" />
         <span className="min-w-0 flex-1">
           <span className="line-clamp-2 font-semibold break-words decoration-1 underline-offset-4 group-hover:underline">

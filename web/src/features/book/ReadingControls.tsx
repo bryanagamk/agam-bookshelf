@@ -9,19 +9,13 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { fromApp } from '@/lib/came-from-app'
-import { readerPath, shownPercent } from './book'
-import { bookQuery, useSaveProgress, type BookDetail, type ReadingStatus } from './queries'
+import { READING_STATUS, readerPath, shownPercent } from './book'
+import { bookQuery, useSaveProgress, type BookDetail } from './queries'
 
 const StatusMenu = deferMenu(async () => (await import('./StatusMenu')).StatusMenu, {
   className: 'w-48',
   align: 'start',
 })
-
-const STATUS: Record<ReadingStatus, string> = {
-  unread: 'Belum dibaca',
-  reading: 'Sedang dibaca',
-  finished: 'Selesai',
-}
 
 export function StatusControl({ book }: { book: BookDetail }) {
   const save = useSaveProgress(book.id)
@@ -31,7 +25,7 @@ export function StatusControl({ book }: { book: BookDetail }) {
   return (
     <div className="flex min-h-11 items-center gap-4 max-md:justify-center dense:min-h-9">
       <StatusMenu
-        labels={STATUS}
+        labels={READING_STATUS}
         status={status}
         onChange={(next) => {
           if (next !== status) save.mutate({ status: next })
@@ -40,10 +34,10 @@ export function StatusControl({ book }: { book: BookDetail }) {
         <Button
           variant="secondary"
           className="rounded-full pr-3"
-          aria-label={`Status baca: ${STATUS[status]}`}
+          aria-label={`Status baca: ${READING_STATUS[status]}`}
         >
           {status === 'finished' && <Check aria-hidden className="text-primary" />}
-          {STATUS[status]}
+          {READING_STATUS[status]}
           <ChevronDown aria-hidden className="text-muted-foreground" />
         </Button>
       </StatusMenu>

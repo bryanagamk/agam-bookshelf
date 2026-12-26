@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Ellipsis, Link as LinkIcon, UserPlus } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { Link } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { deferMenu } from '@/components/deferred'
 import { PageHeader } from '@/components/PageHeader'
@@ -11,10 +12,12 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser, type User } from '@/features/auth/current-user'
 import { ROLE_NAMES } from '@/features/auth/roles'
+import { fromApp } from '@/lib/came-from-app'
 import { initials } from '@/lib/initials'
 import { cn } from '@/lib/utils'
 import { formatDate } from './format-date'
 import { InvitationList } from './InvitationList'
+import { userPath } from './paths'
 import type { UserAction, UserTask } from './UserDialog'
 import { usersQuery } from './user-queries'
 
@@ -192,7 +195,7 @@ function UserRow({
     <li
       ref={row}
       className={cn(
-        'flex min-h-16 items-center gap-3 py-1.5 transition-colors duration-700',
+        'group relative flex min-h-16 items-center gap-3 py-1.5 transition-colors duration-700',
         isShown && 'bg-primary-soft duration-0',
       )}
     >
@@ -201,16 +204,20 @@ function UserRow({
       </Avatar>
       <div className="min-w-0 flex-1 text-sm">
         <p className="flex items-center gap-2">
-          <span className="truncate text-base font-semibold md:text-sm" title={user.display_name}>
-            {user.display_name}
-          </span>
+          {/* Seluruh baris membuka halaman pengguna, kecuali tombol ⋯. */}
+          <Link
+            to={userPath(user.id)}
+            state={fromApp}
+            title={user.display_name}
+            className="min-w-0 truncate text-base font-semibold outline-none group-hover:underline after:absolute after:inset-0 after:rounded-md after:content-[''] focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-ring md:text-sm"
+          >
+            <span>{user.display_name}</span>
+          </Link>
           {isMe && <span className="shrink-0 text-muted-foreground">Anda</span>}
           {user.role !== 'reader' && <Badge variant="secondary">{ROLE_NAMES[user.role]}</Badge>}
         </p>
         <p className="text-muted-foreground md:flex md:gap-2">
-          <span className="block truncate" title={user.email}>
-            {user.email}
-          </span>
+          <span className="block truncate">{user.email}</span>
           {user.password_change_suggested && (
             <span className="block shrink-0 text-xs md:text-sm md:before:mr-2 md:before:content-['·']">
               Sandi sementara
@@ -225,7 +232,7 @@ function UserRow({
         <Button
           variant="ghost"
           size="icon"
-          className="rounded-full"
+          className="relative rounded-full"
           aria-label={`Tindakan untuk ${user.display_name}`}
         >
           <Ellipsis aria-hidden />
