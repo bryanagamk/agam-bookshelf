@@ -46,7 +46,7 @@
 * **Login / Logout:** **Session cookie** opaque (`HttpOnly`, `Secure`, `SameSite=Lax`) yang disimpan di tabel `sessions` sehingga bisa di-*revoke*. Password di-hash dengan **argon2id**.
 * **Masa berlaku session:** **7 hari *sliding*** — diperpanjang otomatis setiap kali dipakai; logout otomatis setelah 7 hari tidak aktif. Ganti/reset password mencabut semua session lain.
 * **Role-Based Access:**
-  * `admin`: upload, edit metadata, hapus buku, kelola user, **hapus anotasi publik milik siapa pun**.
+  * `admin`: upload, edit metadata, hapus buku, kelola user, **hapus anotasi publik milik siapa pun**, dan **melihat aktivitas tiap user** (D43).
   * `contributor`: semua hak `reader`, ditambah upload buku serta edit dan hapus **buku yang ia upload sendiri** (D39). Ditunjuk oleh admin.
   * `reader`: lihat katalog, unduh PDF yang diizinkan admin (D40), baca di *web reader*, kelola rak, progres baca, bookmark, highlight, dan notes miliknya.
 * **Bootstrap Admin:** Akun admin pertama dibuat otomatis saat startup jika tabel `users` kosong (dari `ADMIN_EMAIL` & `ADMIN_PASSWORD`).
@@ -94,11 +94,11 @@
   * **Note halaman:** catatan berdiri sendiri pada halaman tertentu (tanpa highlight).
   * Teks polos dengan dukungan Markdown sederhana (tebal, miring, list, link), maksimal **10.000 karakter** per note.
 * **Visibilitas (Privat + Publik):**
-  * Default **privat** — hanya pemiliknya yang bisa melihat.
+  * Default **privat** — hanya pemiliknya dan admin yang bisa melihat (D43).
   * User dapat menandai highlight atau note halaman sebagai **publik**. Note yang melekat pada highlight **mengikuti visibilitas highlight-nya**.
   * Anotasi publik terlihat oleh **semua user yang login** sebagai layer terpisah di reader yang bisa di-*toggle* (**awalnya mati**, pilihan diingat), lengkap dengan nama pemilik. Anotasi publik orang lain bersifat *read-only*.
   * **Admin** dapat menghapus anotasi publik milik siapa pun (moderasi).
-  * Bookmark selalu privat.
+  * Bookmark selalu privat (pemiliknya dan admin, D43).
 * **Panel Anotasi di Reader:** Tab *Bookmark*, *Highlight & Notes*, dan *Publik*; diurutkan per halaman; klik untuk lompat ke posisi.
 * **Halaman "Anotasi":** Ringkasan buku yang punya anotasi milik user, dengan jumlah bookmark, highlight, dan catatannya. Klik buku membuka halaman detail berisi semuanya, beserta export. **Pencarian teks (FTS5)** pada kutipan dan isi note serta filter (warna, tipe) tetap lintas buku.
 * **Export Markdown:**
@@ -431,3 +431,4 @@ Aturan:
 | D40 | Izin unduhan | Keputusan pemilik 2026-12-24: mengunduh PDF mati untuk semua buku, termasuk yang sudah ada, sampai admin mengizinkannya per buku. Hanya admin yang mengaturnya dan selalu boleh mengunduh; `contributor` mengikuti aturan `reader`, juga untuk buku unggahannya sendiri. Ini bukan proteksi salinan: web reader tetap membutuhkan berkasnya. |
 | D41 | Rating & komentar | Permintaan pemilik 2026-12-24: semua user selain `admin` bisa memberi rating dan komentar, dan semua user yang login bisa membacanya. Rincian: satu ulasan per user per buku, rating 1–5 wajib, komentar opsional (teks polos, maks. 2.000 karakter), bisa diubah dan dihapus pemiliknya. `admin` tidak menulis ulasan, tetapi bisa menghapusnya (moderasi, seperti anotasi publik). |
 | D42 | Filter katalog | Permintaan pemilik 2026-12-24: cari buku menurut bahasa, tag, penulis, dan penerbit. Letaknya kartu di kanan katalog, bukan sidebar: sidebar berisi navigasi semua halaman, bisa diciutkan, dan tidak ada di ponsel. Di layar yang lebih sempit isinya ada di lembar filter. Beberapa nilai dalam satu filter berarti ATAU; antarfilter DAN. Ditambah filter rating (permintaan pemilik di hari yang sama): pilih satu batas, misalnya "4 ke atas", dibandingkan dengan rata-rata ulasan; buku tanpa ulasan tidak ikut. |
+| D43 | Aktivitas pengguna | Keputusan pemilik 2026-12-26: di Kelola → Pengguna, admin melihat buku bacaan, progres, rak, dan anotasi tiap user, **termasuk yang privat** (rak, highlight, catatan, bookmark). Hanya melihat, tidak mengubah. Berlaku juga untuk isi yang dibuat sebelum keputusan ini, jadi tulisan "Hanya Anda" di aplikasi diganti menjadi "Anda dan admin". `contributor` dan `reader` tidak mendapat hak ini. |
