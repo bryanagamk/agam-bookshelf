@@ -537,7 +537,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-049 · Aktivitas pengguna untuk admin
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 + FE-1 · **Estimasi** M · **Depends on** AB-019, AB-020, AB-023, AB-029 · **Status** `In Review` |
+| **Track** | BE-1 + FE-1 · **Estimasi** M · **Depends on** AB-019, AB-020, AB-023, AB-029 · **Status** `Done` |
 | **Deskripsi** | Dari Kelola → Pengguna, admin membuka halaman satu user: buku bacaan dan progresnya, raknya, dan anotasinya, termasuk yang privat (PRD D43, `contract-change`, disetujui pemilik 2026-12-26). |
 | **DoD** | • Endpoint baru hanya membaca dan hanya untuk `admin`: `contributor` dan `reader` mendapat `403` (test).<br>• Endpoint lama tidak berubah: isi privat orang lain tetap `404`, juga untuk admin (test).<br>• Membuka halaman ini tidak mengubah progres, "terakhir dibaca", atau data lain milik user itu (test).<br>• Alur lengkap hijau di browser, desktop dan mobile. |
 
@@ -613,7 +613,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-046 | Ulasan buku: rating & komentar | BE-1 + FE-1 | 3 | M | 015, 026, 045 | Done |
 | AB-047 | Panel filter katalog | BE-2 + FE-1 | 3 | M | 017, 025 | Done |
 | AB-048 | Filter rating di katalog | BE-2 + FE-1 | 3 | S | 046, 047 | Done |
-| AB-049 | Aktivitas pengguna untuk admin | BE-1 + FE-1 | 3 | M | 019, 020, 023, 029 | In Review |
+| AB-049 | Aktivitas pengguna untuk admin | BE-1 + FE-1 | 3 | M | 019, 020, 023, 029 | Done |
 
 ### Beban per Track (1 agent per track)
 
