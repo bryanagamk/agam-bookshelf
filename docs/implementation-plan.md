@@ -558,7 +558,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-052 · Buku offline mudah dikenali
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-051 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-051 · **Status** `Done` |
 | **Deskripsi** | Tanda bertulisan untuk buku yang tersimpan offline di semua daftar buku, dan rak otomatis "Offline" di halaman Rak (PRD §3.G, D45). |
 | **DoD** | • Di Katalog (grid dan daftar), "Lanjutkan membaca", dan rak, buku yang tersimpan dikenali dari tulisan, tanpa perlu menyentuhnya.<br>• Rak "Offline" muncul sendiri di urutan pertama halaman Rak setelah buku pertama tersimpan, dan hilang bila kosong. Isinya semua buku yang tersimpan di perangkat itu, dan bisa dibuka online maupun offline (test browser).<br>• Tanda dan jumlahnya langsung berubah setelah buku selesai disimpan atau dihapus dari perangkat, juga dari tab lain (test).<br>• Pengguna tanpa buku offline tidak melihat rak atau tanda tambahan.<br>• Bundel awal tetap di bawah 200 KB. |
 
@@ -665,7 +665,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-049 | Aktivitas pengguna untuk admin | BE-1 + FE-1 | 3 | M | 019, 020, 023, 029 | Done |
 | AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | Done |
 | AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | Done |
-| AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | In Review |
+| AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | Done |
 | AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | In Progress |
 | AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | In Review |
 | AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Progress |
