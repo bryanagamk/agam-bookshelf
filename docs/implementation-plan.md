@@ -558,9 +558,37 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-052 · Buku offline mudah dikenali
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-051 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-051 · **Status** `Done` |
 | **Deskripsi** | Tanda bertulisan untuk buku yang tersimpan offline di semua daftar buku, dan rak otomatis "Offline" di halaman Rak (PRD §3.G, D45). |
 | **DoD** | • Di Katalog (grid dan daftar), "Lanjutkan membaca", dan rak, buku yang tersimpan dikenali dari tulisan, tanpa perlu menyentuhnya.<br>• Rak "Offline" muncul sendiri di urutan pertama halaman Rak setelah buku pertama tersimpan, dan hilang bila kosong. Isinya semua buku yang tersimpan di perangkat itu, dan bisa dibuka online maupun offline (test browser).<br>• Tanda dan jumlahnya langsung berubah setelah buku selesai disimpan atau dihapus dari perangkat, juga dari tab lain (test).<br>• Pengguna tanpa buku offline tidak melihat rak atau tanda tambahan.<br>• Bundel awal tetap di bawah 200 KB. |
+
+#### AB-053 · Urutan nomor seri di katalog
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-017, AB-047 · **Status** `In Progress` |
+| **Deskripsi** | Urutan `series` di `listBooks` dan pilihan "Nomor seri" di katalog, aktif otomatis saat satu seri dibuka (D46). `contract-change`, disetujui pemilik. |
+| **DoD** | • Membuka satu seri menampilkan bukunya menurut nomor (#1, #2, #10; 1.5 di antara 1 dan 2) tanpa mengatur apa pun (test browser).<br>• Buku tanpa nomor di akhir, menurut judul; nomor yang sama diurutkan menurut judul.<br>• Paginasi cursor tidak melewatkan atau menggandakan buku (test).<br>• Pengguna tetap bisa memilih urutan lain, dan pilihannya bertahan di URL. |
+
+#### AB-054 · Penerbit, tahun, dan seri dari PDF
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-006, AB-016 · **Status** `In Review` |
+| **Deskripsi** | `internal/pdfmeta` membaca penerbit, tahun terbit, nama seri, dan nomor seri dari Info/XMP, dan upload menyimpannya (D47). |
+| **DoD** | • Buku yang diunggah terisi penerbit, tahun, nama seri, dan nomor seri bila PDF-nya memuatnya (test dari berkas sampai database).<br>• Tanggal pembuatan berkas tidak dipakai sebagai tahun terbit.<br>• Nilai rusak atau terlalu panjang tidak menggagalkan upload.<br>• Info dari Google Books, Open Library, atau Crossref tidak menghapus seri dari PDF, dan yang kosong di sana tetap terisi dari PDF. |
+
+#### AB-055 · Buku privat
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-045, AB-049, AB-051 · **Status** `In Progress` |
+| **Deskripsi** | Pilihan "Semua pembaca" atau "Hanya saya dan admin" per buku, saat upload dan di halaman edit (D48). `contract-change`: menunggu persetujuan pemilik sebelum merge. |
+| **DoD** | • Buku privat hanya terlihat oleh pengunggahnya dan admin; bagi orang lain setiap endpoint menjawab sama seperti untuk buku yang tidak ada (test untuk setiap operasi yang menerima atau mengembalikan buku).<br>• Tidak bocor lewat pencarian, saran, jumlah di filter, rak publik, anotasi publik, ulasan, sampul, berkas, import/export, atau duplikat saat upload (test).<br>• Mengubah buku menjadi privat langsung berlaku untuk orang lain, dan salinan offline mereka dihapus begitu tersambung; mengubahnya kembali mengembalikan progres dan anotasi mereka (test).<br>• Pengunggah dan admin melihat tanda "Privat" di buku itu.<br>• Buku yang sudah ada tetap terlihat semua pembaca. |
+
+#### AB-056 · Rak Offline saat penyimpanan gagal dibaca
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-052 · **Status** `In Progress` |
+| **Deskripsi** | Temuan ringan dari review AB-052: rak Offline tidak boleh menyatakan kosong, atau hilang, hanya karena penyimpanan perangkat sesekali gagal dibaca. |
+| **DoD** | • Bila IndexedDB gagal atau tidak menjawab, daftar buku offline tidak dihapus, dan pengguna melihat pesan yang benar dengan "Coba lagi" (test).<br>• Buku tersimpan yang ternyata sudah dihapus di server hilang dari rak begitu dibuka (test).<br>• "Lanjutkan membaca" tidak melebar keluar layar pada 320 px dan huruf besar (test browser). |
 
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
@@ -637,7 +665,11 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-049 | Aktivitas pengguna untuk admin | BE-1 + FE-1 | 3 | M | 019, 020, 023, 029 | Done |
 | AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | Done |
 | AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | Done |
-| AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | In Progress |
+| AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | Done |
+| AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | In Progress |
+| AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | In Review |
+| AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Progress |
+| AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
