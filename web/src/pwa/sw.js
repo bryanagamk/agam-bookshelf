@@ -25,7 +25,8 @@ const PAGE_TIMEOUT_MS = 4000
 
 /**
  * Satu unduhan yang tidak pernah selesai menahan seluruh pemasangan, juga sesudah halaman dimuat ulang.
- * Berkas terbesar (sekitar 330 KB) masih sampai dalam waktu ini dengan 3 KB per detik.
+ * Batas ini per berkas, dan `PARALLEL` berkas berbagi koneksi. Bila keempatnya sebesar yang terbesar
+ * (sekitar 330 KB), semuanya masih sampai dengan 11 KB per detik; yang sudah sampai tidak diulang.
  */
 const DOWNLOAD_TIMEOUT_MS = 120_000
 

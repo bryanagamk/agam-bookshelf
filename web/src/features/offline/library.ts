@@ -3,7 +3,7 @@ import type { components } from '@/api/schema'
 import type { BookDetail } from '@/features/book/queries'
 import type { LocalFile } from '@/features/reader/pdf/source'
 import { progressQueue } from '@/features/reader/progress/queue'
-import { transact, under } from './db'
+import { OPEN_TIMEOUT_MS, transact, under } from './db'
 import { writeSavedIds } from './saved'
 
 type Progress = components['schemas']['ReadingProgress']
@@ -94,10 +94,15 @@ async function readList(user: number): Promise<readonly OfflineBook[]> {
   for (const book of books) {
     const name = coverName(book)
     if (covers.has(name)) continue
-    const cover = await transact<Cover | undefined>(['covers'], 'readonly', (stores, done) => {
-      const request = stores.covers.get([user, book.id])
-      request.onsuccess = () => done(request.result as Cover | undefined)
-    })
+    const cover = await transact<Cover | undefined>(
+      ['covers'],
+      'readonly',
+      (stores, done) => {
+        const request = stores.covers.get([user, book.id])
+        request.onsuccess = () => done(request.result as Cover | undefined)
+      },
+      OPEN_TIMEOUT_MS,
+    )
     if (cover)
       covers.set(name, URL.createObjectURL(new Blob([cover.data], { type: cover.type })))
   }
@@ -129,10 +134,15 @@ export function useOfflineBooks(user: number | undefined): Listed | null {
 // ---- Buku ---------------------------------------------------------------------------------------
 
 export const booksOf = (user: number) =>
-  transact<OfflineBook[]>(['books'], 'readonly', (stores, done) => {
-    const request = stores.books.getAll(under(user))
-    request.onsuccess = () => done(request.result as OfflineBook[])
-  })
+  transact<OfflineBook[]>(
+    ['books'],
+    'readonly',
+    (stores, done) => {
+      const request = stores.books.getAll(under(user))
+      request.onsuccess = () => done(request.result as OfflineBook[])
+    },
+    OPEN_TIMEOUT_MS,
+  )
 
 export const findBook = (user: number, id: number) =>
   transact<OfflineBook | undefined>(['books'], 'readonly', (stores, done) => {

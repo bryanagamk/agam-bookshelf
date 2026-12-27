@@ -300,6 +300,18 @@ describe('storage that cannot be read for a while', () => {
     expect([...savedIds(ME)]).toEqual([1])
   })
 
+  it('also when it opens but never gives the books, until it does again', async () => {
+    await savedBefore()
+    const stuck = { objectStore: () => ({ getAll: () => ({}) }) } as unknown as IDBTransaction
+    const failure = vi.spyOn(IDBDatabase.prototype, 'transaction').mockReturnValue(stuck)
+    open('/shelves/offline')
+    await message()
+    expect([...savedIds(ME)]).toEqual([1])
+    failure.mockRestore()
+    await retry()
+    await screen.findByRole('link', { name: /Peta Rempah/ })
+  })
+
   it.each([
     ['the catalog', '/', 'Peta Rempah'],
     ['a book', '/books/1', 'Peta Rempah'],
