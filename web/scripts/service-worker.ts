@@ -1,8 +1,9 @@
 import { createHash } from 'node:crypto'
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { extname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
+import { EXTENSIONS } from './precompress.ts'
 
 const SOURCE = 'src/pwa/sw.js'
 /** Di luar `assets/`, yang dibutuhkan setiap halaman. */
@@ -41,13 +42,16 @@ export function writeServiceWorker(dir: string, source: string) {
     join(dir, 'sw.js'),
     `const VERSION = ${JSON.stringify(version)}\nconst FILES = ${JSON.stringify(files)}\n${source}`,
   )
-  const contents = files.map((url) => read(url.slice(1).split('?')[0]))
+  const names = files.map((url) => url.slice(1).split('?')[0])
   return {
     version,
     files,
-    bytes: contents.reduce((sum, data) => sum + data.length, 0),
-    // Kira-kira yang diunduh; brotli dari server sedikit lebih kecil.
-    gzipBytes: contents.reduce((sum, data) => sum + Math.min(data.length, gzipSync(data).length), 0),
+    bytes: names.reduce((sum, name) => sum + read(name).length, 0),
+    // Yang diunduh, kira-kira: brotli dari server sedikit lebih kecil.
+    gzipBytes: names.reduce((sum, name) => {
+      const data = read(name)
+      return sum + (EXTENSIONS.has(extname(name)) ? gzipSync(data).length : data.length)
+    }, 0),
   }
 }
 

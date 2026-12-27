@@ -427,7 +427,7 @@ menjadi ±45% lebih lama (sekali ukur) tanpa puncak memori yang lebih rendah.
 
 ## 9. Mematikan service worker
 
-Service worker membuat aplikasi bisa dibuka tanpa internet. Ia menyimpan berkas aplikasi saja (±2,5 MB terunduh, 5,3 MB di
+Service worker membuat aplikasi bisa dibuka tanpa internet. Ia menyimpan berkas aplikasi saja (±2,9 MB terunduh, 5,3 MB di
 perangkat), di cache `agam-app-<versi>`. Jawaban `/api`, PDF, dan sampul tidak pernah lewat situ.
 
 Halaman selalu diambil dari server dulu; salinan di perangkat hanya dipakai bila server tidak menjawab dalam 4 detik atau
