@@ -39,7 +39,10 @@ export function followUpdates(
       const response = await fetch('/', { cache: 'no-cache' })
       const build = response.ok ? buildIn(await response.text()) : undefined
       newer = build && build !== own ? build : undefined
-      if (newer) void (await navigator.serviceWorker?.getRegistration())?.update().catch(() => {})
+      const registration = await navigator.serviceWorker?.getRegistration()
+      // Pemasangan pertama yang gagal tidak dicoba lagi oleh browser selama halaman ini terbuka.
+      if (!registration?.active) registerServiceWorker()
+      else if (newer) void registration.update().catch(() => {})
     } catch {
       // Offline: dicoba lagi nanti.
     }
@@ -84,7 +87,15 @@ export function followUpdates(
 
 export function registerServiceWorker(): void {
   // `none`: berkas yang memutuskan versi tidak boleh datang dari cache browser.
-  navigator.serviceWorker?.register('/sw.js', { updateViaCache: 'none' }).catch(() => {
-    // Diblokir atau tidak ada di server: aplikasi berjalan seperti biasa, hanya tanpa mode offline.
-  })
+  const worker = navigator.serviceWorker
+  worker
+    ?.register('/sw.js', { updateViaCache: 'none' })
+    .then(async () => {
+      const { active } = await worker.ready
+      // Service worker yang aktif selagi halaman ini masih dimuat tidak mengambil alih halaman ini.
+      if (!worker.controller) active?.postMessage('claim')
+    })
+    .catch(() => {
+      // Diblokir atau tidak ada di server: aplikasi berjalan seperti biasa, hanya tanpa mode offline.
+    })
 }
