@@ -609,7 +609,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | Field | Isi |
 | :--- | :--- |
 | **Track** | FE-1 + BE-2 · **Estimasi** L · **Depends on** AB-058 · **Status** `In Progress` |
-| **Deskripsi** | Halaman pertama setelah masuk, supaya Katalog hanya untuk mencari dan menelusuri (D51). Perubahan kontrak API dirinci dan disetujui pemilik sebelum dibangun. |
+| **Deskripsi** | Halaman pertama setelah masuk, supaya Katalog hanya untuk mencari dan menelusuri (D51). Kontrak API disetujui pemilik (D54). Tiga PR: bundel awal, API, lalu halamannya. |
 | **Rancangan** | Disetujui pemilik 2026-12-27: branch `ab-059-home-design` (gambar di `docs/rancangan/beranda/`, kode pratinjau di `web/src/app/dev/desain/beranda/`), arah 1 "buku dulu", gambar 01, 02, 05–08, 16, 21. **Belum ada di API:** buku berikutnya per seri dan jumlah selesai; tiga sampul pertama dan jumlah selesai per seri. **Bundel:** menu baru saja menaikkan bundel awal ke 200,6 KB (batas 200 KB), jadi langkah pertama adalah mengurangi kerangka atau `UserMenu` ±0,6 KB; panel dimuat saat dibuka. |
 | **DoD** | • Beranda menjadi halaman pertama, dan "Lanjutkan membaca" pindah ke sana.<br>• Tautan katalog lama, termasuk yang memuat pencarian dan filter, tetap membuka hasil yang sama (test).<br>• Saat offline, Beranda menampilkan buku yang tersimpan di perangkat.<br>• Setiap bagian bisa ditindaklanjuti; bagian tanpa isi tidak ditampilkan.<br>• Hasilnya sesuai rancangan yang disetujui, dan tampilan akhirnya disetujui pemilik sebelum merge. |
 
@@ -617,7 +617,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | Field | Isi |
 | :--- | :--- |
 | **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-059 · **Status** `To Do` |
-| **Deskripsi** | Runtutan hari membaca, target harian, dan lencana di Beranda, supaya pengguna terdorong terus membaca (D52). Database baru menyimpan posisi terakhir per buku, jadi catatan membaca per hari harus dibuat dulu. Perubahan kontrak API dirinci dan disetujui pemilik sebelum dibangun. |
+| **Deskripsi** | Runtutan hari membaca, target harian, dan lencana di Beranda, supaya pengguna terdorong terus membaca (D52). Database baru menyimpan posisi terakhir per buku, jadi catatan membaca per hari harus dibuat dulu. Aturan dan kontrak API disetujui pemilik (D55), rinciannya di [rancangan-pencapaian.md](rancangan-pencapaian.md) beserta pembagian PR-nya. |
 | **Rancangan** | Disetujui pemilik 2026-12-27: branch `ab-059-home-design` (gambar di `docs/rancangan/beranda/`, kode pratinjau di `web/src/app/dev/desain/beranda/`), gambar 09–15 dan 22. Sesuai gambar: satu halaman sehari cukup untuk runtutan, target harian terpisah, target awal 20 halaman (pilihan 5/10/20/30/50). **Belum ada di API:** halaman per hari menurut zona waktu, target tersimpan, runtutan kini dan terpanjang, hari libur terpakai, daftar lencana dan sisanya, penanda sudah dirayakan, tanggal mulai dan selesai buku. Catatan offline harus terkirim tanpa terhitung dua kali. |
 | **DoD** | • Hari membaca dihitung menurut zona waktu pengguna, termasuk yang dibaca offline, tanpa terhitung dua kali (test).<br>• Melompat halaman atau membuka buku tanpa membaca tidak menambah pencapaian (test).<br>• Pencapaian tidak hilang atau berkurang bila buku dihapus atau menjadi privat.<br>• Hasilnya sesuai rancangan yang disetujui, dan tampilan akhirnya disetujui pemilik sebelum merge. |
 
