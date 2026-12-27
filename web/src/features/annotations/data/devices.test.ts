@@ -261,6 +261,61 @@ describe('what another device has made', () => {
   })
 })
 
+describe('after a bookmark could not be saved', () => {
+  /** Ours has failed, and there is one of the laptop, which this device has loaded. */
+  async function failed(label: string, ours = '') {
+    const tab = await open()
+    backend.failWhen(({ method }) => method !== 'GET')
+    tab.store.addBookmark(5, ours)
+    await settle()
+    const again = notices.at(-1)!.action!.run
+    const id = laptop.bookmark(5, label)
+    await tab.reload()
+    return { ...tab, id, again }
+  }
+
+  it.each(['', 'dari laptop'])('one of the laptop (label "%s") is shown at once', async (label) => {
+    const { store, view, id } = await failed(label, 'ponsel')
+    expect(view().bookmarks).toMatchObject([{ id, label }])
+    backend.failWhen(null)
+    await store.retryUnsaved(true)
+    expect(view().bookmarks).toMatchObject([{ id, label }])
+    expect(backend.data.bookmarks).toMatchObject([{ id, label }])
+    expect(waiting()).toEqual([])
+  })
+
+  it.each(['', 'dari laptop'])('that one (label "%s") can be deleted', async (label) => {
+    const { store, view } = await failed(label)
+    store.removeBookmark(5)
+    expect(view().bookmarks).toEqual([])
+    backend.failWhen(null)
+    await store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toEqual([])
+    expect(waiting()).toEqual([])
+  })
+
+  it('that one can get another label', async () => {
+    const { store, id } = await failed('dari laptop')
+    store.setBookmarkLabel(5, 'ponsel')
+    backend.failWhen(null)
+    await store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ id, label: 'ponsel' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('trying again leaves its label, and gives it ours if it has none', async () => {
+    for (const [label, expected] of [['dari laptop', 'dari laptop'], ['', 'ponsel']]) {
+      const { again, id } = await failed(label, 'ponsel')
+      backend.failWhen(null)
+      again()
+      await settle()
+      expect(backend.data.bookmarks).toMatchObject([{ id, label: expected }])
+      expect(waiting()).toEqual([])
+      backend.data.bookmarks = []
+    }
+  })
+})
+
 describe('what a key turns out to stand for', () => {
   it('a bookmark of the laptop stays, although ours that failed had become the same one', async () => {
     const { store } = await open()

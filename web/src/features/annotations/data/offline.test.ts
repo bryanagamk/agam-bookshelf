@@ -999,6 +999,65 @@ describe('a request that arrives after the server was asked about it', () => {
   })
 })
 
+describe('undoing the deletion of a bookmark keeps its label', () => {
+  type Request = Parameters<NonNullable<Parameters<typeof backend.failWhen>[0]>>[0]
+  const BREAKS: [string, () => (request: Request) => boolean][] = [
+    ['before the label is sent', () => ({ method }) => method === 'PATCH'],
+    ['for good before the label is sent', () => {
+      let isLost = false
+      return ({ method }) => (isLost ||= method === 'PATCH')
+    }],
+  ]
+  it.each(BREAKS)('when the connection breaks %s', async (_, breaks) => {
+    const { store, view } = await start()
+    store.removeBookmark(5)
+    await settle()
+    backend.failWhen(breaks())
+    undo()
+    await settle()
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: '' }])
+    expect(view().bookmarks).toMatchObject([{ page: 5, label: 'lama' }])
+    expect(notices.filter(({ tone }) => tone === 'error')).toEqual([])
+    backend.failWhen(null)
+    const next = await open()
+    expect(next.view().bookmarks).toMatchObject([{ page: 5, label: 'lama' }])
+    await next.store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: 'lama' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it.each([true, false])('when no answer to the bookmark arrives (nor to anything else: %s)', async (isLost) => {
+    const { store } = await start()
+    store.removeBookmark(5)
+    await settle()
+    backend.loseAnswers(true)
+    if (isLost) backend.failWhen(({ method }) => method === 'GET')
+    undo()
+    await settle()
+    backend.loseAnswers(false)
+    backend.failWhen(null)
+    const next = await open()
+    await next.store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: 'lama' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('when it arrives only after the user was told that it failed', async () => {
+    const { store } = await start()
+    store.removeBookmark(5)
+    await settle()
+    const arrive = backend.delayNext('/api/bookmarks')
+    undo()
+    await settle()
+    expect(notices.at(-1)?.text).toMatch(/^Bookmark gagal/)
+    arrive()
+    const next = await open()
+    await next.store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: 'lama' }])
+    expect(waiting()).toEqual([])
+  })
+})
+
 describe('the key', () => {
   type Tab = Awaited<ReturnType<typeof open>>
   /** Everything is sent, but no answer arrives; then the app is opened again. */

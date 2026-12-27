@@ -875,7 +875,12 @@ export class AnnotationStore {
   // ---- Bookmarks ------------------------------------------------------------------------------
 
   addBookmark(page: number, label = ''): void {
-    if (this.#isKept(`b${page}`)) return this.#keepBookmark(page, { present: true, label })
+    if (this.#isKept(`b${page}`)) {
+      // After a failure there may be one of another device by now.
+      const shown = this.#current().bookmarks.find((bookmark) => bookmark.page === page)
+      if (shown && (label === '' || shown.label !== '')) return this.#sendSoon()
+      return this.#keepBookmark(page, { present: true, label })
+    }
     const present = this.#data()?.bookmarks.find((bookmark) => bookmark.page === page)
     if (present) {
       if (label !== '' && present.label === '') this.setBookmarkLabel(page, label)
@@ -892,21 +897,23 @@ export class AnnotationStore {
       if (change?.kind !== 'bookmark' || !change.value.present) return
       await this.#settle(
         () => this.#sendBookmark(slot, change, undefined),
-        ({ bookmarks }) =>
-          bookmarks.some((other) => other.page === page && (label === '' || other.label === label)),
+        ({ bookmarks }) => bookmarks.some((other) => other.page === page),
       )
     }).then(
       () => {
-        // There is one, but perhaps of another device: ours may still arrive.
+        // There is one, but perhaps without the label, or of another device: ours may still arrive.
         if (this.changes.get(slot)) this.#sendSoon()
       },
       (error: unknown) => {
         if (isSessionOver(error)) return // waits for its user
         const now = this.changes.get(slot)
         if (now?.kind === 'bookmark' && JSON.stringify(now.value) === JSON.stringify(value)) {
-          // The user is told that it failed, so it should not arrive after that.
+          // It is there, and only its label has to wait: see `#sendBookmark`.
+          if (label !== '' && now.sent?.includes(label) && !isRefused(error)) return
+          // The user is told that it failed, so it should not arrive after that. If it does, it still
+          // gets its label.
           if (isRefused(error)) this.changes.remove(slot)
-          else this.changes.put(slot, { ...now, value: was, failed: true })
+          else this.changes.put(slot, { ...now, value: { present: false, label }, failed: true })
         }
         this.#noticeFailure('Bookmark gagal disimpan.', error, () => this.addBookmark(page, label))
       },
@@ -1058,10 +1065,13 @@ export class AnnotationStore {
     const old = this.changes.get(`bookmark.b${page}`)
     const item = this.#data()?.bookmarks.find((other) => other.page === page)
     const kept = old?.kind === 'bookmark' ? old : undefined
+    // After a failure, what is shown is what the server has, and that is what the user changes.
+    const shown = kept?.failed && item
     this.#keepChange({
       was: { present: item !== undefined, label: item?.label ?? '' },
       // One that has come since `kept` is of another device, unless its key says otherwise.
       ...(kept ?? { id: item?.id, ...(!item && { idem: newIdem() }) }),
+      ...(shown && { id: shown.id, was: { present: false, label: shown.label } }),
       failed: undefined,
       kind: 'bookmark',
       page,
@@ -1295,6 +1305,8 @@ export class AnnotationStore {
     const { page, value, was, id, tried, removed } = change
     let { idem, sent = [] } = change
     const mark = (part: object) => this.#markChange(slot, part)
+    /** What the key stood for, although it was to be withdrawn. */
+    let ours: Bookmark | undefined
     /** Null: what the key stood for was deleted, or it was withdrawn. */
     const post = async (key: string) => {
       const onDisk = this.changes.stored(slot)
@@ -1314,7 +1326,6 @@ export class AnnotationStore {
         await this.#deleteBookmark(stored.id)
         stored = undefined
       }
-      let ours: Bookmark | undefined
       if (idem && (await this.#knowsKeys())) {
         let isUsed = false
         const made = await this.#postNote(idem, emptyNote(idem)).catch((error: unknown) => {
@@ -1351,7 +1362,8 @@ export class AnnotationStore {
     }
     const { label } = value
     const isWanted = label !== was.label || sent.some((old) => old !== label)
-    if (stored && value.present && stored.label !== label && isWanted) {
+    const isLate = change.failed && ours !== undefined && label !== ''
+    if (stored && (value.present || isLate) && stored.label !== label && isWanted) {
       const known = [was.label, ...sent]
       // Of another device, and new here as well.
       const isTheirs = !was.present && stored.label !== '' && !known.includes(stored.label)
