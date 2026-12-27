@@ -35,5 +35,5 @@ func Visible(viewer Viewer, bookID string) string {
 // CheckBook returns sql.ErrNoRows if there is no such book for the viewer.
 func CheckBook(ctx context.Context, q db.Queryer, viewer Viewer, bookID int64) error {
 	var one int
-	return q.QueryRowContext(ctx, "SELECT 1 FROM books b WHERE b.id = ? AND "+Visible(viewer, "b.id"), bookID).Scan(&one) //nolint:gosec // G202: Visible has no input
+	return q.QueryRowContext(ctx, "SELECT 1 FROM books b WHERE b.id = ? AND "+Visible(viewer, "b.id"), bookID).Scan(&one)
 }
