@@ -586,7 +586,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-056 · Rak Offline saat penyimpanan gagal dibaca
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-052 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-052 · **Status** `Done` |
 | **Deskripsi** | Temuan ringan dari review AB-052: rak Offline tidak boleh menyatakan kosong, atau hilang, hanya karena penyimpanan perangkat sesekali gagal dibaca. |
 | **DoD** | • Bila IndexedDB gagal atau tidak menjawab, daftar buku offline tidak dihapus, dan pengguna melihat pesan yang benar dengan "Coba lagi" (test).<br>• Buku tersimpan yang ternyata sudah dihapus di server hilang dari rak begitu dibuka (test).<br>• "Lanjutkan membaca" tidak melebar keluar layar pada 320 px dan huruf besar (test browser). |
 
@@ -624,9 +624,16 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-061 · Anotasi offline terkirim tepat sekali
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 + FE-2 · **Estimasi** M · **Depends on** AB-056 · **Status** `Blocked` (menunggu persetujuan kontrak API) |
-| **Deskripsi** | Kiriman yang koneksinya putus bisa tiba di server setelah aplikasi mengirim ulang. Terbukti (branch `ab-051-send-once`, test di `offline.test.ts` dan `offline.spec.ts`): highlight dan catatan halaman tersimpan dua kali; highlight, catatan halaman, dan bookmark yang sudah dihapus muncul lagi; label baru bookmark tertimpa yang lama. Mengenali duplikat dari isinya ditolak: highlight baru beserta catatannya bisa hilang. **Usulan:** kunci unik per anotasi dari perangkat di header opsional `Idempotency-Key` pada tiga operasi pembuatan. Kunci dikenal dan item masih ada: `200` dengan item apa adanya. Item sudah dihapus: `410`, tidak ada yang dibuat. Header dipilih, bukan field, karena server versi lama mengabaikannya; field baru ditolaknya dengan 422 dan klien lalu membuang highlight. Migrasi `0007` menambah satu tabel kunci tanpa mengubah tabel lama. |
+| **Track** | BE-1 + FE-2 · **Estimasi** M · **Depends on** AB-056 · **Status** `In Progress` |
+| **Deskripsi** | Kiriman yang koneksinya putus bisa tiba di server setelah aplikasi mengirim ulang. Terbukti (branch `ab-051-send-once`, test di `offline.test.ts` dan `offline.spec.ts`): highlight dan catatan halaman tersimpan dua kali; highlight, catatan halaman, dan bookmark yang sudah dihapus muncul lagi; label baru bookmark tertimpa yang lama. Mengenali duplikat dari isinya ditolak: highlight baru beserta catatannya bisa hilang. **Disetujui pemilik (D53):** kunci unik per anotasi dari perangkat di header opsional `Idempotency-Key` pada tiga operasi pembuatan. Kunci dikenal dan item masih ada: `200` dengan item apa adanya. Item sudah dihapus: `410`, tidak ada yang dibuat. Header dipilih, bukan field, karena server versi lama mengabaikannya; field baru ditolaknya dengan 422 dan klien lalu membuang highlight. Migrasi `0007` menambah satu tabel kunci tanpa mengubah tabel lama. |
 | **DoD** | • Semua test pembuktian di branch lulus tanpa `it.fails` dan `test.fail`.<br>• Teks catatan pengguna tidak pernah dibuang karena `410`.<br>• Klien lama dengan server baru, dan sebaliknya, tidak kehilangan data (test).<br>• Dua anotasi sah yang isinya sama tetap dua. |
+
+#### AB-062 · Tombol darurat mode offline dan port e2e
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 + OPS · **Estimasi** S · **Depends on** AB-056 · **Status** `To Do` |
+| **Deskripsi** | Dengan `SERVICE_WORKER=off`, `sw_off.js` kadang tertahan di `installed` selama worker lama masih aktif, jadi mode offline baru mati saat halaman berikutnya dibuka (diukur di Chromium, sama seringnya sebelum dan sesudah AB-056). Navigasi hanya menggantung bila debugger seperti Playwright menempel ke worker; itu sebabnya `offline.spec.ts:861` sesekali gagal (2 dari 120). Terpisah: e2e memakai port tetap 8140–8149, jadi dua worktree yang menjalankan e2e bersamaan saling menggagalkan. |
+| **DoD** | • Pekerjaan worker lama yang menahan penggantian ditemukan, atau test menguji hasil yang sama tanpa bergantung padanya; bukan dengan jeda atau melonggarkan pemeriksaan.<br>• Lulus 200 ulangan di Chromium CI.<br>• Runbook §9 menyebut kapan `off` berlaku di perangkat, termasuk bila ada tab lain.<br>• Dicoba di iPhone.<br>• Dua e2e bersamaan di dua worktree sama-sama lulus. |
 
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
@@ -707,12 +714,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | Done |
 | AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | Done |
 | AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Review |
-| AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Review |
+| AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | Done |
 | AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | Done |
 | AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | To Do |
 | AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
 | AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | To Do |
-| AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Blocked |
+| AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | In Progress |
+| AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | To Do |
 
 ### Beban per Track (1 agent per track)
 
@@ -909,4 +917,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-040 (dari AB-050, AB-051) | Uji pemilik di iPhone belum dilakukan saat merge, padahal termasuk DoD AB-051: dua buku dibaca bergantian dalam mode pesawat, simpan buku besar sambil layar terkunci, tulisan offline sampai tepat sekali, dan peringatan saat keluar akun. Lakukan di Railway dengan R2 asli. |
 | Belum ada tiket (dari review AB-057) | (1) `internal/book/reread.go`: disk penuh atau gagal tulis database dihitung sebagai kegagalan buku; daftar ulang ada di runbook §10. (2) `changesOf` di `web/src/features/book/edit/book-form.ts` hanya mengirim kolom yang berubah: mengganti seri di formulir yang dibuka sebelum nomornya terisi membuat nomor lama menempel ke seri baru. (3) `internal/enrich` mempertahankan wilayah bahasa (`pt-BR`), `pdfmeta` membuangnya (`pt`), jadi filter bahasa bisa memuat keduanya. |
 | AB-058 (dari review PR #53) | (1) `web/src/features/catalog/use-catalog-params.ts:15`: dua perubahan yang hampir bersamaan saling menimpa, mis. mengetik di kolom cari lalu ±300 ms kemudian memilih atau melepas seri; salah satunya hilang. Pakai parameter terbaru, bukan dari render terakhir, dan uji. (2) `catalog-params.ts:61`: `sort=relevance` tertinggal di URL setelah pencarian dihapus (kosmetik). |
+| AB-062 (dari review AB-056) | (1) `web/src/features/offline/db.ts:84`: aplikasi yang beku tepat saat membaca daftar bisa menganggap pembacaan sehat gagal; hitung batasnya dalam langkah pendek. (2) `saver.ts:142,199` dan `library.ts:240`: simpan atau hapus yang sudah berhasil dilaporkan gagal bila daftarnya lambat dibaca ulang. (3) `leave.ts:49`: keluar akun tidak menyebut buku offline bila daftarnya gagal dibaca; pakai `savedIds`. (4) `db.ts:85`: kosongkan `opening` hanya bila masih milik koneksi itu. (5) Test untuk koneksi baru sesudah gagal dan sampul yang macet belum ada. (6) `updates.ts`: pakai pendaftaran dari `register()`, bukan `worker.ready`; dengan tab lain terbuka, `off` bisa meninggalkan pendaftaran tanpa cache. |
 | AB-037–AB-040 (2026-12-27) | Ditandai Done oleh pemilik. Yang belum ada buktinya di repo saat itu: nilai securityheaders.com, uji Safari/iOS, Android asli, dan Firefox, uji restore Litestream dan RAM idle di production, checklist UAT, changelog, dan tag `v1.0.0`. Catatan terbuka untuk tiket-tiket ini di tabel ini tetap berlaku dan perlu tiket baru bila dikerjakan. |
