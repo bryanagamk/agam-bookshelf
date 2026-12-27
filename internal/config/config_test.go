@@ -59,6 +59,15 @@ func TestParseValid(t *testing.T) {
 	}
 }
 
+func TestParseServiceWorker(t *testing.T) {
+	for value, off := range map[string]bool{"": false, "on": false, "off": true, " OFF\n": true} {
+		c, err := parse(with(map[string]string{"SERVICE_WORKER": value}), false)
+		if err != nil || c.ServiceWorkerOff != off {
+			t.Errorf("SERVICE_WORKER=%q: got %+v, %v", value, c, err)
+		}
+	}
+}
+
 func TestParseRequiredVariables(t *testing.T) {
 	for key := range validEnv() {
 		for _, empty := range []string{"", "  "} {
@@ -84,6 +93,7 @@ func TestParseInvalidValues(t *testing.T) {
 		{"PORT", "65536"},
 		{"MAX_UPLOAD_MB", "-1"},
 		{"MAX_UPLOAD_MB", "5121"},
+		{"SERVICE_WORKER", "false"},
 		{"SESSION_SECRET", "s3cr3t-short"},
 		{"SESSION_SECRET", "change-me-to-a-long-random-string"},
 		{"ADMIN_PASSWORD", "s3cr3t7"},

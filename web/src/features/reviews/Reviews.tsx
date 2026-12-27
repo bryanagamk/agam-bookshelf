@@ -53,7 +53,13 @@ export default function Reviews({ bookId, user }: { bookId: number; user: User }
       <Summary summary={summary} />
       <div className="grid min-w-0 content-start gap-6">
         {!isAdmin && (
-          <OwnReview bookId={bookId} userId={user.id} mine={mine} onDelete={ask} />
+          <OwnReview
+            key={user.id}
+            bookId={bookId}
+            userId={user.id}
+            mine={mine}
+            onDelete={ask}
+          />
         )}
         {others.length > 0 ? (
           <ul aria-label="Daftar ulasan" className="divide-y">
@@ -182,7 +188,7 @@ function OwnReview({
   mine: Review | null
   onDelete: (review: Review) => void
 }) {
-  const [draft, setDraft] = useDraft(userId, bookId)
+  const [draft, setDraft] = useDraft(userId, bookId, mine)
   const box = useRef<HTMLDivElement>(null)
   /** Tombol yang ditekan hilang; fokusnya pindah ke penggantinya. */
   function close() {

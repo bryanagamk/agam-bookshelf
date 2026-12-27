@@ -16,7 +16,7 @@ export function AuthPage({
     <main
       id="main"
       tabIndex={-1}
-      className="flex min-h-dvh flex-col items-center bg-background px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-8 outline-none md:justify-center md:bg-sidebar md:pt-8"
+      className="flex min-h-dvh flex-col items-center bg-background px-4 pt-[max(3rem,env(safe-area-inset-top))] pb-[max(2rem,env(safe-area-inset-bottom))] outline-none md:justify-center md:bg-sidebar md:pt-8"
     >
       <div className="w-full max-w-sm md:max-w-md md:rounded-2xl md:bg-background md:p-10 md:shadow-sm">
         <p className="flex items-center gap-2.5 font-bold tracking-tight">

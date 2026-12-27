@@ -1,11 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookX, CloudAlert, Ellipsis, FolderPlus } from 'lucide-react'
+import { BookX, Ellipsis, FolderPlus } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { ApiError, errorMessage } from '@/api/errors'
+import { ApiError } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
 import { BookCover } from '@/components/BookCover'
 import { deferMenu } from '@/components/deferred'
+import { LoadFailed } from '@/components/LoadFailed'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
@@ -50,14 +51,15 @@ function Book({ id }: { id: number }) {
   if (book) return <Detail book={book} />
   if (error) {
     return (
-      <StatusMessage icon={CloudAlert} title="Buku gagal dimuat" description={errorMessage(error)}>
-        <div className="flex flex-wrap justify-center gap-2">
-          <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
-            Coba lagi
-          </Button>
-          <ToCatalog variant="secondary" />
-        </div>
-      </StatusMessage>
+      <LoadFailed
+        page
+        title="Buku gagal dimuat"
+        error={error}
+        isFetching={isFetching}
+        onRetry={() => void refetch()}
+      >
+        <ToCatalog variant="secondary" />
+      </LoadFailed>
     )
   }
   return <Loading id={id} />

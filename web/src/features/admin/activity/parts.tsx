@@ -1,11 +1,9 @@
-import { CloudAlert, Globe, Lock, UserX } from 'lucide-react'
+import { Globe, Lock, UserX } from 'lucide-react'
 import { Link } from 'react-router'
-import { errorMessage } from '@/api/errors'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
-import { Notice } from '@/features/catalog/Notice'
 import { usersPath } from '../paths'
 
 /** Judul tab semua halaman di folder ini: nama rak dan judul buku tidak ikut ke riwayat browser. */
@@ -22,21 +20,6 @@ export function UserNotFound() {
         <Link to={usersPath}>Lihat semua pengguna</Link>
       </Button>
     </StatusMessage>
-  )
-}
-
-export function LoadFailed(props: {
-  title: string
-  error: unknown
-  isFetching: boolean
-  onRetry: () => void
-}) {
-  return (
-    <Notice icon={CloudAlert} title={props.title} description={errorMessage(props.error)}>
-      <Button className="rounded-full" loading={props.isFetching} onClick={props.onRetry}>
-        Coba lagi
-      </Button>
-    </Notice>
   )
 }
 

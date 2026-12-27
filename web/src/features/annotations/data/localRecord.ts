@@ -1,3 +1,9 @@
+import { onAccountLeft, setUnsavedWork } from '@/lib/unsaved-work'
+
+/** Records with entries that are only in memory. */
+const unstored = new Set<{ userId: number; forget: () => void }>()
+onAccountLeft((keep) => unstored.forEach((record) => record.userId !== keep && record.forget()))
+
 /**
  * Entries that must survive closing the tab, in localStorage and shared by all tabs. Without
  * storage they live as long as the page. Works with `useSyncExternalStore`: a snapshot only changes
@@ -14,6 +20,7 @@ export class LocalRecord<T extends object> {
   #storageFailed = false
 
   constructor(
+    readonly userId: number,
     key: string,
     isValid: (value: Partial<T>) => boolean,
     onRemovedElsewhere: () => void = () => {},
@@ -66,6 +73,16 @@ export class LocalRecord<T extends object> {
     this.#write(Object.fromEntries(Object.entries(this.#entries).filter(([key]) => key !== name)))
   }
 
+  /** Its user has left: nobody else may see them, or be kept waiting for them. */
+  forget(): void {
+    this.#entries = {}
+    this.#raw = null
+    this.#storageFailed = false
+    setUnsavedWork(this.#key, false)
+    unstored.delete(this)
+    this.#listeners.forEach((notify) => notify())
+  }
+
   /** Another tab may have written since. */
   #sync(): void {
     if (this.#storageFailed) return
@@ -104,6 +121,11 @@ export class LocalRecord<T extends object> {
     } catch {
       this.#storageFailed = true
     }
+    // Then a reload would lose it, e.g. the text of a note when the storage is full.
+    const isUnstored = this.#storageFailed && Object.keys(entries).length > 0
+    setUnsavedWork(this.#key, isUnstored)
+    if (isUnstored) unstored.add(this)
+    else unstored.delete(this)
     this.#listeners.forEach((notify) => notify())
   }
 }

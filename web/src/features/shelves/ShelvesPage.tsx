@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, CloudAlert, Plus, SquareLibrary } from 'lucide-react'
+import { ChevronRight, Plus, SquareLibrary } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { errorMessage } from '@/api/errors'
+import { LoadFailed } from '@/components/LoadFailed'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
@@ -45,11 +45,12 @@ export function Component() {
           {others.length > 0 && <ShelfList label="Dari pembaca lain" shelves={others} />}
         </div>
       ) : error ? (
-        <Notice icon={CloudAlert} title="Rak gagal dimuat" description={errorMessage(error)}>
-          <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
-            Coba lagi
-          </Button>
-        </Notice>
+        <LoadFailed
+          title="Rak gagal dimuat"
+          error={error}
+          isFetching={isFetching}
+          onRetry={() => void refetch()}
+        />
       ) : (
         <SkeletonGroup label="Memuat rak…" className="max-w-3xl divide-y">
           {[0, 1, 2].map((index) => (

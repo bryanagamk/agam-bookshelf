@@ -1,3 +1,5 @@
+import type { components } from '@/api/schema'
+
 const STORAGE_KEY = 'agam.session'
 
 /** Penanda yang tersimpan sudah usang dan tidak bisa diganti maupun dihapus. */
@@ -30,6 +32,36 @@ export function writeSessionMarker(userId: number | null): void {
     } catch {
       unusable = true
     }
+  }
+}
+
+const ACCOUNT_KEY = 'agam.account'
+
+/** Yang dibutuhkan untuk membuka aplikasi tanpa internet; sengaja tanpa email. */
+export type StoredAccount = Pick<components['schemas']['User'], 'id' | 'display_name' | 'role'>
+
+/** Disimpan selama akunnya masuk di browser ini. `null`: baru saja keluar, atau sesinya habis. */
+export function storeAccount(user: StoredAccount | null): void {
+  try {
+    if (!user) return localStorage.removeItem(ACCOUNT_KEY)
+    const { id, display_name, role } = user
+    localStorage.setItem(ACCOUNT_KEY, JSON.stringify({ id, display_name, role }))
+  } catch {
+    // Penyimpanan diblokir: aplikasi hanya bisa dibuka saat online.
+  }
+}
+
+/** Hanya bila akun itu memang yang terakhir masuk, juga menurut tab lain. */
+export function readAccount(): StoredAccount | null {
+  try {
+    const account = JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? 'null') as StoredAccount | null
+    const isValid =
+      typeof account?.id === 'number' &&
+      typeof account.display_name === 'string' &&
+      typeof account.role === 'string'
+    return isValid && readSessionMarker() === String(account.id) ? account : null
+  } catch {
+    return null
   }
 }
 

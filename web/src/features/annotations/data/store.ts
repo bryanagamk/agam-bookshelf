@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import { currentUserQuery } from '@/features/auth/current-user'
+import { setUnsavedWork } from '@/lib/unsaved-work'
 import type { HighlightColor, HighlightDraft, Rect } from '../engine'
 import { exclusive } from './exclusive'
 import { LocalRecord } from './localRecord'
@@ -149,6 +150,7 @@ export class AnnotationStore {
     this.#bookId = bookId
     this.queryKey = ['annotations', userId, bookId]
     this.outbox = new LocalRecord<OutboxEntry>(
+      userId,
       `agam.reader.highlights.${userId}.${bookId}`,
       ({ page, quote, rects, color }) =>
         typeof page === 'number' &&
@@ -160,6 +162,7 @@ export class AnnotationStore {
       () => void this.refresh(),
     )
     this.drafts = new LocalRecord<NoteDraft>(
+      userId,
       `agam.reader.notes.${userId}.${bookId}`,
       ({ target, body, page }) =>
         typeof target === 'object' && typeof body === 'string' && typeof page === 'number',
@@ -689,6 +692,7 @@ export class AnnotationStore {
   #enqueue<T>(queue: string, operation: () => Promise<T>): Promise<T> {
     this.#running++
     this.#version++
+    setUnsavedWork(this.#lockName('sending'), true)
     const result = (this.#queues.get(queue) ?? Promise.resolve()).then(operation)
     const settled = result.then(
       () => {},
@@ -699,6 +703,7 @@ export class AnnotationStore {
       if (this.#queues.get(queue) === settled) this.#queues.delete(queue)
       this.#version++
       if (--this.#running > 0) return
+      setUnsavedWork(this.#lockName('sending'), false)
       this.#confirmed.clear()
       this.#whenIdle.splice(0).forEach((resolve) => resolve())
     })

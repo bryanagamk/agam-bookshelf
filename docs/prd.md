@@ -380,6 +380,7 @@ Aturan:
   * `LITESTREAM_BUCKET`, `LITESTREAM_ENDPOINT`
   * `GOOGLE_BOOKS_API_KEY` (opsional, untuk cadangan Fetch Info)
   * `MAX_UPLOAD_MB` (default `500`)
+  * `SERVICE_WORKER` (default `on`; `off` mematikan mode offline dalam keadaan darurat)
   * `APP_BASE_URL=https://book.agamtech.id` (dipakai untuk cek `Origin`, dan CORS R2)
 
 ---

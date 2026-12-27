@@ -11,12 +11,12 @@ pnpm --dir e2e exec playwright show-report            # the last run, with trace
 
 `make e2e` needs Go, Node.js, pnpm and `make`. The first run also installs the browser and builds the
 pinned MinIO with `go install` into `~/.cache/agam-bookshelf-e2e`, which takes a few minutes.
-`pnpm --dir e2e test` skips the build and uses the existing `bin/server`: run `make build` after
-changing the app.
+`pnpm --dir e2e test` skips the build and uses the existing `bin/server` and `bin/server-next`.
 
 | Variable | Meaning |
 | :--- | :--- |
 | `E2E_SERVER_BIN` | Another server binary than `bin/server`. It gets only the variables that `harness/global-setup.ts` names |
+| `E2E_NEXT_SERVER_BIN` | The same app as if it were the next version, instead of `<server>-next` (`web/scripts/build-next.ts`) |
 | `MINIO_BIN` | A MinIO binary, instead of building the pinned version |
 
 ## How it works
@@ -28,6 +28,8 @@ changing the app.
 - `support/test.ts` has the fixtures: `newUser`, `openAs` (a signed-in browser of its own), `newBook`
   and `read`. Every test makes its own users and books, because all of them run side by side against
   one server.
+- `support/deployment.ts` starts a server for one test alone (ports 8140–8149), which that test can stop
+  or replace by the next version. `tests/pwa.spec.ts` uses it for what a deploy does to open pages.
 - `support/guard.ts` watches **every** test: a violation of the Content-Security-Policy, an uncaught
   error, an error in the console or an answer of 500 or more makes it fail. `tests/guard.spec.ts`
   proves that it sees them.

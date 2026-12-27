@@ -72,8 +72,8 @@ export async function json<T>(response: APIResponse): Promise<T> {
 export async function signIn(
   playwright: PlaywrightWorkerArgs['playwright'],
   { email, password }: Account,
+  app = stage().app,
 ): Promise<APIRequestContext> {
-  const { app } = stage()
   const api = await playwright.request.newContext({ baseURL: app, extraHTTPHeaders: { Origin: app } })
   await json(await api.post('/api/auth/login', { data: { email, password } }))
   return api

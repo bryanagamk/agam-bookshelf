@@ -2,8 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Ellipsis, Link as LinkIcon, UserPlus } from 'lucide-react'
 import { lazy, Suspense, useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
-import { errorMessage } from '@/api/errors'
 import { deferMenu } from '@/components/deferred'
+import { LoadFailed } from '@/components/LoadFailed'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Avatar, AvatarFallback } from '@/components/ui/avatar'
@@ -157,17 +157,12 @@ function UserList({
         )
       )}
       {error && (
-        <div className="mt-6 grid justify-items-start gap-3 text-sm">
-          <p role="alert">Daftar pengguna gagal dimuat. {errorMessage(error)}</p>
-          <Button
-            variant="secondary"
-            className="rounded-full"
-            loading={isFetching}
-            onClick={() => void refetch()}
-          >
-            Coba lagi
-          </Button>
-        </div>
+        <LoadFailed
+          title="Daftar pengguna gagal dimuat"
+          error={error}
+          isFetching={isFetching}
+          onRetry={() => void refetch()}
+        />
       )}
     </>
   )

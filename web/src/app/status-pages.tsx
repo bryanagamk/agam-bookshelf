@@ -1,12 +1,15 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Compass, TriangleAlert } from 'lucide-react'
 import { useEffect } from 'react'
-import { Link, useRouteError } from 'react-router'
+import { Link, useLocation, useRouteError } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { focusMain } from '@/lib/focus-main'
+import { confirmReload, mayReload, mayReloadOnce } from '@/lib/unsaved-work'
+import { CHUNK_FAILED } from './chunk-failed'
 
 export function NotFoundPage() {
   return (
@@ -22,12 +25,11 @@ export function NotFoundPage() {
   )
 }
 
-/** Pesan tiap browser saat `import()` gagal, dan pesan Vite untuk CSS-nya. */
-const CHUNK_FAILED =
-  /dynamically imported module|module script failed|JavaScript MIME type|preload CSS/i
+const isChunkFailure = (error: unknown) =>
+  error instanceof Error && CHUNK_FAILED.test(error.message)
 
 function describe(error: unknown): string {
-  if (error instanceof Error && CHUNK_FAILED.test(error.message))
+  if (isChunkFailure(error))
     return 'Koneksi internet terputus, atau aplikasi baru saja diperbarui. Muat ulang halaman ini.'
   return errorMessage(error)
 }
@@ -35,11 +37,23 @@ function describe(error: unknown): string {
 /** Error saat render atau saat memuat chunk halaman (mis. tab lama setelah versi baru dirilis). */
 export function PageError() {
   const error = useRouteError()
+  const client = useQueryClient()
+  const { pathname } = useLocation()
   useEffect(() => console.error(error), [error])
   useEffect(() => {
     // Yang tadi mendapat fokus sudah hilang bersama halamannya.
     if (document.activeElement === document.body) focusMain()
   }, [])
+  useEffect(() => {
+    if (!isChunkFailure(error)) return
+    // Sekali per halaman dan versi. Bila tetap gagal, tersisa tombolnya.
+    const build = document.querySelector<HTMLMetaElement>('meta[name="agam-build"]')?.content
+    const reload = () => {
+      if (mayReload(client) && mayReloadOnce(`${build} ${pathname}`)) window.location.reload()
+    }
+    window.addEventListener('online', reload)
+    return () => window.removeEventListener('online', reload)
+  }, [error, client, pathname])
   return (
     <StatusMessage
       icon={TriangleAlert}
@@ -47,12 +61,14 @@ export function PageError() {
       description={describe(error)}
     >
       <div className="flex flex-wrap justify-center gap-2">
-        <Button className="rounded-full" onClick={() => window.location.reload()}>
+        <Button className="rounded-full" onClick={() => confirmReload() && window.location.reload()}>
           Muat ulang
         </Button>
         {/* Muat penuh, bukan <Link>: chunk yang dirujuk tab ini mungkin sudah tidak ada. */}
         <Button variant="outline" asChild className="rounded-full">
-          <a href="/">Ke katalog</a>
+          <a href="/" onClick={(event) => !confirmReload() && event.preventDefault()}>
+            Ke katalog
+          </a>
         </Button>
       </div>
     </StatusMessage>

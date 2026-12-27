@@ -1,6 +1,8 @@
 package server
 
 import (
+	"bytes"
+	_ "embed"
 	"io"
 	"io/fs"
 	"net/http"
@@ -23,6 +25,13 @@ var staticExts = map[string]bool{
 	".gz": true, ".br": true, // the precompressed copies have no URL of their own
 }
 
+// serviceWorkerPath is fixed: browsers that have the service worker look there for
+// the next one, also the one that removes it.
+const serviceWorkerPath = "sw.js"
+
+//go:embed sw_off.js
+var serviceWorkerOff []byte
+
 // spaHandler serves static files from fsys and falls back to index.html for
 // any path that is not a file (client-side routes such as /books/42).
 // Missing files under assets/ or with a static extension return 404.
@@ -30,7 +39,9 @@ var staticExts = map[string]bool{
 // Text files are sent compressed when the build made compressed copies of them
 // (see static.go). This is only for the public files of the SPA: API answers are
 // never compressed, because they hold session data (BREACH).
-func spaHandler(fsys fs.FS) http.Handler {
+//
+// With workerOff the service worker is answered with one that removes itself.
+func spaHandler(fsys fs.FS, workerOff bool) http.Handler {
 	files := indexStatic(fsys)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
@@ -40,12 +51,20 @@ func spaHandler(fsys fs.FS) http.Handler {
 		}
 
 		name := strings.TrimPrefix(path.Clean("/"+r.URL.Path), "/")
+		if workerOff && name == serviceWorkerPath {
+			w.Header().Set("Cache-Control", "no-cache")
+			w.Header().Set("Content-Type", compressible[".js"])
+			http.ServeContent(w, r, name, time.Time{}, bytes.NewReader(serviceWorkerOff))
+			return
+		}
 		file, ok := files[name]
 		switch {
 		case ok && strings.HasPrefix(name, "assets/"):
 			// Vite emits content-hashed file names under assets/.
 			w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 		case ok && name != "index.html":
+			// The service worker and the manifest must never be older than the server.
+			w.Header().Set("Cache-Control", "no-cache")
 		case strings.HasPrefix(name, "assets/") || staticExts[strings.ToLower(path.Ext(name))]:
 			http.NotFound(w, r)
 			return

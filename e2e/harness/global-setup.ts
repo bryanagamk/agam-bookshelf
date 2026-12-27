@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { APP_PORTS, publishStage, STORAGE_PORTS } from './env.ts'
+import { APP_PORTS, DEPLOYMENT_PORTS, publishStage, STORAGE_PORTS } from './env.ts'
 import { freePort, Service } from './service.ts'
 
 /** Keep in sync with MINIO_VERSION in .github/workflows/ci.yml. */
@@ -81,13 +81,29 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         MINIO_BROWSER: 'off',
         MINIO_UPDATE: 'off',
         // Like deploy/r2-cors.json, not the default that allows every origin.
-        MINIO_API_CORS_ALLOW_ORIGIN: app,
+        MINIO_API_CORS_ALLOW_ORIGIN: [
+          app,
+          ...DEPLOYMENT_PORTS.map((port) => `http://localhost:${port}`),
+        ].join(','),
       },
       join(logs, 'minio.log'),
     )
     running.push(s3)
     await s3.ready(`${storage}/minio/health/ready`)
 
+    const serverEnv = {
+      R2_ENDPOINT: storage,
+      R2_BUCKET: BUCKET,
+      R2_ACCESS_KEY_ID: key.id,
+      R2_SECRET_ACCESS_KEY: key.secret,
+      // Required, but only read by the litestream process, which does not run here.
+      LITESTREAM_BUCKET: 'unused',
+      LITESTREAM_ENDPOINT: storage,
+      // Nobody listens there: a test must never reach Open Library or Google Books. Go does not
+      // use a proxy for the storage on the loopback address.
+      HTTP_PROXY: 'http://127.0.0.1:1',
+      HTTPS_PROXY: 'http://127.0.0.1:1',
+    }
     const admin = { email: 'admin@e2e.test', password: secret() }
     const web = new Service(
       'The server',
@@ -100,24 +116,15 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         SESSION_SECRET: secret(),
         ADMIN_EMAIL: admin.email,
         ADMIN_PASSWORD: admin.password,
-        R2_ENDPOINT: storage,
-        R2_BUCKET: BUCKET,
-        R2_ACCESS_KEY_ID: key.id,
-        R2_SECRET_ACCESS_KEY: key.secret,
-        // Required, but only read by the litestream process, which does not run here.
-        LITESTREAM_BUCKET: 'unused',
-        LITESTREAM_ENDPOINT: storage,
-        // Nobody listens there: a test must never reach Open Library or Google Books. Go does not
-        // use a proxy for the storage on the loopback address.
-        HTTP_PROXY: 'http://127.0.0.1:1',
-        HTTPS_PROXY: 'http://127.0.0.1:1',
+        ...serverEnv,
       },
       join(logs, 'server.log'),
     )
     running.push(web)
     await web.ready(`${app}/healthz`)
     await checkBuild(app)
-    publishStage({ app, storage, admin, serverLog: web.log })
+    const binaries = { current: server, next: process.env.E2E_NEXT_SERVER_BIN ?? `${server}-next` }
+    publishStage({ app, storage, admin, serverLog: web.log, binaries, serverEnv })
     return stop
   } catch (error) {
     await stop().catch(() => {}) // the first error says more

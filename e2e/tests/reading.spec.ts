@@ -95,7 +95,10 @@ test('an image in JPEG 2000 is drawn by the WebAssembly decoder', async ({
   const book = await newBook(jpeg2000Sample())
   const page = await openAs(await newUser())
   const requested: string[] = []
-  page.context().on('request', (request) => requested.push(new URL(request.url()).pathname))
+  page.context().on('request', (request) => {
+    // Not what the service worker downloads for later: that is all of the app.
+    if (!request.serviceWorker()) requested.push(new URL(request.url()).pathname)
+  })
   const reader = await read(page, book)
   await reader.painted(1)
 

@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { BookX, ChevronLeft, CloudAlert, LoaderCircle } from 'lucide-react'
+import { BookX, ChevronLeft, LoaderCircle } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, unwrap } from '@/api/client'
-import { ApiError, errorMessage } from '@/api/errors'
+import { ApiError } from '@/api/errors'
+import { LoadFailed } from '@/components/LoadFailed'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { AnnotatedReader } from '@/features/annotations/AnnotatedReader'
@@ -39,20 +40,17 @@ function Book({ userId, bookId }: { userId: number; bookId: number }) {
   if (error) {
     // Opening at page 1 instead would overwrite the position that could not be loaded.
     return (
-      <StatusMessage
-        icon={CloudAlert}
+      <LoadFailed
+        page
         title="Posisi baca gagal dimuat"
-        description={errorMessage(error)}
+        error={error}
+        isFetching={isFetching}
+        onRetry={() => void refetch()}
       >
-        <div className="flex flex-wrap justify-center gap-2">
-          <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
-            Coba lagi
-          </Button>
-          <Button asChild variant="outline" className="rounded-full">
-            <Link to={`/books/${bookId}`}>Kembali ke detail buku</Link>
-          </Button>
-        </div>
-      </StatusMessage>
+        <Button asChild variant="outline" className="rounded-full">
+          <Link to={`/books/${bookId}`}>Kembali ke detail buku</Link>
+        </Button>
+      </LoadFailed>
     )
   }
   return (

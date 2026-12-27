@@ -4,7 +4,7 @@ import { brotliCompressSync, constants, gzipSync } from 'node:zlib'
 import type { Plugin } from 'vite'
 
 /** Jenis berkas yang dikompresi. Harus sama dengan `compressible` di internal/server/static.go. */
-const EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json', '.wasm'])
+export const EXTENSIONS = new Set(['.html', '.js', '.mjs', '.css', '.svg', '.json', '.webmanifest', '.wasm'])
 
 /** Salinan hanya disimpan bila menghemat sedikitnya 10%; selain itu cuma memperbesar biner. */
 const MAX_RATIO = 0.9

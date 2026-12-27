@@ -27,6 +27,11 @@ export function useLogout() {
       // Sesi sudah berakhir: pengguna sedang diarahkan ke halaman login. `session_changed` tetap
       // diberitahukan: browser ini masih masuk, dengan akun lain.
       if (error instanceof ApiError && error.code === 'unauthorized') return
+      if (error instanceof ApiError && error.code === 'network_error') {
+        // Cookie sesi hanya bisa dihapus oleh server, jadi jangan pura-pura sudah keluar.
+        toast.error('Belum keluar. Keluar butuh internet, karena sesi Anda diakhiri di server.')
+        return
+      }
       toast.error(`Belum keluar. ${errorMessage(error)}`)
     },
   })

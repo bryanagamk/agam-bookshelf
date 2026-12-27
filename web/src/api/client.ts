@@ -1,4 +1,6 @@
+import { onlineManager } from '@tanstack/react-query'
 import createClient, { type Middleware } from 'openapi-fetch'
+import { markOnline } from '@/lib/connection'
 import { ApiError, isErrorEnvelope, networkError, toApiError } from './errors'
 import type { paths } from './schema'
 
@@ -7,6 +9,8 @@ let onUnauthorized: (() => void) | null = null
 /** Bertambah setiap kali user di tab ini berganti, supaya sisa request user sebelumnya dikenali. */
 let session = 0
 const startedIn = new WeakMap<Request, number>()
+/** Dimulai saat offline. Jawaban atas yang lebih lama tidak membuktikan apa-apa tentang sekarang. */
+const startedOffline = new WeakSet<Request>()
 let confirmSession: (() => Promise<boolean>) | null = null
 
 /** Setelah ini, respons dari request yang sudah berjalan ditolak dengan `session_changed`. */
@@ -43,12 +47,14 @@ const STARTS_SESSION = new Set(['/api/auth/login', '/api/invitations/accept'])
 const errorMiddleware: Middleware = {
   async onRequest({ request, schemaPath }) {
     startedIn.set(request, session)
+    if (!onlineManager.isOnline()) startedOffline.add(request)
     // Cookie dipakai bersama semua tab: tanpa ini, tab yang usang menulis ke akun orang lain.
     if (request.method === 'GET' || STARTS_SESSION.has(schemaPath)) return
     const confirmed = confirmSession === null || (await confirmSession())
     if (!confirmed || startedIn.get(request) !== session) throw sessionChanged()
   },
   async onResponse({ request, response, schemaPath }) {
+    if (response.status < 500 && startedOffline.has(request)) markOnline()
     // Jawabannya selalu berlaku.
     if (STARTS_SESSION.has(schemaPath)) return
     // Hanya session yang hilang/kedaluwarsa; 401 lain punya kode sendiri.

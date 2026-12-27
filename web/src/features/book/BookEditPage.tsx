@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { BookSearch, BookX, ChevronDown, CloudAlert, ImageUp, ShieldAlert, Undo2 } from 'lucide-react'
+import { BookSearch, BookX, ChevronDown, ImageUp, ShieldAlert, Undo2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState, type SubmitEvent } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { ApiError, errorMessage } from '@/api/errors'
@@ -8,6 +8,7 @@ import { BookCover } from '@/components/BookCover'
 import { FormError } from '@/components/FormError'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
+import { LoadFailed } from '@/components/LoadFailed'
 import { StatusMessage } from '@/components/StatusMessage'
 import { TextField } from '@/components/TextField'
 import { toast } from '@/components/toast'
@@ -52,11 +53,13 @@ function EditBook({ id }: { id: number }) {
   if (error instanceof ApiError && error.status === 404) return <NotFound />
   if (!isReady && error) {
     return (
-      <StatusMessage icon={CloudAlert} title="Buku gagal dimuat" description={errorMessage(error)}>
-        <Button className="rounded-full" loading={isFetching} onClick={() => void refetch()}>
-          Coba lagi
-        </Button>
-      </StatusMessage>
+      <LoadFailed
+        page
+        title="Buku gagal dimuat"
+        error={error}
+        isFetching={isFetching}
+        onRetry={() => void refetch()}
+      />
     )
   }
   if (isReady && !book?.can_edit) {

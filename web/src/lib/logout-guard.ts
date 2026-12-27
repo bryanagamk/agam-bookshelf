@@ -11,6 +11,9 @@ export function guardLogout(guard: Ask): () => void {
   return () => void guards.delete(guard)
 }
 
+/** Ada yang belum selesai: jangan memuat ulang halaman. */
+export const hasLogoutGuards = () => guards.size > 0
+
 /** Ditanyakan sebelum sesi diakhiri: sesudahnya, ketikan itu tidak bisa disimpan lagi. */
 export async function mayLogOut(): Promise<boolean> {
   // Satu per satu: formulir dan unggahan bisa sama-sama belum selesai.

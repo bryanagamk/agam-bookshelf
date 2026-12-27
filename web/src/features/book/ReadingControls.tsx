@@ -2,13 +2,14 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Check, ChevronDown, Download } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { Link, useNavigate } from 'react-router'
-import { ApiError, errorMessage } from '@/api/errors'
+import { ApiError, errorMessage, networkError, toApiError } from '@/api/errors'
 import { deferMenu } from '@/components/deferred'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { fromApp } from '@/lib/came-from-app'
+import { isIosStandalone } from '@/pwa/standalone'
 import { READING_STATUS, readerPath, shownPercent } from './book'
 import { bookQuery, useSaveProgress, type BookDetail } from './queries'
 
@@ -100,6 +101,18 @@ export function RestartButton({ book }: { book: BookDetail }) {
   )
 }
 
+/**
+ * Alamat di situs lain dibuka iPhone di lembar Safari, yang punya tombol selesai dan simpan. Server
+ * mengarahkan berkas ke alamat seperti itu; yang diminta di sini hanya satu byte.
+ */
+async function openInBrowserSheet(href: string) {
+  const response = await fetch(href, { headers: { Range: 'bytes=0-0' } }).catch(() => {
+    throw networkError()
+  })
+  if (!response.ok) throw toApiError(response, null)
+  window.location.assign(response.url)
+}
+
 /** Pembaca hanya melihatnya bila admin mengizinkan buku ini diunduh; admin selalu. */
 export function DownloadButton({ book }: { book: BookDetail }) {
   const client = useQueryClient()
@@ -114,6 +127,7 @@ export function DownloadButton({ book }: { book: BookDetail }) {
         toast.error('Admin baru saja menonaktifkan unduhan buku ini.')
         return
       }
+      if (isIosStandalone()) return openInBrowserSheet(href)
       const link = document.createElement('a')
       link.href = href
       link.download = ''

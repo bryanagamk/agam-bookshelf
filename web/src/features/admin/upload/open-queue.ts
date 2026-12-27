@@ -4,6 +4,7 @@ import { toast } from '@/components/toast'
 import { currentUserQuery } from '@/features/auth/current-user'
 import { canUpload } from '@/features/auth/roles'
 import { guardLogout } from '@/lib/logout-guard'
+import { setUnsavedWork, warnBeforeUnload } from '@/lib/unsaved-work'
 import { put } from './put'
 import { disconnectedError, NOT_ALLOWED } from './upload-error'
 import { isActive, UploadQueue, type UploadItem } from './upload-queue'
@@ -94,7 +95,7 @@ function guardWhileBusy(queue: UploadQueue): () => void {
 
   const warn = (event: BeforeUnloadEvent) => {
     // Sudah keluar: tidak ada yang sedang berjalan sampai masuk lagi.
-    if (queue.getSnapshot().hold?.reason !== 'session') event.preventDefault()
+    if (queue.getSnapshot().hold?.reason !== 'session') warnBeforeUnload(event)
   }
   const keepAwake = async () => {
     if (!busy || lock || document.visibilityState !== 'visible') return
@@ -130,11 +131,14 @@ function guardWhileBusy(queue: UploadQueue): () => void {
     const { items } = queue.getSnapshot()
     const wasBusy = busy
     setBusy(items.some(isActive))
+    // Yang gagal atau dibatalkan masih bisa dicoba lagi dari daftar ini, tanpa memilih berkasnya lagi.
+    setUnsavedWork('uploads', items.some(({ state }) => state.step !== 'done'))
     if (wasBusy && !busy && !watched) announce(items)
   })
   return () => {
     stop()
     setBusy(false)
+    setUnsavedWork('uploads', false)
   }
 }
 

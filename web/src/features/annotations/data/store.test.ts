@@ -2,6 +2,7 @@ import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { currentUserQuery, startSession, type User } from '@/features/auth/current-user'
+import { forgetWork, mayReload } from '@/lib/unsaved-work'
 import { server } from '@/mocks/node'
 import type { HighlightDraft } from '../engine'
 import { annotationStore } from './store'
@@ -546,6 +547,22 @@ describe('drafts', () => {
     full.mockRestore()
     expect(type(store, target, 'isi lagi')).toBe(true)
   })
+})
+
+it('forgets what is only in memory when its user leaves, not when the same one returns', async () => {
+  const { client, store } = await open()
+  const full = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+    throw new DOMException('full', 'QuotaExceededError')
+  })
+  const target = store.newPageNote(4)
+  store.putDraft({ target, body: 'rahasia', is_public: false, page: 4 })
+  full.mockRestore()
+  forgetWork(USER.id)
+  expect(mayReload(client)).toBe(false)
+  expect(drafts(store)).toHaveLength(1)
+  forgetWork(2)
+  expect(mayReload(client)).toBe(true)
+  expect(drafts(store)).toEqual([])
 })
 
 describe('unsent highlights', () => {

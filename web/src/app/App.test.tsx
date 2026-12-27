@@ -159,7 +159,7 @@ describe('session in <App />', () => {
     await user.click(await screen.findByRole('button', { name: 'Akun Budi' }))
     await user.click(await screen.findByRole('menuitem', { name: 'Keluar' }))
     await waitFor(() =>
-      expect(screen.getAllByRole('alert').some((el) => /Belum keluar/.test(el.textContent))).toBe(
+      expect(screen.getAllByRole('alert').some((el) => /Belum keluar\. Keluar butuh internet/.test(el.textContent))).toBe(
         true,
       ),
     )

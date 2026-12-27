@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "Agam Bookshelf",
+  "short_name": "Bookshelf",
+  "description": "Perpustakaan pribadi: baca, tandai, dan catat.",
+  "lang": "id",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#fdfefd",
+  "theme_color": "#fdfefd",
+  "icons": [
+    { "src": "/icons/192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icons/512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

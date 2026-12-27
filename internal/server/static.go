@@ -20,7 +20,9 @@ var compressible = map[string]string{
 	".css":  "text/css; charset=utf-8",
 	".svg":  "image/svg+xml",
 	".json": "application/json",
-	".wasm": "application/wasm",
+	// Without an entry it would be sniffed as text/plain.
+	".webmanifest": "application/manifest+json",
+	".wasm":        "application/wasm",
 }
 
 // encodings lists the precompressed copies, best first: "app.js.br" is app.js in

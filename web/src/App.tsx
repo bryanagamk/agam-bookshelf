@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
@@ -7,10 +7,31 @@ import { routes } from '@/app/routes'
 import { connectSession } from '@/app/session'
 import { watchTheme } from '@/app/theme'
 import { Toaster } from '@/components/Toaster'
+import { watchConnection } from '@/lib/connection'
+import '@/pwa/install'
 
+// TanStack Query menganggap browser online sampai ada event; aplikasi bisa dibuka saat offline.
+onlineManager.setOnline(navigator.onLine)
 const queryClient = createQueryClient()
 const router = createBrowserRouter(routes)
 connectSession(router, queryClient)
+watchConnection(async () => {
+  const signal = AbortSignal.timeout(10_000)
+  return (await fetch('/healthz', { method: 'HEAD', cache: 'no-store', signal })).status
+})
+if (import.meta.env.PROD) {
+  // Setelah halaman pertama tampil: mode offline tidak boleh memperlambatnya.
+  const start = () =>
+    void import('@/pwa/updates').then(
+      ({ followUpdates, registerServiceWorker }) => {
+        followUpdates(router, queryClient)
+        registerServiceWorker()
+      },
+      () => {}, // dicoba lagi saat aplikasi dibuka lagi
+    )
+  if (document.readyState === 'complete') start()
+  else window.addEventListener('load', start, { once: true })
+}
 
 export default function App() {
   useEffect(watchTheme, [])

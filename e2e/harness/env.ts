@@ -6,6 +6,10 @@ export interface Stage {
   storage: string
   admin: { email: string; password: string }
   serverLog: string
+  /** The server that is tested, and the same app as if it were the next version. */
+  binaries: { current: string; next: string }
+  /** What every server of the tests gets: no internet, and the storage. */
+  serverEnv: Record<string, string>
 }
 
 const KEY = 'AGAM_E2E_STAGE'
@@ -23,3 +27,6 @@ export function stage(): Stage {
 /** The app takes the first free port; pages of other origins in the tests use the next ones. */
 export const APP_PORTS = [8130, 8139] as const
 export const STORAGE_PORTS = [9130, 9139] as const
+
+/** Servers of one test alone (support/deployment.ts), one port for each worker of Playwright. */
+export const DEPLOYMENT_PORTS = Array.from({ length: 10 }, (_, index) => 8140 + index)
