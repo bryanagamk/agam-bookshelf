@@ -624,8 +624,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-061 · Anotasi offline terkirim tepat sekali
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 + FE-2 · **Estimasi** M · **Depends on** AB-056 · **Status** `Blocked` (menunggu persetujuan kontrak API) |
-| **Deskripsi** | Kiriman yang koneksinya putus bisa tiba di server setelah aplikasi mengirim ulang. Terbukti (branch `ab-051-send-once`, test di `offline.test.ts` dan `offline.spec.ts`): highlight dan catatan halaman tersimpan dua kali; highlight, catatan halaman, dan bookmark yang sudah dihapus muncul lagi; label baru bookmark tertimpa yang lama. Mengenali duplikat dari isinya ditolak: highlight baru beserta catatannya bisa hilang. **Usulan:** kunci unik per anotasi dari perangkat di header opsional `Idempotency-Key` pada tiga operasi pembuatan. Kunci dikenal dan item masih ada: `200` dengan item apa adanya. Item sudah dihapus: `410`, tidak ada yang dibuat. Header dipilih, bukan field, karena server versi lama mengabaikannya; field baru ditolaknya dengan 422 dan klien lalu membuang highlight. Migrasi `0007` menambah satu tabel kunci tanpa mengubah tabel lama. |
+| **Track** | BE-1 + FE-2 · **Estimasi** M · **Depends on** AB-056 · **Status** `In Progress` |
+| **Deskripsi** | Kiriman yang koneksinya putus bisa tiba di server setelah aplikasi mengirim ulang. Terbukti (branch `ab-051-send-once`, test di `offline.test.ts` dan `offline.spec.ts`): highlight dan catatan halaman tersimpan dua kali; highlight, catatan halaman, dan bookmark yang sudah dihapus muncul lagi; label baru bookmark tertimpa yang lama. Mengenali duplikat dari isinya ditolak: highlight baru beserta catatannya bisa hilang. **Disetujui pemilik (D53):** kunci unik per anotasi dari perangkat di header opsional `Idempotency-Key` pada tiga operasi pembuatan. Kunci dikenal dan item masih ada: `200` dengan item apa adanya. Item sudah dihapus: `410`, tidak ada yang dibuat. Header dipilih, bukan field, karena server versi lama mengabaikannya; field baru ditolaknya dengan 422 dan klien lalu membuang highlight. Migrasi `0007` menambah satu tabel kunci tanpa mengubah tabel lama. |
 | **DoD** | • Semua test pembuktian di branch lulus tanpa `it.fails` dan `test.fail`.<br>• Teks catatan pengguna tidak pernah dibuang karena `410`.<br>• Klien lama dengan server baru, dan sebaliknya, tidak kehilangan data (test).<br>• Dua anotasi sah yang isinya sama tetap dua. |
 
 #### AB-062 · Tombol darurat mode offline dan port e2e
@@ -719,7 +719,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | To Do |
 | AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
 | AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | To Do |
-| AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Blocked |
+| AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | In Progress |
 | AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | To Do |
 
 ### Beban per Track (1 agent per track)
