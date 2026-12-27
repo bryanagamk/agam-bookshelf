@@ -12,6 +12,13 @@ export function fakeAnnotationApi(bookId: number) {
   let gate: Promise<void> | null = null
   let isLate = false
   let delayed: { path: string; arrive: () => void } | null = null
+  let isStuck: ((path: string) => boolean) | null = null
+  const stuck: (() => void)[] = []
+  /** What the server knows by its idempotency key. */
+  let keys = new Map<string, number>()
+  let knowsKeys = true
+  /** The id that the last POST answered with. */
+  let lastMade = 0
   const requests: string[] = []
   const now = () => new Date().toISOString()
   const empty = (): BookAnnotations => ({
@@ -28,6 +35,12 @@ export function fakeAnnotationApi(bookId: number) {
     /** What others made public. */
     others: emptyPublic(),
     requests,
+    /** The keys that were sent, with what they were for. */
+    sentKeys: [] as string[],
+    /** A server from before the idempotency keys: it ignores them. */
+    ignoreKeys() {
+      knowsKeys = false
+    },
     /** `status` 0: no connection. */
     failWhen(condition: typeof fails, status = 0) {
       fails = condition
@@ -59,6 +72,20 @@ export function fakeAnnotationApi(bookId: number) {
         request.arrive()
       }
     },
+    /** A POST as the server gets it. */
+    receive: async (request: Request): Promise<Response> =>
+      create(
+        new URL(request.url).pathname,
+        (await request.json()) as Body,
+        request.headers.get('Idempotency-Key'),
+      ),
+    /** Like `delayNext`, for every POST that `condition` picks. They stay until `arriveAll`. */
+    delayWhen(condition: typeof isStuck) {
+      isStuck = condition
+    },
+    arriveAll() {
+      stuck.splice(0).forEach((arrive) => arrive())
+    },
     addNote(highlightId: number | null, body: string, page = 1, is_public = false): Note {
       const highlight = api.data.highlights.find(({ id }) => id === highlightId)
       const note: Note = {
@@ -83,21 +110,35 @@ export function fakeAnnotationApi(bookId: number) {
       answersLost = false
       gate = null
       delayed = null
+      isStuck = null
+      stuck.length = 0
+      keys = new Map()
+      knowsKeys = true
+      api.sentKeys.length = 0
     },
     handlers: [
       http.all('*/api/*', async ({ request }) => {
         const body = request.body ? ((await request.json()) as Body) : null
         const path = new URL(request.url).pathname
+        const key = request.headers.get('Idempotency-Key')
         requests.push(`${request.method} ${path}`)
+        if (key) api.sentKeys.push(key)
         if (fails?.(request, body)) return failure ? error(failure, 'validation_failed') : HttpResponse.error()
         if (request.method === 'POST' && delayed?.path === path) {
-          delayed.arrive = () => void respond('POST', path, body ?? {})
+          delayed.arrive = () => void create(path, body ?? {}, key)
           delayed = null
+          return HttpResponse.error()
+        }
+        if (request.method === 'POST' && isStuck?.(path)) {
+          stuck.push(() => void create(path, body ?? {}, key))
           return HttpResponse.error()
         }
         const isChange = request.method !== 'GET'
         if (isChange && gate && isLate) await gate
-        const answer = respond(request.method, path, body ?? {})
+        const answer =
+          request.method === 'POST'
+            ? create(path, body ?? {}, key)
+            : respond(request.method, path, body ?? {})
         // As it is now: the browser reads it later.
         const lost = answersLost
         if (isChange && gate) await gate
@@ -108,6 +149,35 @@ export function fakeAnnotationApi(bookId: number) {
 
   const error = (status: number, code: string) =>
     HttpResponse.json({ error: { code, message: code } }, { status })
+
+  /** As package annotation of the server does it. */
+  function create(path: string, body: Body, key: string | null): Response {
+    const isValidKey = !key || !knowsKeys || /^[\w-]{8,64}$/.test(key)
+    const isValidPage = body.page !== 0
+    if (!isValidKey || !isValidPage) {
+      const fields = {
+        ...(!isValidPage && { page: 'harus minimal 1' }),
+        ...(!isValidKey && { 'Idempotency-Key': 'harus 8 sampai 64 karakter' }),
+      }
+      const details = { fields }
+      return HttpResponse.json(
+        { error: { code: 'validation_failed', message: 'Tidak valid', details } },
+        { status: 422 },
+      )
+    }
+    if (!key || !knowsKeys) return respond('POST', path, body)
+    const known = keys.get(path + key)
+    if (known !== undefined) {
+      const { highlights, page_notes, bookmarks } = api.data
+      const notes = [...page_notes, ...highlights.map(({ note }) => note)]
+      const all = path === '/api/notes' ? notes : path === '/api/highlights' ? highlights : bookmarks
+      const item = all.find((other) => other?.id === known)
+      return item ? HttpResponse.json(item) : error(410, 'not_found')
+    }
+    const answer = respond('POST', path, body)
+    if (answer.ok) keys.set(path + key, lastMade)
+    return answer
+  }
 
   function respond(method: string, path: string, body: Body): Response {
     const { data } = api
@@ -121,15 +191,18 @@ export function fakeAnnotationApi(bookId: number) {
         const old = data.bookmarks.find(({ page }) => page === body.page)
         if (old) {
           if (body.label !== undefined) old.label = body.label as string
+          lastMade = old.id
           return HttpResponse.json(old)
         }
         const bookmark = { ...base, id: nextId++, page: body.page, label: body.label } as Bookmark
         data.bookmarks.push(bookmark)
+        lastMade = bookmark.id
         return HttpResponse.json(bookmark, { status: 201 })
       }
       if (kind === 'highlights') {
         const highlight = { ...base, ...body, id: nextId++, note: null } as Highlight
         data.highlights.push(highlight)
+        lastMade = highlight.id
         return HttpResponse.json(highlight, { status: 201 })
       }
       const highlightId = (body.highlight_id as number | undefined) ?? null
@@ -142,6 +215,7 @@ export function fakeAnnotationApi(bookId: number) {
         body.page as number,
         body.is_public as boolean,
       )
+      lastMade = note.id
       return HttpResponse.json(note, { status: 201 })
     }
     const lists = { bookmarks: data.bookmarks, highlights: data.highlights, notes: data.page_notes }

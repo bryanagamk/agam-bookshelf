@@ -260,8 +260,6 @@ test('a highlight that arrives only after the app was opened again is there once
   isMobile,
   problems,
 }) => {
-  // Known gap of AB-051: the server cannot tell a request that was sent again from a new one.
-  test.fail()
   const user = await newUser()
   const book = await newBook()
   const first = await openAs(user)

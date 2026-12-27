@@ -708,16 +708,15 @@ describe('undoing a deletion', () => {
       const next = tabs === 'one tab' ? store : (await open()).store
       store.removePageNote(view().pageNotes[0].id)
       await settle()
+      // It arrives once; the answer comes from a proxy.
+      let isFirst = true
       server.use(
-        http.post(
-          '*/api/notes',
-          async ({ request }) => {
-            const { body, page } = (await request.json()) as { body: string; page: number }
-            backend.addNote(null, body, page)
-            return HttpResponse.json({}, { status: 502 })
-          },
-          { once: true },
-        ),
+        http.post('*/api/notes', async ({ request }) => {
+          if (!isFirst) return undefined
+          isFirst = false
+          await backend.receive(request)
+          return HttpResponse.json({}, { status: 502 })
+        }),
       )
       lastNotice().action!.run()
       await settle()
