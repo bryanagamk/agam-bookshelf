@@ -366,7 +366,7 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
         >
           <AnnotationPanel
             annotations={annotations}
-            drafts={Object.values(drafts)}
+            drafts={drafts}
             error={isFetching ? null : error}
             publicLayer={publicLayer}
             onReload={() => void store.refresh()}
@@ -442,12 +442,20 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
             note={activeNote}
             position={position}
             onNote={() => {
-              const { id, page } = activeNote
-              write({ target: { kind: 'note', id }, page })
+              const { id, page, target } = activeNote
+              write({ target: target ?? { kind: 'note', id }, page })
             }}
             onCopy={() => copy(activeNote.body)}
-            onPublic={(isPublic) => store.setPageNotePublic(activeNote.id, isPublic)}
-            onDelete={() => store.removePageNote(activeNote.id)}
+            onPublic={(isPublic) => {
+              const { id, target } = activeNote
+              if (target) store.setWaitingNotePublic(target, isPublic)
+              else store.setPageNotePublic(id, isPublic)
+            }}
+            onDelete={() => {
+              const { id, target } = activeNote
+              if (target) store.removeWaitingNote(target)
+              else store.removePageNote(id)
+            }}
             onFocusLost={focusDocument}
           />
         )}
@@ -503,8 +511,10 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
           highlight={highlights?.find(
             ({ key }) => writing?.target.kind === 'highlight' && key === writing.target.key,
           )}
-          pageNote={pageNotes?.find(
-            ({ id }) => writing?.target.kind === 'note' && id === writing.target.id,
+          pageNote={pageNotes?.find(({ id, target }) =>
+            writing?.target.kind === 'note'
+              ? id === writing.target.id
+              : target && JSON.stringify(target) === JSON.stringify(writing?.target),
           )}
           onClose={() => setWriting(null)}
           onResume={write}

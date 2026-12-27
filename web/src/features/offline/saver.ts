@@ -198,7 +198,8 @@ async function loadCover({ cover_url }: BookDetail, signal: AbortSignal) {
 async function checkSpace({ user, id, size }: OfflineBook): Promise<void> {
   // Supaya browser tidak membuangnya saat ruang menipis. Tidak semua browser mengabulkannya.
   await navigator.storage?.persist?.().catch(() => false)
-  const { quota, usage } = (await navigator.storage?.estimate?.().catch(() => ({}))) ?? {}
+  const estimate = await navigator.storage?.estimate?.().catch(() => undefined)
+  const { quota, usage } = estimate ?? {}
   if (quota === undefined || usage === undefined || quota - usage > size * 1.05) return
   await removeBook(user, id)
   throw new SaveError(
