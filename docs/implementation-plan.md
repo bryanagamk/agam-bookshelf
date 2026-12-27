@@ -600,7 +600,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-058 · Filter seri yang mudah ditemukan
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-053, AB-055, AB-056, AB-057 · **Status** `To Do` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-053, AB-055, AB-056, AB-057 · **Status** `In Progress` |
 | **Deskripsi** | Filter seri sudah ada, tetapi tersembunyi: di desktop hanya di menu opsi, di ponsel di tab terakhir. Letakkan di tempat yang langsung terlihat (D50). |
 | **Rancangan** | Disetujui pemilik 2026-12-27: branch `ab-059-home-design` (gambar di `docs/rancangan/beranda/`, kode pratinjau di `web/src/app/dev/desain/beranda/`), gambar 17–20. Di ponsel baris "Seri" tepat di bawah kolom cari, di desktop kartu "Seri" paling atas di panel kanan. Seri yang dipilih menampilkan jumlah selesai dan tombol seperti "Mulai #4". |
 | **DoD** | • Di desktop, "Seri" ada di panel filter di samping katalog; di ponsel, seri bisa dipilih tanpa membuka menu lebih dulu (test browser).<br>• Memilih seri langsung menampilkan bukunya menurut nomor.<br>• Tanpa buku berseri, tidak ada bagian kosong.<br>• Seri dari buku privat orang lain tidak muncul.<br>• Tampilan disetujui pemilik sebelum merge. |
@@ -723,7 +723,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | Done |
 | AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | Done |
 | AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | Done |
-| AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | To Do |
+| AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | In Progress |
 | AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
 | AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | To Do |
 | AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Done |
