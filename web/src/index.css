@@ -1,6 +1,9 @@
 @import 'tailwindcss';
 @import 'tw-animate-css';
 
+/* Berisi nama kelas untuk `cn` dan test-nya, bukan pemakaiannya. */
+@source not './lib/class-groups*.ts';
+
 /* Hanya subset Latin (27 KB): cukup untuk Indonesia dan Inggris, huruf lain memakai font sistem. */
 @font-face {
   font-family: 'Plus Jakarta Sans';
