@@ -100,7 +100,7 @@ func TestRelevance(t *testing.T) {
 		testBook{Title: "Ombak", Description: strings.Repeat("laut biru ", 20)},
 	)
 	// Of equals, the newer one comes first.
-	want[6], want[7], want[8] = want[8], want[7], want[6]
+	want[6], want[8] = want[8], want[6]
 	wantIDs(t, "laut biru", search(t, h, "q", "laut biru"), want...)
 	wantIDs(t, "in pages", ids(pages(t, h, "/books?q=laut+biru", 1)), want...)
 	dbtest.CheckFTS(t, d)
