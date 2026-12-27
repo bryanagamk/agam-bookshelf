@@ -39,6 +39,7 @@ type uploadCreate struct {
 	Cover     *struct {
 		SizeBytes *int64 `json:"size_bytes"`
 	} `json:"cover"`
+	IsPrivate bool `json:"is_private"`
 }
 
 func (u *uploadCreate) check() invalidFields {
@@ -114,8 +115,8 @@ func (h *handlers) createUpload(w http.ResponseWriter, r *http.Request) {
 		if err := auth.CheckUser(ctx, tx); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, "INSERT INTO uploads (id, user_id, filename, has_cover, expires_at) VALUES (?, ?, ?, ?, ?)",
-			id, user.ID, *u.Filename, u.Cover != nil, s.ExpiresAt)
+		_, err := tx.ExecContext(ctx, "INSERT INTO uploads (id, user_id, filename, has_cover, is_private, expires_at) VALUES (?, ?, ?, ?, ?, ?)",
+			id, user.ID, *u.Filename, u.Cover != nil, u.IsPrivate, s.ExpiresAt)
 		return err
 	})
 	if errors.Is(err, auth.ErrNoUser) {

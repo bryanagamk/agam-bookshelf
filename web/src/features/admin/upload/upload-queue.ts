@@ -40,6 +40,8 @@ export interface UploadItem {
   id: number
   name: string
   size: number
+  /** Hanya untuk pengunggahnya dan admin; dipilih sebelum berkasnya. */
+  isPrivate: boolean
   /** `blob:` dari halaman pertama. `undefined`: belum dibuat; `null`: tidak bisa dibuat. */
   coverUrl?: string | null
   /** Pernah gagal. Tetap `true` selama dicoba lagi, supaya barisnya tidak berpindah tempat. */
@@ -81,6 +83,7 @@ export interface UploadDeps {
 interface Job {
   id: number
   file: File
+  isPrivate: boolean
   abort: AbortController
   /** `undefined`: belum dibuat. */
   firstPage?: FirstPage
@@ -137,7 +140,7 @@ export class UploadQueue {
   readonly getSnapshot = () => this.snapshot
 
   /** Mengembalikan jumlah berkas yang dilewati karena sudah ada di daftar. */
-  add(files: readonly File[]): number {
+  add(files: readonly File[], isPrivate = false): number {
     let skipped = 0
     const items: UploadItem[] = []
     for (const file of files) {
@@ -148,14 +151,18 @@ export class UploadQueue {
         if (listed && (canRetry(listed) || listed.state.step === 'failed')) {
           // Berkas yang lama mungkin sudah tidak bisa dibaca; yang baru dipilih bisa.
           same.file = file
+          // Sesi yang sudah dibuat membawa pilihan yang lama.
+          if (same.isPrivate !== isPrivate) same.uploadId = undefined
+          same.isPrivate = isPrivate
+          this.patch(same, { isPrivate })
           this.restart(same)
         } else skipped += 1
         continue
       }
       this.lastId += 1
       const id = this.lastId
-      this.jobs.set(id, { id, file, abort: new AbortController() })
-      items.push({ id, name: file.name, size: file.size, state: { step: 'waiting' } })
+      this.jobs.set(id, { id, file, isPrivate, abort: new AbortController() })
+      items.push({ id, name: file.name, size: file.size, isPrivate, state: { step: 'waiting' } })
     }
     this.emit({ items: [...this.snapshot.items, ...items] })
     for (const { id } of items) void this.run(this.jobs.get(id)!)
@@ -257,7 +264,7 @@ export class UploadQueue {
     if (this.maxBytes !== null && file.size > this.maxBytes) throw tooLargeError(this.maxBytes)
     // Ditolak sekarang, bukan setelah sampulnya dibuat dan gilirannya tiba.
     if (this.maxBytes === null && file.size > USUAL_MAX_BYTES)
-      await attempt(() => this.deps.createUpload(describe(file), abort.signal))
+      await attempt(() => this.deps.createUpload(describe(job), abort.signal))
     try {
       return await attempt(() => this.deps.readFirstPage(file, abort.signal))
     } catch (error) {
@@ -290,7 +297,7 @@ export class UploadQueue {
     const cover = firstPage?.cover
     this.set(job, { step: 'uploading', loaded: 0 })
     const session = await this.deps.createUpload(
-      { ...describe(file), ...(cover && { cover: { size_bytes: cover.size } }) },
+      { ...describe(job), ...(cover && { cover: { size_bytes: cover.size } }) },
       abort.signal,
     )
     if (cover && session.cover) {
@@ -436,9 +443,9 @@ const isSameFile = (a: File, b: File) =>
 /** Pemilih berkas di ponsel kadang memberi nama tanpa ekstensi. */
 const isPdfName = ({ name, type }: File) => /\.pdf$/i.test(name) || type === 'application/pdf'
 
-function describe({ name, size }: File) {
+function describe({ file: { name, size }, isPrivate }: Job) {
   const stem = name.replace(/\.pdf$/i, '') || 'Tanpa judul'
-  return { filename: `${stem.slice(0, MAX_NAME - 4)}.pdf`, size_bytes: size }
+  return { filename: `${stem.slice(0, MAX_NAME - 4)}.pdf`, size_bytes: size, is_private: isPrivate }
 }
 
 /** Pesan untuk user, dan apakah mencoba lagi ada gunanya. */
@@ -452,6 +459,8 @@ function explain(error: unknown): Pick<UploadError, 'message' | 'retryable'> {
       return passwordError()
     case 'invalid_pdf':
       return invalidError()
+    case 'duplicate_hidden':
+      return new UploadError(error.message, 'permanent')
     case 'pdf_too_complex':
       return new UploadError('Halaman atau isinya terlalu banyak untuk diproses server.', 'permanent')
   }

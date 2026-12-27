@@ -241,6 +241,7 @@ IdempotencyKey:
       is changed, even if the body of the request differs.
     * Known, but the annotation was deleted: `410`, nothing is created.
 
+    A book that does not exist for the user yields `404` first, whatever the key.
     A malformed key, or one that was used for another kind of annotation, yields
     `422 validation_failed`. Servers without this feature ignore the header.
   schema:

@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/annotation/mdcodec"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
@@ -24,10 +25,15 @@ type export struct {
 	notes      []mdcodec.PageNote
 }
 
+// loadOwn is loadBook for the user themselves.
+func loadOwn(ctx context.Context, q db.Queryer, userID, bookID int64) (bookAnnotations, error) {
+	return loadBook(ctx, q, access.Viewer(userID), userID, bookID)
+}
+
 // loadExport returns the annotations of a user in a book. Like loadBook, it
 // needs a transaction and may return sql.ErrNoRows.
 func loadExport(ctx context.Context, q db.Queryer, userID, bookID int64) (e export, err error) {
-	a, err := loadBook(ctx, q, userID, bookID)
+	a, err := loadOwn(ctx, q, userID, bookID) // also checks that the user sees the book
 	if err != nil {
 		return e, err
 	}

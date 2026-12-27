@@ -869,6 +869,69 @@ describe('a request that arrives after the server was asked about it', () => {
     expect(once.highlights.length + once.pageNotes.length + once.bookmarks.length).toBe(1)
   })
 
+  it.each([false, true])('a book that is hidden for a while loses nothing (sent before: %s)', async (wasSent) => {
+    const before = await open()
+    const [old] = before.store.addHighlights([words(9)], 'yellow')
+    await settle()
+    lose()
+    before.store.removeHighlight(old)
+    const [key] = before.store.addHighlights([words(1)], 'red')
+    before.store.addHighlights([words(2)], 'red')
+    await before.store.saveNote({ kind: 'highlight', key }, 'catatan', false)
+    await before.store.saveNote(before.store.newPageNote(4), 'halaman', true)
+    before.store.addBookmark(5, 'penting')
+    onlineManager.setOnline(true)
+    if (wasSent) {
+      backend.failWhen(null)
+      backend.delayWhen(() => true)
+      await before.store.retryUnsaved(true)
+      backend.delayWhen(null)
+    }
+    const data = structuredClone(backend.data)
+    const keys = () =>
+      new Set(waiting().flatMap((name) => localStorage.getItem(name)!.match(/"idem":"\w+"/g) ?? []))
+    const known = keys()
+    expect(known.size).toBe(wasSent ? 4 : 0)
+    // Twice, because it may be hidden before or while things are sent.
+    for (const isLate of [false, true]) {
+      backend.failWhen(null)
+      let isFirst = isLate
+      backend.failWhen(() => {
+        if (!isFirst) backend.hide(true)
+        isFirst = false
+        return false
+      })
+      await before.store.retryUnsaved(true)
+      if (!isLate) expect(backend.data).toEqual(data)
+      backend.failWhen(null)
+      backend.hide(false)
+    }
+    known.forEach((idem) => expect([...keys()].join()).toContain(idem))
+    const next = await open()
+    await next.store.retryUnsaved(true)
+    backend.arriveAll()
+    expect(stored()).toEqual({
+      highlights: [['kutipan 1', 'catatan'], ['kutipan 2', undefined]],
+      pageNotes: ['halaman'],
+      bookmarks: [[5, 'penting']],
+    })
+    expect(waiting()).toEqual([])
+  })
+
+  it('a highlight that is made while the book is hidden waits for it', async () => {
+    const { store } = await open()
+    backend.hide(true)
+    const [key] = store.addHighlights([words(1)], 'red')
+    await settle()
+    // The text stays in the open sheet.
+    const note = store.saveNote({ kind: 'highlight', key }, 'catatan', false)
+    await expect(note).rejects.toMatchObject({ status: 404 })
+    backend.hide(false)
+    const next = await open()
+    await next.store.retryUnsaved(false)
+    expect(stored().highlights.map(([quote]) => quote)).toEqual(['kutipan 1'])
+  })
+
   it('a draft that was thrown away does not come back as a note', async () => {
     const { store, view } = await open()
     const target = store.newPageNote(4)

@@ -407,8 +407,8 @@ func TestSortOrdersUseIndexes(t *testing.T) {
 		"SELECT b.id FROM books b WHERE (" + titleKey + " COLLATE NOCASE, b.id) > ('x', 1) ORDER BY " + titleKey + " COLLATE NOCASE, b.id": "idx_books_title",
 		"SELECT b.id FROM books b WHERE b.language IN ('x') ORDER BY " + createdKey + " DESC, b.id DESC LIMIT 9":                           "idx_books_language",
 		"SELECT b.id FROM books b WHERE b.publisher IN ('x') ORDER BY " + createdKey + " DESC, b.id DESC LIMIT 9":                          "idx_books_publisher",
-		languageNames:  "COVERING INDEX idx_books_language",
-		publisherNames: "COVERING INDEX idx_books_publisher",
+		languageNames.sql(1):                            "COVERING INDEX idx_books_language",
+		publisherNames.sql(1):                           "COVERING INDEX idx_books_publisher",
 		"SELECT b.id FROM books b WHERE b.series = 'x'": "idx_books_series",
 	} {
 		if p := plan(q); !strings.Contains(p, index) || strings.Contains(p, "TEMP B-TREE") {

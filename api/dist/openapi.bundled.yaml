@@ -1622,6 +1622,12 @@ paths:
                   size_bytes: 5242880
                   cover:
                     size_bytes: 48213
+              private:
+                summary: Only for the uploader and admins
+                value:
+                  filename: catatan-pribadi.pdf
+                  size_bytes: 1048576
+                  is_private: true
               withoutCover:
                 summary: Cover rendering failed in the browser
                 value:
@@ -1710,7 +1716,8 @@ paths:
         4. computes SHA-256; if a book with that hash exists → `200 status: skipped_duplicate` +
            `existing_book_id`, and the uploaded objects are deleted. A concurrent upload of the same file
            that loses the race on the `UNIQUE(file_sha256)` constraint is also reported as
-           `skipped_duplicate` (never a 5xx);
+           `skipped_duplicate` (never a 5xx). If that book is private and the caller may not see it →
+           `422 duplicate_hidden`, which does not tell which book it is;
         5. validates the cover object, if any (≤ 2 MB, intact JPEG, ≤ 1.5 million pixels). A missing or invalid
            cover **never fails the upload**: the book is created with `cover_url: null` and
            `cover_status: missing | invalid`;
@@ -1735,7 +1742,7 @@ paths:
         | :--- | :--- | :--- | :--- |
         | `200` created / skipped_duplicate | consumed | moved / deleted | — (done) |
         | `409 upload_incomplete` | kept | kept | re-PUT the PDF if needed, then call `completeUpload` again |
-        | `413`, `422` (`invalid_pdf`, `password_protected`, `pdf_too_complex`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
+        | `413`, `422` (`invalid_pdf`, `password_protected`, `pdf_too_complex`, `duplicate_hidden`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
         | `5xx` / network error | kept | kept | call `completeUpload` again (until `expires_at`) |
         | `404` (unknown, consumed or expired session) | — | — | start over with `createUpload` |
         | `429` | kept | kept | wait `Retry-After`, then call `completeUpload` again |
@@ -1783,6 +1790,7 @@ paths:
                       published_year: 2006
                       page_count: 292
                       download_allowed: false
+                      is_private: false
                       cover_url: /api/books/6/cover?v=20261222100500
                       progress: null
                       created_at: '2026-12-22T10:05:00Z'
@@ -1807,6 +1815,7 @@ paths:
                       published_year: 2007
                       page_count: 288
                       download_allowed: false
+                      is_private: false
                       cover_url: null
                       progress: null
                       created_at: '2026-12-22T10:07:00Z'
@@ -1833,6 +1842,7 @@ paths:
                       published_year: 2017
                       page_count: 432
                       download_allowed: false
+                      is_private: false
                       cover_url: /api/books/1/cover?v=20261205070000
                       progress: null
                       created_at: '2026-12-05T07:00:00Z'
@@ -1871,7 +1881,7 @@ paths:
                   details:
                     max_bytes: 524288000
         '422':
-          description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`). Session consumed, objects deleted. Only an unacceptable request body (`validation_failed`) keeps the session.
+          description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`), or is the file of a private book that the caller may not see (`duplicate_hidden`). Session consumed, objects deleted. Only an unacceptable request body (`validation_failed`) keeps the session.
           content:
             application/json:
               schema:
@@ -1895,6 +1905,12 @@ paths:
                     error:
                       code: pdf_too_complex
                       message: PDF terlalu rumit untuk diproses karena jumlah halaman atau objek di dalamnya melebihi batas.
+                duplicateHidden:
+                  summary: The file of somebody else's private book
+                  value:
+                    error:
+                      code: duplicate_hidden
+                      message: File ini sudah ada di perpustakaan, tetapi tidak bisa ditampilkan untuk Anda. Hubungi admin bila Anda membutuhkannya.
         '429':
           $ref: '#/components/responses/RateLimited'
         5XX:
@@ -3306,6 +3322,7 @@ components:
         - password_protected
         - invalid_pdf
         - pdf_too_complex
+        - duplicate_hidden
         - sha_mismatch
         - unsupported_format_version
         - invalid_format
@@ -3902,6 +3919,7 @@ components:
         - published_year
         - page_count
         - download_allowed
+        - is_private
         - cover_url
         - progress
         - created_at
@@ -3947,6 +3965,11 @@ components:
           description: |
             Whether readers and contributors may download the PDF (PRD D40); `false` until an admin allows it. Admins
             always may, whatever this says.
+        is_private:
+          type: boolean
+          description: |
+            Whether only the uploader and admins see the book (PRD D48); `false` = all users. For everybody else every
+            operation answers as if the book did not exist.
         cover_url:
           type:
             - string
@@ -4159,6 +4182,11 @@ components:
         download_allowed:
           type: boolean
           description: Only for admins; `403 forbidden` for contributors, also for their own uploads.
+        is_private:
+          type: boolean
+          description: |
+            `true` hides the book from everybody but its uploader and admins at once. What others have on it (progress,
+            annotations, reviews, places on shelves) is kept and comes back with `false`.
     DeleteImpact:
       type: object
       description: What `deleteBook` will permanently remove (AB-015, AB-028 dialog).
@@ -4463,6 +4491,12 @@ components:
               minimum: 1
               maximum: 2097152
               description: Cover JPEG size, ≤ 2 MB.
+        is_private:
+          type: boolean
+          default: false
+          description: |
+            `true` creates the book as private (`Book.is_private`), so that nobody else ever sees it. Ignored if the file
+            turns out to be a duplicate.
     PresignedPut:
       type: object
       description: |
@@ -5411,6 +5445,7 @@ components:
             published_year: 2018
             page_count: 346
             download_allowed: false
+            is_private: false
             cover_url: /api/books/5/cover?v=20261220033000
             progress: null
             created_at: '2026-12-20T03:30:00Z'
@@ -5428,6 +5463,7 @@ components:
             published_year: 2005
             page_count: 529
             download_allowed: true
+            is_private: false
             cover_url: /api/books/4/cover?v=20261207090000
             progress:
               book_id: 4
@@ -5451,6 +5487,7 @@ components:
             published_year: 1981
             page_count: 539
             download_allowed: false
+            is_private: false
             cover_url: null
             progress: null
             created_at: '2026-12-06T08:05:00Z'
@@ -5468,6 +5505,7 @@ components:
             published_year: 1980
             page_count: 535
             download_allowed: false
+            is_private: false
             cover_url: /api/books/2/cover?v=20261206080000
             progress: null
             created_at: '2026-12-06T08:00:00Z'
@@ -5485,6 +5523,7 @@ components:
             published_year: 2017
             page_count: 432
             download_allowed: true
+            is_private: false
             cover_url: /api/books/1/cover?v=20261205070000
             progress:
               book_id: 1
@@ -5513,6 +5552,7 @@ components:
             published_year: 2017
             page_count: 432
             download_allowed: true
+            is_private: false
             cover_url: /api/books/1/cover?v=20261205070000
             progress:
               book_id: 1
@@ -5541,6 +5581,7 @@ components:
             published_year: 1981
             page_count: 539
             download_allowed: false
+            is_private: false
             cover_url: null
             progress: null
             created_at: '2026-12-06T08:05:00Z'
@@ -5558,6 +5599,7 @@ components:
             published_year: 1980
             page_count: 535
             download_allowed: false
+            is_private: false
             cover_url: /api/books/2/cover?v=20261206080000
             progress: null
             created_at: '2026-12-06T08:00:00Z'
@@ -5605,6 +5647,7 @@ components:
             published_year: 2017
             page_count: 432
             download_allowed: true
+            is_private: false
             cover_url: /api/books/1/cover?v=20261205070000
             progress:
               book_id: 1
@@ -5631,6 +5674,7 @@ components:
         published_year: 2017
         page_count: 432
         download_allowed: true
+        is_private: false
         cover_url: /api/books/1/cover?v=20261205070000
         progress:
           book_id: 1
@@ -5680,6 +5724,7 @@ components:
         published_year: 1980
         page_count: 535
         download_allowed: false
+        is_private: false
         cover_url: /api/books/2/cover?v=20261222100000
         progress: null
         created_at: '2026-12-06T08:00:00Z'
@@ -6939,6 +6984,7 @@ components:
           is changed, even if the body of the request differs.
         * Known, but the annotation was deleted: `410`, nothing is created.
 
+        A book that does not exist for the user yields `404` first, whatever the key.
         A malformed key, or one that was used for another kind of annotation, yields
         `422 validation_failed`. Servers without this feature ignore the header.
       schema:

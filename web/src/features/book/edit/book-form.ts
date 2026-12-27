@@ -17,6 +17,7 @@ export interface BookValues {
   isbn: string
   tags: string[]
   description: string
+  is_private: boolean
 }
 export type FieldName = keyof BookValues
 export type FieldErrors = Partial<Record<FieldName, string>>
@@ -34,6 +35,7 @@ export const toValues = (book: BookDetail): BookValues => ({
   isbn: book.isbn,
   tags: book.tags,
   description: book.description,
+  is_private: book.is_private,
 })
 
 const parseNumber = (text: string) =>
@@ -49,6 +51,7 @@ export function changesOf(before: BookValues, now: BookValues): BookUpdate {
   for (const name of ['authors', 'tags'] as const) {
     if (JSON.stringify(now[name]) !== JSON.stringify(before[name])) changes[name] = now[name]
   }
+  if (now.is_private !== before.is_private) changes.is_private = now.is_private
   if (now.language !== before.language) changes.language = now.language
   if (plainIsbn(now.isbn) !== plainIsbn(before.isbn)) changes.isbn = plainIsbn(now.isbn)
   const year = parseNumber(now.published_year)

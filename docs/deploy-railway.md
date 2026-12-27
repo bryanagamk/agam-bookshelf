@@ -373,6 +373,15 @@ Rollback **tidak** mengembalikan database. Server lama tetap bisa start dengan d
 `database has a migration this build does not know`. Untuk mengembalikan **data**, misalnya buku yang terhapus, ikuti
 [runbook §4.2](runbook.md#42-mengganti-database-production). PDF yang sudah dihapus dari R2 tidak ikut kembali.
 
+> **Perhatian, buku privat:** versi sebelum AB-055 tidak mengenal buku privat. Selama versi seperti itu berjalan,
+> **semua** buku privat terlihat dan bisa dibuka oleh semua pembaca. Bila ada buku privat, jangan kembali ke versi
+> itu; perbaiki dengan versi baru, atau hentikan dulu servernya.
+
+> **Perhatian, anotasi:** versi sebelum AB-061 mengabaikan `Idempotency-Key`. Rollback ke sana tidak menghilangkan
+> anotasi, tetapi selama versi itu berjalan, highlight, catatan, atau bookmark yang dikirim lewat koneksi yang putus
+> bisa tersimpan dua kali atau muncul lagi setelah dihapus. Kuncinya juga tidak dicatat, jadi catatan halaman yang
+> terkirim tepat sebelum kembali ke versi baru, tanpa jawaban yang sampai, bisa menjadi dua. Hapus saja salah satunya.
+
 ### Berhenti memakai
 
 Hapus deployment yang aktif (**Remove**). Volume dan kedua bucket tetap ada, dan volume tetap ditagih. Untuk hidup lagi,

@@ -2,6 +2,7 @@ import { Check, ChevronRight, CopyCheck, FileText, LoaderCircle, RotateCw, X } f
 import { memo, useRef, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { BookCover } from '@/components/BookCover'
+import { PrivateMark } from '@/components/PrivateMark'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { bookPath } from '@/features/book/book'
@@ -56,7 +57,10 @@ export const UploadRow = memo(function UploadRow({
                   ? 'Ditambahkan, tanpa sampul'
                   : 'Ditambahkan'}
               {state.infoSource && ` · info dari ${INFO_SOURCE[state.infoSource]}`}
+              {item.isPrivate && !book.is_private && ' · terlihat oleh semua pembaca'}
             </span>
+            {' '}
+            {book.is_private && <PrivateMark className="mt-1.5" />}
             {book.title !== name && (
               <span className="mt-0.5 line-clamp-1 text-[0.8125rem] break-all text-muted-foreground">
                 {item.name}
@@ -87,6 +91,7 @@ export const UploadRow = memo(function UploadRow({
       )}
       <div className="min-w-0 flex-1">
         <p className="line-clamp-2 leading-snug font-semibold break-words">{name}</p>
+        {item.isPrivate && <PrivateMark className="mt-1" />}
         <Status item={item} name={name} />
         {canRetry(item) && (
           <Button

@@ -17,6 +17,7 @@ export function fakeAnnotationApi(bookId: number) {
   /** What the server knows by its idempotency key. */
   let keys = new Map<string, number>()
   let knowsKeys = true
+  let isHidden = false
   /** The id that the last POST answered with. */
   let lastMade = 0
   const requests: string[] = []
@@ -79,6 +80,10 @@ export function fakeAnnotationApi(bookId: number) {
         (await request.json()) as Body,
         request.headers.get('Idempotency-Key'),
       ),
+    /** The book is private now, and not of this user: for them there is no such book. */
+    hide(value: boolean) {
+      isHidden = value
+    },
     /** Like `delayNext`, for every POST that `condition` picks. They stay until `arriveAll`. */
     delayWhen(condition: typeof isStuck) {
       isStuck = condition
@@ -111,6 +116,7 @@ export function fakeAnnotationApi(bookId: number) {
       gate = null
       delayed = null
       isStuck = null
+      isHidden = false
       stuck.length = 0
       keys = new Map()
       knowsKeys = true
@@ -165,6 +171,7 @@ export function fakeAnnotationApi(bookId: number) {
         { status: 422 },
       )
     }
+    if (isHidden) return error(404, 'not_found')
     if (!key || !knowsKeys) return respond('POST', path, body)
     const known = keys.get(path + key)
     if (known !== undefined) {
@@ -180,6 +187,7 @@ export function fakeAnnotationApi(bookId: number) {
   }
 
   function respond(method: string, path: string, body: Body): Response {
+    if (isHidden) return error(404, 'not_found')
     const { data } = api
     if (path === `/api/books/${bookId}/annotations`) return HttpResponse.json(data)
     if (path === `/api/books/${bookId}/annotations/public`) return HttpResponse.json(api.others)

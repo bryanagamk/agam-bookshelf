@@ -19,6 +19,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
@@ -79,7 +80,7 @@ func ServeBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, shelfID int
 				return nil, errRefused
 			}
 		}
-		q.UserID = userID
+		q.Viewer, q.UserID = access.Viewer(userID), userID
 		return List(ctx, tx, q)
 	})
 	return refused
@@ -99,7 +100,7 @@ func continueReading(d *app.Deps) http.HandlerFunc {
 	}
 }
 
-func names(d *app.Deps, query string) http.HandlerFunc {
+func names(d *app.Deps, query nameQuery) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := parseParams(r)
 		prefix := p.text("q", 100)
@@ -108,8 +109,8 @@ func names(d *app.Deps, query string) http.HandlerFunc {
 		if sort != "" && sort != "name" && sort != "book_count" {
 			p.invalid("sort", "harus name atau book_count")
 		}
-		respond(w, r, d, p, func(ctx context.Context, tx *sql.Tx, _ int64) (any, error) {
-			return listNames(ctx, tx, query, prefix, sort == "book_count", p.values.Get("cursor"), limit)
+		respond(w, r, d, p, func(ctx context.Context, tx *sql.Tx, userID int64) (any, error) {
+			return listNames(ctx, tx, access.Viewer(userID), query, prefix, sort == "book_count", p.values.Get("cursor"), limit)
 		})
 	}
 }

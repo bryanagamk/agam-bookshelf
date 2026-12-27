@@ -2,6 +2,7 @@ import { Check, Ellipsis } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { BookCover } from '@/components/BookCover'
+import { PrivateMark } from '@/components/PrivateMark'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
@@ -104,6 +105,8 @@ function Card({ book, eager, shelf, linkState, mark, menu }: ItemProps) {
         <span className="mt-0.5 line-clamp-1 pr-9 text-[0.8125rem] break-all text-muted-foreground">
           {book.authors.join(', ')}
         </span>
+        {/* Spasinya untuk pembaca layar, yang membaca tautan ini sebagai satu kalimat. */}{' '}
+        {book.is_private && <PrivateMark className="mt-1.5" />}
       </Link>
       {/* Sejajar judul: di bawah sampul (2:3) dan garis progresnya. */}
       {menu && (
@@ -139,6 +142,7 @@ function Row({ book, eager, shelf, linkState, mark, menu }: ItemProps) {
             {book.title}
           </span>
           <span className="line-clamp-1 text-sm break-all text-muted-foreground">
+            {book.is_private && <PrivateMark className="mr-1 align-top" />}{' '}
             {book.authors.join(', ')}
           </span>
           <span className="mt-1 flex items-center gap-2 text-[0.8125rem] text-muted-foreground">

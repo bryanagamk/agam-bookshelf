@@ -52,6 +52,7 @@ ErrorCode:
     - password_protected
     - invalid_pdf
     - pdf_too_complex
+    - duplicate_hidden
     - sha_mismatch
     - unsupported_format_version
     - invalid_format

@@ -8,6 +8,7 @@ import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { toast } from '@/components/toast'
+import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { useLogout } from '@/features/auth/use-logout'
 import { fromApp } from '@/lib/came-from-app'
 import { server } from '@/mocks/node'
@@ -27,6 +28,7 @@ const BOOK: BookDetail = {
   published_year: 1998,
   page_count: 200,
   download_allowed: false,
+  is_private: false,
   cover_url: '/api/books/7/cover?v=1',
   progress: null,
   created_at: '2026-12-01T00:00:00Z',
@@ -224,6 +226,32 @@ describe('the form', () => {
     await detail()
     expect(sent).toEqual([{ title: 'Peta Rempah Baru', publisher: '' }])
     expect(router.state.historyAction).toBe('POP')
+  })
+
+  it('explains what making the book private does, and sends only that', async () => {
+    await open()
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /Semua pembaca/ }).checked).toBe(true)
+    expect(screen.queryByText(/langsung hilang/)).toBeNull()
+    await click('radio', /Hanya saya dan admin/)
+    expect(screen.getByText(/langsung hilang dari katalog.*tidak dihapus/)).toBeTruthy()
+    await save()
+    await detail()
+    expect(sent).toEqual([{ is_private: true }])
+  })
+
+  it('makes a private book visible to everybody again', async () => {
+    book = { ...BOOK, is_private: true }
+    const client = createQueryClient()
+    client.setQueryData(currentUserQuery.queryKey, { id: 1, role: 'admin' } as User)
+    await open(client)
+    // Bukan "saya": admin juga mengelola buku orang lain.
+    const only = screen.getByRole<HTMLInputElement>('radio', { name: /Hanya pengunggah dan admin/ })
+    expect(only.checked).toBe(true)
+    await click('radio', /Semua pembaca/)
+    expect(screen.getByText(/semua pembaca langsung bisa menemukan/)).toBeTruthy()
+    await save()
+    await detail()
+    expect(sent).toEqual([{ is_private: false }])
   })
 
   it('saves next to a number that it would not accept itself', async () => {

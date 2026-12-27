@@ -1,5 +1,6 @@
 import {
   deliver,
+  isMissing,
   isRefused,
   isUpToDate,
   judge,
@@ -268,7 +269,10 @@ export class ProgressSync {
     } catch (error) {
       this.#heardAt = -Infinity
       this.#failed = !isRefused(error)
-      if (!this.#failed) this.#drop(position)
+      if (isMissing(error)) {
+        // It stays in the queue, for features/offline/sync.ts.
+        if (this.#unsaved === position) this.#unsaved = null
+      } else if (!this.#failed) this.#drop(position)
     }
   }
 

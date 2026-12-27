@@ -161,6 +161,18 @@ func TestInvalidKey(t *testing.T) {
 }
 
 // A key says nothing to other users, not even that it exists.
+// The web client asks in this way whether the server knows keys, because an older
+// one would create something again. So both problems must be reported.
+func TestAskForKeys(t *testing.T) {
+	a := newAPI(t)
+	got := decode[struct {
+		Error struct{ Details struct{ Fields map[string]string } }
+	}](t, []byte(a.wantOnce(budi, "/bookmarks", `{"book_id":1,"page":0}`, "-", 422, ""))).Error.Details.Fields
+	if got["page"] == "" || got[keyHeader] == "" || a.stored() != 0 {
+		t.Errorf("fields %v, %d annotations", got, a.stored())
+	}
+}
+
 func TestKeyOfAnotherUser(t *testing.T) {
 	a := newAPI(t)
 	a.create(siti, "/highlights", newHighlight+`}`)
@@ -199,6 +211,45 @@ func TestKeyAndBookThatIsGone(t *testing.T) {
 	}
 	for _, key := range []string{key1, "deleted-before"} {
 		a.wantOnce(budi, "/notes", note(1), key, 410, gone)
+	}
+}
+
+// A private book is, for outsiders, as if it did not exist (PRD D48), also for the
+// keys they have used in it. When they see it again, the keys still count.
+func TestKeyOfPrivateBook(t *testing.T) {
+	hide := func(a *api, private int) {
+		a.write(func(ctx context.Context, tx *sql.Tx) error {
+			_, err := tx.ExecContext(ctx, "UPDATE books SET is_private = ?, uploaded_by = ? WHERE id = 1", private, siti)
+			return err
+		})
+	}
+	const missing = `{"book_id":999,"page":1,"body":"x"}`
+	for _, tt := range creations {
+		t.Run(tt.name, func(t *testing.T) {
+			a := newAPI(t)
+			a.create(budi, "/highlights", newHighlight+`}`)
+			created := a.wantOnce(budi, tt.path, tt.body, "deleted-before", 201, "")
+			a.want(204, "DELETE", fmt.Sprintf("%s/%d", tt.path, decode[struct{ ID int64 }](t, []byte(created)).ID), "", "")
+			created = a.wantOnce(budi, tt.path, tt.body, key1, 201, "")
+			before := a.stored()
+
+			hide(a, 1)
+			for _, key := range []string{key1, "deleted-before", "never-used"} {
+				a.wantOnce(budi, tt.path, tt.body, key, 404, notFound)
+				a.wantOnce(budi, "/notes", missing, key, 404, notFound)
+			}
+			// With another book the answer does not tell whether the annotation is there.
+			other := strings.Replace(tt.body, `"book_id":1`, `"book_id":2`, 1)
+			for _, key := range []string{key1, "deleted-before"} {
+				a.wantOnce(budi, tt.path, other, key, 410, gone)
+			}
+			hide(a, 0)
+			a.wantOnce(budi, tt.path, tt.body, key1, 200, created)
+			a.wantOnce(budi, tt.path, tt.body, "deleted-before", 410, gone)
+			if n := a.stored(); n != before {
+				t.Errorf("%d annotations, want %d", n, before)
+			}
+		})
 	}
 }
 

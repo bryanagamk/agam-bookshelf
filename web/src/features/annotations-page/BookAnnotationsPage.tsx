@@ -213,7 +213,7 @@ function NotFound() {
     <StatusMessage
       icon={BookX}
       title="Buku tidak ditemukan"
-      description="Buku ini mungkin sudah dihapus, begitu juga anotasinya."
+      description="Buku ini mungkin sudah dihapus atau tidak lagi dibagikan."
     >
       <Button asChild className="rounded-full">
         <Link to={annotationsPath}>Kembali ke Anotasi</Link>

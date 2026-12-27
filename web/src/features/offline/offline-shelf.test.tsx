@@ -18,6 +18,7 @@ import { server } from '@/mocks/node'
 import { beginBook, refresh, removeUser, writeChunk } from './library'
 import { savedIds, savedKey } from './saved'
 import { forgetBook } from './saver'
+import { startSync } from './sync'
 
 const ME = 1
 const detail = (id: number, title: string, readAt: string | null = null, size = 4) =>
@@ -221,6 +222,46 @@ describe('the shelf itself', () => {
     expect(screen.getByRole('link', { name: /^Kelola/ }).getAttribute('href')).toBe(
       '/profile#buku-offline',
     )
+  })
+
+  it.each(['grid', 'list'])('says of a private book both that it is private and here (%s)', async (view) => {
+    localStorage.setItem('agam.catalog-view', view)
+    await save({ ...PETA, is_private: true })
+    await save(LAUT)
+    open('/shelves/offline')
+    const link = await screen.findByRole('link', { name: /Peta Rempah/ })
+    within(link).getByText('Privat')
+    within(link).getByText('Offline')
+    // Not on the cover, where the other mark is.
+    expect(within(link).getByText('Privat').closest('.group\\/cover')).toBeNull()
+    expect(within(screen.getByRole('link', { name: /Laut Biru/ })).queryByText('Privat')).toBeNull()
+  })
+
+  it('loses a book that its uploader made private', async () => {
+    await save(PETA)
+    await save(LAUT)
+    open('/shelves/offline')
+    await screen.findByText(/^2 buku ·/)
+    server.use(
+      http.get('*/api/books/:id/annotations', () =>
+        HttpResponse.json({ bookmarks: [], highlights: [], notes: [] }),
+      ),
+      http.get('*/api/books/:id', ({ params }) =>
+        params.id === '1'
+          ? HttpResponse.json({ error: { code: 'not_found', message: 'x' } }, { status: 404 })
+          : HttpResponse.json(LAUT),
+      ),
+    )
+    const client = createQueryClient()
+    client.setQueryData(currentUserQuery.queryKey, { id: ME, display_name: 'Agam', role: 'reader' } as User)
+    const stop = startSync(client)
+    try {
+      await screen.findByText(/^1 buku ·/)
+      expect(screen.queryByText('Peta Rempah')).toBeNull()
+      expect(screen.getByRole('link', { name: /Laut Biru/ })).toBeTruthy()
+    } finally {
+      stop()
+    }
   })
 
   it('leads into a book and back again', async () => {

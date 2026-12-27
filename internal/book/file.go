@@ -11,6 +11,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
@@ -38,13 +39,13 @@ func (h *handlers) file(w http.ResponseWriter, r *http.Request) {
 		h.writeError(w, r, invalidFields{"disposition": "harus inline atau attachment"})
 		return
 	}
+	user, _ := auth.CurrentUser(r.Context()) // checked by RequireRole
 	var key, title string
 	var allowed bool
-	if err := h.DB.Read().QueryRowContext(r.Context(), "SELECT storage_key, title, download_allowed FROM books WHERE id = ?", id).Scan(&key, &title, &allowed); err != nil {
+	if err := h.DB.Read().QueryRowContext(r.Context(), "SELECT storage_key, title, download_allowed FROM books b WHERE b.id = ? AND "+access.Visible(access.Viewer(user.ID), "b.id"), id).Scan(&key, &title, &allowed); err != nil {
 		h.writeError(w, r, err)
 		return
 	}
-	user, _ := auth.CurrentUser(r.Context()) // checked by RequireRole
 	if !allowed && !user.IsAdmin() && (disposition == "attachment" || opensAsPage(r)) {
 		httpx.WriteError(w, http.StatusForbidden, "forbidden", "Buku ini hanya bisa dibaca di aplikasi. Unduhannya belum diizinkan admin.")
 		return
@@ -67,8 +68,10 @@ func (h *handlers) cover(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	user, _ := auth.CurrentUser(r.Context()) // checked by RequireRole
 	var key string
-	if err := h.DB.Read().QueryRowContext(r.Context(), "SELECT coalesce(cover_key, '') FROM books WHERE id = ?", id).Scan(&key); err != nil {
+	var private bool
+	if err := h.DB.Read().QueryRowContext(r.Context(), "SELECT coalesce(cover_key, ''), is_private FROM books b WHERE b.id = ? AND "+access.Visible(access.Viewer(user.ID), "b.id"), id).Scan(&key, &private); err != nil {
 		h.writeError(w, r, err)
 		return
 	}
@@ -78,8 +81,9 @@ func (h *handlers) cover(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// Under any other URL than that of this very cover, the browser would go on
-	// using the redirect after the cover is replaced and its object deleted.
-	if v := r.URL.Query().Get("v"); strings.HasSuffix(*current, "?v="+v) {
+	// using the redirect after the cover is replaced and its object deleted. That of
+	// a private book must not stay in a browser that somebody else uses next.
+	if v := r.URL.Query().Get("v"); !private && strings.HasSuffix(*current, "?v="+v) {
 		w.Header().Set("Cache-Control", coverCacheControl)
 	}
 	h.redirect(w, r, key, "")

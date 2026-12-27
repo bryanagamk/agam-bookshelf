@@ -58,16 +58,18 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 | 401 | `invalid_credentials` | `login`: wrong email or password. | — |
 | 403 | `forbidden` | Missing role (`x-required-role`), or not the owner (e.g. a contributor editing a book of somebody else, editing another user's public highlight, modifying another user's public shelf), a contributor changing `download_allowed`, or a non-admin downloading a book without `download_allowed`. | — |
 | 403 | `origin_mismatch` | Mutating request (`POST/PUT/PATCH/DELETE`) whose `Origin` ≠ `APP_BASE_URL` (AB-037), see §5. | — |
-| 404 | `not_found` | Missing resource **or not visible to the caller** (others' private annotations/shelves). Never leaks existence. Also expired/consumed upload sessions. | — |
+| 404 | `not_found` | Missing resource **or not visible to the caller** (others' private books/annotations/shelves). Never leaks existence. Also expired/consumed upload sessions. | — |
 | 409 | `duplicate` | Unique constraint: user email, shelf name per owner, second note on a highlight. | `{field, existing_note_id?}` |
 | 409 | `last_admin` | Deleting/demoting the last admin. | — |
 | 409 | `upload_incomplete` | `completeUpload` before the PDF object exists in R2, or the PDF was uploaded again while it was being processed. Retryable: call `completeUpload` again. | — |
+| 410 | `not_found` | `createHighlight`, `createNote`, `createBookmark`: the annotation of this `Idempotency-Key` was deleted; nothing was created (§7). | — |
 | 413 | `payload_too_large` | Upload > `MAX_UPLOAD_MB`, cover > 2 MB, import > 5 MB, JSON body > limit. | `{max_bytes}` |
 | 415 | `unsupported_media_type` | Wrong `Content-Type` (JSON bodies need `application/json`). `replaceBookCover`: also content that is not an intact JPEG or has more than 1.5 million pixels. | — |
 | 422 | `validation_failed` | Schema/semantic validation (ranges, enums, lengths, `page > page_count`, rect off-page, unsafe note content, wrong current password). | `{fields: {<field>: <message>}, reason_code?}` — `reason_code` (`invalid_rects`, `unsafe_content`) reuses the import vocabulary where applicable |
 | 422 | `password_protected` | `completeUpload`: PDF needs a *user* password (owner-password-only PDFs are accepted). | — |
 | 422 | `invalid_pdf` | `completeUpload`: magic bytes not `%PDF-` or unreadable PDF. | — |
 | 422 | `pdf_too_complex` | `completeUpload`: more objects or pages than the server can process, or 3 attempts ran into the time or memory limit (the earlier ones answer `5xx`). Permanent, unlike a `5xx`. | — |
+| 422 | `duplicate_hidden` | `completeUpload`: the file is that of a private book which the caller may not see. The answer does not tell which. | — |
 | 422 | `missing_query` | `enrichBook`: neither a valid ISBN nor a usable title to search for. | — |
 | 422 | `sha_mismatch` | `importAnnotations`: no book in the collection has the file's `book_sha256`. | `{book_sha256}` |
 | 422 | `unsupported_format_version` | `importAnnotations`: `agam_annotations` ≠ 1. | `{found, supported: [1]}` |
@@ -175,6 +177,7 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | Note body link rule: Markdown link/image destinations must start with `http:`, `https:`, `mailto:` or `#` — schemeless/relative links and other schemes (`javascript:`, `data:` …) → `422 validation_failed`, `details.reason_code: unsafe_content`. Raw `<` text is allowed in API notes (the exporter escapes it); the raw-HTML check is import-only. Guarantees every creatable note can be exported and re-imported. | `NoteBody` |
 | Annotation search `type` filter: `highlight`, `note` (= any note: page notes + highlights with a note), `page_note`; result items are `highlight` or `page_note` | `AnnotationTypeFilter` |
 | Bookmarks: one per (user, book, page); `createBookmark` is an idempotent upsert (`201` new / `200` existing); toggle = create/delete; always private | `createBookmark` |
+| Optional header `Idempotency-Key` on the creation of highlights, notes and bookmarks: see below | `IdempotencyKey` |
 | `display_name` 1–50 chars after trim; default = email local part truncated to 50 chars; editable by the user (`updateMe`) and admins (`updateUser`) | `DisplayName` |
 | Upload duplicates (same SHA-256) → `200 status: skipped_duplicate` + `existing_book_id`, nothing created | `UploadResult` |
 | User-password PDFs → `422 password_protected`; too many objects or pages, or 3 attempts out of time or memory → `422 pdf_too_complex` | `completeUpload` |
@@ -189,6 +192,31 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | Catalog filters: `language`, `tag`, `author` and `publisher` may be repeated, up to 20 values each: OR within a filter, AND between filters. `min_rating` compares with the average rounded to one decimal; books without reviews never match | `listBooks`, `listShelfBooks` |
 | Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
 
+### Sending a creation again (PRD D53)
+
+A request whose connection broke can arrive long after the client has asked what the server has. So the
+creations of annotations take the header `Idempotency-Key`: 8–64 characters `A-Z a-z 0-9 _ -`, unique per user,
+kept forever in `annotation_keys` in the same transaction as the annotation.
+
+| Key | Answer |
+| :--- | :--- |
+| None | As always |
+| Not used yet, or only by creations that failed | As always; a success (also the `200` of the bookmark upsert) uses it |
+| Known, annotation is there | `200` with the annotation as it is now. The body of the request is validated, but changes nothing |
+| Known, annotation was deleted | `410` `not_found`, nothing is created |
+| Malformed, repeated header, or used for another kind | `422 validation_failed` with `details.fields["Idempotency-Key"]` |
+
+* The book of the request is checked first: one that the user cannot see (§8, private books) answers `404`
+  whatever the key. When it is visible again, the key still counts.
+* It is a header, not a field, because servers without it ignore unknown headers but reject unknown fields. All
+  invalid fields are reported together, so an invalid creation (`page: 0`) with an invalid key tells whether the
+  server knows keys, and creates nothing. The web client relies on that.
+* A client makes a random key per annotation, stores it before the first request, and never uses it for anything
+  else, not even for the same annotation made again after a deletion. After `200` it still has to send what was
+  changed since. After `410` it must not discard text that the user still wants: that gets a new key.
+* To delete something that was sent but never confirmed, the client sends it once more with its key and deletes
+  the result. After that a late request gets `410`.
+
 ## 8. Files, covers & caching
 
 * `GET /api/books/{id}/file?disposition=inline|attachment` → `302` to a presigned R2 GET (TTL 15 min),
@@ -199,9 +227,16 @@ network: one client usually has a whole /64 and could otherwise use a new addres
   of its own (`Sec-Fetch-Dest` other than `empty`) counts as a download. This is no copy protection: the
   web reader needs the file, so whoever can read a book can get at it with some effort.
 * `GET /api/books/{id}/cover` → `302` to presigned GET, `Cache-Control: private, max-age=600` **only if** `v`
-  is the version of the current cover; with an outdated or missing `v` it is `no-store`.
+  is the version of the current cover; with an outdated or missing `v`, and for private books, it is `no-store`.
   `Book.cover_url` is a same-origin URL with a version token (`?v=…`) that changes when the cover
   changes; `null` = no cover.
+* Private books (`is_private`, PRD D48) exist only for their uploader and admins. For everybody else every
+  operation answers as for an id that does not exist, and counts, lists, searches and shelves leave them out. The
+  one rule for this is in `internal/access`; `TestPrivateBooksPerOperation` in `internal/server` fails for an
+  operation that has no check. Making a book private works at once, except that a presigned URL already handed out
+  works until it expires (15 min) and a cover already in a browser cache can be shown for up to 10 min.
+  Accepted risk: a search for a word that only occurs in a hidden book takes about 60 µs longer than one for a word
+  that occurs nowhere.
 * Upload: `createUpload` returns presigned PUT URLs; the client must send exactly the returned
   `headers` (e.g. `Content-Type: application/pdf`).
 

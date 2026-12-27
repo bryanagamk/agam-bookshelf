@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"net/http"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
@@ -24,8 +25,8 @@ type counts struct {
 }
 
 // loadAnnotatedBooks returns the books in which a user has annotations, the
-// last annotated first.
-func loadAnnotatedBooks(ctx context.Context, q db.Queryer, userID int64) ([]annotatedBook, error) {
+// last annotated first. The viewer is as for loadBook.
+func loadAnnotatedBooks(ctx context.Context, q db.Queryer, viewer access.Viewer, userID int64) ([]annotatedBook, error) {
 	return query(ctx, q, func(rows *sql.Rows) (a annotatedBook, err error) {
 		var coverKey string
 		err = rows.Scan(&a.Book.ID, &a.Book.Title, &a.Book.PageCount, &coverKey, &a.Counts.Bookmarks, &a.Counts.Highlights, &a.Counts.Notes)
@@ -36,7 +37,7 @@ func loadAnnotatedBooks(ctx context.Context, q db.Queryer, userID int64) ([]anno
 			SELECT book_id, created_at, 'b' AS kind FROM bookmarks WHERE user_id = ?1
 			UNION ALL SELECT book_id, created_at, 'h' FROM highlights WHERE user_id = ?1
 			UNION ALL SELECT book_id, created_at, 'n' FROM notes WHERE user_id = ?1
-		) a JOIN books b ON b.id = a.book_id
+		) a JOIN books b ON b.id = a.book_id WHERE `+access.Visible(viewer, "b.id")+`
 		GROUP BY b.id ORDER BY max(a.created_at) DESC, b.id DESC`, []any{userID})
 }
 
@@ -48,7 +49,7 @@ type annotatedBookList struct {
 func (h handlers) annotatedBooks(w http.ResponseWriter, r *http.Request) {
 	var page annotatedBookList
 	err := h.view(r.Context(), func(q db.Queryer) (err error) {
-		page.Items, err = loadAnnotatedBooks(r.Context(), q, userID(r))
+		page.Items, err = loadAnnotatedBooks(r.Context(), q, access.Viewer(userID(r)), userID(r))
 		return err
 	})
 	h.respond(w, r, http.StatusOK, page, err)

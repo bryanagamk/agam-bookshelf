@@ -13,6 +13,7 @@ import {
   EmptyTitle,
 } from '@/components/ui/empty'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { AccessField } from '@/features/book/AccessField'
 import { openQueue, setQueueWatched } from './upload/open-queue'
 import { UploadRow } from './upload/UploadRow'
 import type { UploadItem } from './upload/upload-queue'
@@ -33,6 +34,8 @@ export function Component() {
   // `RequireUser` memasang ulang halaman ini bila usernya berganti.
   const [queue] = useState(() => openQueue(client, user!.id))
   const snapshot = useSyncExternalStore(queue.subscribe, queue.getSnapshot)
+  // Meneruskan pilihan terakhir, supaya sisa berkas yang privat tidak terunggah untuk semua orang.
+  const [isPrivate, setIsPrivate] = useState(() => snapshot.items.at(-1)?.isPrivate ?? false)
   const input = useRef<HTMLInputElement>(null)
   useEffect(() => {
     setQueueWatched(true)
@@ -40,7 +43,7 @@ export function Component() {
   }, [])
 
   function add(files: File[]) {
-    const skipped = queue.add(files)
+    const skipped = queue.add(files, isPrivate)
     if (skipped > 0) toast.info(`${skipped} berkas sudah ada di daftar, jadi dilewati.`)
   }
   const dragging = useFileDrop(add)
@@ -73,6 +76,9 @@ export function Component() {
           target.value = ''
         }}
       />
+      <AccessField isPrivate={isPrivate} onChange={setIsPrivate} className="mb-6 max-w-2xl">
+        Berlaku untuk PDF yang Anda pilih setelah ini. Bisa diubah kapan saja di halaman edit buku.
+      </AccessField>
       {empty ? (
         <Empty className="rounded-3xl bg-secondary py-14 md:py-24">
           <EmptyHeader>
@@ -110,7 +116,7 @@ export function Component() {
         >
           <p className="flex items-center gap-3 text-xl font-bold">
             <Upload className="size-6" />
-            Lepaskan untuk mengunggah
+            {isPrivate ? 'Lepaskan untuk mengunggah secara privat' : 'Lepaskan untuk mengunggah'}
           </p>
         </div>
       )}

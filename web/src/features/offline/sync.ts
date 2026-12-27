@@ -6,10 +6,9 @@ import { annotationStore } from '@/features/annotations/data/store'
 import type { BookAnnotations } from '@/features/annotations/data/types'
 import { currentUserQuery } from '@/features/auth/current-user'
 import type { BookDetail } from '@/features/book/queries'
-import { progressQueue } from '@/features/reader/progress/queue'
 import { isReading, sendQueued } from '@/features/reader/progress/send'
 import { goneBooks, pendingBooks } from '@/lib/pending'
-import { markGone } from './gone'
+import { markGone, unmarkGone } from './gone'
 import {
   booksOf,
   findBook,
@@ -52,23 +51,26 @@ const checkedAt = new Map<string, number>()
  * penolakan: sisanya juga tidak akan sampai.
  */
 export async function sendAll(client: QueryClient, user: number): Promise<void> {
-  for (const [id, { changes }] of pendingBooks(user)) {
-    if (changes === 0 || goneBooks(user).has(id)) continue
+  const waiting = [...pendingBooks(user)].filter(([, { changes }]) => changes > 0).map(([id]) => id)
+  for (const id of new Set([...waiting, ...goneBooks(user).keys()])) {
+    const wasGone = goneBooks(user).has(id)
     if (signedIn(client) !== user) return
     try {
       await getDetail(id)
+      // Tadinya privat: yang menunggu untuknya bisa dikirim lagi.
+      if (wasGone) unmarkGone(user, id)
       // Buku yang sedang terbuka mengirim posisinya sendiri.
       if (!isReading(id)) await sendQueued(client, user, id)
       await annotationStore(client, user, id).retryUnsaved(true)
       checkedAt.delete(`${user}/${id}`)
     } catch (error) {
       if (isUnreachable(error)) return
-      if (error instanceof ApiError && error.status === 404) await bookIsGone(user, id)
+      if (!wasGone && error instanceof ApiError && error.status === 404) await bookIsGone(user, id)
     }
   }
 }
 
-/** Dihapus di server. Salinannya ikut dihapus, tetapi tulisan yang belum terkirim tidak. */
+/** Dihapus di server, atau dibuat privat. Salinannya ikut dihapus, tetapi tulisan yang belum terkirim tidak. */
 function bookIsGone(user: number, id: number): Promise<void> {
   const name = `${user}/${id}`
   // Halaman bukunya dan sinkronisasi bisa mengetahuinya bersamaan; cukup diberitahukan sekali.
@@ -84,15 +86,12 @@ const leaving = new Map<string, Promise<void>>()
 async function forgetGone(user: number, id: number): Promise<void> {
   const book = await findBook(user, id).catch(() => undefined)
   const title = book?.detail.title ?? `Buku ${id}`
-  // Di mana pengguna berhenti membaca tidak ada gunanya lagi.
-  const queue = progressQueue(user)
-  const position = queue.get(id)
-  if (position) queue.remove(id, position)
+  // Juga bila hanya posisi bacanya yang menunggu: berguna lagi bila bukunya terlihat lagi.
+  if (pendingBooks(user).has(id)) markGone(user, id, title)
   const { changes = 0, drafts = 0 } = pendingBooks(user).get(id) ?? {}
-  if (changes + drafts > 0) markGone(user, id, title)
   // Penyimpanan yang diblokir tidak menghalangi buku berikutnya.
   await forgetBook(user, id).catch(() => {})
-  const text = `“${title}” sudah dihapus dari perpustakaan`
+  const text = `“${title}” tidak lagi tersedia di perpustakaan`
   if (changes + drafts > 0) toast.error(`${text}. Yang belum terkirim dari Anda ada di Profil.`)
   else if (book) toast.info(`${text}, jadi salinan offline-nya juga dihapus.`)
 }
@@ -182,7 +181,7 @@ export function startSync(client: QueryClient): () => void {
     if (event.type !== 'updated') return
     const [scope, first, second] = event.query.queryKey
     if (event.action.type === 'error') {
-      // Baru dibuka, dan ternyata sudah dihapus. 404 dari yang lain, mis. proxy, tidak berkode ini.
+      // Baru dibuka, dan ternyata sudah dihapus atau dibuat privat. 404 dari yang lain, mis. proxy, tidak berkode ini.
       const { error } = event.action
       const user = signedIn(client)
       const isDetail = scope === 'books' && event.query.queryKey.length === 2
@@ -205,7 +204,11 @@ export function startSync(client: QueryClient): () => void {
     else if (scope === 'books' && event.query.queryKey.length === 2 && savedIds(user).has(Number(first)))
       void keepDetail(user, Number(first), event.query.state.data as BookDetail).catch(() => {})
   })
-  const onOnline = () => void run()
+  const onOnline = () => {
+    // Selagi terputus, bukunya bisa saja dihapus atau dibuat privat.
+    checkedAt.clear()
+    void run()
+  }
   const onVisible = () => {
     if (document.visibilityState === 'visible') void run()
   }

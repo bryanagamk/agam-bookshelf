@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"regexp"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
 
@@ -49,14 +50,14 @@ type creation struct {
 // same answer whether the key is known, unknown or that of something deleted. For
 // the same reason errGone does not say why get finds nothing.
 func once[T any](ctx context.Context, tx *sql.Tx, c creation,
-	get func(ctx context.Context, q db.Queryer, id int64) (T, error),
+	get func(ctx context.Context, q db.Queryer, userID, id int64) (T, error),
 	create func() (item T, id int64, created bool, err error),
 ) (item T, created bool, err error) {
 	if c.key == "" {
 		item, _, created, err = create()
 		return item, created, err
 	}
-	if _, err = pageCount(ctx, tx, c.bookID); err != nil {
+	if _, err = pageCount(ctx, tx, access.Viewer(c.userID), c.bookID); err != nil {
 		return item, false, err
 	}
 	var kind string
@@ -66,7 +67,7 @@ func once[T any](ctx context.Context, tx *sql.Tx, c creation,
 	case err == nil && kind != c.kind:
 		return item, false, &invalidError{fields: map[string]string{keyHeader: "sudah dipakai untuk jenis anotasi lain"}}
 	case err == nil:
-		if item, err = get(ctx, tx, id); errors.Is(err, sql.ErrNoRows) {
+		if item, err = get(ctx, tx, c.userID, id); errors.Is(err, sql.ErrNoRows) {
 			err = errGone
 		}
 		return item, false, err

@@ -77,7 +77,7 @@ func register(r chi.Router, h handlers) {
 }
 
 func (h handlers) bookAnnotations(w http.ResponseWriter, r *http.Request) {
-	serveBook(h, w, r, loadBook)
+	serveBook(h, w, r, loadOwn)
 }
 
 func (h handlers) publicAnnotations(w http.ResponseWriter, r *http.Request) {
@@ -120,11 +120,8 @@ func (h handlers) createBookmark(w http.ResponseWriter, r *http.Request) {
 	var created bool
 	var b Bookmark
 	err := h.write(r, c.err(), func(ctx context.Context, tx *sql.Tx) (err error) {
-		get := func(ctx context.Context, q db.Queryer, id int64) (Bookmark, error) {
-			return getBookmark(ctx, q, userID(r), id)
-		}
-		b, created, err = once(ctx, tx, what, get, func() (b Bookmark, id int64, created bool, err error) {
-			if err = requirePage(ctx, tx, bookID, page); err == nil {
+		b, created, err = once(ctx, tx, what, getBookmark, func() (b Bookmark, id int64, created bool, err error) {
+			if err = requirePage(ctx, tx, userID(r), bookID, page); err == nil {
 				b, created, err = saveBookmark(ctx, tx, userID(r), bookID, page, body.Label, h.now())
 			}
 			return b, b.ID, created, err
@@ -169,14 +166,11 @@ func (h handlers) updateBookmark(w http.ResponseWriter, r *http.Request) {
 func (h handlers) deleteBookmark(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "bookmarkId")
 	err = h.write(r, err, func(ctx context.Context, tx *sql.Tx) error {
-		res, err := tx.ExecContext(ctx, "DELETE FROM bookmarks WHERE id = ? AND user_id = ?", id, userID(r))
-		if err != nil {
+		if _, err := getBookmark(ctx, tx, userID(r), id); err != nil {
 			return err
 		}
-		if n, err := res.RowsAffected(); err != nil || n > 0 {
-			return err
-		}
-		return sql.ErrNoRows
+		_, err := tx.ExecContext(ctx, "DELETE FROM bookmarks WHERE id = ?", id)
+		return err
 	})
 	h.respond(w, r, http.StatusNoContent, nil, err)
 }
@@ -208,14 +202,14 @@ func (h handlers) createHighlight(w http.ResponseWriter, r *http.Request) {
 	var created bool
 	err := h.write(r, c.err(), func(ctx context.Context, tx *sql.Tx) (err error) {
 		hl, created, err = once(ctx, tx, what, getHighlight, func() (Highlight, int64, bool, error) {
-			if err := requirePage(ctx, tx, hl.BookID, hl.Page); err != nil {
+			if err := requirePage(ctx, tx, hl.UserID, hl.BookID, hl.Page); err != nil {
 				return hl, 0, false, err
 			}
 			id, err := insertHighlight(ctx, tx, hl, h.now())
 			if err != nil {
 				return hl, 0, false, err
 			}
-			hl, err := getHighlight(ctx, tx, id)
+			hl, err := getHighlight(ctx, tx, hl.UserID, id)
 			return hl, id, true, err
 		})
 		return err
@@ -227,7 +221,7 @@ func (h handlers) getHighlight(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "highlightId")
 	var hl Highlight
 	if err == nil {
-		hl, err = getHighlight(r.Context(), h.DB.Read(), id)
+		hl, err = getHighlight(r.Context(), h.DB.Read(), userID(r), id)
 	}
 	if err == nil {
 		// Public ones of others are only in the public list.
@@ -267,7 +261,7 @@ func (h handlers) updateHighlight(w http.ResponseWriter, r *http.Request) {
 			hl.Color, hl.IsPublic, h.now(), id); err != nil {
 			return err
 		}
-		hl, err = getHighlight(ctx, tx, id)
+		hl, err = getHighlight(ctx, tx, userID(r), id)
 		return err
 	})
 	h.respond(w, r, http.StatusOK, hl, err)
@@ -320,7 +314,7 @@ func (h handlers) createNote(w http.ResponseWriter, r *http.Request) {
 	err := h.write(r, c.err(), func(ctx context.Context, tx *sql.Tx) (err error) {
 		n, created, err = once(ctx, tx, what, getNote, func() (_ Note, id int64, created bool, err error) {
 			if n.HighlightID == nil {
-				err = requirePage(ctx, tx, n.BookID, n.Page)
+				err = requirePage(ctx, tx, n.UserID, n.BookID, n.Page)
 			} else {
 				n.Page, err = attachTo(ctx, tx, n)
 			}
@@ -330,7 +324,7 @@ func (h handlers) createNote(w http.ResponseWriter, r *http.Request) {
 			if id, err = insertNote(ctx, tx, n, h.now()); err != nil {
 				return n, 0, false, err
 			}
-			n, err := getNote(ctx, tx, id)
+			n, err := getNote(ctx, tx, n.UserID, id)
 			return n, id, true, err
 		})
 		return err
@@ -361,7 +355,7 @@ func (h handlers) getNote(w http.ResponseWriter, r *http.Request) {
 	id, err := pathID(r, "noteId")
 	var n Note
 	if err == nil {
-		n, err = getNote(r.Context(), h.DB.Read(), id)
+		n, err = getNote(r.Context(), h.DB.Read(), userID(r), id)
 	}
 	if err == nil {
 		err = requireOwner(userID(r), n.UserID, false)
@@ -401,7 +395,7 @@ func (h handlers) updateNote(w http.ResponseWriter, r *http.Request) {
 		if err = updateNote(ctx, tx, id, n.Body, n.IsPublic && n.HighlightID == nil, h.now()); err != nil {
 			return err
 		}
-		n, err = getNote(ctx, tx, id)
+		n, err = getNote(ctx, tx, userID(r), id)
 		return err
 	})
 	h.respond(w, r, http.StatusOK, n, err)

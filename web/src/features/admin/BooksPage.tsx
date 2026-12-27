@@ -6,6 +6,7 @@ import { errorMessage } from '@/api/errors'
 import { BookCover } from '@/components/BookCover'
 import { LoadFailed } from '@/components/LoadFailed'
 import { PageHeader } from '@/components/PageHeader'
+import { PrivateMark } from '@/components/PrivateMark'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
@@ -389,7 +390,10 @@ function BookRow({
             >
               {book.title}
             </Link>
-            <p className="truncate text-muted-foreground">{book.authors.join(', ')}</p>
+            <p className="truncate text-muted-foreground">
+              {book.is_private && <PrivateMark className="mr-2 align-top" />}
+              {book.authors.join(', ')}
+            </p>
           </div>
         </div>
       </TableCell>

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
 
@@ -34,9 +35,10 @@ func (s Sort) valid() bool {
 
 // Query selects a page of books. Empty fields do not filter.
 type Query struct {
-	UserID  int64 // whose progress is shown and sorted by
-	ShelfID int64 // only books on this shelf; the caller checks access to it
-	Opened  bool  // only books of which the user has progress
+	Viewer  access.Viewer // who sees the result; other people's private books are left out
+	UserID  int64         // whose progress is shown and sorted by
+	ShelfID int64         // only books on this shelf; the caller checks access to it
+	Opened  bool          // only books of which the user has progress
 
 	Text string // words to search for
 	// Exact names, of which a book needs one per filter. Empty ones are ignored.
@@ -85,9 +87,31 @@ type Page struct {
 const (
 	createdKey = "b.created_at"
 	titleKey   = "substr(b.title, 1, 80)" // keyRunes; indexed by 0100_catalog_indexes.sql
-	// Column weights: title, description, authors, tags, series.
-	bm25 = "bm25(books_fts, 10, 1, 5, 5, 5)"
 )
+
+// matches is a query for the books that match an FTS5 query, with the sort keys of
+// byRelevance: rank, lowest first, and words, the length of the title.
+//
+// The value of bm25() must not decide the order: it depends on how rare a word is in
+// the whole index, which has the private books of others, so that the order of a
+// user's own books would tell which words are in there. Only two things are taken
+// from it that depend on nothing but the book. With a weight like 1e30 for a column,
+// each word that is in the column counts fully and always the same, and a word that
+// is not there counts nothing. The sum is therefore 0 if none of the words is in the
+// column, and the same as for all columns together if all of them are.
+//
+// This is much faster than highlight(), which reads the text of every match. The
+// table _docsize has the number of words of each column. One byte is enough for
+// titles below 128 words, and others come after those. LIMIT -1 stops SQLite from
+// merging the subquery into the outer one, which would compute each sum several times.
+const matches = `SELECT id, CASE WHEN title <= every * (1 - 1e-9) THEN -10 WHEN title < 0 THEN -5 ELSE 0 END
+		+ CASE WHEN names <= every * (1 - 1e-9) THEN -5 WHEN names < 0 THEN -3 ELSE 0 END AS rank,
+		(SELECT substr(sz, 1, 1) FROM books_fts_docsize WHERE id = m.id) AS words
+	FROM (SELECT rowid AS id,
+			bm25(books_fts, 1e30, 1e30, 1e30, 1e30, 1e30) AS every,
+			bm25(books_fts, 1e30, 0, 0, 0, 0) AS title,
+			bm25(books_fts, 0, 0, 1e30, 1e30, 1e30) AS names -- authors, tags, series
+		FROM books_fts WHERE books_fts MATCH ? LIMIT -1) m`
 
 const dbTime = "2006-01-02 15:04:05"
 
@@ -95,11 +119,9 @@ const dbTime = "2006-01-02 15:04:05"
 // see the same data. An unusable cursor is ErrCursor.
 //
 // Paging continues after the position of the last book, not after a number of
-// books. Except by relevance, books that are added or deleted meanwhile do not
-// shift the others, and only a book whose own sort key changes can be missed or
-// listed twice. By relevance, any change of the library can also swap books with
-// nearly equal scores, so that one of them crosses the border between two pages;
-// see byRelevance.
+// books. Books that are added or deleted meanwhile do not shift the others, and
+// only a book whose own sort key changes can be missed or listed twice. For the
+// one exception by relevance, see byRelevance.
 func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	match := matchQuery(q.Text)
 	searching := strings.TrimSpace(q.Text) != ""
@@ -121,6 +143,9 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	}
 
 	var f filter
+	if order != SortRelevance { // byRelevance has it already
+		f.add(access.Visible(q.Viewer, "b.id"))
+	}
 	if q.MinRating != 0 { // rounded as it is shown
 		f.add("b.id IN (SELECT book_id FROM reviews GROUP BY book_id HAVING round(avg(rating), 1) >= ?)", q.MinRating)
 	}
@@ -148,7 +173,7 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	var rows []cursor
 	switch order {
 	case SortRelevance:
-		rows, err = byRelevance(ctx, tx, f, match, after, q.Limit+1)
+		rows, err = byRelevance(ctx, tx, f, q.Viewer, match, after, q.Limit+1)
 	case SortTitle:
 		rows, err = byTitle(ctx, tx, f, after, q.Limit+1)
 	case SortLastRead:
@@ -172,7 +197,7 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	for i, r := range rows {
 		ids[i] = int64(r.id) //nolint:gosec // G115: a row id read by scanPositions
 	}
-	page.Items, err = Books(ctx, tx, q.UserID, ids)
+	page.Items, err = Books(ctx, tx, q.Viewer, q.UserID, ids)
 	return page, err
 }
 
@@ -373,7 +398,7 @@ const maxAnchors = 5
 
 // relevanceKey is the cursor key of byRelevance, as JSON.
 type relevanceKey struct {
-	Score   float64  `json:"s"` // of the last book
+	Listed  int      `json:"n"` // number of books up to and including the last one
 	Anchors []anchor `json:"a"` // the last books, latest first
 }
 
@@ -383,59 +408,62 @@ type anchor struct {
 	Updated string `json:"u"`
 }
 
-// byRelevance lists the matches of an FTS5 query, best first.
+// byRelevance lists the matches of an FTS5 query, best first: books with all words in
+// the title, then with some of them there, and likewise for authors, tags and series
+// together. A match in the description alone comes last. Of equals, the shorter title
+// is the closer match, then the newer book.
 //
-// Adding or deleting any book changes the bm25 scores of all others a little, so
-// a score is not a position that lasts until the next request. The cursor
-// therefore names the last books, and the next page continues after the current
-// score of the latest one that still matches and was not edited. The old score
-// is used only if there is none.
+// Other books have no influence on where a book stands; see matches. But an edit can
+// move a book. The cursor therefore names the last books instead of a position, and
+// the next page continues after the latest one that still matches and was not edited.
+// If there is none, it continues after as many books as were listed so far.
 //
-// The query computes the scores in a subquery that reads nothing but the index,
-// and looks at books only for the filters and the final rows: a short prefix
-// matches almost every book, and this is what keeps it fast. LIMIT -1 stops
-// SQLite from merging the subquery into the outer query, which would compute
-// each score several times.
-func byRelevance(ctx context.Context, tx db.Queryer, f filter, match string, after *cursor, limit int) ([]cursor, error) {
+// The query ranks the books in a subquery that reads nothing but the index, and looks
+// at books only for the filters and the final rows: a short prefix matches almost
+// every book, and this is what keeps it fast.
+func byRelevance(ctx context.Context, tx db.Queryer, f filter, viewer access.Viewer, match string, after *cursor, limit int) ([]cursor, error) {
 	var last relevanceKey
 	var h filter
+	offset := 0
+	h.add(access.Visible(viewer, "id"))
 	if len(f.conds) > 0 {
 		h.add("id IN (SELECT b.id FROM books b"+f.where()+")", f.args...)
 	}
 	if after != nil {
-		if err := json.Unmarshal([]byte(after.key), &last); err != nil || len(last.Anchors) > maxAnchors {
+		if err := json.Unmarshal([]byte(after.key), &last); err != nil || len(last.Anchors) > maxAnchors || last.Listed < 0 {
 			return nil, ErrCursor
 		}
-		score, id := last.Score, int64(after.id) //nolint:gosec // G115: as in byNewest
+		offset = last.Listed
 		for _, a := range last.Anchors {
-			var current float64
-			// coalesce: FTS5 ignores the condition rowid = NULL.
-			err := tx.QueryRowContext(ctx, "SELECT "+bm25+" FROM books_fts WHERE books_fts MATCH ? AND rowid = coalesce((SELECT id FROM books WHERE id = ? AND updated_at = ?), 0)",
-				match, a.ID, a.Updated).Scan(&current)
+			var rank int64
+			var words []byte
+			err := tx.QueryRowContext(ctx, "SELECT rank, words FROM ("+matches+") WHERE id = (SELECT id FROM books WHERE id = ? AND updated_at = ? AND "+access.Visible(viewer, "id")+")",
+				match, a.ID, a.Updated).Scan(&rank, &words)
 			if err == nil {
-				score, id = current, a.ID
+				h.add("(rank, words, -id) > (?, ?, ?)", rank, words, -a.ID)
+				offset = 0
 				break
 			}
 			if !errors.Is(err, sql.ErrNoRows) {
 				return nil, err
 			}
 		}
-		h.add("(score, -id) > (?, ?)", score, -id)
 	}
 	var list []cursor
 	err := each(ctx, tx, func(rows *sql.Rows) error {
 		var a anchor
-		if err := rows.Scan(&last.Score, &a.ID, &a.Updated); err != nil {
+		if err := rows.Scan(&a.ID, &a.Updated); err != nil {
 			return err
 		}
+		last.Listed++
 		last.Anchors = append([]anchor{a}, last.Anchors[:min(len(last.Anchors), maxAnchors-1)]...)
 		key, err := json.Marshal(last)
 		list = append(list, cursor{string(key), uint64(a.ID)}) //nolint:gosec // G115: converted back unchanged
 		return err
-	}, `SELECT h.score, h.id, CAST(b.updated_at AS TEXT) FROM (
-			SELECT id, score FROM (SELECT rowid AS id, `+bm25+` AS score FROM books_fts WHERE books_fts MATCH ? LIMIT -1)`+h.where()+`
-			ORDER BY score, id DESC LIMIT ?
-		) h JOIN books b ON b.id = h.id ORDER BY h.score, h.id DESC`, append(append([]any{match}, h.args...), limit)...)
+	}, `SELECT h.id, CAST(b.updated_at AS TEXT) FROM (
+			SELECT id, rank, words FROM (`+matches+`)`+h.where()+`
+			ORDER BY rank, words, id DESC LIMIT ? OFFSET ?
+		) h JOIN books b ON b.id = h.id ORDER BY h.rank, h.words, h.id DESC`, append(append([]any{match}, h.args...), limit, offset)...)
 	return list, err
 }
 

@@ -324,10 +324,6 @@ func TestMigrateAnnotationKeysLate(t *testing.T) {
 			before[m.name] = &fstest.MapFile{Data: []byte(m.sql)}
 		}
 	}
-	// The real one comes with AB-055; until then something in its place.
-	if before["0106_private_books.sql"] == nil {
-		before["0106_private_books.sql"] = &fstest.MapFile{Data: []byte("ALTER TABLE books ADD COLUMN is_private INTEGER NOT NULL DEFAULT 0;")}
-	}
 	if err := migrate(ctx, pool, before, discard); err != nil {
 		t.Fatal(err)
 	}

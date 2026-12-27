@@ -44,12 +44,13 @@ function isSameText(
 }
 
 const hasStatus = (error: unknown, status: number) =>
-  error instanceof ApiError && error.status === status
+  error instanceof ApiError && !(error instanceof BookHidden) && error.status === status
 /** The login page or the reload for the other account already tells the user. */
 const isSessionOver = (error: unknown) => hasStatus(error, 401)
 /** The server will answer the same next time. */
 const isRefused = (error: unknown) =>
   error instanceof ApiError &&
+  !(error instanceof BookHidden) &&
   error.status >= 400 &&
   error.status < 500 &&
   ![401, 403, 408, 429].includes(error.status)
@@ -59,6 +60,12 @@ const isUnclear = (error: unknown) =>
   error.status === 0 ||
   error.status === 408 ||
   error.status >= 500
+
+/**
+ * There is no such book, at least for this user: it was deleted, or it is private now (PRD D48). It
+ * may be seen again, so this must not cost anything that is still waiting to be sent.
+ */
+class BookHidden extends ApiError {}
 
 /** An unclear answer, and the server could not be asked either. */
 class Unsettled extends ApiError {
@@ -1392,13 +1399,19 @@ export class AnnotationStore {
 
   // ---- Sending --------------------------------------------------------------------------------
 
-  #fetch(signal?: AbortSignal): Promise<BookAnnotations> {
-    return unwrap(
-      api.GET('/api/books/{bookId}/annotations', {
-        params: { path: { bookId: this.#bookId } },
-        signal,
-      }),
-    )
+  async #fetch(signal?: AbortSignal): Promise<BookAnnotations> {
+    try {
+      return await unwrap(
+        api.GET('/api/books/{bookId}/annotations', {
+          params: { path: { bookId: this.#bookId } },
+          signal,
+        }),
+      )
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 404) throw error
+      const { status, code, message, details } = error
+      throw new BookHidden({ status, code, message, details })
+    }
   }
 
   /** The client checks the session, but not whose annotation this is: the account may have changed. */
@@ -1408,7 +1421,17 @@ export class AnnotationStore {
     if (this.#client.getQueryData(currentUserQuery.queryKey)?.id !== this.#userId) {
       throw new ApiError({ status: 401, code: 'session_changed', message: 'Akun sudah berganti.' })
     }
-    return unwrap(call())
+    try {
+      return await unwrap(call())
+    } catch (error) {
+      if (hasStatus(error, 404)) {
+        // Of the annotation, or of the whole book?
+        await this.#fetch().catch((reason: unknown) => {
+          if (reason instanceof BookHidden) throw reason
+        })
+      }
+      throw error
+    }
   }
 
   /**

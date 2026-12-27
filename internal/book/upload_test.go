@@ -730,7 +730,7 @@ func TestInsertBookKeepsText(t *testing.T) {
 				Title: tt.in, Authors: []string{"\u200b", tt.in}, Keywords: []string{tt.in, "\u3164"},
 				PageCount: 1, Size: 1, SHA256: fmt.Sprintf("%064d", i),
 			}
-			id, err = insertBook(ctx, tx, 1, meta, fmt.Sprintf("books/%d.pdf", i), "")
+			id, err = insertBook(ctx, tx, upload{userID: 1}, meta, fmt.Sprintf("books/%d.pdf", i), "")
 			return err
 		})
 		b := e.get(1, id)
@@ -840,7 +840,7 @@ func TestInsertBookLanguage(t *testing.T) {
 		var id int64
 		e.write(func(ctx context.Context, tx *sql.Tx) (err error) {
 			meta := pdfmeta.Metadata{Title: "T", Language: tt.in, PageCount: 1, SHA256: fmt.Sprintf("%064d", i)}
-			id, err = insertBook(ctx, tx, 1, meta, fmt.Sprintf("books/%d.pdf", i), "")
+			id, err = insertBook(ctx, tx, upload{userID: 1}, meta, fmt.Sprintf("books/%d.pdf", i), "")
 			return err
 		})
 		if b := e.get(1, id); b.Language != tt.want {
@@ -871,7 +871,7 @@ func TestInsertBookDropsBadImprint(t *testing.T) {
 		tt.meta.Title, tt.meta.PageCount, tt.meta.SHA256 = "T", 1, fmt.Sprintf("%064d", i)
 		var id int64
 		e.write(func(ctx context.Context, tx *sql.Tx) (err error) {
-			id, err = insertBook(ctx, tx, 1, tt.meta, fmt.Sprintf("books/%d.pdf", i), "")
+			id, err = insertBook(ctx, tx, upload{userID: 1}, tt.meta, fmt.Sprintf("books/%d.pdf", i), "")
 			return err
 		})
 		if got := imprintOf(e.get(1, id)); got != tt.want {

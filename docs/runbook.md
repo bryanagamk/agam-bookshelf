@@ -439,7 +439,8 @@ berpindah halaman (tidak saat membaca atau ada yang belum disimpan). Versi yang 
 **Bila service worker-nya yang bermasalah, jangan rollback ke versi sebelum AB-050.** Di sana `/sw.js` menjawab 404 dan
 `SERVICE_WORKER` tidak dikenal, jadi service worker yang bermasalah tetap terpasang di setiap perangkat. Pakai
 `SERVICE_WORKER=off` di versi yang sedang berjalan. Untuk masalah lain, rollback sejauh itu aman selama service
-worker-nya sehat: halaman tetap diambil dari server dulu.
+worker-nya sehat: halaman tetap diambil dari server dulu. **Kecuali bila sudah ada buku privat:** versi sebelum AB-055
+memperlihatkannya ke semua orang. Baca dulu "Kembali ke versi sebelumnya" di `docs/deploy-railway.md`.
 
 Matikan bila berkas aplikasi yang tersimpan sendiri jadi masalah, mis. halaman putih yang hilang di jendela privat:
 

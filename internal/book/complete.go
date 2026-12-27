@@ -18,6 +18,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/audit"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
@@ -102,7 +103,9 @@ var (
 	errUploadChanged    = &refusal{status: http.StatusConflict, code: "upload_incomplete", message: "File PDF diunggah ulang saat sedang diproses. Coba lagi."}
 	errInvalidPDF       = &refusal{final: true, status: http.StatusUnprocessableEntity, code: "invalid_pdf", message: "File bukan PDF yang valid."}
 	errPasswordNeeded   = &refusal{final: true, status: http.StatusUnprocessableEntity, code: "password_protected", message: "PDF dilindungi password dan tidak dapat diunggah."}
-	errTooComplex       = &refusal{final: true, status: http.StatusUnprocessableEntity, code: "pdf_too_complex", message: "PDF terlalu rumit untuk diproses karena jumlah halaman atau objek di dalamnya melebihi batas."}
+	// The file is a private book of somebody else. The message must not tell which.
+	errHiddenDuplicate = &refusal{final: true, status: http.StatusUnprocessableEntity, code: "duplicate_hidden", message: "File ini sudah ada di perpustakaan, tetapi tidak bisa ditampilkan untuk Anda. Hubungi admin bila Anda membutuhkannya."}
+	errTooComplex      = &refusal{final: true, status: http.StatusUnprocessableEntity, code: "pdf_too_complex", message: "PDF terlalu rumit untuk diproses karena jumlah halaman atau objek di dalamnya melebihi batas."}
 )
 
 func (h *handlers) completeUpload(w http.ResponseWriter, r *http.Request) {
@@ -171,6 +174,7 @@ type upload struct {
 	userID   int64
 	filename string
 	hasCover bool
+	private  bool // whether the new book is
 	attempts int
 }
 
@@ -186,8 +190,8 @@ func (h *handlers) process(ctx context.Context, userID int64, id string) (upload
 	defer cancel()
 
 	u := upload{id: id, userID: userID}
-	err = h.DB.Read().QueryRowContext(ctx, "SELECT filename, has_cover, attempts FROM uploads WHERE id = ? AND user_id = ? AND expires_at > ?", id, userID, time.Now()).
-		Scan(&u.filename, &u.hasCover, &u.attempts)
+	err = h.DB.Read().QueryRowContext(ctx, "SELECT filename, has_cover, is_private, attempts FROM uploads WHERE id = ? AND user_id = ? AND expires_at > ?", id, userID, time.Now()).
+		Scan(&u.filename, &u.hasCover, &u.private, &u.attempts)
 	if errors.Is(err, sql.ErrNoRows) {
 		return uploadResult{}, errUploadGone
 	}
@@ -217,7 +221,7 @@ func (h *handlers) processUpload(ctx context.Context, u upload) (uploadResult, e
 
 	// Copying cannot happen inside the transaction, and would be a waste for a
 	// duplicate.
-	existing, err := bookByHash(ctx, h.DB.Read(), meta.SHA256)
+	existing, err := bookByHash(ctx, h.DB.Read(), access.Viewer(u.userID), meta.SHA256)
 	if err != nil {
 		return uploadResult{}, err
 	}
@@ -262,7 +266,7 @@ func (h *handlers) saveUpload(ctx context.Context, u upload, meta pdfmeta.Metada
 		}
 		// No other transaction can write between this check and the insert, so
 		// the UNIQUE constraint on the hash is never violated.
-		bookID, err := bookByHash(ctx, tx, meta.SHA256)
+		bookID, err := bookByHash(ctx, tx, access.Viewer(u.userID), meta.SHA256)
 		switch {
 		case err != nil:
 			return err
@@ -272,11 +276,11 @@ func (h *handlers) saveUpload(ctx context.Context, u upload, meta pdfmeta.Metada
 			return errors.New("the book with the same file was deleted during the upload")
 		default:
 			result.Status = statusCreated
-			if bookID, err = insertBook(ctx, tx, u.userID, meta, pdfKey, coverKey); err != nil {
+			if bookID, err = insertBook(ctx, tx, u, meta, pdfKey, coverKey); err != nil {
 				return err
 			}
 		}
-		cards, err := catalog.Books(ctx, tx, u.userID, []int64{bookID})
+		cards, err := catalog.Books(ctx, tx, access.Viewer(u.userID), u.userID, []int64{bookID})
 		if err != nil {
 			return err
 		}
@@ -289,12 +293,20 @@ func (h *handlers) saveUpload(ctx context.Context, u upload, meta pdfmeta.Metada
 	return result, err
 }
 
-func bookByHash(ctx context.Context, q db.Queryer, sha256 string) (id int64, err error) {
-	err = q.QueryRowContext(ctx, "SELECT id FROM books WHERE file_sha256 = ?", sha256).Scan(&id)
-	if errors.Is(err, sql.ErrNoRows) {
-		err = nil
+// bookByHash returns 0 if no book has the file, and errHiddenDuplicate if one has
+// that the viewer may not see.
+func bookByHash(ctx context.Context, q db.Queryer, viewer access.Viewer, sha256 string) (id int64, err error) {
+	var visible bool
+	err = q.QueryRowContext(ctx, "SELECT b.id, "+access.Visible(viewer, "b.id")+" FROM books b WHERE b.file_sha256 = ?", sha256).Scan(&id, &visible)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return 0, nil
+	case err != nil:
+		return 0, err
+	case !visible:
+		return 0, errHiddenDuplicate
 	}
-	return id, err
+	return id, nil
 }
 
 // endUpload deletes the session and has the objects that the browser uploaded
@@ -455,7 +467,7 @@ func imprint(meta pdfmeta.Metadata) (u update) {
 }
 
 // insertBook adds the book described by the PDF. Its keywords become tags.
-func insertBook(ctx context.Context, tx *sql.Tx, userID int64, meta pdfmeta.Metadata, pdfKey, coverKey string) (id int64, err error) {
+func insertBook(ctx context.Context, tx *sql.Tx, up upload, meta pdfmeta.Metadata, pdfKey, coverKey string) (id int64, err error) {
 	// Nobody sees an error about these: save what can be saved.
 	meta.Title = textline.Repair(meta.Title)
 	for _, names := range [][]string{meta.Authors, meta.Keywords} {
@@ -478,10 +490,10 @@ func insertBook(ctx context.Context, tx *sql.Tx, userID int64, meta pdfmeta.Meta
 	if invalid := u.clean(); len(invalid) > 0 {
 		return 0, fmt.Errorf("unusable metadata: %v", map[string]string(invalid))
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO books (title, description, storage_key, file_size_bytes, file_sha256, page_count, cover_key, authors_text, tags_text, uploaded_by,
+	res, err := tx.ExecContext(ctx, `INSERT INTO books (title, description, storage_key, file_size_bytes, file_sha256, page_count, cover_key, authors_text, tags_text, uploaded_by, is_private,
 			publisher, published_year, series, series_index, language)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		*u.Title, *u.Description, pdfKey, meta.Size, meta.SHA256, meta.PageCount, coverKey, strings.Join(*u.Authors, ", "), strings.Join(*u.Tags, ", "), userID,
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		*u.Title, *u.Description, pdfKey, meta.Size, meta.SHA256, meta.PageCount, coverKey, strings.Join(*u.Authors, ", "), strings.Join(*u.Tags, ", "), up.userID, up.private,
 		*u.Publisher, u.PublishedYear.value, *u.Series.value, u.SeriesIndex.value, *u.Language)
 	if err != nil {
 		return 0, err
