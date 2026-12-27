@@ -1,5 +1,5 @@
-import { dropAccount } from '@/lib/pending'
 import { removeUser } from './library'
+import { dropAccount } from './gone'
 import { stopSaving } from './saver'
 
 /** Akun yang sudah keluar tetapi datanya mungkin belum semua terhapus, mis. aplikasi ditutup. */

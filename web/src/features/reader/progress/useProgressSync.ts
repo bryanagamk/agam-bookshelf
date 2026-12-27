@@ -133,14 +133,19 @@ export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: O
       },
     })
     sync.current = current
+    current.retry()
 
     let checkedAt = -Infinity
     let nextCheck: ReturnType<typeof setTimeout> | undefined
     const check = () => {
       checkedAt = Date.now()
-      void current.resume().then((page) => {
-        if (page !== null) movedElsewhere(page)
-      })
+      current.resume().then(
+        (page) => {
+          if (page !== null) movedElsewhere(page)
+        },
+        // Who is signed in could not be asked. The position stays in the queue.
+        () => current.retry(),
+      )
     }
     const onVisibilityChange = () => {
       clearTimeout(nextCheck)

@@ -223,10 +223,10 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
     const selected = take()
     if (selected.length === 0) return null
     const usedKeyboard = document.activeElement?.closest('[data-reader-bar]')
+    setNotice(null) // before the store has something to say
     const [key] = store.addHighlights(selected, color)
     clear()
     setOpened(null)
-    setNotice(null)
     setSpoken('Teks ditandai.')
     // On to what was just made, instead of losing the place.
     if (usedKeyboard) {

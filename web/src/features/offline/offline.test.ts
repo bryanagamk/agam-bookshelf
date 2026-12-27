@@ -1,0 +1,403 @@
+import { onlineManager } from '@tanstack/react-query'
+import { http, HttpResponse } from 'msw'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createQueryClient } from '@/app/query-client'
+import { toast } from '@/components/toast'
+import { currentUserQuery, type User } from '@/features/auth/current-user'
+import type { BookDetail } from '@/features/book/queries'
+import { progressQueue } from '@/features/reader/progress/queue'
+import { goneBooks, pendingTotal } from '@/lib/pending'
+import { server } from '@/mocks/node'
+import { transact } from './db'
+import { dropPending, unsentText } from './gone'
+import { beforeLeaving, wipe } from './leave'
+import {
+  beginBook,
+  booksOf,
+  CHUNK_SIZE,
+  findBook,
+  isComplete,
+  keepProgress,
+  keptAnnotations,
+  latestProgress,
+  openFile,
+  removeUser,
+  writeChunk,
+} from './library'
+import { savedIds } from './saved'
+import { forgetBook, saveBook, saveStateOf, stopSaving } from './saver'
+import { startSync } from './sync'
+
+const [BUDI, SITI] = [1, 2]
+const BOOK = 7
+/** Two requests, and an end that is no whole chunk. */
+const SIZE = 9.5 * CHUNK_SIZE
+
+const file = new Uint8Array(SIZE).map((_, index) => (index * 31 + (index >> 12)) % 251)
+const detail = (id = BOOK, change: Partial<BookDetail> = {}) =>
+  ({
+    id,
+    title: `Buku ${id}`,
+    authors: [],
+    cover_url: null,
+    page_count: 9,
+    file_size_bytes: SIZE,
+    file_sha256: 'a'.repeat(64),
+    progress: null,
+    ...change,
+  }) as unknown as BookDetail
+
+/** The books on the server. */
+let books: Map<number, BookDetail>
+/** First byte of each request for a file. */
+let asked: number[]
+/** What to do instead of answering the next requests for a file. */
+let trouble: ((bytes: Uint8Array<ArrayBuffer>) => Response)[]
+let positions: { book: number; page: number }[]
+let highlights: Record<string, unknown>[]
+
+const notFound = () =>
+  HttpResponse.json({ error: { code: 'not_found', message: 'Tidak ada.' } }, { status: 404 })
+const refusal = (status: number) => () => new HttpResponse(null, { status })
+/** The connection breaks after this many bytes. */
+const cutAfter = (count: number) => (bytes: Uint8Array<ArrayBuffer>) =>
+  new HttpResponse(
+    new ReadableStream({
+      start(controller) {
+        controller.enqueue(bytes.slice(0, count))
+        setTimeout(() => controller.error(new TypeError('gone')), 20)
+      },
+    }),
+    { status: 206 },
+  )
+
+function signIn(id = BUDI) {
+  const client = createQueryClient()
+  client.setQueryData(currentUserQuery.queryKey, { id, display_name: `User ${id}` } as User)
+  return client
+}
+let stops: (() => void)[] = []
+const sync = (client = signIn()) => {
+  const stop = startSync(client)
+  stops.push(stop)
+  return stop
+}
+const saved = (user = BUDI, id = BOOK) =>
+  vi.waitFor(() => expect(savedIds(user).has(id)).toBe(true), { timeout: 10_000 })
+async function save(user = BUDI, id = BOOK) {
+  saveBook(signIn(user), user, id)
+  await saved(user, id)
+}
+const readAll = async (user = BUDI, id = BOOK) => (await openFile(user, id))!.read(0, SIZE)
+/** `toEqual` takes seconds for this many bytes. */
+const expectWhole = async (user = BUDI, id = BOOK) =>
+  expect(Buffer.compare(await readAll(user, id), file)).toBe(0)
+const queueNote = (user: number, book: number, body: string) =>
+  localStorage.setItem(
+    `agam.reader.notes.${user}.${book}`,
+    JSON.stringify({
+      p1: { target: { kind: 'page', page: 3, draft: 'p1' }, page: 3, body, is_public: false, auto: true },
+    }),
+  )
+
+beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+beforeEach(() => {
+  books = new Map([BOOK, 8].map((id) => [id, detail(id)]))
+  asked = []
+  trouble = []
+  positions = []
+  highlights = []
+  server.use(
+    http.get('*/api/books/:id', ({ params }) => {
+      const book = books.get(Number(params.id))
+      return book ? HttpResponse.json(book) : notFound()
+    }),
+    http.get('*/api/books/:id/annotations', ({ params }) =>
+      books.has(Number(params.id))
+        ? HttpResponse.json({ highlights, page_notes: [], bookmarks: [] })
+        : notFound(),
+    ),
+    http.put('*/api/books/:id/progress', async ({ params, request }) => {
+      const body = (await request.json()) as { page: number }
+      const book = Number(params.id)
+      if (!books.has(book)) return notFound()
+      positions.push({ book, page: body.page })
+      return HttpResponse.json({ book_id: book, status: 'reading', applied: true, ...body })
+    }),
+    http.get('*/api/books/:id/file', ({ params, request }) => {
+      if (!books.has(Number(params.id))) return notFound()
+      const [, begin, end] = /bytes=(\d+)-(\d+)/.exec(request.headers.get('Range')!)!.map(Number)
+      asked.push(begin)
+      const bytes = file.slice(begin, end + 1)
+      return (
+        trouble.shift()?.(bytes) ??
+        new HttpResponse(bytes, {
+          status: 206,
+          headers: { 'Content-Range': `bytes ${begin}-${end}/${SIZE}` },
+        })
+      )
+    }),
+  )
+})
+afterEach(async () => {
+  stops.forEach((stop) => stop())
+  stops = []
+  onlineManager.setOnline(true)
+  vi.restoreAllMocks()
+  Reflect.deleteProperty(navigator, 'storage')
+  for (const user of [BUDI, SITI]) {
+    stopSaving(user)
+    await removeUser(user)
+  }
+  localStorage.clear()
+  server.resetHandlers()
+})
+afterAll(() => server.close())
+
+describe('saving a book', () => {
+  it('keeps every byte, and reads any part of it', async () => {
+    await save()
+    await expectWhole()
+    const local = (await openFile(BUDI, BOOK))!
+    for (const [begin, end] of [
+      [0, 10],
+      [CHUNK_SIZE - 3, CHUNK_SIZE + 5],
+      [SIZE - 7, SIZE],
+    ])
+      expect(await local.read(begin, end)).toEqual(file.slice(begin, end))
+    expect(asked).toEqual([0, 8 * CHUNK_SIZE])
+  })
+
+  it('goes on after the last chunk when the connection breaks', async () => {
+    trouble = [cutAfter(2.5 * CHUNK_SIZE)]
+    await save()
+    expect(asked.slice(0, 2)).toEqual([0, 2 * CHUNK_SIZE])
+    await expectWhole()
+  })
+
+  it('goes on when the app was closed meanwhile', async () => {
+    trouble = [cutAfter(3 * CHUNK_SIZE), () => new HttpResponse(new ReadableStream(), { status: 206 })]
+    saveBook(signIn(), BUDI, BOOK)
+    await vi.waitFor(() => expect(asked).toHaveLength(2), { timeout: 5000 })
+    stopSaving(BUDI)
+    expect(await openFile(BUDI, BOOK)).toBeNull()
+    sync()
+    await saved()
+    expect(asked[2]).toBe(3 * CHUNK_SIZE)
+    await expectWhole()
+  })
+
+  it('asks for a new address when the old one has expired', async () => {
+    trouble = [cutAfter(CHUNK_SIZE), refusal(403)]
+    await save()
+    expect(asked.slice(0, 3)).toEqual([0, CHUNK_SIZE, CHUNK_SIZE])
+    await expectWhole()
+  })
+
+  it('waits for the connection, then goes on by itself', async () => {
+    trouble = [
+      (bytes) => {
+        onlineManager.setOnline(false)
+        return cutAfter(CHUNK_SIZE)(bytes)
+      },
+    ]
+    saveBook(signIn(), BUDI, BOOK)
+    await vi.waitFor(async () =>
+      expect((await findBook(BUDI, BOOK))?.received).toBe(CHUNK_SIZE),
+    )
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(asked).toHaveLength(1)
+    onlineManager.setOnline(true)
+    window.dispatchEvent(new Event('online'))
+    await saved()
+    await expectWhole()
+  })
+
+  it('starts again when the file is another one', async () => {
+    const old = await beginBook(BUDI, detail())
+    await writeChunk(old, new ArrayBuffer(CHUNK_SIZE))
+    books.set(BOOK, detail(BOOK, { file_sha256: 'b'.repeat(64) }))
+    await save()
+    expect(asked[0]).toBe(0)
+    await expectWhole()
+  })
+
+  it('leaves nothing of it behind when the device is full, and keeps the other books', async () => {
+    await save(BUDI, 8)
+    const { put } = IDBObjectStore.prototype
+    vi.spyOn(IDBObjectStore.prototype, 'put').mockImplementation(function (
+      this: IDBObjectStore,
+      value: unknown,
+      key?: IDBValidKey,
+    ) {
+      if (this.name === 'chunks' && (key as number[])[2] === 4)
+        throw new DOMException('full', 'QuotaExceededError')
+      return put.call(this, value, key)
+    })
+    saveBook(signIn(), BUDI, BOOK)
+    await vi.waitFor(() => expect(saveStateOf(BUDI, BOOK)).toMatchObject({ phase: 'failed' }))
+    expect(saveStateOf(BUDI, BOOK)).toMatchObject({ message: expect.stringContaining('penuh') })
+    await vi.waitFor(async () => {
+      expect((await booksOf(BUDI)).map(({ id }) => id)).toEqual([8])
+      expect(savedIds(BUDI).has(BOOK)).toBe(false)
+    })
+    const chunks = await transact<IDBValidKey[]>(['chunks'], 'readonly', (stores, done) => {
+      const request = stores.chunks.getAllKeys()
+      request.onsuccess = () => done(request.result)
+    })
+    expect(chunks.every((key) => (key as number[])[1] === 8)).toBe(true)
+    await expectWhole(BUDI, 8)
+  })
+
+  it('does not begin when there is not enough room', async () => {
+    Object.defineProperty(navigator, 'storage', {
+      configurable: true,
+      value: { estimate: () => Promise.resolve({ quota: 10 * CHUNK_SIZE, usage: 5 * CHUNK_SIZE }) },
+    })
+    const client = signIn()
+    saveBook(client, BUDI, BOOK)
+    await vi.waitFor(() =>
+      expect(saveStateOf(BUDI, BOOK)).toMatchObject({
+        message: expect.stringContaining('butuh 9,5 MB, sisanya 5 MB'),
+      }),
+    )
+    expect(asked).toEqual([])
+    expect(await booksOf(BUDI)).toEqual([])
+  })
+
+  it('can be cancelled', async () => {
+    trouble = [cutAfter(2 * CHUNK_SIZE), () => new HttpResponse(new ReadableStream(), { status: 206 })]
+    saveBook(signIn(), BUDI, BOOK)
+    await vi.waitFor(() => expect(asked).toHaveLength(2), { timeout: 5000 })
+    await forgetBook(BUDI, BOOK)
+    expect(await booksOf(BUDI)).toEqual([])
+  })
+
+  it('is no longer complete when a part is lost, and gets only the rest again', async () => {
+    await save()
+    await transact<void>(['chunks'], 'readwrite', ({ chunks }) => void chunks.delete([BUDI, BOOK, 5]))
+    await expect(readAll()).rejects.toThrow()
+    expect(isComplete((await findBook(BUDI, BOOK))!)).toBe(false)
+    asked = []
+    sync()
+    await saved()
+    expect(asked[0]).toBe(5 * CHUNK_SIZE)
+    await expectWhole()
+  })
+})
+
+it('opens a book where it was read last, sent or not', async () => {
+  await save()
+  const at = (page: number, second: number) => ({
+    page,
+    percentage: page,
+    client_updated_at: `2026-12-01T00:00:0${second}Z`,
+  })
+  const kept = async () => latestProgress((await findBook(BUDI, BOOK))!)
+  expect(await kept()).toBeNull()
+  progressQueue(BUDI).put(BOOK, at(4, 1))
+  expect((await kept())?.page).toBe(4)
+  const confirmed = (page: number, second: number) =>
+    keepProgress(BUDI, BOOK, { book_id: BOOK, status: 'reading', updated_at: null, ...at(page, second) })
+  await confirmed(9, 3)
+  expect((await kept())?.page).toBe(9)
+  await confirmed(2, 2)
+  expect((await kept())?.page).toBe(9)
+})
+
+describe('when the server can be reached', () => {
+  it('sends what is waiting for books that nobody has opened, and gets what is new', async () => {
+    await save()
+    progressQueue(BUDI).put(BOOK, { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' })
+    progressQueue(BUDI).put(8, { page: 6, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' })
+    books.set(BOOK, detail(BOOK, { title: 'Judul baru' }))
+    highlights = [{ id: 1, page: 1, rects: [[0, 0, 1, 1]], quote: 'x', color: 'yellow', note: null }]
+    sync()
+    await vi.waitFor(async () => {
+      expect(positions).toEqual([
+        { book: BOOK, page: 5 },
+        { book: 8, page: 6 },
+      ])
+      expect((await findBook(BUDI, BOOK))?.detail.title).toBe('Judul baru')
+      expect((await keptAnnotations(BUDI, BOOK))?.highlights).toHaveLength(1)
+    })
+    expect(pendingTotal(BUDI)).toEqual({ changes: 0, drafts: 0 })
+    expect((await findBook(BUDI, BOOK))?.detail.progress?.page).toBe(5)
+  })
+
+  it('says that a book is gone, and keeps what was written about it', async () => {
+    const error = vi.spyOn(toast, 'error')
+    await save()
+    queueNote(BUDI, BOOK, 'Jangan hilang')
+    books.delete(BOOK)
+    sync()
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith(expect.stringContaining('“Buku 7”')))
+    expect(await booksOf(BUDI)).toEqual([])
+    expect(goneBooks(BUDI)).toEqual(new Map([[BOOK, 'Buku 7']]))
+    expect(unsentText(BUDI, BOOK)).toBe('Halaman 3\nJangan hilang')
+    expect(pendingTotal(BUDI).changes).toBe(1)
+    dropPending(BUDI, BOOK)
+    expect(goneBooks(BUDI).size + pendingTotal(BUDI).changes).toBe(0)
+  })
+
+  it('removes the books of another account, but not what it has not sent', async () => {
+    await save()
+    queueNote(BUDI, BOOK, 'Milik Budi')
+    sync(signIn(SITI))
+    await vi.waitFor(async () => expect(await booksOf(BUDI)).toEqual([]))
+    expect(savedIds(BUDI).size).toBe(0)
+    expect(pendingTotal(BUDI).changes).toBe(1)
+    expect(pendingTotal(SITI).changes).toBe(0)
+  })
+
+  it('does nothing before the server has said who this is', async () => {
+    await save()
+    const client = createQueryClient()
+    client.setQueryData(currentUserQuery.queryKey, { id: SITI, unverified: true } as User)
+    sync(client)
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(await booksOf(BUDI)).toHaveLength(1)
+  })
+})
+
+describe('leaving', () => {
+  it('sends what it can, and counts the rest', async () => {
+    await save()
+    progressQueue(BUDI).put(BOOK, { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' })
+    queueNote(BUDI, 8, 'Tidak bisa dikirim')
+    books.delete(8)
+    expect(await beforeLeaving(signIn(), BUDI)).toEqual({ changes: 1, drafts: 0, books: 1 })
+    expect(positions).toEqual([{ book: BOOK, page: 5 }])
+  })
+
+  it('removes all of this account and nothing of another', async () => {
+    await save()
+    await save(SITI, 8)
+    queueNote(BUDI, BOOK, 'x')
+    queueNote(SITI, BOOK, 'y')
+    progressQueue(BUDI).put(BOOK, { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' })
+    await wipe(BUDI)
+    expect(await booksOf(BUDI)).toEqual([])
+    expect(Object.keys(localStorage).filter((key) => /\.1(\.|$)/.test(key))).toEqual([])
+    expect(await booksOf(SITI)).toHaveLength(1)
+    expect(pendingTotal(SITI).changes).toBe(1)
+  })
+
+  it('is finished next time when the app was closed, without what was written since', async () => {
+    await save()
+    const failing = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new Error('closed')
+    })
+    await expect(wipe(BUDI)).rejects.toThrow()
+    failing.mockRestore()
+    expect(await booksOf(BUDI)).toHaveLength(1)
+    // The same user is back.
+    books.delete(BOOK)
+    progressQueue(BUDI).put(8, { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' })
+    sync()
+    await vi.waitFor(async () => {
+      expect(await booksOf(BUDI)).toEqual([])
+      expect(positions).toEqual([{ book: 8, page: 5 }])
+    })
+  })
+})

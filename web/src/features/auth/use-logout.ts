@@ -6,7 +6,7 @@ import { ApiError, errorMessage, networkError } from '@/api/errors'
 import { LOGIN_PATH } from '@/app/session'
 import { toast } from '@/components/toast'
 import { mayLogOut } from '@/lib/logout-guard'
-import { dropAccount, pendingTotal } from '@/lib/pending'
+import { pendingTotal } from '@/lib/pending'
 import { currentUserQuery, endSession } from './current-user'
 
 /** Yang hilang dari perangkat ini bila akunnya keluar. */
@@ -19,6 +19,7 @@ export interface Losses {
 /** Pemanggilnya menampilkan `losses` sebagai pertanyaan, dan menjawabnya dengan `answer`. */
 export function useLogout() {
   const [losses, setLosses] = useState<Losses | null>(null)
+  const [wasAsked, setWasAsked] = useState(false)
   const answerRef = useRef<(leave: boolean) => void>(() => {})
   const ask = (next: Losses) =>
     new Promise<boolean>((resolve) => {
@@ -27,6 +28,7 @@ export function useLogout() {
         resolve(leave)
       }
       setLosses(next)
+      setWasAsked(true)
     })
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -42,13 +44,17 @@ export function useLogout() {
           ...pendingTotal(user),
           books: 0,
         }
-        if (lost.changes + lost.drafts + lost.books > 0 && !(await ask(lost))) return null
+        if (lost.changes + lost.drafts + lost.books > 0) {
+          // Pertanyaannya harus bisa tampil; bila tidak, jangan keluar.
+          await import('@/app/LogoutQuestion').catch(() => {
+            throw networkError()
+          })
+          if (!(await ask(lost))) return null
+        }
       }
       await unwrap(api.POST('/api/auth/logout'))
       return () => {
-        if (user === undefined) return
-        if (offline) void offline.wipe(user).catch(() => {})
-        else dropAccount(user)
+        if (user !== undefined) void offline?.wipe(user).catch(() => {})
       }
     },
     onSuccess: async (wipe) => {
@@ -71,5 +77,8 @@ export function useLogout() {
       toast.error(`Belum keluar. ${errorMessage(error)}`)
     },
   })
-  return { mutate, isPending, losses, answer: (leave: boolean) => answerRef.current(leave) }
+  return {
+    ...{ mutate, isPending, losses, wasAsked },
+    answer: (leave: boolean) => answerRef.current(leave),
+  }
 }

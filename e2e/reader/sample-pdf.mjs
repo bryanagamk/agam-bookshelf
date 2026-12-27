@@ -1,4 +1,6 @@
 // A PDF of justified text of which the exact place of every word is known.
+import { randomBytes } from 'node:crypto'
+
 const WIDTH = 595
 const HEIGHT = 842
 const LEFT = 72
@@ -29,9 +31,11 @@ function random(seed) {
  * per page, the words in reading order with the place of their ends in em from the left.
  * `title`, in ASCII, goes into the metadata; it also makes the file differ from others.
  * @param {{ leading: number, rotate?: number }[]} pages
+ * `padding` makes it larger by that many bytes, which no page needs and nothing can compress.
  * @param {string} [title]
+ * @param {number} [padding]
  */
-export function samplePdf(pages, title) {
+export function samplePdf(pages, title, padding = 0) {
   const next = random(7)
   const objects = [null, '<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>']
   const kids = []
@@ -61,6 +65,7 @@ export function samplePdf(pages, title) {
     kids.push(`${objects.length} 0 R`)
     return placed
   })
+  if (padding > 0) objects.push(`<< /Length ${padding} >>\nstream\n${randomBytes(padding).toString('latin1')}\nendstream`)
   objects[0] = `<< /Type /Pages /Count ${kids.length} /Kids [${kids.join(' ')}] >>`
   return { pdf: writePdf(objects, title), words }
 }

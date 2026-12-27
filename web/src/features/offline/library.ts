@@ -45,7 +45,8 @@ const listeners = new Set<() => void>()
 const covers = new Map<string, string>()
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('agam-offline')
 channel?.addEventListener('message', () => {
-  if (shown) void refresh(shown.user, false)
+  // Penyimpanannya sibuk: daftarnya dibaca lagi di perubahan berikutnya.
+  if (shown) refresh(shown.user, false).catch(() => {})
 })
 
 const coverName = ({ user, id, detail }: OfflineBook) => `${user}/${id}/${detail.cover_url}`
@@ -147,9 +148,14 @@ export async function writeChunk(book: OfflineBook, data: ArrayBuffer): Promise<
         received: total,
         savedAt: total === now.size ? new Date().toISOString() : null,
       }
-      stores.chunks.put(data, [user, id, received / CHUNK_SIZE])
-      stores.books.put(changed)
-      done(changed)
+      try {
+        stores.chunks.put(data, [user, id, received / CHUNK_SIZE])
+        stores.books.put(changed)
+        done(changed)
+      } catch (error) {
+        // Tanpa ini hanya terlihat sebagai transaksi yang batal, juga bila perangkatnya penuh.
+        fail(error as Error)
+      }
     }
   })
   showChanged(next)

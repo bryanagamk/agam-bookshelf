@@ -56,6 +56,8 @@ export class ProgressSync {
   constructor(options: ProgressSyncOptions) {
     this.#options = options
     this.#adopt(options.initial)
+    // Read without a connection, and opened there again.
+    this.#unsaved = options.queue.get(options.bookId) ?? null
   }
 
   /** The document is open. Only the first time a book is opened counts as reading on. */

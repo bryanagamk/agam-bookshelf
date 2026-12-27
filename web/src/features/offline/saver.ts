@@ -49,13 +49,16 @@ function setState(name: string, controller: AbortController, state: SaveState | 
   listeners.forEach((notify) => notify())
 }
 
+export const saveStateOf = (user: number, id: number): SaveState | undefined =>
+  jobs.get(nameOf(user, id))?.state
+
 export const useSaveState = (user: number, id: number): SaveState | undefined =>
   useSyncExternalStore(
     (notify) => {
       listeners.add(notify)
       return () => void listeners.delete(notify)
     },
-    () => jobs.get(nameOf(user, id))?.state,
+    () => saveStateOf(user, id),
   )
 
 /** Pesan untuk pengguna; mencoba lagi sendiri tidak akan menolong. */

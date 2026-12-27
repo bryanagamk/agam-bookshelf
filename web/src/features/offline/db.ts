@@ -95,4 +95,4 @@ export async function transact<T>(
 export const under = (...prefix: number[]) => IDBKeyRange.bound(prefix, [...prefix, []])
 
 export const isFull = (error: unknown) =>
-  error instanceof Error && error.name === 'QuotaExceededError'
+  (error as Error | null)?.name === 'QuotaExceededError'

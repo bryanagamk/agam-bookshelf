@@ -6,8 +6,10 @@ import { annotationStore } from '@/features/annotations/data/store'
 import type { BookAnnotations } from '@/features/annotations/data/types'
 import { currentUserQuery } from '@/features/auth/current-user'
 import type { BookDetail } from '@/features/book/queries'
+import { progressQueue } from '@/features/reader/progress/queue'
 import { isReading, sendQueued } from '@/features/reader/progress/send'
-import { goneBooks, markGone, pendingBooks } from '@/lib/pending'
+import { goneBooks, pendingBooks } from '@/lib/pending'
+import { markGone } from './gone'
 import {
   booksOf,
   findBook,
@@ -68,7 +70,11 @@ export async function sendAll(client: QueryClient, user: number): Promise<void> 
 async function bookIsGone(user: number, id: number): Promise<void> {
   const book = await findBook(user, id).catch(() => undefined)
   const title = book?.detail.title ?? `Buku ${id}`
-  const { changes = 0, drafts = 0 } = pendingBooks(user, 'annotations').get(id) ?? {}
+  // Di mana pengguna berhenti membaca tidak ada gunanya lagi.
+  const queue = progressQueue(user)
+  const position = queue.get(id)
+  if (position) queue.remove(id, position)
+  const { changes = 0, drafts = 0 } = pendingBooks(user).get(id) ?? {}
   if (changes + drafts > 0) markGone(user, id, title)
   await forgetBook(user, id)
   const text = `“${title}” sudah dihapus dari perpustakaan`

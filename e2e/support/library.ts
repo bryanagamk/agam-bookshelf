@@ -38,9 +38,9 @@ export interface Book extends Sample {
 export const unique = (word: string) => `${word}${randomUUID().slice(0, 8)}`
 
 /** A PDF that no other test has, of justified text of which the place of every word is known. */
-export function sample(title = `Buku ${unique('uji')}`, pageCount = 6): Sample {
+export function sample(title = `Buku ${unique('uji')}`, pageCount = 6, padding = 0): Sample {
   const pages = Array.from({ length: pageCount }, () => ({ leading: 16 }))
-  return { title, ...samplePdf(pages, title) }
+  return { title, ...samplePdf(pages, title, padding) }
 }
 
 const JPEG2000 = readFileSync(new URL('../fixtures/red-blue.jp2', import.meta.url))

@@ -1,0 +1,608 @@
+// Books on the device: reading without internet, and what happens to what was done meanwhile (AB-051).
+import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
+import { stage } from '../harness/env.ts'
+import { Deployment } from '../support/deployment.ts'
+import { ignoreOffline } from '../support/guard.ts'
+import { type Book, json, sample, upload } from '../support/library.ts'
+import { badge, menu, stored } from '../support/pwa.ts'
+import { Reader } from '../support/reader.ts'
+import { expect, test } from '../support/test.ts'
+
+const MB = 1024 * 1024
+const offlineBooks = (page: Page) => page.getByRole('region', { name: 'Buku offline' })
+const saveButton = (page: Page) => page.getByRole('button', { name: /^Simpan untuk offline/ })
+
+async function saveOffline(page: Page, book: Book, app = '') {
+  await page.goto(`${app}/books/${book.id}`)
+  await saveButton(page).click()
+  await expect(page.getByRole('button', { name: 'Hapus dari perangkat' })).toBeVisible()
+}
+
+/** Opens the app anew without internet, like from the home screen. */
+async function openOffline(context: BrowserContext): Promise<Page> {
+  await context.setOffline(true)
+  for (const page of context.pages()) await page.close()
+  const page = await context.newPage()
+  await page.goto('/')
+  await expect(badge(page)).toBeVisible()
+  return page
+}
+
+/** From the list of books into the reader. */
+async function readFromCatalog(page: Page, book: Book, isMobile: boolean): Promise<Reader> {
+  await offlineBooks(page).getByRole('link', { name: book.title }).click()
+  await page.getByRole('link', { name: /^(Mulai membaca|Lanjutkan|Buka buku)/ }).click()
+  return new Reader(page, book, isMobile)
+}
+
+async function backToCatalog(reader: Reader) {
+  await reader.showControls()
+  await reader.page.getByRole('link', { name: 'Kembali ke detail buku' }).click()
+  await reader.page.getByRole('link', { name: 'Katalog', exact: true }).first().click()
+}
+
+interface Annotations {
+  highlights: { id: number; quote: string; color: string; is_public: boolean; note: { body: string } | null }[]
+  page_notes: { id: number; body: string; page: number }[]
+  bookmarks: { page: number; label: string }[]
+}
+const annotationsOf = async (api: APIRequestContext, book: Book) =>
+  json<Annotations>(await api.get(`/api/books/${book.id}/annotations`))
+const pageOf = async (api: APIRequestContext, book: Book) =>
+  (await json<{ page: number }>(await api.get(`/api/books/${book.id}/progress`))).page
+
+/** What is left on this device, of anybody. */
+const left = (page: Page) =>
+  page.evaluate(async () => {
+    const books = await new Promise<IDBValidKey[]>((resolve, reject) => {
+      const opening = indexedDB.open('agam-offline')
+      opening.onerror = () => reject(opening.error!)
+      opening.onsuccess = () => {
+        const db = opening.result
+        const keys = ['books', 'covers', 'annotations', 'chunks'].map(
+          (name) =>
+            new Promise<IDBValidKey[]>((done) => {
+              const request = db.transaction(name).objectStore(name).getAllKeys()
+              request.onsuccess = () => done(request.result)
+            }),
+        )
+        void Promise.all(keys).then((all) => {
+          db.close()
+          resolve(all.flat())
+        })
+      }
+    })
+    const waiting = Object.keys(localStorage).filter((key) =>
+      /^agam\.reader\.(highlights|notes|changes|progress)\./.test(key),
+    )
+    return { books: books.length, waiting: waiting.length }
+  })
+
+async function writeNote(page: Page, text: string) {
+  await page.getByRole('textbox', { name: 'Isi catatan' }).fill(text)
+  await page.getByRole('button', { name: 'Simpan', exact: true }).click()
+  await expect(page.getByRole('textbox', { name: 'Isi catatan' })).toBeHidden()
+}
+
+async function mark(reader: Reader, page: number, first: number, last: number) {
+  await reader.select(page, first, last)
+  await reader.selectionBar.getByRole('button', { name: 'Tandai' }).click()
+  await reader.expectMarkOn(page, first, last)
+}
+
+test('two books are read in turns by an app that was opened without internet', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  const user = await newUser()
+  const [one, two] = [await newBook(), await newBook()]
+  const first = await openAs(user)
+  await saveOffline(first, one)
+  await saveOffline(first, two)
+  await stored(first)
+
+  const page = await openOffline(first.context())
+  await expect(offlineBooks(page).getByRole('listitem')).toHaveCount(2)
+  let reader = await readFromCatalog(page, one, isMobile)
+  await reader.expectAt(1)
+  for (let number = 2; number <= 6; number++) await reader.goTo(number)
+  await reader.goTo(5)
+  await backToCatalog(reader)
+  reader = await readFromCatalog(page, two, isMobile)
+  await reader.expectAt(1)
+  for (let number = 2; number <= 6; number++) await reader.goTo(number)
+  await reader.goTo(3)
+  await backToCatalog(reader)
+  // The one that was read last comes first, and each opens where it was left.
+  await expect(offlineBooks(page).getByRole('listitem').first()).toContainText(two.title)
+  reader = await readFromCatalog(page, one, isMobile)
+  await reader.expectAt(5)
+  await page.reload()
+  await reader.expectAt(5)
+  await page.goto(`/read/${two.id}`)
+  await new Reader(page, two, isMobile).expectAt(3)
+
+  await page.context().setOffline(false)
+  await expect.poll(() => pageOf(user.api, one)).toBe(5)
+  await expect.poll(() => pageOf(user.api, two)).toBe(3)
+  ignoreOffline(problems)
+})
+
+test('a catalog without books on the device says how to get them there', async ({
+  openAs,
+  newUser,
+  newBook,
+  problems,
+}) => {
+  const page = await openAs(await newUser())
+  const book = await newBook()
+  await page.goto('/')
+  const link = page.getByRole('link', { name: book.title })
+  await expect(link).toBeVisible()
+  await stored(page)
+  await page.context().setOffline(true)
+  await expect(page.getByRole('heading', { name: 'Belum ada buku offline' })).toBeVisible()
+  await expect(page.getByText(/Simpan untuk offline/)).toBeVisible()
+  await page.context().setOffline(false)
+  await expect(link).toBeVisible()
+  ignoreOffline(problems)
+})
+
+test('everything that was changed offline arrives once, also when the app is closed on the way', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  const user = await newUser()
+  const book = await newBook()
+  const rects = [[0.2, 0.75, 0.3, 0.03]]
+  const add = async (path: string, data: object) =>
+    (await json<{ id: number }>(await user.api.post(path, { data }))).id
+  const old = { book_id: book.id, page: 1, rects }
+  await add('/api/highlights', { ...old, quote: 'berganti warna', color: 'yellow' })
+  const noted = await add('/api/highlights', { ...old, page: 2, quote: 'bercatatan' })
+  await add('/api/notes', { book_id: book.id, highlight_id: noted, body: 'lama' })
+  await add('/api/highlights', { ...old, page: 3, quote: 'akan dihapus' })
+  await add('/api/bookmarks', { book_id: book.id, page: 4, label: 'dihapus' })
+  await add('/api/bookmarks', { book_id: book.id, page: 5, label: 'label lama' })
+
+  const first = await openAs(user)
+  await saveOffline(first, book)
+  await stored(first)
+  const context = first.context()
+  let page = await openOffline(context)
+  let reader = await readFromCatalog(page, book, isMobile)
+  await reader.expectAt(1)
+
+  // New.
+  await mark(reader, 1, 2, 5)
+  await expect(page.getByText('Dikirim saat Anda online lagi', { exact: false })).toBeVisible()
+  await reader.select(1, 40, 43)
+  await reader.selectionBar.getByRole('button', { name: 'Catatan' }).click()
+  await writeNote(page, 'ditulis offline')
+  await reader.showControls()
+  await page.getByRole('button', { name: 'Bookmark halaman ini' }).click()
+  // Changed.
+  let card = await reader.openMark('berganti warna')
+  await card.getByRole('button', { name: 'Hijau' }).click()
+  await page.keyboard.press('Escape')
+  await reader.goTo(2)
+  card = await reader.openMark('bercatatan')
+  await card.getByRole('button', { name: /catatan/i }).first().click()
+  await writeNote(page, 'baru')
+  // Deleted.
+  await reader.goTo(3)
+  card = await reader.openMark('akan dihapus')
+  await card.getByRole('button', { name: 'Hapus' }).click()
+  await expect(reader.mark('akan dihapus')).toHaveCount(0)
+  const panel = await reader.openPanel('Bookmark')
+  await panel.getByRole('button', { name: 'Hapus bookmark halaman 4' }).click()
+  await panel.getByRole('button', { name: 'Ubah label bookmark halaman 5' }).click()
+  await page.getByRole('textbox', { name: 'Label' }).fill('label baru')
+  await page.getByRole('button', { name: 'Simpan', exact: true }).click()
+  await expect(page.getByText(/perubahan dikirim begitu tersambung/)).toBeVisible()
+
+  // It is all still there after the app was closed.
+  page = await openOffline(context)
+  await expect(badge(page)).toContainText('belum terkirim')
+  reader = await readFromCatalog(page, book, isMobile)
+  await reader.expectAt(3)
+  await expect(reader.mark('akan dihapus')).toHaveCount(0)
+  await reader.goTo(1)
+  await reader.expectMarkOn(1, 2, 5)
+
+  // The answers to the first of each kind are lost, and the app is closed right then.
+  await page.goto('/')
+  let lost = 0
+  await context.route(/\/api\/(highlights|notes|bookmarks)/, async (route) => {
+    if (route.request().method() === 'GET') return route.continue()
+    await route.fetch().catch(() => {})
+    lost++
+    await route.abort().catch(() => {})
+  })
+  await context.setOffline(false)
+  await expect.poll(() => lost).toBeGreaterThan(0)
+  await page.close()
+  await context.unroute(/\/api\/(highlights|notes|bookmarks)/)
+
+  page = await context.newPage()
+  await page.goto('/')
+  await expect.poll(() => left(page).then(({ waiting }) => waiting)).toBe(0)
+  const { highlights, page_notes, bookmarks } = await annotationsOf(user.api, book)
+  const shown = highlights.map(({ quote, color, note }) => [quote, color, note?.body ?? null])
+  const colour = highlights.find(({ quote }) => quote === reader.quote(1, 2, 5))?.color
+  expect(shown.toSorted()).toEqual(
+    [
+      [reader.quote(1, 2, 5), colour, null],
+      [reader.quote(1, 40, 43), colour, 'ditulis offline'],
+      ['berganti warna', 'green', null],
+      ['bercatatan', highlights.find(({ id }) => id === noted)?.color, 'baru'],
+    ].toSorted(),
+  )
+  expect(page_notes).toEqual([])
+  expect(bookmarks.map(({ page, label }) => [page, label]).toSorted()).toEqual([
+    [1, ''],
+    [5, 'label baru'],
+  ])
+  expect(await pageOf(user.api, book)).toBe(1)
+  problems.splice(0)
+})
+
+test('two devices: the last page wins, and no text is lost', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  const user = await newUser()
+  const book = await newBook()
+  const data = { book_id: book.id, page: 1, quote: 'bersama', rects: [[0.2, 0.75, 0.3, 0.03]] }
+  const { id } = await json<{ id: number }>(await user.api.post('/api/highlights', { data }))
+  const note = await json<{ id: number }>(
+    await user.api.post('/api/notes', { data: { book_id: book.id, highlight_id: id, body: 'awal' } }),
+  )
+  const phone = await openAs(user)
+  await saveOffline(phone, book)
+  await stored(phone)
+  const page = await openOffline(phone.context())
+  const reader = await readFromCatalog(page, book, isMobile)
+  await reader.expectAt(1)
+  const card = await reader.openMark('bersama')
+  await card.getByRole('button', { name: /catatan/i }).first().click()
+  await writeNote(page, 'dari ponsel')
+  await reader.goTo(2)
+
+  const laptop = await openAs(user)
+  const other = new Reader(laptop, book, isMobile)
+  await other.open()
+  await other.goTo(6)
+  await expect.poll(() => pageOf(user.api, book)).toBe(6)
+  await json(await user.api.patch(`/api/notes/${note.id}`, { data: { body: 'dari laptop' } }))
+
+  await page.context().setOffline(false)
+  await reader.expectAt(6)
+  await expect
+    .poll(async () => (await annotationsOf(user.api, book)).highlights[0].note?.body)
+    .toBe('dari laptop\n\ndari ponsel')
+  expect(await pageOf(user.api, book)).toBe(6)
+  ignoreOffline(problems)
+})
+
+test('saving goes on where it stopped, also with an address that has expired', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  const book = await newBook(sample(undefined, 3, 20 * MB))
+  const page = await openAs(await newUser())
+  const context = page.context()
+  const asked: string[] = []
+  let answer: 'cut' | 'expired' | 'normal' = 'normal'
+  // Playwright sees only the first address, from which the server leads to the one that expires.
+  await context.route(/\/api\/books\/\d+\/file$/, async (route) => {
+    const { range } = route.request().headers()
+    asked.push(range)
+    if (asked.length === 2) answer = 'cut'
+    if (answer === 'cut') return route.abort('connectionreset')
+    if (answer === 'expired') {
+      answer = 'normal'
+      return route.fulfill({ status: 403, body: 'Request has expired' })
+    }
+    return route.continue()
+  })
+  await page.goto(`/books/${book.id}`)
+  await saveButton(page).click()
+  await expect.poll(() => asked.length).toBeGreaterThan(1)
+  await expect(page.getByRole('progressbar', { name: 'Menyimpan untuk offline' })).toBeVisible()
+  await page.close()
+
+  asked.length = 0
+  asked.push('')
+  answer = 'expired'
+  asked.push('')
+  const again = await context.newPage()
+  await again.goto(`/books/${book.id}`)
+  await expect(again.getByRole('button', { name: 'Hapus dari perangkat' })).toBeVisible()
+  const ranges = asked.filter(Boolean)
+  // The first 8 MB are not asked for again; the first answer was the refusal.
+  expect(ranges.slice(0, 2)).toEqual([`bytes=${8 * MB}-${16 * MB - 1}`, `bytes=${8 * MB}-${16 * MB - 1}`])
+  expect(ranges).toHaveLength(3)
+  await stored(again)
+  const offline = await openOffline(context)
+  const reader = await readFromCatalog(offline, book, isMobile)
+  await reader.expectAt(1)
+  await reader.goTo(3)
+  problems.splice(0)
+})
+
+test('a device that is full says so, and keeps what is on it', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  const [small, large] = [await newBook(), await newBook(sample(undefined, 2, 12 * MB))]
+  const page = await openAs(await newUser())
+  await page.goto('/')
+  await stored(page)
+  const devtools = await page.context().newCDPSession(page)
+  const { app: origin } = stage()
+  const { usage } = await devtools.send('Storage.getUsageAndQuota', { origin })
+  await devtools.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: usage + 5 * MB })
+  await saveOffline(page, small)
+  await page.goto(`/books/${large.id}`)
+  // Too little, and known before.
+  await page.evaluate(() => {
+    navigator.storage.estimate = () => Promise.resolve({ quota: 9e6, usage: 5e6 })
+  })
+  await saveButton(page).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Ruang di perangkat tidak cukup' })).toBeVisible()
+  // Full while writing.
+  await page.evaluate(() => {
+    navigator.storage.estimate = () => Promise.resolve({ quota: 9e9, usage: 0 })
+  })
+  await page.getByRole('button', { name: 'Coba simpan lagi' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Memori perangkat penuh' })).toBeVisible()
+  const offline = await openOffline(page.context())
+  await expect(offlineBooks(offline).getByRole('listitem')).toHaveCount(1)
+  await (await readFromCatalog(offline, small, isMobile)).expectAt(1)
+  ignoreOffline(problems)
+})
+
+test('saving can be cancelled, and a book be removed from the device', async ({
+  openAs,
+  newUser,
+  newBook,
+}) => {
+  const [book, other] = [await newBook(), await newBook()]
+  const page = await openAs(await newUser())
+  await page.route(/\/api\/books\/\d+\/file$/, () => {}) // no answer
+  await page.goto(`/books/${other.id}`)
+  await saveButton(page).click()
+  await page.getByRole('button', { name: 'Batal menyimpan untuk offline' }).click()
+  await expect(saveButton(page)).toBeVisible()
+  expect((await left(page)).books).toBe(0)
+  await page.unrouteAll()
+
+  await saveOffline(page, book)
+  await page.goto('/')
+  await expect(page.getByRole('link', { name: book.title }).getByText('Tersimpan offline')).toBeAttached()
+  await page.goto('/profile#buku-offline')
+  await expect(offlineBooks(page)).toContainText('1 buku')
+  await offlineBooks(page).getByRole('button', { name: `Hapus “${book.title}” dari perangkat` }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Hapus' }).click()
+  await expect(offlineBooks(page)).toHaveCount(0)
+  expect((await left(page)).books).toBe(0)
+})
+
+test('logging out sends what it can, warns about the rest, and removes everything', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  const user = await newUser()
+  const book = await newBook()
+  const first = await openAs(user)
+  await saveOffline(first, book)
+  await stored(first)
+  let page = await openOffline(first.context())
+  const reader = await readFromCatalog(page, book, isMobile)
+  await reader.expectAt(1)
+  await mark(reader, 1, 2, 5)
+  await reader.goTo(4)
+
+  // The server takes the position, but not the highlight.
+  await page.context().route('**/api/highlights', (route) => route.abort())
+  await page.context().setOffline(false)
+  await expect.poll(() => pageOf(user.api, book)).toBe(4)
+  await page.goto('/')
+  await menu(page, user.name, isMobile)
+  await page.getByRole('menuitem', { name: 'Keluar' }).click()
+  const question = page.getByRole('alertdialog')
+  await expect(question).toContainText('1 perubahan yang belum terkirim')
+  await expect(question).toContainText('1 buku offline')
+  await question.getByRole('button', { name: 'Batal' }).click()
+  await expect(question).toBeHidden()
+  expect((await user.api.get('/api/auth/me')).status()).toBe(200)
+  expect(await left(page)).toMatchObject({ waiting: 1 })
+
+  await menu(page, user.name, isMobile)
+  await page.getByRole('menuitem', { name: 'Keluar' }).click()
+  await question.getByRole('button', { name: 'Tetap keluar' }).click()
+  await expect(page.getByRole('heading', { name: 'Masuk', level: 1 })).toBeVisible()
+  await expect.poll(() => left(page)).toEqual({ books: 0, waiting: 0 })
+  expect((await annotationsOf((await newSession(user)).api, book)).highlights).toEqual([])
+  page = await openOfflineSignedOut(page)
+  await expect(page.getByText(book.title)).toHaveCount(0)
+  problems.splice(0)
+
+  async function newSession(account: typeof user) {
+    const { request } = await import('@playwright/test')
+    const api = await request.newContext({
+      baseURL: stage().app,
+      extraHTTPHeaders: { Origin: stage().app },
+    })
+    const { email, password } = account
+    await json(await api.post('/api/auth/login', { data: { email, password } }))
+    return { api }
+  }
+  async function openOfflineSignedOut(old: Page) {
+    await old.context().setOffline(true)
+    const next = await old.context().newPage()
+    await next.goto('/')
+    await expect(next.getByText('Butuh internet', { exact: true })).toBeVisible()
+    return next
+  }
+})
+
+test('a session that ended keeps everything for its user, and shows it to nobody else', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  const [budi, siti] = [await newUser('reader', 'Budi'), await newUser('reader', 'Siti')]
+  const book = await newBook()
+  const first = await openAs(budi)
+  await saveOffline(first, book)
+  await stored(first)
+  const page = await openOffline(first.context())
+  const reader = await readFromCatalog(page, book, isMobile)
+  await reader.expectAt(1)
+  await mark(reader, 1, 2, 5)
+  await budi.api.post('/api/auth/logout')
+
+  const signIn = async ({ email, password }: { email: string; password: string }) => {
+    await page.getByLabel('Email').fill(email)
+    await page.getByLabel('Kata sandi', { exact: true }).fill(password)
+    await page.getByRole('button', { name: 'Masuk' }).click()
+  }
+  await page.context().setOffline(false)
+  await expect(page.getByRole('heading', { name: 'Masuk', level: 1 })).toBeVisible()
+  const kept = await left(page)
+  expect(kept.waiting).toBeGreaterThan(0)
+  expect(kept.books).toBeGreaterThan(0)
+
+  // Somebody else: the books go, what was not sent stays, unseen.
+  await signIn(siti)
+  await reader.expectAt(1)
+  await expect(reader.mark(reader.quote(1, 2, 5))).toHaveCount(0)
+  await expect.poll(() => left(page).then(({ books }) => books)).toBe(0)
+  await page.goto('/profile')
+  await expect(page.getByText(siti.email)).toBeVisible()
+  await expect(offlineBooks(page)).toHaveCount(0)
+  await menu(page, 'Siti', isMobile)
+  await page.getByRole('menuitem', { name: 'Keluar' }).click()
+  await expect(page.getByRole('heading', { name: 'Masuk', level: 1 })).toBeVisible()
+  expect((await left(page)).waiting).toBeGreaterThan(0)
+
+  await signIn(budi)
+  await expect(page.getByRole('heading', { name: 'Masuk', level: 1 })).toBeHidden()
+  await expect.poll(() => left(page).then(({ waiting }) => waiting)).toBe(0)
+  await page.goto(`/read/${book.id}`)
+  await reader.expectMarkOn(1, 2, 5)
+  ignoreOffline(problems)
+})
+
+test('a book that was deleted meanwhile is gone, but not what was written about it', async ({
+  openAs,
+  newUser,
+  newBook,
+  librarian,
+  isMobile,
+  problems,
+}) => {
+  const book = await newBook()
+  const first = await openAs(await newUser())
+  await saveOffline(first, book)
+  await stored(first)
+  const page = await openOffline(first.context())
+  const reader = await readFromCatalog(page, book, isMobile)
+  await reader.expectAt(1)
+  await reader.select(1, 2, 5)
+  await reader.selectionBar.getByRole('button', { name: 'Catatan' }).click()
+  await writeNote(page, 'Jangan sampai hilang')
+  await page.goto('/')
+  expect((await librarian.delete(`/api/books/${book.id}`)).ok()).toBe(true)
+
+  await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
+  await page.context().setOffline(false)
+  await expect(page.getByText(/sudah dihapus dari perpustakaan/).first()).toBeAttached()
+  await page.goto('/profile')
+  await expect(offlineBooks(page)).toContainText(book.title)
+  await offlineBooks(page).getByRole('button', { name: 'Salin tulisan' }).click()
+  await expect(page.getByText('Tulisan disalin.')).toBeVisible()
+  const copied = await page.evaluate(() => navigator.clipboard.readText())
+  expect(copied).toContain('Jangan sampai hilang')
+  expect(copied).toContain(reader.quote(1, 2, 5))
+  await offlineBooks(page).getByRole('button', { name: 'Hapus', exact: true }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Hapus' }).click()
+  await expect(offlineBooks(page)).toHaveCount(0)
+  expect((await left(page)).waiting).toBe(0)
+  ignoreOffline(problems)
+})
+
+test('a new version, and one without a service worker, keep the books and what was not sent', async ({
+  playwright,
+  openAs,
+  isMobile,
+  problems,
+}, testInfo) => {
+  const deployment = await Deployment.start(playwright, testInfo.parallelIndex, testInfo.outputDir)
+  try {
+    const { app } = deployment
+    const user = await deployment.newUser('Budi')
+    const book = await upload(deployment.root, sample())
+    const page = await openAs(user)
+    await saveOffline(page, book, app)
+    await stored(page)
+    await page.context().setOffline(true)
+    await page.goto(`${app}/read/${book.id}`)
+    const reader = new Reader(page, book, isMobile)
+    await reader.expectAt(1)
+    await mark(reader, 1, 2, 5)
+    await page.goto(`${app}/`)
+
+    // The new version finds them, before it has sent anything.
+    await page.context().route('**/api/highlights', (route) => route.abort())
+    await deployment.deploy('next')
+    await page.context().setOffline(false)
+    await page.goto(`${app}/profile`)
+    await expect(page.getByRole('heading', { name: 'Profil versi berikutnya' })).toBeVisible()
+    await expect(offlineBooks(page)).toContainText(book.title)
+    await stored(page)
+    await page.context().setOffline(true)
+    await page.goto(`${app}/read/${book.id}`)
+    await reader.expectMarkOn(1, 2, 5)
+
+    await deployment.deploy('current', { SERVICE_WORKER: 'off' })
+    await page.context().setOffline(false)
+    await page.goto(`${app}/profile`)
+    await expect
+      .poll(() => page.evaluate(async () => (await caches.keys()).length))
+      .toBe(0)
+    expect((await left(page)).waiting).toBe(1)
+    await expect(offlineBooks(page)).toContainText(book.title)
+    await page.context().unroute('**/api/highlights')
+    await page.reload()
+    await expect
+      .poll(async () => (await annotationsOf(user.api, book)).highlights.map(({ quote }) => quote))
+      .toEqual([reader.quote(1, 2, 5)])
+    await expect.poll(async () => (await left(page)).waiting).toBe(0)
+  } finally {
+    problems.splice(0)
+    await deployment.dispose()
+  }
+})

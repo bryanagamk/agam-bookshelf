@@ -92,6 +92,7 @@ beforeEach(() => {
     { id: 3, name: 'Pilihan Siti', is_public: true, owner: SITI, books: [2] },
   ]
   server.use(
+    http.get('*/api/auth/me', () => HttpResponse.json(user(ME))),
     http.get('*/api/books/continue-reading', () => HttpResponse.json({ items: [] })),
     http.get('*/api/books', () => HttpResponse.json({ items: BOOKS, next_cursor: null })),
     http.get('*/api/books/:id', ({ params }) =>
@@ -388,7 +389,8 @@ describe('while the connection is down', () => {
   })
 
   it.each([2, 3])('%i failed clicks on a shelf end where the server is', async (clicks) => {
-    open('/')
+    // Not the catalog, which shows the books on this device instead.
+    open('/shelves/3')
     await saveMenu('Laut Biru')
     const before = await checked('Favorit')
     disconnect()

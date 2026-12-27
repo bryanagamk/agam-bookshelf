@@ -1,5 +1,5 @@
 import { LogOut, Monitor, Moon, Sun, UserRound } from 'lucide-react'
-import type { ComponentProps, ReactElement } from 'react'
+import { lazy, Suspense, type ComponentProps, type ReactElement } from 'react'
 import { Link } from 'react-router'
 import {
   DropdownMenu,
@@ -13,8 +13,11 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { useLogout } from '@/features/auth/use-logout'
-import { LogoutQuestion } from './LogoutQuestion'
 import { setThemePreference, useThemePreference, type ThemePreference } from './theme'
+
+const LogoutQuestion = lazy(async () => ({
+  default: (await import('./LogoutQuestion')).LogoutQuestion,
+}))
 
 const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
   { value: 'light', label: 'Terang', icon: Sun },
@@ -82,7 +85,11 @@ export function UserMenu({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      <LogoutQuestion losses={logout.losses} onAnswer={logout.answer} />
+      {logout.wasAsked && (
+        <Suspense>
+          <LogoutQuestion losses={logout.losses} onAnswer={logout.answer} />
+        </Suspense>
+      )}
     </>
   )
 }
