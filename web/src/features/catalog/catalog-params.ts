@@ -58,7 +58,9 @@ export const withSort = (params: CatalogParams): CatalogParams =>
 export function changeParams(old: CatalogParams, change: Partial<CatalogParams>): CatalogParams {
   const opened = change.series && change.series !== old.series
   const params = { ...old, ...(opened && { sort: undefined }), ...change }
-  return params.sort === usualSort(params) ? { ...params, sort: undefined } : params
+  // "Paling cocok" hanya ada selama mencari.
+  const isOver = params.sort === 'relevance' && !params.q
+  return isOver || params.sort === usualSort(params) ? { ...params, sort: undefined } : params
 }
 
 /** Nilai aktif satu filter; kosong bila tidak dipakai. */

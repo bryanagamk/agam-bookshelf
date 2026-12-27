@@ -78,17 +78,24 @@ test('a book uploaded for "only me and the admins" is never seen by anybody else
   await expect(page.getByText('Hanya terlihat oleh Anda dan admin')).toBeVisible()
   const author = unique('Penulis')
   const tag = unique('tag')
-  await json(await uploader.api.patch(`/api/books/${id}`, { data: { authors: [author], tags: [tag] } }))
+  const series = unique('Seri')
+  await json(await uploader.api.patch(`/api/books/${id}`, { data: { authors: [author], tags: [tag], series } }))
   await searchFor(page, secret)
   await expect(catalog(page).getByRole('listitem')).toContainText('Privat')
+  await page.goto(`/?series=${series}`)
+  await expect(page.getByText('0 dari 1 buku selesai')).toBeVisible()
 
   for (const user of [other, reader]) {
     await expectMissing(user.api, id)
-    for (const path of [`authors?q=${author}`, `tags?q=${tag}`, `books?q=${author}`]) {
+    for (const path of [`authors?q=${author}`, `tags?q=${tag}`, `series?q=${series}`, `books?q=${author}`]) {
       const { items } = await json<{ items: unknown[] }>(await user.api.get(`/api/${path}`))
       expect(items, path).toEqual([])
     }
     const theirs = await openAs(user)
+    // Not even with a link to it.
+    await theirs.goto(`/?series=${series}`)
+    await expect(theirs.getByRole('heading', { name: 'Tidak ada buku yang cocok' })).toBeVisible()
+    await expect(theirs.getByText(/dari \d+ buku selesai/)).toHaveCount(0)
     await searchFor(theirs, open)
     await expect(catalog(theirs).getByRole('listitem')).toHaveCount(1)
     await expect(catalog(theirs)).not.toContainText('Privat')
@@ -262,7 +269,7 @@ test('the marks "Privat" and "Offline" do not cover each other', async ({ openAs
   }
   for (const view of ['Sampul', 'Daftar']) {
     await searchFor(page, book)
-    await page.getByRole('button', { name: 'Tampilan dan filter' }).click()
+    await page.getByRole('button', { name: /^Tampilan dan/ }).click()
     await page.getByRole('radio', { name: view }).click()
     await page.keyboard.press('Escape')
     await expectApart(catalog(page).getByRole('listitem'), view)

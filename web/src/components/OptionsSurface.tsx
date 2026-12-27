@@ -10,18 +10,34 @@ export function OptionsSurface({
   open,
   onClose,
   trigger,
+  startsWithField = false,
   children,
 }: {
   title: string
   open: boolean
   onClose: () => void
   trigger: RefObject<HTMLButtonElement | null>
+  /** Isinya diawali kolom ketik: di ponsel jangan langsung membuka keyboard di atas pilihannya. */
+  startsWithField?: boolean
   children: ReactNode
 }) {
   const mobile = useIsMobile()
   if (mobile) {
     return (
-      <BottomSheet expandable open={open} onClose={onClose} title={title}>
+      <BottomSheet
+        expandable
+        open={open}
+        onClose={onClose}
+        title={title}
+        onOpenAutoFocus={
+          startsWithField
+            ? (event) => {
+                event.preventDefault()
+                ;(event.currentTarget as HTMLElement).focus()
+              }
+            : undefined
+        }
+      >
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 pt-1 pb-6">
           {children}
         </div>

@@ -44,7 +44,7 @@ const progress = (percentage: number, status: 'reading' | 'finished' = 'reading'
 const error = (status: number, code: string) =>
   HttpResponse.json({ error: { code, message: `Pesan ${code}` } }, { status })
 
-/** Request daftar buku yang diterima server, sebagai query string. */
+/** Request daftar buku (tanpa milik kepala seri) yang diterima server, sebagai query string. */
 let requests: string[] = []
 let reachEnd: () => void = () => {}
 
@@ -79,8 +79,9 @@ function serve(answer: (search: URLSearchParams) => Response) {
   server.use(
     http.get('*/api/books', ({ request }) => {
       const search = new URL(request.url).searchParams
+      const isList = search.get('limit') === '48'
       search.delete('limit')
-      requests.push(search.toString())
+      if (isList) requests.push(search.toString())
       return answer(search)
     }),
   )
@@ -142,7 +143,8 @@ describe('search', () => {
       'tag=puisi',
     ])
     const active = within(screen.getByRole('list', { name: 'Filter aktif' }))
-    expect(active.getAllByRole('button', { name: /^Hapus filter/ })).toHaveLength(3)
+    expect(active.getAllByRole('button', { name: /^Hapus filter/ })).toHaveLength(2)
+    expect((await screen.findByRole('radio', { name: 'S' })).getAttribute('aria-checked')).toBe('true')
   })
 
   it('follows the URL when it changes elsewhere', async () => {
@@ -302,7 +304,7 @@ describe('options', () => {
     expect(router.state.location.search).toBe('?q=kopi&series=S&sort=relevance')
     await userEvent.click(screen.getByRole('radio', { name: 'Nomor seri' }))
     await userEvent.keyboard('{Escape}')
-    await userEvent.click(screen.getByRole('button', { name: /^Hapus filter/ }))
+    await userEvent.click(await screen.findByRole('radio', { name: 'S' }))
     expect(router.state.location.search).toBe('?q=kopi')
     await waitFor(() => expect(requests.at(-1)).toBe('q=kopi'))
   })
@@ -326,6 +328,13 @@ describe('options', () => {
     await waitFor(() => expect(router.state.location.search).toBe(''))
   })
 
+  it('drops "Paling cocok" from the URL together with the search', async () => {
+    const router = renderCatalog('/?q=kopi&series=S&sort=relevance')
+    await books()
+    await userEvent.clear(await searchBox())
+    await waitFor(() => expect(router.state.location.search).toBe('?series=S'))
+  })
+
   it('starts every series that is opened with its numbers', async () => {
     server.use(
       http.get('*/api/series', () =>
@@ -337,18 +346,20 @@ describe('options', () => {
     )
     const router = renderCatalog('/?sort=title')
     await books()
-    await userEvent.click(screen.getByRole('button', { name: 'Tampilan dan filter' }))
-    await userEvent.click(await screen.findByRole('tab', { name: 'Seri' }))
-    await userEvent.click(await screen.findByRole('button', { name: /^S / }))
+    await userEvent.click(await screen.findByRole('radio', { name: 'S 2 buku' }))
     expect(router.state.location.search).toBe('?series=S')
     await waitFor(() => expect(requests.at(-1)).toBe('series=S&sort=series'))
 
+    await userEvent.click(screen.getByRole('button', { name: 'Tampilan dan filter' }))
+    expect(within(await screen.findByRole('dialog')).queryByRole('tab', { name: 'Seri' })).toBeNull()
     await userEvent.click(screen.getByRole('radio', { name: 'Judul A–Z' }))
     await userEvent.click(screen.getByRole('button', { name: '4 bintang ke atas' }))
     expect(router.state.location.search).toBe('?series=S&sort=title&min_rating=4')
-    await userEvent.click(screen.getByRole('button', { name: /^T / }))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(await screen.findByRole('radio', { name: 'T 2 buku' }))
     expect(router.state.location.search).toBe('?min_rating=4&series=T')
     await act(() => router.navigate(-1))
+    await userEvent.click(screen.getByRole('button', { name: /^Tampilan dan filter/ }))
     expect(await sorts()).toContain('Judul A–Z*')
     await userEvent.keyboard('{Escape}')
     await userEvent.type(await searchBox(), 'kopi')
@@ -366,13 +377,13 @@ describe('active filters', () => {
       'Hapus filterBahasa: Inggris',
       'Hapus filterBahasa: Tidak diketahui',
       'Hapus filterTag: puisi',
-      'Hapus filterSeri: S',
       'Hapus semua filter',
     ])
     await userEvent.click(active.getByRole('button', { name: /Inggris/ }))
     expect(router.state.location.search).toBe('?q=kopi&language=und&tag=puisi&series=S')
+    // Seri ada di barisnya sendiri, jadi tidak ikut terhapus dari sini.
     await userEvent.click(active.getByRole('button', { name: 'Hapus semua filter' }))
-    expect(router.state.location.search).toBe('?q=kopi')
+    expect(router.state.location.search).toBe('?q=kopi&series=S')
     expect(document.activeElement?.id).toBe('main')
   })
 })
@@ -424,6 +435,7 @@ describe('filter panel', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Penerbit' })).toBeNull())
     const panel = within(screen.getByRole('complementary', { name: 'Filter' }))
     expect(panel.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Seri',
       'Rating',
       'Bahasa',
       'Tag',
@@ -525,14 +537,36 @@ describe('filter panel', () => {
     expect(router.state.location.search).toBe('?language=id')
   })
 
-  it('leaves the options with series only', async () => {
-    const router = renderCatalog('/?tag=novel')
+  it('leaves the options without filters', async () => {
+    renderCatalog('/?tag=novel')
     await books()
-    await userEvent.click(screen.getByRole('button', { name: 'Tampilan dan filter' }))
-    const options = within(await screen.findByRole('dialog', { name: 'Tampilan dan filter' }))
-    expect(options.queryByRole('tab')).toBeNull()
-    await userEvent.click(await options.findByRole('button', { name: /^Pesisir/ }))
+    await userEvent.click(screen.getByRole('button', { name: 'Tampilan dan urutan' }))
+    const options = within(await screen.findByRole('dialog', { name: 'Tampilan dan urutan' }))
+    expect(options.getAllByRole('heading').map((heading) => heading.textContent)).toEqual([
+      'Tampilan',
+      'Urutkan',
+    ])
+  })
+
+  it('opens and closes a series, without the row of the phone', async () => {
+    const router = renderCatalog('/?tag=novel')
+    const card = await group('Seri')
+    expect(screen.queryByRole('radio')).toBeNull()
+    const value = card.getByRole('button', { name: 'Pesisir 2 buku' })
+    await userEvent.click(value)
     expect(router.state.location.search).toBe('?tag=novel&series=Pesisir')
+    expect(value.getAttribute('aria-pressed')).toBe('true')
+    await screen.findByRole('heading', { name: 'Pesisir' })
+    await userEvent.click(card.getByRole('button', { name: 'Hapus filter seri' }))
+    expect(router.state.location.search).toBe('?tag=novel')
+    expect(screen.queryByRole('heading', { name: 'Pesisir' })).toBeNull()
+  })
+
+  it('has no card without series', async () => {
+    values.series = []
+    renderCatalog()
+    await group('Rating')
+    expect(screen.queryByText('Seri')).toBeNull()
   })
 })
 

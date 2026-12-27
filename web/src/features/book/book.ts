@@ -14,6 +14,10 @@ export function shownPercent(progress: { percentage: number; status: string }): 
   return progress.status === 'reading' ? Math.min(99, Math.max(1, rounded)) : rounded
 }
 
+/** Nomor dalam serinya, mis. `#2` atau `#1,5`; kosong bila tidak ada. */
+export const seriesNumber = ({ series_index }: Pick<Book, 'series_index'>) =>
+  series_index === null ? '' : `#${String(series_index).replace('.', ',')}`
+
 export const bookPath = (id: number) => `/books/${id}`
 export const editPath = (id: number) => `/books/${id}/edit`
 export const readerPath = (id: number) => `/read/${id}`

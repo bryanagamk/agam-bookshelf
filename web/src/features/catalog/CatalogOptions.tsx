@@ -4,8 +4,6 @@ import { Button } from '@/components/ui/button'
 import { valuesOf } from './catalog-params'
 import type { CatalogOptionsProps } from './OptionsPanel'
 
-const TITLE = 'Tampilan dan filter'
-
 /** Tidak dibutuhkan untuk tampilan pertama, jadi dimuat setelahnya. */
 const loadPanel = () => import('./OptionsPanel')
 const OptionsPanel = lazy(loadPanel)
@@ -14,6 +12,7 @@ export function CatalogOptions(props: CatalogOptionsProps) {
   const [open, setOpen] = useState(false)
   const [opened, setOpened] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
+  const title = props.filters.length > 0 ? 'Tampilan dan filter' : 'Tampilan dan urutan'
   const active = props.filters.flatMap((name) => valuesOf(props.params, name)).length
   useEffect(() => {
     // Gagal di sini tidak apa-apa: dicoba lagi saat dibuka.
@@ -26,7 +25,7 @@ export function CatalogOptions(props: CatalogOptionsProps) {
         variant="secondary"
         size="icon"
         className="relative size-12 rounded-full dense:size-12"
-        aria-label={active ? `${TITLE}, ${active} filter aktif` : TITLE}
+        aria-label={active ? `${title}, ${active} filter aktif` : title}
         aria-haspopup="dialog"
         aria-expanded={open}
         onClick={() => {
@@ -43,7 +42,7 @@ export function CatalogOptions(props: CatalogOptionsProps) {
         <Suspense>
           <OptionsPanel
             {...props}
-            title={TITLE}
+            title={title}
             open={open}
             onClose={() => setOpen(false)}
             trigger={trigger}

@@ -15,12 +15,13 @@ import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
 import { BookBrowser } from './BookBrowser'
 import { BookItemsSkeleton } from './BookItems'
-import { isFiltering } from './catalog-params'
+import { isFiltering, PANEL_FILTERS } from './catalog-params'
 import { useCatalogView } from './catalog-view'
 import { ContinueReading, ContinueReadingSkeleton } from './ContinueReading'
 import { FilterPanelFailure, FilterPanelSkeleton } from './FilterPanelFallback'
 import { Notice } from './Notice'
-import { booksQuery, continueReadingQuery } from './queries'
+import { booksQuery, continueReadingQuery, mostUsedQuery } from './queries'
+import { SeriesHeaderSkeleton, SeriesRowSkeleton } from './SeriesFallback'
 import { useCatalogParams } from './use-catalog-params'
 
 /** Mulai lebar ini (`xl`) grid masih lega di sampingnya, juga saat sidebar terbuka. */
@@ -30,6 +31,10 @@ const PANEL_ID = 'panel-filter'
 const FilterPanel = lazy(() =>
   import('./FilterPanel').catch(() => ({ default: FilterPanelFailure })),
 )
+
+/** Hampir selalu tampil, jadi diunduh bersama halamannya; hanya tidak menahannya. */
+const loadSeriesFilter = import('./SeriesFilter').catch(() => ({ default: FilterPanelFailure }))
+const SeriesFilter = lazy(() => loadSeriesFilter)
 
 const OfflineCatalog = lazy(() =>
   import('@/features/offline/OfflineCatalog').then(
@@ -72,9 +77,17 @@ function OnlineCatalog() {
   const list = useInfiniteQuery(booksQuery(params))
   const libraryIsEmpty =
     !filtering && !list.isPlaceholderData && list.data?.pages[0]?.items.length === 0
-  const continuing = useContinueReading({ listReady: !list.isPending, skip: touched, filtering })
-  const toolbar = useKeepInView(filtering)
   const hasPanel = useMediaQuery(PANEL_FITS)
+  const series = useInfiniteQuery(mostUsedQuery('series'))
+  const hasSeriesRow = !hasPanel && series.data?.pages[0]?.items.length !== 0
+  const continuing = useContinueReading({
+    listReady: !list.isPending,
+    // Baris seri juga di atas buku: tanpa seri, tempatnya tidak perlu disediakan.
+    rowPending: !hasPanel && series.isPending && series.failureCount === 0,
+    skip: touched,
+    filtering,
+  })
+  const toolbar = useKeepInView(filtering)
 
   if (libraryIsEmpty && !continuing.waiting) {
     return (
@@ -117,7 +130,26 @@ function OnlineCatalog() {
                 view={view}
                 onView={setView}
                 toolbar={toolbar}
-                filters={hasPanel ? ['series'] : undefined}
+                filters={hasPanel ? [] : ['min_rating', ...PANEL_FILTERS]}
+                seriesFilter={
+                  (hasSeriesRow || params.series) && (
+                    <Suspense
+                      fallback={
+                        <>
+                          {hasSeriesRow && <SeriesRowSkeleton />}
+                          {params.series && <SeriesHeaderSkeleton />}
+                        </>
+                      }
+                    >
+                      <SeriesFilter
+                        row={!hasPanel}
+                        chosen={params.series}
+                        quiet={list.isError && !list.data}
+                        onSelect={(series) => change({ series })}
+                      />
+                    </Suspense>
+                  )
+                }
               />
             </>
           )}
@@ -147,10 +179,12 @@ const MAX_WAIT_MS = 1000
  */
 function useContinueReading({
   listReady,
+  rowPending,
   skip,
   filtering,
 }: {
   listReady: boolean
+  rowPending: boolean
   skip: boolean
   filtering: boolean
 }) {
@@ -165,7 +199,7 @@ function useContinueReading({
     return () => clearTimeout(timer)
   }, [listReady])
 
-  const waiting = !filtering && !skip && !shown && (!listReady || (isPending && !late))
+  const waiting = !filtering && !skip && !shown && (!listReady || ((isPending || rowPending) && !late))
   const latest = data?.items ?? []
   if (!filtering && !waiting) {
     if (!shown) setShown(latest)
