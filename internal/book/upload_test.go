@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -735,6 +736,146 @@ func TestInsertBookKeepsText(t *testing.T) {
 		b := e.get(1, id)
 		if b.Title != tt.want || !slices.Equal(b.Authors, []string{tt.want}) || !slices.Equal(b.Tags, []string{tt.want}) {
 			t.Errorf("%+q: title %+q, authors %+q, tags %+q", tt.in, b.Title, b.Authors, b.Tags)
+		}
+	}
+}
+
+// pdfWith returns a PDF of one page with the entries in its Info dictionary, and
+// with XMP if that is given.
+func pdfWith(info string, xmp ...string) string {
+	metadata := strings.Join(xmp, "")
+	objects := []string{
+		"<< /Type /Catalog /Pages 2 0 R /Metadata 5 0 R >>", "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+		"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 9 9] >>", "<< " + info + " >>",
+		fmt.Sprintf("<< /Type /Metadata /Subtype /XML /Length %d >>\nstream\n%s\nendstream", len(metadata), metadata),
+	}
+	pdf, xref := "%PDF-1.7\n", "0000000000 65535 f \n"
+	for i, object := range objects {
+		xref += fmt.Sprintf("%010d 00000 n \n", len(pdf))
+		pdf += fmt.Sprintf("%d 0 obj\n%s\nendobj\n", i+1, object)
+	}
+	return fmt.Sprintf("%sxref\n0 6\n%strailer\n<< /Size 6 /Root 1 0 R /Info 4 0 R >>\nstartxref\n%d\n%%%%EOF\n", pdf, xref, len(pdf))
+}
+
+// imprintOf writes what the book has as "publisher|year|series|number".
+func imprintOf(b Detail) string {
+	s := b.Publisher + "|"
+	if b.PublishedYear != nil {
+		s += fmt.Sprint(*b.PublishedYear)
+	}
+	s += "|"
+	if b.Series != nil {
+		s += *b.Series
+	}
+	s += "|"
+	if b.SeriesIndex != nil {
+		s += fmt.Sprint(*b.SeriesIndex)
+	}
+	return s
+}
+
+func TestUploadSavesImprint(t *testing.T) {
+	e := newEnv(t, nil)
+	long := strings.Repeat("p", maxName+1)
+	for _, tt := range []struct{ name, pdf, want string }{
+		{"calibre", fixture(t, "tools/calibre-xmp.pdf"), "Penerbit Contoh|2005|Seri Contoh|2.5"},
+		{"ExifTool", fixture(t, "tools/exiftool-prism.pdf"), "Penerbit Contoh|2005|Seri Contoh|4"},
+		{"WeasyPrint", fixture(t, "tools/weasyprint-custom-metadata.pdf"), "Penerbit Contoh|2005|Seri Contoh|3"},
+		{"only dates of the file", fixture(t, "tools/typst-date.pdf"), "|||"},
+		{"number 0", pdfWith("/Series (Prekuel) /SeriesIndex (0)"), "||Prekuel|0"},
+		{"longest names", pdfWith("/Publisher (" + long[1:] + ") /Series (" + long[1:] + ")"), long[1:] + "||" + long[1:] + "|"},
+		{"too long", pdfWith("/Publisher (" + long + ") /Series (" + long + ") /SeriesIndex 1"), "|||"},
+		{"damaged", pdfWith("/Publisher <FFFEFFFE00> /Year (99999) /Series (Sastra) /SeriesIndex (-1)"), "||Sastra|"},
+		{"number only", pdfWith("/CreationDate (D:20190501) /SeriesIndex 1"), "|||"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := e.complete(e.upload("a.pdf", tt.pdf, ""))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body)
+			}
+			res := decode[uploadResult](e, rec)
+			if got := imprintOf(e.get(1, res.Book.ID)); res.Status != statusCreated || got != tt.want {
+				t.Errorf("%s: got %q, want %q", res.Status, got, tt.want)
+			}
+		})
+	}
+	if ids := e.search("Prekuel"); len(ids) != 1 {
+		t.Errorf("the search for the series found %d books", len(ids))
+	}
+}
+
+// selfPublished has the structure of a book that its author published on the day on
+// which WeasyPrint made the file, with XMP of their own.
+func selfPublished(rights string) string {
+	xmp := `<x:xmpmeta xmlns:x="adobe:ns:meta/"><rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#">
+<rdf:Description rdf:about="" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:xmp="http://ns.adobe.com/xap/1.0/" xmlns:calibre="http://calibre-ebook.com/xmp-namespace" xmlns:calibreSI="http://calibre-ebook.com/xmp-namespace-series-index">
+<dc:title><rdf:Alt><rdf:li xml:lang="x-default">Kebun Contoh: 12 Resep</rdf:li></rdf:Alt></dc:title><dc:description><rdf:Alt><rdf:li xml:lang="x-default">Buku 3 dari Seri Kebun.</rdf:li></rdf:Alt></dc:description>` + rights + `
+<dc:creator><rdf:Seq><rdf:li>Sari Contoh</rdf:li></rdf:Seq></dc:creator><dc:subject><rdf:Bag><rdf:li>Kebun</rdf:li><rdf:li>Resep</rdf:li></rdf:Bag></dc:subject>
+<dc:publisher><rdf:Bag><rdf:li>Penerbit Contoh</rdf:li></rdf:Bag></dc:publisher><dc:language><rdf:Bag><rdf:li>en</rdf:li></rdf:Bag></dc:language>
+<dc:date><rdf:Seq><rdf:li>2026-03-04</rdf:li></rdf:Seq></dc:date><xmp:CreateDate>2026-03-04</xmp:CreateDate><xmp:ModifyDate>2026-03-04</xmp:ModifyDate>
+<calibre:series rdf:parseType="Resource"><rdf:value>Seri Kebun</rdf:value><calibreSI:series_index>3.00</calibreSI:series_index></calibre:series>
+</rdf:Description></rdf:RDF></x:xmpmeta>`
+	return pdfWith("/Title (Kebun Contoh: 12 Resep) /Publisher (Penerbit Contoh) /Series (Seri Kebun) /SeriesIndex (3) /CreationDate (D:20260304000000+07'00')", xmp)
+}
+
+func TestUploadOfSelfPublishedBook(t *testing.T) {
+	e := newEnv(t, nil)
+	for rights, want := range map[string]string{
+		`<dc:rights><rdf:Alt><rdf:li xml:lang="x-default">© 2026 Sari Contoh</rdf:li></rdf:Alt></dc:rights>`: "Penerbit Contoh|2026|Seri Kebun|3",
+		"": "Penerbit Contoh||Seri Kebun|3",
+	} {
+		res := decode[uploadResult](e, e.complete(e.upload("a.pdf", selfPublished(rights), "")))
+		b := e.get(1, res.Book.ID)
+		if got := imprintOf(b); got != want || b.Language != "en" || b.Title != "Kebun Contoh: 12 Resep" || b.Description != "Buku 3 dari Seri Kebun." ||
+			!slices.Equal(b.Authors, []string{"Sari Contoh"}) || !slices.Equal(b.Tags, []string{"Kebun", "Resep"}) {
+			t.Errorf("rights %q: got %q, want %q; %+v", rights, got, want, b)
+		}
+	}
+}
+
+// Without a usable language in the PDF, the book has that of the column.
+func TestInsertBookLanguage(t *testing.T) {
+	e := newEnv(t, nil)
+	for i, tt := range []struct{ in, want string }{{"en", "en"}, {"zh-Hant", "zh-Hant"}, {"", "id"}, {"Inggris", "id"}} {
+		var id int64
+		e.write(func(ctx context.Context, tx *sql.Tx) (err error) {
+			meta := pdfmeta.Metadata{Title: "T", Language: tt.in, PageCount: 1, SHA256: fmt.Sprintf("%064d", i)}
+			id, err = insertBook(ctx, tx, 1, meta, fmt.Sprintf("books/%d.pdf", i), "")
+			return err
+		})
+		if b := e.get(1, id); b.Language != tt.want {
+			t.Errorf("%q: got %q, want %q", tt.in, b.Language, tt.want)
+		}
+	}
+	if e.count("SELECT count(*) FROM pragma_table_info('books') WHERE name = 'language' AND dflt_value = ?", "'"+defaultLanguage+"'") != 1 {
+		t.Error("the column has another default")
+	}
+}
+
+// insertBook does not rely on what pdfmeta promises.
+func TestInsertBookDropsBadImprint(t *testing.T) {
+	e := newEnv(t, nil)
+	number := func(n float64) *float64 { return &n }
+	long := strings.Repeat("p", maxName+1)
+	for i, tt := range []struct {
+		meta pdfmeta.Metadata
+		want string
+	}{
+		{pdfmeta.Metadata{Publisher: "Balai\nPustaka ", PublishedYear: maxYear, Series: "\u202aSastra", SeriesIndex: number(1.5)}, "Balai Pustaka|2100|Sastra|1.5"},
+		{pdfmeta.Metadata{Publisher: long, PublishedYear: maxYear + 1, Series: long, SeriesIndex: number(1)}, "|||"},
+		{pdfmeta.Metadata{Publisher: "\u200b", PublishedYear: -1, Series: "S", SeriesIndex: number(-1)}, "||S|"},
+		{pdfmeta.Metadata{Series: "S", SeriesIndex: number(math.NaN())}, "||S|"},
+		{pdfmeta.Metadata{Series: "S", SeriesIndex: number(math.Inf(1))}, "||S|"},
+		{pdfmeta.Metadata{SeriesIndex: number(1)}, "|||"},
+	} {
+		tt.meta.Title, tt.meta.PageCount, tt.meta.SHA256 = "T", 1, fmt.Sprintf("%064d", i)
+		var id int64
+		e.write(func(ctx context.Context, tx *sql.Tx) (err error) {
+			id, err = insertBook(ctx, tx, 1, tt.meta, fmt.Sprintf("books/%d.pdf", i), "")
+			return err
+		})
+		if got := imprintOf(e.get(1, id)); got != tt.want {
+			t.Errorf("%d: got %.300q, want %q", i, got, tt.want)
 		}
 	}
 }

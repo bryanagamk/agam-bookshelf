@@ -11,9 +11,11 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 
 	"github.com/pdfcpu/pdfcpu/pkg/api"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
@@ -429,6 +431,14 @@ func FuzzExtract(f *testing.F) {
 		}
 	}
 	f.Add(onePage("<< /Title (x) >>", xmpPacket(`<rdf:Description pdf:Keywords="a"/>`)))
+	tools, _ := filepath.Glob(filepath.Join(fixtures, "tools", "*.pdf"))
+	for _, path := range tools {
+		if b, err := os.ReadFile(path); err == nil {
+			f.Add(b)
+		}
+	}
+	f.Add(onePage("<< /Publisher (P) /Year 2005 /Series (S #2) /SeriesIndex (1.5) /CreationDate (D:20260101) >>",
+		description(`dc:publisher="P" calibre:series="S"`, dcDate("2005-01-02T03:04:05Z")+"<calibre:series><rdf:value>S</rdf:value></calibre:series>")))
 	var packed bytes.Buffer
 	b := newBuilder(&packed)
 	b.useObjStm = true
@@ -446,6 +456,41 @@ func FuzzExtract(f *testing.F) {
 			t.Fatalf("unexpected error: %v", err)
 		case m.PageCount < 1 || m.Title == "" || m.Size != int64(len(b)):
 			t.Fatalf("bad result: %+v", m)
+		default:
+			checkImprint(t, m)
 		}
 	})
+}
+
+// FuzzImprint fuzzes the metadata only, which FuzzExtract rarely changes in a
+// meaningful way.
+func FuzzImprint(f *testing.F) {
+	f.Add(description(`calibre:series="S"`, dcDate("2005")+"<calibre:series><rdf:value>S</rdf:value><calibreSI:series_index>1</calibreSI:series_index></calibre:series>"), "2005-01-02T03:04:05+07:00", "S, #2")
+	f.Add(description("", "<prism:publicationDate><rdf:Bag><rdf:li rdf:parseType='Resource'><prism:date>2005</prism:date></rdf:li></rdf:Bag></prism:publicationDate>"), "D:20050102030405+07'00'", "Seri X, #2")
+	f.Fuzz(func(t *testing.T, xmp, date, name string) {
+		x := parseXMP([]byte(xmp))
+		info := texts{custom: imprint{publishers: []string{name}, dates: []string{date}, series: []string{name}, indexes: []string{name}}, created: []string{date}}
+		var m Metadata
+		m.Publisher = choosePublisher(x.dc, x.custom, info.custom)
+		m.PublishedYear = chooseYear(x, info)
+		m.Series, m.SeriesIndex = chooseSeries(x.calibre, x.prism, x.custom, info.custom)
+		m.Language = chooseLanguage(x, info, name)
+		if y := copyrightYear([]string{name, date}); y != 0 && (y < minYear || y > maxYear) {
+			t.Fatalf("bad copyright: %d", y)
+		}
+		checkImprint(t, m)
+	})
+}
+
+func checkImprint(t *testing.T, m Metadata) {
+	t.Helper()
+	n := m.SeriesIndex
+	if m.Language != "" && !regexp.MustCompile(`^[a-z]{2,3}(-[A-Z][a-z]{3})?$`).MatchString(m.Language) {
+		t.Fatalf("bad language: %q", m.Language)
+	}
+	if len([]rune(m.Publisher)) > maxName || len([]rune(m.Series)) > maxName || !utf8.ValidString(m.Publisher+m.Series) ||
+		m.PublishedYear != 0 && (m.PublishedYear < minYear || m.PublishedYear > maxYear) ||
+		n != nil && (m.Series == "" || !(*n >= 0 && *n < 1e6)) {
+		t.Fatalf("bad imprint: %+v", m)
+	}
 }

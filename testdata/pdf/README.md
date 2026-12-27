@@ -45,3 +45,15 @@ while their content, page count and password behaviour stay the same. To avoid
 noisy binary diffs, `make testdata` keeps existing encrypted files; pass
 `-force-encrypted` (`go run ./scripts/gen-testdata -force-encrypted`) when the
 generator's source document changes.
+
+## `tools/`: files made by real programs
+
+For the publisher, year and series (AB-054). They have one empty page, invented
+metadata and no fonts. `make testdata` does not write them.
+
+| File | Made with |
+| :--- | :--- |
+| `calibre-xmp.pdf` | XMP from calibre's own `metadata_to_xmp_packet` (`src/calibre/ebooks/metadata/xmp.py`, December 2026), run with stubs for the modules around it because calibre was not available. Put into the PDF by pikepdf, together with `/CreationDate`. |
+| `exiftool-prism.pdf` | ExifTool 13.69: `-XMP-dc:Publisher`, `-XMP-dc:Date` (another year), `-XMP-prism:PublicationDate={date=…,a-platform=print}`, `-XMP-prism:seriesTitle`, `-XMP-prism:seriesNumber` |
+| `typst-date.pdf` | Typst 0.15.1 with `#set document(date: …)`, which becomes `/CreationDate` and `xmp:CreateDate`: no year |
+| `weasyprint-custom-metadata.pdf` | WeasyPrint 70.0 with `custom_metadata=True` and `<meta name="publisher">` and so on, which become keys of the Info dictionary |
