@@ -102,7 +102,8 @@ func (h *handlers) autofill(ctx context.Context, userID int64, filename, firstPa
 	result.Book, result.InfoSource = b.Book, &found.Source
 }
 
-// infoUpdate sets what the provider knows; the rest stays as it is.
+// infoUpdate sets what the provider knows; the rest stays as the PDF says it, also
+// the series, which no provider knows.
 func infoUpdate(c *enrich.Candidate, tags []string) update {
 	u := update{Title: c.Title, Description: c.Description, ISBN: c.ISBN, Publisher: c.Publisher, Language: c.Language, Tags: &tags}
 	if len(c.Authors) > 0 {

@@ -1,0 +1,101 @@
+%PDF-1.3
+%¿÷¢þ
+1 0 obj
+<< /Pages 2 0 R /Type /Catalog >>
+endobj
+2 0 obj
+<< /Count 1 /Kids [ 3 0 R ] /Type /Pages >>
+endobj
+3 0 obj
+<< /Contents 4 0 R /MediaBox [ 0 0 200 200 ] /Parent 2 0 R /Resources << >> /Type /Page >>
+endobj
+4 0 obj
+<< /Length 0 /Filter /FlateDecode >>
+stream
+
+endstream
+endobj
+xref
+0 5
+0000000000 65535 f 
+0000000015 00000 n 
+0000000064 00000 n 
+0000000123 00000 n 
+0000000229 00000 n 
+trailer << /Root 1 0 R /Size 5 /ID [<a229a81689039dceed358d6233861bc4><a229a81689039dceed358d6233861bc4>] >>
+startxref
+299
+%%EOF
+%BeginExifToolUpdate
+1 0 obj
+<<
+/Pages 2 0 R
+/Type /Catalog
+/Metadata 5 0 R
+>>
+endobj
+5 0 obj
+<<
+/Type /Metadata
+/Subtype /XML
+/Length 1061
+>>
+stream
+<?xpacket begin='ï»¿' id='W5M0MpCehiHzreSzNTczkc9d'?>
+<x:xmpmeta xmlns:x='adobe:ns:meta/' x:xmptk='Image::ExifTool 13.69'>
+<rdf:RDF xmlns:rdf='http://www.w3.org/1999/02/22-rdf-syntax-ns#'>
+
+ <rdf:Description rdf:about=''
+  xmlns:dc='http://purl.org/dc/elements/1.1/'>
+  <dc:date>
+   <rdf:Seq>
+    <rdf:li>2010-01-02</rdf:li>
+   </rdf:Seq>
+  </dc:date>
+  <dc:publisher>
+   <rdf:Bag>
+    <rdf:li>Penerbit Contoh</rdf:li>
+   </rdf:Bag>
+  </dc:publisher>
+  <dc:title>
+   <rdf:Alt>
+    <rdf:li xml:lang='x-default'>Contoh ExifTool</rdf:li>
+   </rdf:Alt>
+  </dc:title>
+ </rdf:Description>
+
+ <rdf:Description rdf:about=''
+  xmlns:prism='http://prismstandard.org/namespaces/basic/2.0/'>
+  <prism:publicationDate>
+   <rdf:Bag>
+    <rdf:li rdf:parseType='Resource'>
+     <prism:a-platform>print</prism:a-platform>
+     <prism:date>2005-03-01</prism:date>
+    </rdf:li>
+   </rdf:Bag>
+  </prism:publicationDate>
+  <prism:seriesNumber>4</prism:seriesNumber>
+  <prism:seriesTitle>Seri Contoh</prism:seriesTitle>
+ </rdf:Description>
+</rdf:RDF>
+</x:xmpmeta>
+<?xpacket end='w'?>
+endstream
+endobj
+xref
+0 2
+0000000000 65535 f 
+0000000558 00000 n 
+5 1
+0000000623 00000 n 
+trailer
+<<
+/Root 1 0 R
+/Size 6
+/ID [ <a229a81689039dceed358d6233861bc4> <a329a81689039dceed358d6233861bc4> ]
+/Prev 299
+>>
+%EndExifToolUpdate 537
+startxref
+1767
+%%EOF

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"math"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -735,6 +736,93 @@ func TestInsertBookKeepsText(t *testing.T) {
 		b := e.get(1, id)
 		if b.Title != tt.want || !slices.Equal(b.Authors, []string{tt.want}) || !slices.Equal(b.Tags, []string{tt.want}) {
 			t.Errorf("%+q: title %+q, authors %+q, tags %+q", tt.in, b.Title, b.Authors, b.Tags)
+		}
+	}
+}
+
+// pdfWith returns a PDF of one page with the entries in its Info dictionary.
+func pdfWith(info string) string {
+	pdf, xref := "%PDF-1.7\n", "0000000000 65535 f \n"
+	for i, object := range []string{
+		"/Type /Catalog /Pages 2 0 R", "/Type /Pages /Count 1 /Kids [3 0 R]", "/Type /Page /Parent 2 0 R /MediaBox [0 0 9 9]", info,
+	} {
+		xref += fmt.Sprintf("%010d 00000 n \n", len(pdf))
+		pdf += fmt.Sprintf("%d 0 obj\n<< %s >>\nendobj\n", i+1, object)
+	}
+	return fmt.Sprintf("%sxref\n0 5\n%strailer\n<< /Size 5 /Root 1 0 R /Info 4 0 R >>\nstartxref\n%d\n%%%%EOF\n", pdf, xref, len(pdf))
+}
+
+// imprintOf writes what the book has as "publisher|year|series|number".
+func imprintOf(b Detail) string {
+	s := b.Publisher + "|"
+	if b.PublishedYear != nil {
+		s += fmt.Sprint(*b.PublishedYear)
+	}
+	s += "|"
+	if b.Series != nil {
+		s += *b.Series
+	}
+	s += "|"
+	if b.SeriesIndex != nil {
+		s += fmt.Sprint(*b.SeriesIndex)
+	}
+	return s
+}
+
+func TestUploadSavesImprint(t *testing.T) {
+	e := newEnv(t, nil)
+	long := strings.Repeat("p", maxName+1)
+	for _, tt := range []struct{ name, pdf, want string }{
+		{"calibre", fixture(t, "tools/calibre-xmp.pdf"), "Penerbit Contoh|2005|Seri Contoh|2.5"},
+		{"ExifTool", fixture(t, "tools/exiftool-prism.pdf"), "Penerbit Contoh|2005|Seri Contoh|4"},
+		{"WeasyPrint", fixture(t, "tools/weasyprint-custom-metadata.pdf"), "Penerbit Contoh|2005|Seri Contoh|3"},
+		{"only dates of the file", fixture(t, "tools/typst-date.pdf"), "|||"},
+		{"number 0", pdfWith("/Series (Prekuel) /SeriesIndex 0"), "||Prekuel|0"},
+		{"longest names", pdfWith("/Publisher (" + long[1:] + ") /Series (" + long[1:] + ")"), long[1:] + "||" + long[1:] + "|"},
+		{"too long", pdfWith("/Publisher (" + long + ") /Series (" + long + ") /SeriesIndex 1"), "|||"},
+		{"damaged", pdfWith("/Publisher <FFFEFFFE00> /Year (99999) /Series (Sastra) /SeriesIndex (-1)"), "||Sastra|"},
+		{"number only", pdfWith("/CreationDate (D:20190501) /SeriesIndex 1"), "|||"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			rec := e.complete(e.upload("a.pdf", tt.pdf, ""))
+			if rec.Code != http.StatusOK {
+				t.Fatalf("status %d: %s", rec.Code, rec.Body)
+			}
+			res := decode[uploadResult](e, rec)
+			if got := imprintOf(e.get(1, res.Book.ID)); res.Status != statusCreated || got != tt.want {
+				t.Errorf("%s: got %q, want %q", res.Status, got, tt.want)
+			}
+		})
+	}
+	if ids := e.search("Prekuel"); len(ids) != 1 {
+		t.Errorf("the search for the series found %d books", len(ids))
+	}
+}
+
+// insertBook does not rely on what pdfmeta promises.
+func TestInsertBookDropsBadImprint(t *testing.T) {
+	e := newEnv(t, nil)
+	number := func(n float64) *float64 { return &n }
+	long := strings.Repeat("p", maxName+1)
+	for i, tt := range []struct {
+		meta pdfmeta.Metadata
+		want string
+	}{
+		{pdfmeta.Metadata{Publisher: "Balai\nPustaka ", PublishedYear: maxYear, Series: "\u202aSastra", SeriesIndex: number(1.5)}, "Balai Pustaka|2100|Sastra|1.5"},
+		{pdfmeta.Metadata{Publisher: long, PublishedYear: maxYear + 1, Series: long, SeriesIndex: number(1)}, "|||"},
+		{pdfmeta.Metadata{Publisher: "\u200b", PublishedYear: -1, Series: "S", SeriesIndex: number(-1)}, "||S|"},
+		{pdfmeta.Metadata{Series: "S", SeriesIndex: number(math.NaN())}, "||S|"},
+		{pdfmeta.Metadata{Series: "S", SeriesIndex: number(math.Inf(1))}, "||S|"},
+		{pdfmeta.Metadata{SeriesIndex: number(1)}, "|||"},
+	} {
+		tt.meta.Title, tt.meta.PageCount, tt.meta.SHA256 = "T", 1, fmt.Sprintf("%064d", i)
+		var id int64
+		e.write(func(ctx context.Context, tx *sql.Tx) (err error) {
+			id, err = insertBook(ctx, tx, 1, tt.meta, fmt.Sprintf("books/%d.pdf", i), "")
+			return err
+		})
+		if got := imprintOf(e.get(1, id)); got != tt.want {
+			t.Errorf("%d: got %.300q, want %q", i, got, tt.want)
 		}
 	}
 }

@@ -58,6 +58,28 @@ func TestUploadUsesInfoOfProvider(t *testing.T) {
 	}
 }
 
+// The series is only known from the PDF, and what a provider lacks stays.
+func TestUploadInfoKeepsImprintOfThePDF(t *testing.T) {
+	const info = "/Title (Agam Sample Book) /Author (Rina Pustaka) /Publisher (Dari PDF) /Year 1999 /Series (Dwilogi) /SeriesIndex 2"
+	without := strings.NewReplacer(`"publisher":"Balai",`, "", `"publishedDate":"2020",`, "").Replace(sampleVolume)
+	for name, tt := range map[string]struct{ volume, want string }{
+		"complete": {sampleVolume, "Balai|2020|Dwilogi|2"},
+		"gaps":     {without, "Dari PDF|1999|Dwilogi|2"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newAutofillEnv(t, answer(tt.volume))
+			res := decode[uploadResult](e, e.complete(e.upload("a.pdf", pdfWith(info), "")))
+			b := e.get(1, res.Book.ID)
+			if got := imprintOf(b); res.InfoSource == nil || b.ISBN == "" || got != tt.want {
+				t.Errorf("got %q from %v, want %q", got, res.InfoSource, tt.want)
+			}
+			if res.Book.Series == nil || *res.Book.Series != "Dwilogi" || !slices.Equal(e.search("Dwilogi"), []int64{b.ID}) {
+				t.Errorf("answer %+v, search %v", res.Book, e.search("Dwilogi"))
+			}
+		})
+	}
+}
+
 func TestUploadFindsISBNInFileName(t *testing.T) {
 	e := newAutofillEnv(t, func(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("q"); q != "isbn:9780134494166" && q != "9780134494166" {
