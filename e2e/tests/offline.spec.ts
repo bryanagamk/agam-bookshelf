@@ -253,6 +253,59 @@ test('everything that was changed offline arrives once, also when the app is clo
   problems.splice(0)
 })
 
+test('a highlight that arrives only after the app was opened again is there once', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  // Known gap of AB-051: the server cannot tell a request that was sent again from a new one.
+  test.fail()
+  const user = await newUser()
+  const book = await newBook()
+  const first = await openAs(user)
+  await saveOffline(first, book)
+  await stored(first)
+  const context = first.context()
+  let page = await openOffline(context)
+  const reader = await readFromCatalog(page, book, isMobile)
+  await reader.expectAt(1)
+  await mark(reader, 1, 2, 5)
+
+  // The first request stays on its way until the app that was opened again has sent the second.
+  let isSent = false
+  let isOpenAgain = () => {}
+  const openAgain = new Promise<void>((resolve) => (isOpenAgain = resolve))
+  const arrival = new Promise<number>((resolve) => {
+    void context.route(
+      '**/api/highlights',
+      async (route) => {
+        isSent = true
+        await openAgain
+        const answer = await route.fetch()
+        resolve(answer.status())
+        await route.abort().catch(() => {})
+      },
+      { times: 1 },
+    )
+  })
+  await context.setOffline(false)
+  await expect.poll(() => isSent).toBe(true)
+  await page.close()
+  page = await context.newPage()
+  await page.goto('/')
+  await expect.poll(() => left(page).then(({ waiting }) => waiting)).toBe(0)
+  const quotes = async () =>
+    (await annotationsOf(user.api, book)).highlights.map(({ quote }) => quote)
+  expect(await quotes()).toEqual([reader.quote(1, 2, 5)])
+  problems.splice(0)
+
+  isOpenAgain()
+  expect(await arrival).toBeLessThan(300)
+  expect(await quotes()).toEqual([reader.quote(1, 2, 5)])
+})
+
 test('two devices: the last page wins, and no text is lost', async ({
   openAs,
   newUser,

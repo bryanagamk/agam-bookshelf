@@ -704,3 +704,104 @@ describe('in any order', () => {
     },
   )
 })
+
+/**
+ * The connection breaks while the first request is on its way. The app is opened again, asks the
+ * server, is told that there is nothing, and sends it once more. Then the first one arrives.
+ */
+describe('a request that arrives after the server was asked about it', () => {
+  type Tab = Awaited<ReturnType<typeof open>>
+  /** `edit` offline, a first attempt that stays on its way, `between`, and a second one. */
+  async function sendTwice(path: string, edit: (tab: Tab) => unknown, between?: (tab: Tab) => unknown) {
+    const tab = await open()
+    lose()
+    await edit(tab)
+    reconnect()
+    const arrive = backend.delayNext(path)
+    await tab.store.retryUnsaved(true)
+    const next = await open()
+    await between?.(next)
+    await next.store.retryUnsaved(true)
+    await settle()
+    expect(waiting()).toEqual([])
+    return { ...next, arrive }
+  }
+  const mark = ({ store }: Tab) => store.addHighlights([words(1)], 'yellow')
+  const write = ({ store }: Tab) => store.saveNote(store.newPageNote(4), 'halaman', false)
+  const stored = () => ({
+    highlights: backend.data.highlights.map(({ quote, note }) => [quote, note?.body]),
+    pageNotes: backend.data.page_notes.map(({ body }) => body),
+    bookmarks: backend.data.bookmarks.map(({ page, label }) => [page, label]),
+  })
+  const nothing = { highlights: [], pageNotes: [], bookmarks: [] }
+
+  it('a note of a highlight is there once', async () => {
+    const { arrive } = await sendTwice('/api/notes', async (tab) => {
+      const [key] = mark(tab)
+      await tab.store.saveNote({ kind: 'highlight', key }, 'catatan', false)
+    })
+    arrive()
+    expect(stored()).toEqual({ ...nothing, highlights: [['kutipan 1', 'catatan']] })
+  })
+
+  it('a bookmark is there once', async () => {
+    const { arrive } = await sendTwice('/api/bookmarks', ({ store }) => store.addBookmark(5))
+    arrive()
+    expect(stored()).toEqual({ ...nothing, bookmarks: [[5, '']] })
+  })
+
+  // Known gaps of AB-051. The server cannot tell these from something new without a key from the
+  // client, which changes the API. `fails`: they turn red as soon as they are closed.
+  it.fails('a highlight is there once', async () => {
+    const { arrive } = await sendTwice('/api/highlights', mark)
+    arrive()
+    expect(stored()).toEqual({ ...nothing, highlights: [['kutipan 1', undefined]] })
+  })
+
+  it.fails('a page note is there once', async () => {
+    const { arrive } = await sendTwice('/api/notes', write)
+    arrive()
+    expect(stored()).toEqual({ ...nothing, pageNotes: ['halaman'] })
+  })
+
+  it.fails('a page note that was changed in between is there once', async () => {
+    const { arrive } = await sendTwice('/api/notes', write, ({ store, view }) =>
+      store.saveNote(view().pageNotes[0].target!, 'diubah', false),
+    )
+    arrive()
+    expect(stored()).toEqual({ ...nothing, pageNotes: ['diubah'] })
+  })
+
+  it.fails('a bookmark keeps its newer label', async () => {
+    const { arrive } = await sendTwice(
+      '/api/bookmarks',
+      ({ store }) => store.addBookmark(5),
+      ({ store }) => store.setBookmarkLabel(5, 'baru'),
+    )
+    expect(stored().bookmarks).toEqual([[5, 'baru']])
+    arrive()
+    expect(stored()).toEqual({ ...nothing, bookmarks: [[5, 'baru']] })
+  })
+
+  it.fails.each<[string, string, (tab: Tab) => unknown, (tab: Tab) => unknown]>([
+    ['highlight', 'highlights', mark, ({ store, view }) => store.removeHighlight(view().highlights[0].key)],
+    ['page note', 'notes', write, ({ store, view }) => store.removePageNote(view().pageNotes[0].id)],
+    ['bookmark', 'bookmarks', ({ store }) => store.addBookmark(5), ({ store }) => store.removeBookmark(5)],
+  ])('a %s that was deleted meanwhile does not come back', async (_, path, edit, remove) => {
+    const tab = await sendTwice(`/api/${path}`, edit)
+    await remove(tab)
+    await settle()
+    expect(stored()).toEqual(nothing)
+    tab.arrive()
+    expect(stored()).toEqual(nothing)
+  })
+
+  it.fails('a highlight that was deleted before the server confirmed it does not come back', async () => {
+    const { arrive } = await sendTwice('/api/highlights', mark, ({ store, view }) =>
+      store.removeHighlight(view().highlights[0].key),
+    )
+    expect(stored()).toEqual(nothing)
+    arrive()
+    expect(stored()).toEqual(nothing)
+  })
+})
