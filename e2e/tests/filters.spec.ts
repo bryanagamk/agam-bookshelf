@@ -214,12 +214,31 @@ test('a series is in the order of its numbers', async ({ openAs, newUser, newBoo
   await inOrder(...byNumber)
   await expect(page).toHaveURL(`/?series=${series}`)
 
-  // A shelf does the same.
+  // The order of the whole catalog, or of a shelf, does not come along into a series.
+  const open = async () => {
+    await optionsButton(page).click()
+    await options.getByRole('radio', { name: 'Judul A–Z' }).click()
+    const tab = options.getByRole('tab', { name: 'Seri' })
+    if (await tab.isVisible()) await tab.click()
+    const value = options.getByRole('button', { name: series })
+    const search = options.getByRole('searchbox', { name: 'Cari seri' })
+    await expect(options.getByRole('list', { name: 'Seri' }).getByRole('button').first()).toBeVisible()
+    if (await search.isVisible()) await search.fill(series)
+    await value.click()
+    await page.keyboard.press('Escape')
+    await expect(options).toBeHidden()
+  }
+  await page.goto('/')
+  await open()
+  await inOrder(...byNumber)
+  await expect(page).toHaveURL(`/?series=${series}`)
   const { id } = await json<{ id: number }>(await reader.api.post('/api/shelves', { data: { name: 'Seri' } }))
   for (const name of ['sepuluh', 'akhir a', 'satu', 'dua'])
     expect((await reader.api.post(`/api/shelves/${id}/books/${books[name]!.id}`)).ok()).toBe(true)
-  await page.goto(`/shelves/${id}?series=${series}`)
+  await page.goto(`/shelves/${id}`)
+  await open()
   await inOrder('satu', 'dua', 'sepuluh', 'akhir a')
+  await expect(page).toHaveURL(`/shelves/${id}?series=${series}`)
 })
 
 test('the books of a shelf are filtered the same way', async ({ openAs, newUser, newBook, librarian }) => {

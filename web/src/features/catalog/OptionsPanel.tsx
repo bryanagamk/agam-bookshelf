@@ -52,7 +52,6 @@ const SORTS: { value: BookSort; label: string }[] = [
 ]
 
 function OptionFields({ filters, params, onChange, view, onView }: CatalogOptionsProps) {
-  const usual = usualSort(params)
   const names = filters.filter((name): name is NameFilter => name !== 'min_rating')
   const values = (name: NameFilter) => (
     <FilterValues
@@ -67,9 +66,8 @@ function OptionFields({ filters, params, onChange, view, onView }: CatalogOption
       <Choices
         label="Urutkan"
         options={params.q ? [{ value: 'relevance', label: 'Paling cocok' }, ...SORTS] : SORTS}
-        value={params.sort ?? usual}
-        // Urutan bawaan tidak ditulis di URL, jadi ikut berubah saat mencari atau membuka satu seri.
-        onChange={(sort) => onChange({ sort: sort === usual ? undefined : sort })}
+        value={params.sort ?? usualSort(params)}
+        onChange={(sort) => onChange({ sort })}
       />
       {filters.includes('min_rating') && (
         <div>

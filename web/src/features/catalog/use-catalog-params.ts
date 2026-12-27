@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useSearchParams } from 'react-router'
-import { readParams, writeParams, type CatalogParams } from './catalog-params'
+import { changeParams, readParams, writeParams, type CatalogParams } from './catalog-params'
 
 type Change = (change: Partial<CatalogParams>, options?: { replace: boolean }) => void
 
@@ -12,7 +12,7 @@ export function useCatalogParams(onChange?: () => void): [CatalogParams, Change]
     params,
     (next, options) => {
       onChange?.()
-      setSearch((old) => writeParams({ ...readParams(old), ...next }), {
+      setSearch((old) => writeParams(changeParams(readParams(old), next)), {
         ...options,
         preventScrollReset: true,
       })
