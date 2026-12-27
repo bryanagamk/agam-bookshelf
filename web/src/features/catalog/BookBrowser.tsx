@@ -38,8 +38,10 @@ interface BookBrowserProps {
   toolbar?: Ref<HTMLDivElement>
   /** Filter di balik tombol "Tampilan dan filter", bila sisanya ada di luar komponen ini. */
   filters?: readonly FilterName[]
-  /** Pemilih seri di bawah kolom cari. Seri yang dipilih tidak diulang di "Filter aktif". */
+  /** Pemilih seri di bawah kolom cari. */
   seriesFilter?: ReactNode
+  /** Yang ditulis di "Filter aktif", bila sisanya bisa dilepas di tempat lain. */
+  activeFilters?: readonly FilterName[]
   /** Rak sendiri yang isinya sedang ditampilkan: bukunya bisa dikeluarkan dari sana. */
   shelf?: Shelf
   /** Lihat `BookItems`. */
@@ -57,6 +59,7 @@ export function BookBrowser({
   toolbar,
   filters = FILTERS,
   seriesFilter,
+  activeFilters = FILTERS,
   shelf,
   linkState,
 }: BookBrowserProps) {
@@ -78,11 +81,7 @@ export function BookBrowser({
         />
       </div>
       {seriesFilter}
-      <ActiveFilters
-        names={seriesFilter ? FILTERS.filter((name) => name !== 'series') : FILTERS}
-        params={params}
-        onChange={onChange}
-      />
+      <ActiveFilters names={activeFilters} params={params} onChange={onChange} />
       <Results
         query={query}
         params={params}

@@ -322,3 +322,20 @@ it('keeps both of two changes that come before the page is rendered again', asyn
   })
   expect(router.state.location.search).toBe('?tag=novel')
 })
+
+it('starts from where the back button went, also before that is rendered', async () => {
+  let change: (change: Partial<CatalogParams>) => void = () => {}
+  function Probe() {
+    change = useCatalogParams()[1]
+    return null
+  }
+  const router = open('/?tag=novel', <Probe />)
+  await act(async () => change({ series: 'S' }))
+  expect(router.state.location.search).toBe('?tag=novel&series=S')
+  const stale = change
+  await act(async () => {
+    await router.navigate(-1)
+    stale({ min_rating: 4 })
+  })
+  expect(router.state.location.search).toBe('?tag=novel&min_rating=4')
+})

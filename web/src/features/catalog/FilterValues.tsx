@@ -182,7 +182,7 @@ function Value({
 }) {
   const content = (
     <>
-      <span className="line-clamp-2 min-w-0 flex-1 break-words">{label}</span>{' '}
+      <span className="line-clamp-2 min-w-0 flex-1 wrap-anywhere">{label}</span>{' '}
       {single && active && <Check aria-hidden className="size-4 shrink-0" />}
       {count !== undefined && (
         <span className="shrink-0 font-normal text-muted-foreground tabular-nums">

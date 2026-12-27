@@ -387,6 +387,12 @@ test('series fit on every screen, also with long names', async ({ openAs, newUse
   const long = `${unique('Kisah')} Para Penjaga Mercusuar di Pesisir Selatan dan ${'Pulau'.repeat(20)}`
   const book = await newBook()
   await json(await librarian.patch(`/api/books/${book.id}`, { data: { series: long, series_index: 1.5 } }))
+  // One word that is wider than the panel, in the series with the most books of this test.
+  const word = `Seri_Petualangan_Detektif_Cilik_${unique('x')}`
+  for (let index = 0; index < 9; index += 1) {
+    const other = await newBook(sample(undefined, 1))
+    await json(await librarian.patch(`/api/books/${other.id}`, { data: { series: word } }))
+  }
   // Enough for a row that has to scroll.
   for (let index = 0; index < 4; index += 1) {
     const other = await newBook()
@@ -405,6 +411,47 @@ test('series fit on every screen, also with long names', async ({ openAs, newUse
       }
       const [wide, screen] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
       expect(wide, `${width} ${path}`).toBeLessThanOrEqual(screen!)
+      if (width < 1280) continue
+      // The panel scrolls by itself, so what is too wide in it does not show above.
+      const panel = page.locator('#panel-filter')
+      await expect(panel.getByRole('button', { name: word })).toBeVisible()
+      const [content, box] = await panel.evaluate((element) => [element.scrollWidth, element.clientWidth])
+      expect(content, `panel, ${width} ${path}`).toBeLessThanOrEqual(box!)
     }
   }
+})
+
+test('changes at almost the same time all count, and can be taken back', async ({ openAs, newUser, newBook, librarian }) => {
+  const word = unique('cepat')
+  const series = unique('Seri')
+  const book = await newBook(sample(`${word} satu`))
+  await json(await librarian.patch(`/api/books/${book.id}`, { data: { series } }))
+  const page = await openAs(await newUser())
+  await page.setViewportSize({ width: 390, height: 800 })
+  const chip = page.getByRole('radio', { name: series })
+  const search = page.getByRole('searchbox', { name: 'Cari buku' })
+  const query = () => Object.fromEntries(new URL(page.url()).searchParams)
+  // Typing is sent after a pause of 300 ms: the chip comes just before, at, and after that.
+  for (const pause of [0, 280, 290, 300, 310, 320, 400]) {
+    await page.goto(`/?series=${series}`)
+    await expect(chip).toBeChecked()
+    await search.fill(word)
+    await chip.evaluate((element: HTMLElement, ms) => new Promise<void>((done) => setTimeout(() => (element.click(), done()), ms)), pause)
+    await expect.poll(query, `typed, chip after ${pause} ms`).toEqual({ q: word })
+
+    await chip.click()
+    await expect.poll(query).toEqual({ q: word, series })
+    await page.getByRole('button', { name: 'Hapus pencarian' }).click()
+    await expect.poll(query, `chip, then cleared after ${pause} ms`).toEqual({ series })
+  }
+  await page.goto('/')
+  await page.goto(`/?q=${word}`)
+  await page.goto(`/?q=${word}&series=${series}`)
+  await expect(chip).toBeChecked()
+  await chip.click()
+  await expect.poll(query).toEqual({ q: word })
+  await page.goBack()
+  await expect(chip).toBeChecked()
+  await search.fill('')
+  await expect.poll(query).toEqual({ series })
 })

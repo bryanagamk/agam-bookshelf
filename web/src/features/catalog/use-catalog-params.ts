@@ -14,7 +14,7 @@ export function useCatalogParams(onChange?: () => void): [CatalogParams, Change]
     (next, options) => {
       onChange?.()
       // Dari router, bukan dari render terakhir: perubahan sesaat sebelumnya mungkin belum dirender,
-      // dan akan hilang bila yang ini dihitung tanpanya.
+      // dan akan hilang bila yang ini dihitung tanpanya. Ref tidak cukup: tombol kembali tidak mengisinya.
       const latest = router ? new URLSearchParams(router.state.location.search) : search
       setSearch(writeParams(changeParams(readParams(latest), next)), {
         ...options,

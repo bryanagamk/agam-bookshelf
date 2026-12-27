@@ -15,7 +15,7 @@ import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
 import { BookBrowser } from './BookBrowser'
 import { BookItemsSkeleton } from './BookItems'
-import { isFiltering, PANEL_FILTERS } from './catalog-params'
+import { FILTERS, isFiltering, PANEL_FILTERS } from './catalog-params'
 import { useCatalogView } from './catalog-view'
 import { ContinueReading, ContinueReadingSkeleton } from './ContinueReading'
 import { FilterPanelFailure, FilterPanelSkeleton } from './FilterPanelFallback'
@@ -28,13 +28,16 @@ import { useCatalogParams } from './use-catalog-params'
 const PANEL_FITS = '(width >= 80rem)'
 const PANEL_ID = 'panel-filter'
 /** Tidak dibutuhkan ponsel, dan katalog tetap berfungsi tanpanya. */
-const FilterPanel = lazy(() =>
-  import('./FilterPanel').catch(() => ({ default: FilterPanelFailure })),
-)
+let filterPanel: ReturnType<typeof importFilterPanel> | undefined
+const importFilterPanel = () =>
+  import('./FilterPanel').catch(() => ({ default: FilterPanelFailure }))
+const loadFilterPanel = () => (filterPanel ??= importFilterPanel())
+const FilterPanel = lazy(loadFilterPanel)
 
 /** Hampir selalu tampil, jadi diunduh bersama halamannya; hanya tidak menahannya. */
 const loadSeriesFilter = import('./SeriesFilter').catch(() => ({ default: FilterPanelFailure }))
 const SeriesFilter = lazy(() => loadSeriesFilter)
+const WITHOUT_SERIES = FILTERS.filter((name) => name !== 'series')
 
 const OfflineCatalog = lazy(() =>
   import('@/features/offline/OfflineCatalog').then(
@@ -80,6 +83,7 @@ function OnlineCatalog() {
   const hasPanel = useMediaQuery(PANEL_FITS)
   const series = useInfiniteQuery(mostUsedQuery('series'))
   const hasSeriesRow = !hasPanel && series.data?.pages[0]?.items.length !== 0
+  const canPickSeries = useCanPickSeries(hasPanel)
   const continuing = useContinueReading({
     listReady: !list.isPending,
     // Baris seri juga di atas buku: tanpa seri, tempatnya tidak perlu disediakan.
@@ -131,6 +135,7 @@ function OnlineCatalog() {
                 onView={setView}
                 toolbar={toolbar}
                 filters={hasPanel ? [] : ['min_rating', ...PANEL_FILTERS]}
+                activeFilters={canPickSeries ? WITHOUT_SERIES : FILTERS}
                 seriesFilter={
                   (hasSeriesRow || params.series) && (
                     <Suspense
@@ -169,6 +174,22 @@ function OnlineCatalog() {
       </div>
     </>
   )
+}
+
+/** Bila kode pemilihnya gagal dimuat, seri yang dipilih harus tetap bisa dilepas di "Filter aktif". */
+function useCanPickSeries(hasPanel: boolean) {
+  const [failed, setFailed] = useState(false)
+  useEffect(() => {
+    let isCurrent = true
+    const picker: Promise<{ default: unknown }> = hasPanel ? loadFilterPanel() : loadSeriesFilter
+    void picker.then((module) => {
+      if (isCurrent) setFailed(module.default === FilterPanelFailure)
+    })
+    return () => {
+      isCurrent = false
+    }
+  }, [hasPanel])
+  return !failed
 }
 
 const MAX_WAIT_MS = 1000
