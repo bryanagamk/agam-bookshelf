@@ -341,6 +341,7 @@ test('saving goes on where it stopped, also with an address that has expired', a
   await reader.expectAt(1)
   await reader.goTo(3)
   problems.splice(0)
+  ignoreOffline(problems)
 })
 
 test('a device that is full says so, and keeps what is on it', async ({
@@ -446,6 +447,7 @@ test('logging out sends what it can, warns about the rest, and removes everythin
   page = await openOfflineSignedOut(page)
   await expect(page.getByText(book.title)).toHaveCount(0)
   problems.splice(0)
+  ignoreOffline(problems)
 
   async function newSession(account: typeof user) {
     const { request } = await import('@playwright/test')
@@ -565,10 +567,19 @@ test('a new version, and one without a service worker, keep the books and what w
     const { app } = deployment
     const user = await deployment.newUser('Budi')
     const book = await upload(deployment.root, sample())
-    const page = await openAs(user)
+    let page = await openAs(user)
+    const context = page.context()
+    // Closed before it is online: a page that is open installs the other service worker by itself,
+    // and opening another one during that makes Chromium hang now and then while Playwright watches.
+    const reopenOnline = async () => {
+      await page.close()
+      await context.setOffline(false)
+      page = await context.newPage()
+      await page.goto(`${app}/profile`)
+    }
     await saveOffline(page, book, app)
     await stored(page)
-    await page.context().setOffline(true)
+    await context.setOffline(true)
     await page.goto(`${app}/read/${book.id}`)
     const reader = new Reader(page, book, isMobile)
     await reader.expectAt(1)
@@ -576,26 +587,22 @@ test('a new version, and one without a service worker, keep the books and what w
     await page.goto(`${app}/`)
 
     // The new version finds them, before it has sent anything.
-    await page.context().route('**/api/highlights', (route) => route.abort())
+    await context.route('**/api/highlights', (route) => route.abort())
     await deployment.deploy('next')
-    await page.context().setOffline(false)
-    await page.goto(`${app}/profile`)
+    await reopenOnline()
     await expect(page.getByRole('heading', { name: 'Profil versi berikutnya' })).toBeVisible()
     await expect(offlineBooks(page)).toContainText(book.title)
     await stored(page)
-    await page.context().setOffline(true)
+    await context.setOffline(true)
     await page.goto(`${app}/read/${book.id}`)
-    await reader.expectMarkOn(1, 2, 5)
+    await new Reader(page, book, isMobile).expectMarkOn(1, 2, 5)
 
     await deployment.deploy('current', { SERVICE_WORKER: 'off' })
-    await page.context().setOffline(false)
-    await page.goto(`${app}/profile`)
-    await expect
-      .poll(() => page.evaluate(async () => (await caches.keys()).length))
-      .toBe(0)
+    await reopenOnline()
+    await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(0)
     expect((await left(page)).waiting).toBe(1)
     await expect(offlineBooks(page)).toContainText(book.title)
-    await page.context().unroute('**/api/highlights')
+    await context.unroute('**/api/highlights')
     await page.reload()
     await expect
       .poll(async () => (await annotationsOf(user.api, book)).highlights.map(({ quote }) => quote))

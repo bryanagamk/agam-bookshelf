@@ -37,8 +37,16 @@ export async function watch(context: BrowserContext, problems: string[]): Promis
   })
 }
 
-/** Removes what Chromium says about requests while the test had cut the connection. */
-export function ignoreOffline(problems: string[]): void {
-  const others = problems.filter((problem) => !problem.includes('net::ERR_INTERNET_DISCONNECTED'))
-  problems.splice(0, problems.length, ...others)
-}
+const cutOff = new WeakSet<string[]>()
+
+/**
+ * For a test that cuts the connection: what Chromium says about those requests is no problem. It says
+ * so at any time, also after the last step of the test.
+ */
+export const ignoreOffline = (problems: string[]): void => void cutOff.add(problems)
+
+/** What the test has to explain. */
+export const unexplained = (problems: string[]): string[] =>
+  cutOff.has(problems)
+    ? problems.filter((problem) => !problem.includes('net::ERR_INTERNET_DISCONNECTED'))
+    : problems
