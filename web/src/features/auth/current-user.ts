@@ -1,4 +1,4 @@
-import { queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
+import { onlineManager, queryOptions, useQuery, type QueryClient } from '@tanstack/react-query'
 import { api, beginSession, unwrap } from '@/api/client'
 import { ApiError, networkError } from '@/api/errors'
 import type { components } from '@/api/schema'
@@ -24,6 +24,7 @@ const queryKey = ['auth', 'me'] as const
 const OPEN_TIMEOUT_MS = 5000
 /** Sesudah terbuka, koneksi yang lambat boleh menjawab lebih lama. */
 const VERIFY_TIMEOUT_MS = 30_000
+const ASK_AGAIN_MS = 500
 const RECHECK_MS = 15_000
 
 /** Jaringan putus atau server sedang mati. Bukan 401, yang berarti sesinya habis. */
@@ -37,7 +38,7 @@ export const currentUserQuery = queryOptions({
     const mayOpenOffline = () => (!known || known.unverified) && readAccount()
     try {
       const user = await (mayOpenOffline()
-        ? withTimeout(known ? VERIFY_TIMEOUT_MS : OPEN_TIMEOUT_MS, askWhoIsSignedIn(signal))
+        ? withTimeout(known ? VERIFY_TIMEOUT_MS : OPEN_TIMEOUT_MS, askTwice(signal))
         : askWhoIsSignedIn(signal))
       adoptUser(client, user)
       return user
@@ -55,6 +56,17 @@ export const currentUserQuery = queryOptions({
   // Cookie bisa berganti tanpa sepengetahuan tab ini, jadi identitas dicek setiap kali terlihat lagi.
   refetchOnWindowFocus: 'always',
 })
+
+/** Satu kegagalan sesaat, mis. selagi server diganti, belum berarti offline. */
+async function askTwice(signal: AbortSignal): Promise<User> {
+  try {
+    return await askWhoIsSignedIn(signal)
+  } catch (error) {
+    if (!isUnreachable(error) || !onlineManager.isOnline()) throw error
+    await new Promise((resolve) => setTimeout(resolve, ASK_AGAIN_MS))
+    return askWhoIsSignedIn(signal)
+  }
+}
 
 async function askWhoIsSignedIn(signal: AbortSignal): Promise<User> {
   let marker: string | null

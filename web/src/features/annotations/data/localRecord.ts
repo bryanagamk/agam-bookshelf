@@ -1,3 +1,5 @@
+import { setUnsavedWork } from '@/lib/unsaved-work'
+
 /**
  * Entries that must survive closing the tab, in localStorage and shared by all tabs. Without
  * storage they live as long as the page. Works with `useSyncExternalStore`: a snapshot only changes
@@ -104,6 +106,8 @@ export class LocalRecord<T extends object> {
     } catch {
       this.#storageFailed = true
     }
+    // Then a reload would lose it, e.g. the text of a note when the storage is full.
+    setUnsavedWork(this.#key, this.#storageFailed && Object.keys(entries).length > 0)
     this.#listeners.forEach((notify) => notify())
   }
 }

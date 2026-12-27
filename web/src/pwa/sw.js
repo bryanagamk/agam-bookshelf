@@ -15,7 +15,12 @@ const PREFIX = 'agam-app-'
 const CACHE = PREFIX + VERSION
 const PAGE = '/'
 const PARALLEL = 4
-/** Server yang belum menjawab selama ini dianggap tidak terjangkau. */
+/**
+ * Server yang belum menjawab selama ini dianggap tidak terjangkau. JANGAN dihapus: service worker yang
+ * tidak pernah menjawab navigasi membuat aplikasi tidak bisa dibuka, dan browser baru
+ * memeriksa `/sw.js` sesudah navigasinya dijawab. Jadi `SERVICE_WORKER=off` pun tidak bisa menolongnya. Apa pun
+ * yang ditambahkan di jalur ini (mis. IndexedDB) harus punya batas waktu juga.
+ */
 const PAGE_TIMEOUT_MS = 4000
 
 const files = new Set(FILES)

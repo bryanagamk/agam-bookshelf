@@ -1,7 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { createBrowserRouter } from 'react-router'
 import { CHUNK_FAILED } from '@/app/chunk-failed'
-import { hasLogoutGuards } from '@/lib/logout-guard'
+import { mayReload } from '@/lib/unsaved-work'
 
 type AppRouter = ReturnType<typeof createBrowserRouter>
 
@@ -24,7 +24,7 @@ function mayReloadFor(build: string): boolean {
 
 /**
  * Aplikasi yang dibiarkan terbuka (di iPhone bisa berhari-hari) pindah ke versi baru saat pengguna
- * berpindah halaman: tidak pernah saat membaca, mengisi formulir, atau menyimpan.
+ * berpindah halaman: tidak pernah saat membaca, menyimpan, atau ada yang belum disimpan (`mayReload`).
  */
 export function followUpdates(
   router: AppRouter,
@@ -59,8 +59,9 @@ export function followUpdates(
       (error) => error instanceof Error && CHUNK_FAILED.test(error.message),
     )
     if (failed) {
-      // Potongan halaman ini sudah tidak ada di server: tidak ada yang bisa hilang di sini.
-      void check(true).then(() => newer && mayReloadFor(newer) && reload())
+      // Potongan halaman ini mungkin sudah tidak ada di server. Bila ada pekerjaan yang bisa hilang,
+      // halaman galatnya sudah punya tombol "Muat ulang".
+      void check(true).then(() => newer && mayReload(client) && mayReloadFor(newer) && reload())
       return
     }
     if (previous === path) return
@@ -69,8 +70,7 @@ export function followUpdates(
       historyAction === 'PUSH' &&
       // Posisi terakhir dan anotasi mungkin masih dikirim.
       !READER.test(previous) &&
-      client.isMutating() === 0 &&
-      !hasLogoutGuards()
+      mayReload(client)
     if (newer && isSafe && mayReloadFor(newer)) reload()
   })
 

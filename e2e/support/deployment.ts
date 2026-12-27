@@ -6,7 +6,7 @@ import { join } from 'node:path'
 import type { APIRequestContext, PlaywrightWorkerArgs } from '@playwright/test'
 import { DEPLOYMENT_PORTS, stage } from '../harness/env.ts'
 import { freePort, Service } from '../harness/service.ts'
-import { createUser, signIn, type User } from './library.ts'
+import { createUser, type Role, signIn, type User } from './library.ts'
 
 export class Deployment {
   readonly app: string
@@ -76,8 +76,8 @@ export class Deployment {
     await server?.stop()
   }
 
-  async newUser(name: string): Promise<User> {
-    const account = await createUser(this.root, 'reader', name)
+  async newUser(name: string, role: Role = 'reader'): Promise<User> {
+    const account = await createUser(this.root, role, name)
     return { ...account, api: await this.signIn(account) }
   }
 

@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { Compass, TriangleAlert } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, useRouteError } from 'react-router'
@@ -7,6 +8,7 @@ import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { focusMain } from '@/lib/focus-main'
+import { confirmReload, mayReload } from '@/lib/unsaved-work'
 import { CHUNK_FAILED } from './chunk-failed'
 
 export function NotFoundPage() {
@@ -35,6 +37,7 @@ function describe(error: unknown): string {
 /** Error saat render atau saat memuat chunk halaman (mis. tab lama setelah versi baru dirilis). */
 export function PageError() {
   const error = useRouteError()
+  const client = useQueryClient()
   useEffect(() => console.error(error), [error])
   useEffect(() => {
     // Yang tadi mendapat fokus sudah hilang bersama halamannya.
@@ -42,10 +45,12 @@ export function PageError() {
   }, [])
   useEffect(() => {
     if (!isChunkFailure(error)) return
-    const reload = () => window.location.reload()
+    const reload = () => {
+      if (mayReload(client)) window.location.reload()
+    }
     window.addEventListener('online', reload)
     return () => window.removeEventListener('online', reload)
-  }, [error])
+  }, [error, client])
   return (
     <StatusMessage
       icon={TriangleAlert}
@@ -53,12 +58,14 @@ export function PageError() {
       description={describe(error)}
     >
       <div className="flex flex-wrap justify-center gap-2">
-        <Button className="rounded-full" onClick={() => window.location.reload()}>
+        <Button className="rounded-full" onClick={() => confirmReload() && window.location.reload()}>
           Muat ulang
         </Button>
         {/* Muat penuh, bukan <Link>: chunk yang dirujuk tab ini mungkin sudah tidak ada. */}
         <Button variant="outline" asChild className="rounded-full">
-          <a href="/">Ke katalog</a>
+          <a href="/" onClick={(event) => !confirmReload() && event.preventDefault()}>
+            Ke katalog
+          </a>
         </Button>
       </div>
     </StatusMessage>

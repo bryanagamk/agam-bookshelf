@@ -2,6 +2,7 @@ import { QueryClient } from '@tanstack/react-query'
 import { createMemoryRouter } from 'react-router'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { guardLogout } from '@/lib/logout-guard'
+import { setUnsavedWork } from '@/lib/unsaved-work'
 import { followUpdates } from './updates'
 
 const page = (build: string) => `<meta name="agam-build" content="${build}" />`
@@ -112,5 +113,30 @@ it('does not reload for a page that fails in the same version', async () => {
   await router.navigate('/broken')
   await vi.waitFor(() => expect(fetch).toHaveBeenCalled())
   await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(reload).not.toHaveBeenCalled()
+})
+
+it('keeps what is only in memory, also when a page of the old version is gone', async () => {
+  const { router, reload } = start()
+  await learn()
+  setUnsavedWork('ulasan', true)
+  await router.navigate('/a')
+  await router.navigate('/broken')
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledTimes(2))
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(reload).not.toHaveBeenCalled()
+
+  setUnsavedWork('ulasan', false)
+  await router.navigate('/b')
+  expect(reload).toHaveBeenCalledOnce()
+})
+
+it('keeps an upload that is running when a page of the old version is gone', async () => {
+  const { router, reload } = start()
+  const release = guardLogout(() => Promise.resolve(true))
+  await router.navigate('/broken')
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  release()
   expect(reload).not.toHaveBeenCalled()
 })

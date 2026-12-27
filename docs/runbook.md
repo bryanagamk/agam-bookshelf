@@ -431,9 +431,14 @@ Service worker membuat aplikasi bisa dibuka tanpa internet. Ia menyimpan berkas 
 perangkat), di cache `agam-app-<versi>`. Jawaban `/api`, PDF, dan sampul tidak pernah lewat situ.
 
 Halaman selalu diambil dari server dulu; salinan di perangkat hanya dipakai bila server tidak menjawab dalam 4 detik atau
-menjawab 5xx. Jadi deploy biasa, juga rollback ke versi mana pun, langsung sampai tanpa tindakan khusus. Tab yang masih
-terbuka memakai berkas versinya sendiri, lalu pindah ke versi baru saat pengguna berpindah halaman (tidak saat membaca atau
-mengisi formulir). Versi yang sedang dipakai: `curl -s https://<domain>/ | grep agam-build`.
+menjawab 5xx. Jadi deploy biasa, juga rollback ke versi yang punya service worker (AB-050 atau sesudahnya), langsung sampai
+tanpa tindakan khusus. Tab yang masih terbuka memakai berkas versinya sendiri, lalu pindah ke versi baru saat pengguna
+berpindah halaman (tidak saat membaca atau ada yang belum disimpan). Versi yang sedang dipakai: `curl -s https://<domain>/ | grep agam-build`.
+
+**Bila service worker-nya yang bermasalah, jangan rollback ke versi sebelum AB-050.** Di sana `/sw.js` menjawab 404 dan
+`SERVICE_WORKER` tidak dikenal, jadi service worker yang bermasalah tetap terpasang di setiap perangkat. Pakai
+`SERVICE_WORKER=off` di versi yang sedang berjalan. Untuk masalah lain, rollback sejauh itu aman selama service
+worker-nya sehat: halaman tetap diambil dari server dulu.
 
 Matikan bila berkas aplikasi yang tersimpan sendiri jadi masalah, mis. halaman putih yang hilang di jendela privat:
 

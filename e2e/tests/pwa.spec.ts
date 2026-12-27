@@ -1,4 +1,5 @@
 // The app without internet, and what a deploy does to pages that are open (AB-050).
+import { fileURLToPath } from 'node:url'
 import type { Page } from '@playwright/test'
 import { stage } from '../harness/env.ts'
 import { Deployment } from '../support/deployment.ts'
@@ -224,6 +225,104 @@ test('a deploy never reloads a book that is being read', async ({
     })
     .toBe(4)
   expect(loads).toEqual([])
+})
+
+/** This page knows of the next version, and would take it at the next change of the page. */
+async function deployNext(deployment: Deployment, page: Page): Promise<string[]> {
+  const loads: string[] = []
+  page.on('load', () => loads.push(page.url()))
+  await deployment.deploy('next')
+  const checked = page.waitForResponse(`${deployment.app}/`)
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await (await checked).finished()
+  return loads
+}
+
+test('a deploy does not take a review that is not sent', async ({ deployment, openAs }) => {
+  const book = await upload(deployment.root, sample())
+  const page = await openAs(await deployment.newUser('Budi'))
+  await page.goto(`${deployment.app}/books/${book.id}`)
+  await stored(page)
+  const comment = page.getByRole('textbox', { name: /^Komentar/ })
+  await comment.fill('Belum selesai ditulis')
+  const loads = await deployNext(deployment, page)
+  await go(page, 'Rak')
+  await expect(heading(page, 'Rak')).toBeVisible()
+  await page.goBack()
+  await expect(comment).toHaveValue('Belum selesai ditulis')
+  expect(loads).toEqual([])
+
+  // Without it nothing is in the way any more.
+  await comment.fill('')
+  await go(page, 'Rak')
+  await expect.poll(() => loads).toHaveLength(1)
+})
+
+const LOCKED = new URL('../../testdata/pdf/encrypted-user-password.pdf', import.meta.url)
+const uploads = (page: Page) => page.getByRole('list', { name: 'Daftar unggahan' }).getByRole('listitem')
+
+test('a deploy does not take the list of failed uploads', async ({ deployment, openAs }) => {
+  const page = await openAs(await deployment.newUser('Ani', 'admin'))
+  await page.goto(`${deployment.app}/admin/upload`)
+  await stored(page)
+  await page.getByLabel('Pilih PDF').setInputFiles(fileURLToPath(LOCKED))
+  await expect(uploads(page)).toContainText(/kata sandi/i)
+  const loads = await deployNext(deployment, page)
+  await go(page, 'Rak')
+  await expect(heading(page, 'Rak')).toBeVisible()
+  await page.goBack()
+  await expect(uploads(page)).toContainText(/kata sandi/i)
+  expect(loads).toEqual([])
+})
+
+test('a page that is gone after a deploy does not stop an upload', async ({ browser, deployment }) => {
+  const user = await deployment.newUser('Ani', 'admin')
+  const context = await browser.newContext({
+    storageState: await user.api.storageState(),
+    serviceWorkers: 'block', // so that the old page is nowhere any more
+  })
+  const page = await context.newPage()
+  let sending = false
+  await context.route(`${stage().storage}/**`, () => {
+    sending = true // and never ends
+  })
+  await page.goto(`${deployment.app}/admin/upload`)
+  const { title, pdf } = sample()
+  await page
+    .getByLabel('Pilih PDF')
+    .setInputFiles({ name: `${title}.pdf`, mimeType: 'application/pdf', buffer: pdf })
+  await expect.poll(() => sending).toBe(true)
+
+  const loads = await deployNext(deployment, page)
+  await go(page, 'Rak')
+  await expect(heading(page, 'Halaman gagal dimuat')).toBeVisible()
+  // What the error page itself waits for.
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await page.goBack()
+  await expect(uploads(page)).toContainText(title)
+  expect(loads).toEqual([])
+  await context.close()
+})
+
+test('notices that the internet is back when the browser does not say so', async ({
+  openAs,
+  newUser,
+  problems,
+}) => {
+  const page = await openAs(await newUser())
+  await page.addInitScript(() =>
+    window.addEventListener('online', (event) => event.isTrusted && event.stopImmediatePropagation(), true),
+  )
+  await page.goto('/')
+  await stored(page)
+  await page.context().setOffline(true)
+  await page.goto('/shelves')
+  await expect(needsInternet(page)).toBeVisible()
+  await page.context().setOffline(false)
+  await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+  await expect(page.getByText('Belum ada rak')).toBeVisible()
+  await expect(badge(page)).toHaveCount(0)
+  ignoreOffline(problems)
 })
 
 test('the service worker can be switched off from the server', async ({ deployment, openAs }) => {

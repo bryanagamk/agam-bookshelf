@@ -48,6 +48,14 @@ it.each([
   expect(await open(client)).toEqual(budi)
 })
 
+it('asks once more before it takes one failed answer for offline', async () => {
+  startSession(createQueryClient(), budi)
+  let calls = 0
+  answer(() => (++calls === 1 ? new HttpResponse(null, { status: 503 }) : HttpResponse.json(budi)))
+  expect(await open()).toEqual(budi)
+  expect(calls).toBe(2)
+})
+
 it('does not wait longer than five seconds for the server', async () => {
   startSession(createQueryClient(), budi)
   answer(() => new Promise(() => {}))

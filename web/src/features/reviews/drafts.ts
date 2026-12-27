@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { setUnsavedWork } from '@/lib/unsaved-work'
 
 export interface Draft {
   /** 0 = belum dipilih. */
@@ -18,6 +19,7 @@ export function useDraft(userId: number, bookId: number) {
   function change(next: Draft | null) {
     if (next) drafts.set(key, next)
     else drafts.delete(key)
+    setUnsavedWork(`review:${key}`, next !== null && (next.rating > 0 || next.comment.trim() !== ''))
     setDraft(next)
   }
   return [draft, change] as const
