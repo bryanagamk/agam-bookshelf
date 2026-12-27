@@ -124,7 +124,7 @@
 * **Simpan untuk offline:** tombol di detail buku untuk semua user. Buku yang disimpan bisa dibuka dan dibaca penuh tanpa internet, dan user bisa berpindah antar buku yang tersimpan.
 * **Sinkronisasi:** progres, highlight, note, dan bookmark yang dibuat saat offline tersimpan di perangkat dan dikirim saat online lagi.
 * **Buku offline:** daftar buku yang tersimpan beserta ukurannya, dan bisa dihapus dari perangkat. Data di server tidak terpengaruh.
-* **Mudah dikenali (D45):** di setiap daftar buku, buku yang tersimpan ditandai dengan tulisan, bukan ikon saja. Halaman Rak otomatis berisi rak "Offline" dengan semua buku yang tersimpan di perangkat itu, dan rak ini bisa dibuka tanpa internet. Raknya hanya ada di perangkat, jadi tidak muncul di perangkat atau pengguna lain.
+* **Mudah dikenali (D45):** di Katalog, "Lanjutkan membaca", dan isi rak, buku yang tersimpan ditandai dengan tulisan, bukan ikon saja. Halaman Anotasi tidak memakainya, karena butuh internet. Halaman Rak otomatis berisi rak "Offline" dengan semua buku yang tersimpan di perangkat itu, dan rak ini bisa dibuka tanpa internet. Raknya hanya ada di perangkat, jadi tidak muncul di perangkat atau pengguna lain.
 * **Butuh internet:** pencarian katalog, rak selain rak "Offline", unggah, edit, dan halaman admin.
 
 ### F. Konektivitas E-Reader (OPDS): dibatalkan (D37)
