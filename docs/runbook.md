@@ -466,8 +466,17 @@ aplikasi tetap bisa dipakai, dan upload didahulukan. Tidak ada yang perlu dijala
 | `the PDF of an old book cannot be read, the book stays as it is` | Buku `book_id` dilewati untuk seterusnya: PDF rusak, berpassword, melebihi batas, atau gagal 3 kali. Isi lewat halaman edit |
 | `reading the PDFs of old books ended` | `finished=true`: semua selesai; `false`: server berhenti dan sisanya dilanjutkan saat start berikutnya. `read`, `filled`, `skipped` = jumlah buku yang terbaca, terisi, dan dilewati **sejak start itu** |
 
-Selama storage sama sekali tidak menjawab dengan benar (mati, atau bucket atau kuncinya salah), percobaan tidak dihitung. Yang belum
-dibaca: `SELECT * FROM pdf_rereads` (cara menjalankan SQL: §7).
+Selama storage tidak menjawab dengan benar (mati, kuncinya salah, atau bucketnya tidak ada), percobaan tidak dihitung. Bila server
+diarahkan ke bucket lain yang **ada tetapi isinya bukan buku-buku ini**, berkasnya dianggap hilang dan buku dilewati setelah 3
+percobaan. Log percobaan terakhir memuat dua baris: buku itu dilewati, dan `trying again later` untuk buku-buku berikutnya.
+
+Yang belum dibaca: `SELECT * FROM pdf_rereads` (cara menjalankan SQL: §7). Mendaftarkan ulang buku yang kolomnya masih kosong, mis.
+setelah bucketnya diperbaiki, atau untuk buku yang diunggah selama rollback ke versi sebelum AB-054, lalu restart:
+
+```sql
+INSERT OR IGNORE INTO pdf_rereads (book_id) SELECT id FROM books
+  WHERE coalesce(publisher, '') = '' OR published_year IS NULL OR coalesce(series, '') = '' OR series_index IS NULL;
+```
 
 ## 11. Belum diuji [AB-039]
 
