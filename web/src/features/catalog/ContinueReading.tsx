@@ -49,7 +49,7 @@ export function ContinueReading({ books }: { books: Book[] }) {
                   <BookCover book={book} eager className="w-12 shrink-0 rounded-sm" />
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-1 font-medium break-all group-hover:underline">
-                      {book.is_private && <PrivateMark className="mr-2 align-middle" />}{' '}
+                      {book.is_private && <PrivateMark className="mr-1 align-middle" />}{' '}
                       {book.title}
                     </span>
                     <ReadingProgress book={book} className="mt-2" />

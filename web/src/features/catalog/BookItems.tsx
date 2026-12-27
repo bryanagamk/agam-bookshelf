@@ -136,7 +136,7 @@ function Row({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
             {book.title}
           </span>
           <span className="line-clamp-1 text-sm break-all text-muted-foreground">
-            {book.is_private && <PrivateMark className="mr-2 align-top" />}{' '}
+            {book.is_private && <PrivateMark className="mr-1 align-top" />}{' '}
             {book.authors.join(', ')}
           </span>
           <span className="mt-0.5 line-clamp-1 text-[0.8125rem] break-all text-muted-foreground">
