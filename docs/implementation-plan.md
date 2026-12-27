@@ -621,6 +621,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Rancangan** | Disetujui pemilik 2026-12-27: branch `ab-059-home-design` (gambar di `docs/rancangan/beranda/`, kode pratinjau di `web/src/app/dev/desain/beranda/`), gambar 09–15 dan 22. Sesuai gambar: satu halaman sehari cukup untuk runtutan, target harian terpisah, target awal 20 halaman (pilihan 5/10/20/30/50). **Belum ada di API:** halaman per hari menurut zona waktu, target tersimpan, runtutan kini dan terpanjang, hari libur terpakai, daftar lencana dan sisanya, penanda sudah dirayakan, tanggal mulai dan selesai buku. Catatan offline harus terkirim tanpa terhitung dua kali. |
 | **DoD** | • Hari membaca dihitung menurut zona waktu pengguna, termasuk yang dibaca offline, tanpa terhitung dua kali (test).<br>• Melompat halaman atau membuka buku tanpa membaca tidak menambah pencapaian (test).<br>• Pencapaian tidak hilang atau berkurang bila buku dihapus atau menjadi privat.<br>• Hasilnya sesuai rancangan yang disetujui, dan tampilan akhirnya disetujui pemilik sebelum merge. |
 
+#### AB-061 · Anotasi offline terkirim tepat sekali
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-1 + FE-2 · **Estimasi** M · **Depends on** AB-056 · **Status** `Blocked` (menunggu persetujuan kontrak API) |
+| **Deskripsi** | Kiriman yang koneksinya putus bisa tiba di server setelah aplikasi mengirim ulang. Terbukti (branch `ab-051-send-once`, test di `offline.test.ts` dan `offline.spec.ts`): highlight dan catatan halaman tersimpan dua kali; highlight, catatan halaman, dan bookmark yang sudah dihapus muncul lagi; label baru bookmark tertimpa yang lama. Mengenali duplikat dari isinya ditolak: highlight baru beserta catatannya bisa hilang. **Usulan:** kunci unik per anotasi dari perangkat di header opsional `Idempotency-Key` pada tiga operasi pembuatan. Kunci dikenal dan item masih ada: `200` dengan item apa adanya. Item sudah dihapus: `410`, tidak ada yang dibuat. Header dipilih, bukan field, karena server versi lama mengabaikannya; field baru ditolaknya dengan 422 dan klien lalu membuang highlight. Migrasi `0007` menambah satu tabel kunci tanpa mengubah tabel lama. |
+| **DoD** | • Semua test pembuktian di branch lulus tanpa `it.fails` dan `test.fail`.<br>• Teks catatan pengguna tidak pernah dibuang karena `410`.<br>• Klien lama dengan server baru, dan sebaliknya, tidak kehilangan data (test).<br>• Dua anotasi sah yang isinya sama tetap dua. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -705,6 +712,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | To Do |
 | AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
 | AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | To Do |
+| AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Blocked |
 
 ### Beban per Track (1 agent per track)
 
