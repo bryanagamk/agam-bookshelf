@@ -9,6 +9,7 @@ import { ProgressSync, type Progress } from './progressSync'
 import { progressQueue } from './queue'
 import {
   isContinueReading,
+  isReading,
   isSignedIn,
   load,
   refreshContinueReading,
@@ -26,6 +27,8 @@ const SERVER_TIMEOUT_MS = 4000
 
 export interface Opening {
   progress: Progress
+  /** What the server answers after all, when `progress` is only what this device knew. */
+  late?: Promise<Progress>
   /** The book is on this device. */
   local: LocalFile | null
   /** Known without the server. */
@@ -52,12 +55,13 @@ export function useOpening(userId: number, bookId: number) {
       const stored = local && (await findBook(userId, bookId).catch(() => undefined))
       if (!stored || !isComplete(stored)) return { progress: await ask(), local: null }
       const { title } = stored.detail
+      const answer = ask()
       try {
-        return { progress: await inTime(ask()), local, title }
+        return { progress: await inTime(answer), local, title }
       } catch (error) {
         if (error instanceof ApiError && error.status > 0 && error.status < 500) throw error
         const progress = latestProgress(stored) ?? { book_id: bookId, ...NEVER_OPENED }
-        return { progress, local, title }
+        return { progress, late: answer, local, title }
       }
     },
     // Offline this must end in a message, not in waiting without one.
@@ -92,16 +96,17 @@ interface Options {
   userId: number
   bookId: number
   initial: Progress
+  late?: Promise<Progress>
   /** Another device read on while this tab was in the background. */
   onMovedElsewhere: (page: number) => void
 }
 
 /** Saves the position of the open book; pass the results to `PdfReader`. */
-export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: Options) {
+export function useProgressSync({ userId, bookId, initial, late, onMovedElsewhere }: Options) {
   const queryClient = useQueryClient()
   const sync = useRef<ProgressSync | null>(null)
   const movedElsewhere = useEffectEvent(onMovedElsewhere)
-  const initialState = useEffectEvent(() => initial)
+  const initialState = useEffectEvent(() => ({ initial, late }))
 
   useEffect(() => {
     const queue = progressQueue(userId)
@@ -110,7 +115,7 @@ export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: O
     let isListed = false
     const current = new ProgressSync({
       bookId,
-      initial: initialState(),
+      ...initialState(),
       queue,
       save: async (position) => {
         const state = await save(queryClient, userId, bookId, position)
@@ -134,6 +139,9 @@ export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: O
     })
     sync.current = current
     current.retry()
+    void current.opened().then((page) => {
+      if (page !== null) movedElsewhere(page)
+    })
 
     let checkedAt = -Infinity
     let nextCheck: ReturnType<typeof setTimeout> | undefined
@@ -174,9 +182,12 @@ export function useProgressSync({ userId, bookId, initial, onMovedElsewhere }: O
       window.removeEventListener('pagehide', onPageHide)
       window.removeEventListener('online', onOnline)
       sync.current = null
-      void current.stop().then(() => {
+      void current.stop().then(async () => {
         stopReading()
         showProgress(queryClient)
+        if (!current.isWaiting || isReading(bookId)) return
+        const state = await sendQueued(queryClient, userId, bookId).catch(() => null)
+        if (state) showProgress(queryClient)
       })
     }
   }, [queryClient, userId, bookId])

@@ -31,7 +31,11 @@ function fakeServer(serverClock = () => Date.now()) {
   return { write, page: () => stored.page, state: () => stored }
 }
 
-function setup(server = fakeServer(), now = () => Date.now()) {
+function setup(
+  server = fakeServer(),
+  now = () => Date.now(),
+  opening: { initial?: Progress; late?: Promise<Progress> } = {},
+) {
   const save = vi.fn(async (position: Position) => server.write(position))
   const load = vi.fn(async () => server.state())
   const beacon = vi.fn((position: Position) => void server.write(position))
@@ -46,6 +50,7 @@ function setup(server = fakeServer(), now = () => Date.now()) {
     beacon,
     isSameUser,
     now,
+    ...opening,
   })
   return { sync, save, load, beacon, queue, server, isSameUser }
 }
@@ -319,5 +324,26 @@ describe('serverNow', () => {
     // Twenty seconds on its way: the clock is still right.
     readServerClock(answer(START - 20_000), START - 20_000)
     expect(serverNow()).toBe(START)
+  })
+
+  it('hears of another device from a second question, when the first is never answered', async () => {
+    const server = fakeServer()
+    server.write({ page: 87, percentage: 87, client_updated_at: iso(START - 60_000) })
+    const initial = server.state()
+    server.write({ page: 5, percentage: 5, client_updated_at: iso(START - 30_000) })
+    const { sync, save, queue } = setup(server, undefined, {
+      initial,
+      late: new Promise(() => {}),
+    })
+    sync.record(88, 100)
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL * 2)
+    expect(save).not.toHaveBeenCalled()
+    await expect(sync.resume()).resolves.toBe(5)
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL * 2)
+    expect(save).not.toHaveBeenCalled()
+    expect(queue.books()).toEqual([])
+    sync.record(6, 100)
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
+    expect(server.page()).toBe(6)
   })
 })

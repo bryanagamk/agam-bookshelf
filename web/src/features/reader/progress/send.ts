@@ -59,8 +59,16 @@ export async function save(client: QueryClient, userId: number, bookId: number, 
 /** Sends a position left over from last time. Null when there is none or the server refuses it. */
 export async function sendQueued(client: QueryClient, userId: number, bookId: number) {
   const queue = progressQueue(userId)
-  const position = queue.get(bookId)
-  if (!position) return null
+  const queued = queue.get(bookId)
+  if (!queued) return null
+  const { after, ...position } = queued
+  if (after !== undefined) {
+    const state = await load(userId, bookId)
+    if ((Date.parse(state.client_updated_at ?? '') || 0) > after) {
+      queue.remove(bookId, position)
+      return state
+    }
+  }
   try {
     const state = await save(client, userId, bookId, position)
     queue.remove(bookId, position)

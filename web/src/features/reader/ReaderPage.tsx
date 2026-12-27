@@ -67,7 +67,7 @@ function backLabel(origin: string, bookId: number): string {
 }
 
 function Reader({ userId, bookId, opening }: { userId: number; bookId: number; opening: Opening }) {
-  const { progress, local } = opening
+  const { progress, late, local } = opening
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { state, search } = useLocation()
@@ -95,6 +95,7 @@ function Reader({ userId, bookId, opening }: { userId: number; bookId: number; o
     userId,
     bookId,
     initial: progress,
+    late,
     onMovedElsewhere: (page) => {
       // The page that was asked for wins.
       if (visiting.current) {

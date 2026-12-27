@@ -15,6 +15,8 @@ interface ProgressSyncOptions {
   bookId: number
   /** What the server had when the book was opened. */
   initial: Progress
+  /** `initial` is only what this device knew: the answer of the server is still to come. */
+  late?: Promise<Progress>
   queue: ProgressQueue
   save: (position: Position) => Promise<Progress>
   load: () => Promise<Progress>
@@ -52,12 +54,53 @@ export class ProgressSync {
   #handedOver: Position | null = null
   #timer: ReturnType<typeof setTimeout> | undefined
   #stopped = false
+  /** While `late` is awaited: the newest time known without it. Until then nothing is sent. */
+  #after: number | null = null
 
   constructor(options: ProgressSyncOptions) {
     this.#options = options
     this.#adopt(options.initial)
     // Read without a connection, and opened there again.
-    this.#unsaved = options.queue.get(options.bookId) ?? null
+    const { after, ...queued } = options.queue.get(options.bookId) ?? {}
+    if ('client_updated_at' in queued) this.#unsaved = queued
+    if (options.late)
+      this.#after = after ?? Math.max(this.#lastTime, Date.parse(this.#unsaved?.client_updated_at ?? '') || 0)
+  }
+
+  /** What is here has to wait for the answer to where the book should have opened. */
+  get isWaiting(): boolean {
+    return this.#after !== null
+  }
+
+  /**
+   * The answer that came after the book had opened. Gives the page of another device that read on,
+   * also when pages were turned here meanwhile: that was done without knowing.
+   */
+  async opened(): Promise<number | null> {
+    const { late, isSameUser } = this.#options
+    const state = (await late?.catch(() => null)) ?? null
+    if (this.#after === null || this.#stopped) return null
+    const isSame = await isSameUser().catch(() => false)
+    if (this.#stopped) return null
+    return this.#catchUp(isSame ? state : null)
+  }
+
+  #catchUp(state: Progress | null): number | null {
+    const after = this.#after ?? Infinity
+    this.#after = null
+    const { queue, bookId } = this.#options
+    const unsaved = this.#unsaved
+    const time = Date.parse(state?.client_updated_at ?? '') || 0
+    if (state && time > after) {
+      const shown = unsaved?.page ?? this.#savedPage
+      if (unsaved) queue.remove(bookId, unsaved)
+      this.#unsaved = null
+      this.#adopt(state)
+      return state.page === shown ? null : state.page
+    }
+    if (unsaved) queue.put(bookId, unsaved)
+    this.retry()
+    return null
   }
 
   /** The document is open. Only the first time a book is opened counts as reading on. */
@@ -76,13 +119,16 @@ export class ProgressSync {
       percentage: Math.round((page / pageCount) * 10_000) / 100,
       client_updated_at: new Date(time).toISOString(),
     }
-    this.#options.queue.put(this.#options.bookId, this.#unsaved)
+    this.#options.queue.put(this.#options.bookId, {
+      ...this.#unsaved,
+      ...(this.#after !== null && { after: this.#after }),
+    })
     this.#schedule(this.#sentAt + SEND_INTERVAL - Date.now())
   }
 
   /** The page is being hidden or closed: no time to wait for an answer. */
   handOver(): void {
-    if (!this.#unsaved || this.#unsaved === this.#handedOver) return
+    if (this.isWaiting || !this.#unsaved || this.#unsaved === this.#handedOver) return
     this.#handedOver = this.#unsaved
     this.#lastTime = Math.max(this.#lastTime, Date.parse(this.#unsaved.client_updated_at))
     this.#options.beacon(this.#unsaved)
@@ -107,6 +153,8 @@ export class ProgressSync {
     if (!(await isSameUser()) || this.#stopped) return null
     const state = await load().catch(() => null)
     if (!(await isSameUser()) || this.#stopped) return null
+    // Sooner than the answer that was awaited, which may never come over a lost connection.
+    if (this.isWaiting) return state && this.#catchUp(state)
     // Read on here while waiting for the answer: then this is the last device again.
     if (!state?.client_updated_at || this.#turned !== turned) {
       this.retry()
@@ -131,10 +179,14 @@ export class ProgressSync {
     return elsewhere && state.page !== shown ? state.page : null
   }
 
-  /** The reader closes, the app stays. Resolves once the last position was sent. */
+  /**
+   * The reader closes, the app stays. Resolves once the last position was sent; while `isWaiting` it
+   * stays in the queue.
+   */
   async stop(): Promise<void> {
     this.#stopped = true
     clearTimeout(this.#timer)
+    if (this.isWaiting) return
     await this.#sending
     await this.#send()
   }
@@ -145,7 +197,7 @@ export class ProgressSync {
   }
 
   #schedule(delay: number): void {
-    if (this.#stopped || this.#sending) return // the next one is planned once that is done
+    if (this.#stopped || this.isWaiting || this.#sending) return // the next one is planned once that is done
     clearTimeout(this.#timer)
     this.#timer = setTimeout(() => void this.#send(), Math.max(0, delay))
   }
