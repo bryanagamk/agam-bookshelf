@@ -6,10 +6,13 @@ import type { CatalogView } from '@/features/catalog/catalog-view'
 import { Notice } from '@/features/catalog/Notice'
 import { isComplete, useOfflineBooks } from './library'
 import { OfflineBooks } from './OfflineBooks'
+import { Unreadable } from './Unreadable'
 
 /** Pengganti katalog selama tidak ada internet. */
 export function OfflineCatalog({ view }: { view: CatalogView }) {
-  const books = useOfflineBooks(useCurrentUser().data?.id)
+  const user = useCurrentUser().data?.id
+  const books = useOfflineBooks(user)
+  if (books === 'unreadable') return <Unreadable user={user!} />
   if (!books) return <BookItemsSkeleton view={view} count={3} />
   const readable = books.filter(isComplete)
   if (readable.length === 0) return <NoOfflineBooks />

@@ -3,7 +3,7 @@ import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { stage } from '../harness/env.ts'
 import { Deployment } from '../support/deployment.ts'
 import { ignoreOffline } from '../support/guard.ts'
-import { type Book, json, sample, upload, type User } from '../support/library.ts'
+import { type Book, json, sample, unique, upload, type User } from '../support/library.ts'
 import { badge, menu, stored } from '../support/pwa.ts'
 import { Reader } from '../support/reader.ts'
 import { expect, test } from '../support/test.ts'
@@ -728,6 +728,36 @@ test('books on the device are named in every list, and have a shelf of their own
   await expect(offline.getByRole('region', { name: 'Rak saya' })).toBeVisible()
   await expect(deviceShelf(offline)).toHaveCount(0)
   ignoreOffline(problems)
+})
+
+test('"Lanjutkan membaca" stays on a narrow screen with large letters', async ({
+  openAs,
+  newUser,
+  newBook,
+}) => {
+  const user = await newUser()
+  const books: Book[] = []
+  for (const index of [0, 1, 2]) {
+    const book = await newBook(sample(`${unique('Pertanggungjawabannyakahsemuanyaitu')}${'panjang'.repeat(8)}`))
+    const client_updated_at = new Date(Date.now() - 60_000 * (index + 1)).toISOString()
+    const data = { page: 2, percentage: 30, client_updated_at }
+    await json(await user.api.put(`/api/books/${book.id}/progress`, { data }))
+    books.push(book)
+  }
+  const page = await openAs(user)
+  for (const book of books) await saveOffline(page, book)
+  await page.setViewportSize({ width: 320, height: 700 })
+  await page.goto('/')
+  const recent = page.getByRole('region', { name: 'Lanjutkan membaca' })
+  await expect(recent.getByText('Offline', { exact: true })).toHaveCount(3)
+  for (const size of ['100%', '150%']) {
+    const right = await recent.evaluate((region, fontSize) => {
+      document.documentElement.style.fontSize = fontSize
+      const inside = [...region.querySelectorAll('*')].map((item) => item.getBoundingClientRect().right)
+      return Math.max(...inside) - region.getBoundingClientRect().right
+    }, size)
+    expect(right, `beyond the edge at ${size}`).toBeLessThanOrEqual(1)
+  }
 })
 
 test('logging out sends what it can, warns about the rest, and removes everything', async ({
