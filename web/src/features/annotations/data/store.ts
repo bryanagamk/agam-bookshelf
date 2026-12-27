@@ -265,8 +265,21 @@ export class AnnotationStore {
       this.#recheckTimer = null
       this.doubts.set(new Set())
       this.#recogniseNotes(data)
+      this.#clearWithdrawn(data)
       return data
     }
+  }
+
+  /**
+   * The user left before a withdrawal was finished. If it still goes on in another tab, that finds it
+   * deleted, which is what it wants. Whatever goes wrong: the next time is early enough.
+   */
+  #clearWithdrawn({ highlights, page_notes }: BookAnnotations): void {
+    const calls = [
+      ...highlights.filter(isWithdrawnHighlight).map(({ id }) => deleteHighlight(id)),
+      ...page_notes.filter(isWithdrawnNote).map(({ id }) => deleteNote(id)),
+    ]
+    for (const call of calls) this.#send<unknown>(call).catch(() => {})
   }
 
   /** Asks the server now if an answer was unclear, e.g. because the connection is back. */
@@ -323,7 +336,7 @@ export class AnnotationStore {
         discardedNotes.add(this.#discardedNote(data, change)?.id)
     }
     const saved = data.highlights
-      .filter(({ id, quote }) => !replaced.has(id) && !WITHDRAWN.test(quote))
+      .filter((highlight) => !replaced.has(highlight.id) && !isWithdrawnHighlight(highlight))
       .map((highlight): HighlightItem => {
         const key = this.#keyOf(highlight.id)
         const unsure = doubts.has(key) || exposed.has(`h${highlight.id}`)
@@ -345,7 +358,7 @@ export class AnnotationStore {
         }
       })
     const keptNotes = data.page_notes.filter(
-      ({ id, body }) => !discardedNotes.has(id) && !WITHDRAWN.test(body),
+      (note) => !discardedNotes.has(note.id) && !isWithdrawnNote(note),
     )
     const pageNotes = keptNotes.map(({ id, page, body, is_public }): PageNoteItem => {
       const unsure = doubts.has(`n${id}`) || exposed.has(`n${id}`)
@@ -1446,7 +1459,7 @@ export class AnnotationStore {
 
   #deleteHighlight(highlightId: number): Promise<void> {
     return this.#delete(
-      () => api.DELETE('/api/highlights/{highlightId}', { params: { path: { highlightId } } }),
+      deleteHighlight(highlightId),
       ({ highlights }) => highlights.some((other) => other.id === highlightId),
     )
   }
@@ -1874,7 +1887,7 @@ export class AnnotationStore {
 
   #deleteNote(noteId: number): Promise<void> {
     return this.#delete(
-      () => api.DELETE('/api/notes/{noteId}', { params: { path: { noteId } } }),
+      deleteNote(noteId),
       ({ highlights, page_notes }) =>
         page_notes.some(({ id }) => id === noteId) ||
         highlights.some(({ note }) => note?.id === noteId),
@@ -2352,6 +2365,11 @@ export class AnnotationStore {
   }
 }
 
+const deleteHighlight = (highlightId: number) => () =>
+  api.DELETE('/api/highlights/{highlightId}', { params: { path: { highlightId } } })
+const deleteNote = (noteId: number) => () =>
+  api.DELETE('/api/notes/{noteId}', { params: { path: { noteId } } })
+
 /** The page note that a request without an answer made after all. */
 const findArrived = (
   { page_notes }: BookAnnotations,
@@ -2416,7 +2434,6 @@ const keyOf = (change: Change | undefined): string | undefined => {
  * which every book has. Others never see it: it is private, and not at the highlight of a note.
  */
 const withdrawn = (idem: string): string => `Dihapus sebelum terkirim (${idem})`
-/** Not shown, on any device: it is about to be deleted. */
 const WITHDRAWN = /^Dihapus sebelum terkirim \([0-9a-f]{32}\)$/
 const emptyNote = (idem: string) => ({ page: 1, body: withdrawn(idem), is_public: false })
 const emptyHighlight = (idem: string): OutboxEntry => ({
@@ -2428,6 +2445,20 @@ const emptyHighlight = (idem: string): OutboxEntry => ({
   tried: true,
   failed: false,
 })
+
+/**
+ * Exactly what was made of a key, and nothing that the user wrote: it is not shown, and deleted when
+ * it is found. All of these are of this user, because the server gives nobody else's.
+ */
+const isWithdrawnNote = ({ page, body, is_public, highlight_id }: Note): boolean =>
+  WITHDRAWN.test(body) && page === 1 && !is_public && highlight_id === null
+const isWithdrawnHighlight = ({ page, color, quote, rects, is_public, note }: Highlight): boolean =>
+  WITHDRAWN.test(quote) &&
+  page === 1 &&
+  !is_public &&
+  note === null &&
+  color === 'yellow' &&
+  JSON.stringify(rects) === JSON.stringify(emptyHighlight('').rects)
 
 const invalidFields = (error: unknown): object => {
   if (!hasStatus(error, 422)) return {}

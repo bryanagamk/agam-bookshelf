@@ -1058,6 +1058,106 @@ describe('undoing the deletion of a bookmark keeps its label', () => {
   })
 })
 
+describe('what a withdrawal has left behind', () => {
+  type Tab = Awaited<ReturnType<typeof open>>
+  const TEXT = `Dihapus sebelum terkirim (${'0123456789abcdef'.repeat(2)})`
+  const mark = (part: object) => {
+    const item = { ...words(1), book_id: BOOK, color: 'yellow', is_public: false, note: null }
+    const id = backend.newId()
+    backend.data.highlights.push({ ...item, quote: TEXT, rects: [[0, 0, 0.01, 0.01]], id, ...part } as never)
+    return id
+  }
+
+  const MADE: [string, (tab: Tab) => unknown, (tab: Tab) => unknown][] = [
+    [
+      'highlight',
+      ({ store }) => store.addHighlights([words(1)], 'red'),
+      ({ store, view }) => store.removeHighlight(view().highlights[0].key),
+    ],
+    [
+      'note',
+      ({ store }) => store.saveNote({ kind: 'page', page: 4 }, 'dibuang', true).catch(() => {}),
+      ({ store }) => store.dropDraft({ kind: 'page', page: 4 }),
+    ],
+  ]
+  it.each(MADE)('is deleted when the annotations are loaded: a %s', async (_, make, remove) => {
+    const tab = await open()
+    backend.delayWhen(() => true)
+    await make(tab)
+    await settle()
+    backend.delayWhen(null)
+    // The key is used up, but the user leaves before what did that is deleted.
+    backend.failWhen(({ method }) => method === 'DELETE')
+    remove(tab)
+    await settle()
+    localStorage.clear()
+    notices = []
+    const left = () => JSON.stringify(backend.data).match(/Dihapus sebelum terkirim/g) ?? []
+    // Also when it does not work the first time.
+    for (const works of [false, true]) {
+      expect(left()).toHaveLength(1)
+      backend.failWhen(works ? null : ({ method }) => method === 'DELETE')
+      const next = await open()
+      await settle()
+      expect(next.view()).toMatchObject({ highlights: [], pageNotes: [] })
+    }
+    expect(left()).toEqual([])
+    // And the first request is still refused.
+    backend.arriveAll()
+    expect(backend.data).toMatchObject({ highlights: [], page_notes: [] })
+    expect(notices.filter(({ tone }) => tone === 'error')).toEqual([])
+  })
+
+  it('is told apart from everything that the user has written', async () => {
+    const marked = mark({})
+    const notes = [
+      [`${TEXT} `, 1],
+      [`${TEXT}\n`, 1],
+      [` ${TEXT}`, 1],
+      [`Lihat: ${TEXT}`, 1],
+      [`${TEXT}\nmilik saya`, 1],
+      [TEXT.toUpperCase(), 1],
+      [TEXT.replace('0', ''), 1],
+      ['Dihapus sebelum terkirim', 1],
+      [TEXT, 2],
+      [TEXT, 1, true],
+    ] as const
+    for (const [body, page, isPublic] of notes) backend.addNote(null, body, page, isPublic)
+    mark({ page: 2 })
+    mark({ is_public: true })
+    mark({ color: 'red' })
+    mark({ rects: words(1).rects })
+    mark({ quote: `${TEXT}.` })
+    backend.addNote(mark({}), 'catatan pengguna')
+    backend.addNote(mark({ ...words(3), quote: 'kutipan' }), TEXT)
+    const before = structuredClone(backend.data)
+    const { view } = await open()
+    await settle()
+    expect(backend.requests.filter((request) => !request.startsWith('GET'))).toEqual([
+      `DELETE /api/highlights/${marked}`,
+    ])
+    expect(backend.data).toEqual({
+      ...before,
+      highlights: before.highlights.filter(({ id }) => id !== marked),
+    })
+    expect(view().pageNotes).toHaveLength(notes.length)
+    expect(view().highlights).toHaveLength(7)
+  })
+
+  it('is left alone when the account changes meanwhile', async () => {
+    const { client, store } = await open()
+    mark({})
+    backend.failWhen(({ method }) => {
+      if (method === 'GET') startSession(client, { ...USER, id: 2 })
+      return false
+    })
+    await expect(store.load()).rejects.toMatchObject({ code: 'session_changed' })
+    await settle()
+    expect(backend.data.highlights).toHaveLength(1)
+    expect(backend.requests.join()).not.toContain('DELETE')
+  })
+})
+
 describe('the key', () => {
   type Tab = Awaited<ReturnType<typeof open>>
   /** Everything is sent, but no answer arrives; then the app is opened again. */
