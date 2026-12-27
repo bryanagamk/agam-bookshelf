@@ -10,12 +10,18 @@ import {
   SidebarMenuItem,
 } from '@/components/ui/sidebar'
 import { useCurrentUser } from '@/features/auth/current-user'
-import { shelfPath, shelvesQuery } from './queries'
+import { useSavedIds } from '@/features/offline/saved'
+import { OFFLINE_SHELF } from '@/features/offline/shelf'
+import { shelfPath, shelvesQuery, type Shelf } from './queries'
 
-/** Rak sendiri lalu rak publik orang lain. Bila gagal dimuat, halaman "Rak" yang menjelaskannya. */
+const toItem = ({ id, name }: Shelf) => ({ to: shelfPath(id), name })
+
+/** Rak di perangkat ini, rak sendiri, lalu rak publik orang lain. Bila gagal dimuat, halaman "Rak" yang menjelaskannya. */
 export function SidebarShelves() {
   // Kerangka halaman tampil sebelum diketahui ada yang masuk.
-  const isSignedIn = useCurrentUser().data !== undefined
+  const user = useCurrentUser().data?.id
+  const isSignedIn = user !== undefined
+  const hasOffline = useSavedIds(user).size > 0
   const { data: shelves = [] } = useQuery({ ...shelvesQuery, enabled: isSignedIn })
   const { pathname } = useLocation()
   const active = useRef<HTMLAnchorElement>(null)
@@ -25,8 +31,9 @@ export function SidebarShelves() {
     void active.current?.scrollIntoView({ block: 'nearest' })
   }, [pathname, isLoaded])
   const groups = [
-    { label: 'Rak saya', items: shelves.filter((shelf) => shelf.is_owner) },
-    { label: 'Dari pembaca lain', items: shelves.filter((shelf) => !shelf.is_owner) },
+    { label: 'Di perangkat ini', items: hasOffline ? [{ to: OFFLINE_SHELF, name: 'Offline' }] : [] },
+    { label: 'Rak saya', items: shelves.filter((shelf) => shelf.is_owner).map(toItem) },
+    { label: 'Dari pembaca lain', items: shelves.filter((shelf) => !shelf.is_owner).map(toItem) },
   ]
   return groups.map(
     ({ label, items }) =>
@@ -35,12 +42,12 @@ export function SidebarShelves() {
           <SidebarGroupLabel>{label}</SidebarGroupLabel>
           <SidebarGroupContent>
             <SidebarMenu aria-label={label}>
-              {items.map(({ id, name }) => (
-                <SidebarMenuItem key={id}>
-                  <SidebarMenuButton asChild isActive={pathname === shelfPath(id)}>
+              {items.map(({ to, name }) => (
+                <SidebarMenuItem key={to}>
+                  <SidebarMenuButton asChild isActive={pathname === to}>
                     <NavLink
-                      ref={pathname === shelfPath(id) ? active : undefined}
-                      to={shelfPath(id)}
+                      ref={pathname === to ? active : undefined}
+                      to={to}
                       title={name}
                     >
                       <span>{name}</span>
