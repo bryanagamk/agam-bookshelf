@@ -115,7 +115,7 @@
 
 ### E. Katalog, Pencarian & Organisasi
 * **Tampilan Katalog:** Grid *cover* (tampilan awal) dan *list view*, *sorting* (terbaru, judul A–Z, terakhir dibaca, nomor seri; saat satu seri dibuka, nomor seri menjadi urutan bawaan, D46), filter rating/bahasa/tag/penulis/penerbit/seri (D42), badge progres di cover, serta bagian "Lanjutkan membaca".
-* **Pencarian Cepat:** Query FTS5 (*prefix match*, ranking `bm25`) berdasarkan judul, deskripsi, penulis, seri, dan tag.
+* **Pencarian Cepat:** Query FTS5 (*prefix match*, diurutkan menurut kolom yang cocok: judul, lalu penulis/seri/tag, lalu deskripsi; tanpa statistik buku lain (D48)) berdasarkan judul, deskripsi, penulis, seri, dan tag.
 * **Rak Buku Virtual (Shelves):** User membuat *custom shelves*; shelf dapat dijadikan publik (*read-only* bagi user lain).
 * **Ulasan:** Rating 1–5 dan komentar di halaman detail buku, ditulis user selain admin dan terbaca semua user yang login (D41).
 

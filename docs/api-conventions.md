@@ -208,6 +208,8 @@ network: one client usually has a whole /64 and could otherwise use a new addres
   one rule for this is in `internal/access`; `TestPrivateBooksPerOperation` in `internal/server` fails for an
   operation that has no check. Making a book private works at once, except that a presigned URL already handed out
   works until it expires (15 min) and a cover already in a browser cache can be shown for up to 10 min.
+  Accepted risk: a search for a word that only occurs in a hidden book takes about 60 µs longer than one for a word
+  that occurs nowhere.
 * Upload: `createUpload` returns presigned PUT URLs; the client must send exactly the returned
   `headers` (e.g. `Content-Type: application/pdf`).
 
