@@ -11,7 +11,7 @@ const VERSION = 1
 export type StoreName = 'books' | 'covers' | 'annotations' | 'chunks'
 
 /** Safari kadang tidak pernah menjawab `open`; tab versi lain bisa menahannya. */
-const OPEN_TIMEOUT_MS = 5000
+export const OPEN_TIMEOUT_MS = 5000
 
 let opening: Promise<IDBDatabase> | null = null
 
@@ -56,11 +56,15 @@ const asError = (error: DOMException | null) => error ?? new Error('IndexedDB ga
 
 export type Stores = Record<StoreName, IDBObjectStore>
 
-/** Selesai setelah semuanya benar-benar tertulis. `use` memberi nilai lewat request terakhirnya. */
+/**
+ * Selesai setelah semuanya benar-benar tertulis. `use` memberi nilai lewat request terakhirnya.
+ * `limit`: gagal bila belum selesai dalam waktu ini; berikutnya memakai koneksi baru.
+ */
 export async function transact<T>(
   names: StoreName[],
   mode: IDBTransactionMode,
   use: (stores: Stores, done: (value: T) => void, fail: (error: Error) => void) => void,
+  limit?: number,
 ): Promise<T> {
   let db = await open()
   let transaction: IDBTransaction
@@ -75,8 +79,21 @@ export async function transact<T>(
   return new Promise<T>((resolve, reject) => {
     let value: T
     let failure: Error | null = null
-    transaction.oncomplete = () => resolve(value)
-    transaction.onabort = () => reject(failure ?? asError(transaction.error))
+    const timer =
+      limit &&
+      setTimeout(() => {
+        opening = null
+        reject(new Error('IndexedDB tidak menjawab'))
+        db.close()
+      }, limit)
+    transaction.oncomplete = () => {
+      clearTimeout(timer)
+      resolve(value)
+    }
+    transaction.onabort = () => {
+      clearTimeout(timer)
+      reject(failure ?? asError(transaction.error))
+    }
     const stores = Object.fromEntries(names.map((name) => [name, transaction.objectStore(name)]))
     use(
       stores as Stores,

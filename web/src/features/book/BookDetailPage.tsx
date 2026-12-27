@@ -22,6 +22,7 @@ import type { FilterName } from '@/features/catalog/catalog-params'
 import { asBook, isComplete, useOfflineBooks } from '@/features/offline/library'
 import { savedIds } from '@/features/offline/saved'
 import { OFFLINE_SHELF } from '@/features/offline/shelf'
+import { Unreadable } from '@/features/offline/Unreadable'
 import { BookReviews } from '@/features/reviews/BookReviews'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
@@ -93,6 +94,12 @@ function OfflineDetail({
   missing: ReactNode
 }) {
   const books = useOfflineBooks(user)
+  if (books === 'unreadable')
+    return (
+      <Unreadable page user={user!}>
+        <ToCatalog variant="secondary" />
+      </Unreadable>
+    )
   const book = books?.find((other) => other.id === id && isComplete(other))
   if (book) return <Detail book={asBook(book)} offline />
   return books ? missing : <Loading id={id} />

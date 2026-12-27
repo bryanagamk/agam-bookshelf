@@ -438,6 +438,46 @@ test('the service worker can be switched off from the server', async ({ deployme
   await stored(page)
 })
 
+test('also takes over a page that was still loading when the app was stored', async ({ openAs, newUser }) => {
+  const page = await openAs(await newUser())
+  let answer!: () => void
+  const mayAnswer = new Promise<void>((resolve) => (answer = resolve))
+  await page.route('**/profile', async (route) => {
+    await mayAnswer
+    await route.continue()
+  })
+  const asked = page.waitForRequest('**/profile')
+  const opening = page.goto('/profile')
+  await asked
+  const other = await page.context().newPage()
+  await other.goto('/')
+  await stored(other)
+  answer()
+  await opening
+  await stored(page)
+})
+
+test('stores the app after all when a file of it could not be loaded, without opening it anew', async ({
+  openAs,
+  newUser,
+}) => {
+  const page = await openAs(await newUser())
+  const context = page.context()
+  let failures = 0
+  await context.route('**/assets/*.bcmap', (route) => {
+    failures++
+    return route.fulfill({ status: 404 })
+  })
+  await page.goto('/')
+  await expect.poll(() => failures).toBeGreaterThan(0)
+  const isRegistered = () =>
+    page.evaluate(async () => Boolean(await navigator.serviceWorker.getRegistration()))
+  await expect.poll(isRegistered).toBe(false)
+  await context.unroute('**/assets/*.bcmap')
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  await stored(page)
+})
+
 test('repairs what the browser threw away', async ({ openAs, newUser }) => {
   const page = await openAs(await newUser())
   await page.goto('/')

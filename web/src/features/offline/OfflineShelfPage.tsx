@@ -13,6 +13,7 @@ import { isComplete, useOfflineBooks } from './library'
 import { OfflineBooks } from './OfflineBooks'
 import { useSavedIds } from './saved'
 import { OFFLINE_SHELF } from './shelf'
+import { Unreadable } from './Unreadable'
 
 const linkState = openedFrom(OFFLINE_SHELF)
 
@@ -22,7 +23,9 @@ export function Component() {
   const isOffline = useOffline()
   const [view] = useCatalogView()
   const count = useSavedIds(user).size
-  const all = useOfflineBooks(user)
+  const listed = useOfflineBooks(user)
+  const isUnreadable = listed === 'unreadable'
+  const all = isUnreadable ? null : listed
   // Yang belum lengkap hanya bisa dibuka dengan internet.
   const books = isOffline ? all?.filter(isComplete) : all
   const isEmpty = books?.length === 0
@@ -39,7 +42,8 @@ export function Component() {
             : 'Buku yang tersimpan di perangkat ini'
         }
         actions={
-          !isEmpty && (
+          !isEmpty &&
+          !isUnreadable && (
             <Button asChild variant="secondary" className="rounded-full">
               <Link to="/profile#buku-offline">
                 Kelola <span className="sr-only">buku offline</span>
@@ -48,7 +52,9 @@ export function Component() {
           )
         }
       />
-      {!books ? (
+      {isUnreadable ? (
+        <Unreadable user={user!} />
+      ) : !books ? (
         <BookItemsSkeleton view={view} count={Math.min(count, 10) || 3} />
       ) : isEmpty ? (
         <Notice

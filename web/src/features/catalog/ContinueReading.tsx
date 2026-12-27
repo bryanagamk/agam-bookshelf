@@ -19,7 +19,7 @@ export function ContinueReading({ books }: { books: Book[] }) {
       <h2 id="lanjutkan" className="mb-4 text-xl font-bold tracking-tight">
         Lanjutkan membaca
       </h2>
-      <div className="grid gap-x-10 gap-y-5 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <div className="grid grid-cols-1 gap-x-10 gap-y-5 md:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Link
           to={readerPath(current.id)}
           className="group flex items-center gap-5 rounded-lg outline-offset-8"
@@ -49,7 +49,7 @@ export function ContinueReading({ books }: { books: Book[] }) {
           </span>
         </Link>
         {others.length > 0 && (
-          <ul className="grid content-center gap-4 sm:grid-cols-2 md:grid-cols-1">
+          <ul className="grid grid-cols-1 content-center gap-4 sm:grid-cols-2 md:grid-cols-1">
             {others.map((book) => (
               <li key={book.id} className="min-w-0">
                 <Link

@@ -4,7 +4,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } 
 import { createQueryClient } from '@/app/query-client'
 import { toast } from '@/components/toast'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
-import type { BookDetail } from '@/features/book/queries'
+import { bookQuery, type BookDetail } from '@/features/book/queries'
 import { progressQueue } from '@/features/reader/progress/queue'
 import { goneBooks, pendingTotal } from '@/lib/pending'
 import { server } from '@/mocks/node'
@@ -440,6 +440,39 @@ describe('when the server can be reached', () => {
     window.dispatchEvent(new Event('online'))
     await vi.waitFor(async () => expect(await booksOf(BUDI)).toEqual([]))
     expect(savedIds(BUDI).size).toBe(0)
+  })
+
+  it('lets go of a book as soon as opening it says that it is gone', async () => {
+    await save()
+    const client = signIn()
+    client.setDefaultOptions({ queries: { retry: false } })
+    sync(client)
+    // What the synchronisation does at the start is not what this is about.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    const error = vi.spyOn(toast, 'error')
+    const open = () => client.fetchQuery(bookQuery(BOOK)).catch(() => {})
+    const settled = () => new Promise((resolve) => setTimeout(resolve, 100))
+
+    // None of these says that the book was deleted.
+    for (const answer of [
+      () => HttpResponse.error(),
+      () => HttpResponse.json({ error: { code: 'unauthorized', message: 'x' } }, { status: 401 }),
+      () => new HttpResponse('<html>', { status: 404 }),
+      () => new HttpResponse(null, { status: 502 }),
+    ]) {
+      server.use(http.get(`*/api/books/${BOOK}`, answer, { once: true }))
+      await open()
+      await settled()
+      expect(savedIds(BUDI).has(BOOK)).toBe(true)
+    }
+
+    queueNote(BUDI, BOOK, 'Jangan hilang')
+    books.delete(BOOK)
+    await open()
+    await vi.waitFor(() => expect(savedIds(BUDI).has(BOOK)).toBe(false))
+    expect(await booksOf(BUDI)).toEqual([])
+    expect(error).toHaveBeenCalledOnce()
+    expect(unsentText(BUDI, BOOK)).toBe('Halaman 3\nJangan hilang')
   })
 
   it('gives up a book that was deleted before all of it was here', async () => {

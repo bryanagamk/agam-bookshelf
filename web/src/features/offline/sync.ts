@@ -72,7 +72,19 @@ export async function sendAll(client: QueryClient, user: number): Promise<void> 
 }
 
 /** Dihapus di server, atau dibuat privat. Salinannya ikut dihapus, tetapi tulisan yang belum terkirim tidak. */
-async function bookIsGone(user: number, id: number): Promise<void> {
+function bookIsGone(user: number, id: number): Promise<void> {
+  const name = `${user}/${id}`
+  // Halaman bukunya dan sinkronisasi bisa mengetahuinya bersamaan; cukup diberitahukan sekali.
+  let work = leaving.get(name)
+  if (!work) {
+    work = forgetGone(user, id).finally(() => leaving.delete(name))
+    leaving.set(name, work)
+  }
+  return work
+}
+const leaving = new Map<string, Promise<void>>()
+
+async function forgetGone(user: number, id: number): Promise<void> {
   const book = await findBook(user, id).catch(() => undefined)
   const title = book?.detail.title ?? `Buku ${id}`
   // Di mana pengguna berhenti membaca tidak ada gunanya lagi.
@@ -170,8 +182,19 @@ export function startSync(client: QueryClient): () => void {
 
   let known = signedIn(client)
   const stopCache = client.getQueryCache().subscribe((event) => {
-    if (event.type !== 'updated' || event.action.type !== 'success') return
+    if (event.type !== 'updated') return
     const [scope, first, second] = event.query.queryKey
+    if (event.action.type === 'error') {
+      // Baru dibuka, dan ternyata sudah dihapus atau dibuat privat. 404 dari yang lain, mis. proxy, tidak berkode ini.
+      const { error } = event.action
+      const user = signedIn(client)
+      const isDetail = scope === 'books' && event.query.queryKey.length === 2
+      if (user === undefined || !isDetail || !savedIds(user).has(Number(first))) return
+      if (error instanceof ApiError && error.status === 404 && error.code === 'not_found')
+        void bookIsGone(user, Number(first))
+      return
+    }
+    if (event.action.type !== 'success') return
     if (scope === currentUserQuery.queryKey[0]) {
       const user = signedIn(client)
       if (user !== known && user !== undefined) void run()
