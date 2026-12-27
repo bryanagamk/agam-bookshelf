@@ -3968,10 +3968,120 @@ export const mockOperations: MockOperation[] = [
             "items": [
               {
                 "name": "Tetralogi Buru",
-                "book_count": 2
+                "book_count": 2,
+                "finished_count": 0,
+                "first_books": [
+                  {
+                    "id": 2,
+                    "title": "Bumi Manusia",
+                    "authors": [
+                      "Pramoedya Ananta Toer"
+                    ],
+                    "cover_url": "/api/books/2/cover?v=20261206080000"
+                  },
+                  {
+                    "id": 3,
+                    "title": "Anak Semua Bangsa",
+                    "authors": [
+                      "Pramoedya Ananta Toer"
+                    ],
+                    "cover_url": null
+                  }
+                ]
               }
             ],
             "next_cursor": null
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "listContinueSeries",
+    "method": "get",
+    "path": "/api/series/continue",
+    "mswPath": "*/api/series/continue",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "started": {
+            "items": [
+              {
+                "name": "Tetralogi Buru",
+                "book_count": 2,
+                "finished_count": 1,
+                "next_book": {
+                  "id": 3,
+                  "title": "Anak Semua Bangsa",
+                  "authors": [
+                    "Pramoedya Ananta Toer"
+                  ],
+                  "tags": [
+                    "sastra",
+                    "sejarah"
+                  ],
+                  "series": "Tetralogi Buru",
+                  "series_index": 2,
+                  "language": "id",
+                  "published_year": 1981,
+                  "page_count": 539,
+                  "download_allowed": false,
+                  "is_private": false,
+                  "cover_url": null,
+                  "progress": null,
+                  "created_at": "2026-12-06T08:05:00Z",
+                  "updated_at": "2026-12-06T08:05:00Z"
+                }
+              }
+            ]
           }
         }
       },

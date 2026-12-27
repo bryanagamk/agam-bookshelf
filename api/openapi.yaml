@@ -119,6 +119,8 @@ paths:
     $ref: ./paths/books.yaml#/tags
   /api/series:
     $ref: ./paths/books.yaml#/series
+  /api/series/continue:
+    $ref: ./paths/books.yaml#/series-continue
   /api/publishers:
     $ref: ./paths/books.yaml#/publishers
   /api/languages:

@@ -491,14 +491,73 @@ TagPage:
 
 Series:
   type: object
-  description: Series are free text on `books.series` (no id).
-  required: [name, book_count]
+  description: Series are free text on `books.series` (no id). Only books that the current user sees count.
+  required: [name, book_count, finished_count, first_books]
   properties:
     name:
       type: string
     book_count:
       type: integer
       minimum: 0
+    finished_count:
+      type: integer
+      minimum: 0
+      description: How many of these books the **current user** has finished.
+    first_books:
+      type: array
+      maxItems: 3
+      description: |
+        The first books by number, for a pile of covers; in the order of `sort=series` of `listBooks`
+        (books without a number last).
+      items:
+        $ref: '#/CoverBook'
+
+CoverBook:
+  type: object
+  description: What it takes to draw the cover of a book; without a cover the UI shows title and authors.
+  required: [id, title, authors, cover_url]
+  properties:
+    id:
+      $ref: ./common.yaml#/Id
+    title:
+      type: string
+    authors:
+      type: array
+      items:
+        type: string
+    cover_url:
+      type:
+        - string
+        - "null"
+      description: As in `Book`.
+
+StartedSeries:
+  type: object
+  description: |
+    A series of which the current user has finished some books, but not all. `next_book` is the first
+    one by number that is not finished; books without a number come last.
+  required: [name, book_count, finished_count, next_book]
+  properties:
+    name:
+      type: string
+    book_count:
+      type: integer
+      minimum: 2
+    finished_count:
+      type: integer
+      minimum: 1
+    next_book:
+      $ref: '#/Book'
+
+StartedSeriesList:
+  type: object
+  required: [items]
+  properties:
+    items:
+      type: array
+      maxItems: 24
+      items:
+        $ref: '#/StartedSeries'
 
 SeriesPage:
   type: object

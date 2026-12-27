@@ -33,14 +33,21 @@ type privateProbe struct {
 	// seenBy are the accounts for which book 2 does make a difference; nil means the
 	// uploader and the admin. It proves that the request is about the book at all.
 	seenBy []string
+	setup  string // SQL to run first, in a library of its own
 }
+
+// startedSeries puts all books in one series, the book 2 first. Everybody has finished
+// the book 1 and nobody reads the book 3, which is therefore next without the book 2.
+const startedSeries = `UPDATE books SET series = 'Seri Umum', series_index = CASE id WHEN 2 THEN 0 ELSE id END;
+	INSERT OR REPLACE INTO reading_progress (user_id, book_id, status, client_updated_at) SELECT id, 1, 'finished', '2026-12-10' FROM users;
+	UPDATE reading_progress SET status = 'unread' WHERE book_id = 3`
 
 func probeGet(path string, seenBy ...string) privateProbe {
 	return privateProbe{method: http.MethodGet, path: path, seenBy: seenBy}
 }
 
 func probeSend(method, path, body string, seenBy ...string) privateProbe {
-	return privateProbe{method, path, "application/json", body, seenBy}
+	return privateProbe{method: method, path: path, contentType: "application/json", body: body, seenBy: seenBy}
 }
 
 const (
@@ -61,26 +68,30 @@ var privateProbes = map[string][]privateProbe{
 		probeGet("/books?publisher=Penerbit+Gelap"), probeGet("/books?language=jv"), probeGet("/books?min_rating=5"),
 		probeGet("/books?download_allowed=true"),
 	},
-	"updateBooks":           {probeSend("PATCH", "/books", `{"ids":[2],"download_allowed":false}`, "admin")},
-	"deleteBooks":           {probeSend("POST", "/books/delete", `{"ids":[2]}`, "admin")},
-	"getBooksDeleteImpact":  {probeSend("POST", "/books/delete-impact", `{"ids":[2]}`, "admin")},
-	"listContinueReading":   {probeGet("/books/continue-reading", "uploader"), probeGet("/books/continue-reading?limit=1", "uploader")},
-	"getBook":               {probeGet("/books/2")},
-	"updateBook":            {probeSend("PATCH", "/books/2", `{"title":"Baru"}`), probeSend("PATCH", "/books/2", `{"is_private":false}`)},
-	"deleteBook":            {probeSend("DELETE", "/books/2", "")},
-	"getBookFile":           {probeGet("/books/2/file"), probeGet("/books/2/file?disposition=attachment")},
-	"getBookCover":          {probeGet("/books/2/cover"), probeGet("/books/2/cover?v=0")},
-	"replaceBookCover":      {{"PUT", "/books/2/cover", "text/plain", "x", nil}}, // 415 for whoever may
-	"getBookDeleteImpact":   {probeGet("/books/2/delete-impact")},
-	"enrichBook":            {probeGet("/books/2/enrich?title=&author=&isbn=")}, // 422, asks no provider
-	"listAuthors":           {probeGet("/authors"), probeGet("/authors?q=penulis"), probeGet("/authors?sort=book_count"), probeGet("/authors?limit=1&sort=book_count")},
-	"listTags":              {probeGet("/tags"), probeGet("/tags?q=g"), probeGet("/tags?sort=book_count")},
-	"listSeries":            {probeGet("/series"), probeGet("/series?q=seri"), probeGet("/series?sort=book_count")},
+	"updateBooks":          {probeSend("PATCH", "/books", `{"ids":[2],"download_allowed":false}`, "admin")},
+	"deleteBooks":          {probeSend("POST", "/books/delete", `{"ids":[2]}`, "admin")},
+	"getBooksDeleteImpact": {probeSend("POST", "/books/delete-impact", `{"ids":[2]}`, "admin")},
+	"listContinueReading":  {probeGet("/books/continue-reading", "uploader"), probeGet("/books/continue-reading?limit=1", "uploader")},
+	"getBook":              {probeGet("/books/2")},
+	"updateBook":           {probeSend("PATCH", "/books/2", `{"title":"Baru"}`), probeSend("PATCH", "/books/2", `{"is_private":false}`)},
+	"deleteBook":           {probeSend("DELETE", "/books/2", "")},
+	"getBookFile":          {probeGet("/books/2/file"), probeGet("/books/2/file?disposition=attachment")},
+	"getBookCover":         {probeGet("/books/2/cover"), probeGet("/books/2/cover?v=0")},
+	"replaceBookCover":     {{method: "PUT", path: "/books/2/cover", contentType: "text/plain", body: "x"}}, // 415 for whoever may
+	"getBookDeleteImpact":  {probeGet("/books/2/delete-impact")},
+	"enrichBook":           {probeGet("/books/2/enrich?title=&author=&isbn=")}, // 422, asks no provider
+	"listAuthors":          {probeGet("/authors"), probeGet("/authors?q=penulis"), probeGet("/authors?sort=book_count"), probeGet("/authors?limit=1&sort=book_count")},
+	"listTags":             {probeGet("/tags"), probeGet("/tags?q=g"), probeGet("/tags?sort=book_count")},
+	"listSeries":           {probeGet("/series"), probeGet("/series?q=seri"), probeGet("/series?sort=book_count")},
+	"listContinueSeries": {
+		{method: "GET", path: "/series/continue", setup: startedSeries}, {method: "GET", path: "/series/continue?limit=1", setup: startedSeries + "; UPDATE reading_progress SET status = 'finished' WHERE book_id = 2"},
+		{method: "GET", path: "/series", setup: startedSeries},
+	},
 	"listPublishers":        {probeGet("/publishers"), probeGet("/publishers?q=pen"), probeGet("/publishers?sort=book_count")},
 	"listLanguages":         {probeGet("/languages"), probeGet("/languages?q=j"), probeGet("/languages?sort=book_count")},
 	"getProgress":           {probeGet("/books/2/progress")},
 	"putProgress":           {probeSend("PUT", "/books/2/progress", progress), probeSend("PUT", "/books/2/progress", `{"page":999,"percentage":3,"client_updated_at":"2026-12-24T10:00:00Z"}`)},
-	"postProgressBeacon":    {{"POST", "/books/2/progress", "text/plain", progress, nil}},
+	"postProgressBeacon":    {{method: "POST", path: "/books/2/progress", contentType: "text/plain", body: progress}},
 	"listShelves":           {probeGet("/shelves")}, // the public shelf 1 of the uploader, the shelf 2 of the reader
 	"getShelf":              {probeGet("/shelves/1")},
 	"updateShelf":           {probeSend("PATCH", "/shelves/1", `{"name":"Umum"}`, "uploader"), probeSend("PATCH", "/shelves/2", `{"name":"Rakku"}`, noOne)},
@@ -96,7 +107,7 @@ var privateProbes = map[string][]privateProbe{
 	},
 	"listAnnotatedBooks": {probeGet("/annotations/books", "uploader")},
 	"importAnnotations": {
-		{"POST", "/annotations/import?dry_run=true", "text/markdown", importFile, nil}, {"POST", "/annotations/import", "text/markdown", importFile, nil},
+		{method: "POST", path: "/annotations/import?dry_run=true", contentType: "text/markdown", body: importFile}, {method: "POST", path: "/annotations/import", contentType: "text/markdown", body: importFile},
 	},
 	"createBookmark":  {probeSend("POST", "/bookmarks", `{"book_id":2,"page":4}`), probeSend("POST", "/bookmarks", `{"book_id":2,"page":999}`)},
 	"getBookmark":     {probeGet("/bookmarks/1", noOne)}, // 1 is the reader's
@@ -211,6 +222,21 @@ func newPrivateWorld(t *testing.T, book string) (http.Handler, *db.DB) {
 	}), d
 }
 
+// world is a new library for this request alone.
+func (p privateProbe) world(t *testing.T, book string) http.Handler {
+	t.Helper()
+	h, d := newPrivateWorld(t, book)
+	if p.setup != "" {
+		if err := d.Write(t.Context(), func(tx *sql.Tx) error {
+			_, err := tx.ExecContext(t.Context(), p.setup)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return h
+}
+
 // answer returns everything that the client gets, except what differs between any
 // two requests.
 func (p privateProbe) answer(t *testing.T, h http.Handler, as string) string {
@@ -295,9 +321,8 @@ func TestPrivateBooksPerOperation(t *testing.T) {
 				continue
 			}
 			a, b := private, missing
-			if p.method != http.MethodGet {
-				a, _ = newPrivateWorld(t, "private")
-				b, _ = newPrivateWorld(t, "missing")
+			if p.method != http.MethodGet || p.setup != "" {
+				a, b = p.world(t, "private"), p.world(t, "missing")
 			}
 			if got := p.answer(t, a, as); got == p.answer(t, b, as) {
 				t.Errorf("%s: %s does not see the book:\n%s", name, as, got)
@@ -306,7 +331,11 @@ func TestPrivateBooksPerOperation(t *testing.T) {
 	})
 	each(func(name string, p privateProbe) {
 		for _, as := range []string{"contributor", "reader"} {
-			got, want := p.answer(t, private, as), p.answer(t, missing, as)
+			a, b := private, missing
+			if p.setup != "" {
+				a, b = p.world(t, "private"), p.world(t, "missing")
+			}
+			got, want := p.answer(t, a, as), p.answer(t, b, as)
 			if got != want {
 				t.Errorf("%s: %s gets\n%s\nand without the book\n%s", name, as, got, want)
 			}

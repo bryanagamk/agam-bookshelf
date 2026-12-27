@@ -156,8 +156,9 @@ Every endpoint named in tickets AB-004 and AB-013…AB-023. `A` = `x-required-ro
 | AB-046 | `GET /api/books/{bookId}/reviews` | `listBookReviews` | + summary and own review |
 | AB-046 | `PUT /api/books/{bookId}/reviews/mine` | `saveMyReview` | upsert, 403 for admins |
 | AB-046 | `DELETE /api/reviews/{reviewId}` | `deleteReview` | `x-moderation`, audit log |
+| AB-059 | `GET /api/series/continue` | `listContinueSeries` | "Lanjutkan seri", with the next book |
 
-Total: **74 operations**. Ticket paths use `{id}`; the spec uses descriptive names (`{bookId}`,
+Total: **75 operations**. Ticket paths use `{id}`; the spec uses descriptive names (`{bookId}`,
 `{shelfId}`, …) — the URLs are identical.
 
 ## Sample dataset (shared by all examples / MSW seed)
