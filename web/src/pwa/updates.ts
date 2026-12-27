@@ -1,26 +1,17 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { createBrowserRouter } from 'react-router'
 import { CHUNK_FAILED } from '@/app/chunk-failed'
-import { mayReload } from '@/lib/unsaved-work'
+import { mayReload, mayReloadOnce } from '@/lib/unsaved-work'
 
 type AppRouter = ReturnType<typeof createBrowserRouter>
 
 const CHECK_EVERY_MS = 5 * 60_000
-const RELOADED_KEY = 'agam.reloaded'
 const READER = /^\/read\//
 
 const buildIn = (html: string) => /<meta name="agam-build" content="(\w+)"/.exec(html)?.[1]
 
 /** Cukup sekali per versi: server yang bergantian menjawab dengan dua versi tidak boleh memutar. */
-function mayReloadFor(build: string): boolean {
-  try {
-    if (sessionStorage.getItem(RELOADED_KEY) === build) return false
-    sessionStorage.setItem(RELOADED_KEY, build)
-    return true
-  } catch {
-    return false
-  }
-}
+const mayReloadFor = (build: string) => mayReloadOnce(`versi ${build}`)
 
 /**
  * Aplikasi yang dibiarkan terbuka (di iPhone bisa berhari-hari) pindah ke versi baru saat pengguna

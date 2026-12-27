@@ -301,7 +301,103 @@ test('a page that is gone after a deploy does not stop an upload', async ({ brow
   await page.goBack()
   await expect(uploads(page)).toContainText(title)
   expect(loads).toEqual([])
+
+  // Who wants it anyway is asked once, not again by the browser.
+  const questions: string[] = []
+  let answer = false
+  page.on('dialog', (dialog) => {
+    questions.push(dialog.type())
+    void (answer ? dialog.accept() : dialog.dismiss())
+  })
+  await page.goForward()
+  const reload = page.getByRole('button', { name: 'Muat ulang' })
+  await reload.click()
+  await page.getByRole('link', { name: 'Ke katalog' }).click()
+  await expect.poll(() => questions).toEqual(['confirm', 'confirm'])
+  expect(loads).toEqual([])
+  answer = true
+  await reload.click()
+  await expect(heading(page, 'Rak')).toBeVisible()
+  expect(questions).toEqual(['confirm', 'confirm', 'confirm'])
+  expect(loads).toHaveLength(1)
   await context.close()
+})
+
+for (const storage of ['works', 'is blocked'])
+  test(`a page that keeps failing is not loaded forever: browser says offline, storage ${storage}`, async ({
+    browser,
+    newUser,
+    problems,
+  }) => {
+    const context = await browser.newContext({
+      storageState: await (await newUser()).api.storageState(),
+      serviceWorkers: 'block',
+    })
+    await context.addInitScript((blocked) => {
+      Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false })
+      if (blocked)
+        Object.defineProperty(window, 'sessionStorage', {
+          get: () => {
+            throw new DOMException('blocked', 'SecurityError')
+          },
+        })
+    }, storage !== 'works')
+    await context.route(/\/assets\/ShelvesPage.*\.js$/, (route) => route.abort())
+    const page = await context.newPage()
+    const loads: string[] = []
+    page.on('load', () => loads.push(page.url()))
+    // Once by the test, and once more by the app where it can remember that.
+    const expected = storage === 'works' ? 2 : 1
+    await page.goto('/shelves')
+    await expect(async () => {
+      await expect(heading(page, 'Halaman gagal dimuat')).toBeVisible()
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+      expect(loads.length).toBeGreaterThanOrEqual(expected)
+    }).toPass()
+    for (let i = 0; i < 3; i++) {
+      await expect(heading(page, 'Halaman gagal dimuat')).toBeVisible()
+      // The server has answered, so the app knows better than the browser.
+      await expect(badge(page)).toHaveCount(0)
+      await page.evaluate(() => window.dispatchEvent(new Event('online')))
+    }
+    await expect(heading(page, 'Halaman gagal dimuat')).toBeVisible()
+    expect(loads).toHaveLength(expected)
+    // The button still does it.
+    await page.getByRole('button', { name: 'Muat ulang' }).click()
+    await expect.poll(() => loads.length).toBe(expected + 1)
+    await context.close()
+    problems.splice(0)
+  })
+
+test('a wrong word of the browser does not make the app blink when it is shown again', async ({
+  openAs,
+  newUser,
+}) => {
+  const page = await openAs(await newUser())
+  await page.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false }),
+  )
+  await page.goto('/')
+  await expect(heading(page, 'Katalog')).toBeVisible()
+  await expect(badge(page)).toHaveCount(0)
+  const requests: string[] = []
+  page.on('request', (request) => requests.push(new URL(request.url()).pathname))
+  await page.evaluate(() => {
+    const seen: string[] = []
+    Object.assign(window, { seen })
+    new MutationObserver(() => {
+      if (document.body.innerText.includes('Offline')) seen.push('Offline')
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+    window.addEventListener('online', () => seen.push('online'))
+  })
+  const answered = page.waitForResponse((response) => response.url().endsWith('/healthz'))
+  await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
+  await (await answered).finished()
+  await page.evaluate(() => new Promise(requestAnimationFrame))
+  expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([])
+  // Not the data once more.
+  const asked = requests.filter((path) => ['/healthz', '/api/auth/me'].includes(path))
+  expect(asked).toEqual(['/healthz'])
 })
 
 test('notices that the internet is back when the browser does not say so', async ({

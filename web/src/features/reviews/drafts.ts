@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { setUnsavedWork } from '@/lib/unsaved-work'
+import { onAccountLeft, setUnsavedWork } from '@/lib/unsaved-work'
 
 export interface Draft {
   /** 0 = belum dipilih. */
@@ -12,14 +12,29 @@ export interface Draft {
  * tab ini, dan kuncinya memuat id user.
  */
 const drafts = new Map<string, Draft>()
+const workName = (key: string) => `review:${key}`
 
-export function useDraft(userId: number, bookId: number) {
+onAccountLeft((keep) => {
+  for (const key of drafts.keys()) {
+    if (keep !== null && key.startsWith(`${keep}:`)) continue
+    drafts.delete(key)
+    setUnsavedWork(workName(key), false)
+  }
+})
+
+const NOTHING: Draft = { rating: 0, comment: '' }
+
+/** `saved`: ulasannya di server. Formulir yang isinya sama belum berisi pekerjaan. */
+export function useDraft(userId: number, bookId: number, saved: Draft | null) {
   const key = `${userId}:${bookId}`
   const [draft, setDraft] = useState(() => drafts.get(key) ?? null)
   function change(next: Draft | null) {
     if (next) drafts.set(key, next)
     else drafts.delete(key)
-    setUnsavedWork(`review:${key}`, next !== null && (next.rating > 0 || next.comment.trim() !== ''))
+    const { rating, comment } = saved ?? NOTHING
+    const isChanged =
+      next !== null && (next.rating !== rating || next.comment.trim() !== comment.trim())
+    setUnsavedWork(workName(key), isChanged)
     setDraft(next)
   }
   return [draft, change] as const

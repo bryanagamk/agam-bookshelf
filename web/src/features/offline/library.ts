@@ -179,7 +179,16 @@ export async function removeBook(user: number, id: number): Promise<void> {
     stores.annotations.delete([user, id])
     stores.chunks.delete(under(user, id))
   })
+  dropCovers(`${user}/${id}/`)
   await refresh(user)
+}
+
+function dropCovers(prefix: string): void {
+  for (const [name, url] of covers) {
+    if (!name.startsWith(prefix)) continue
+    URL.revokeObjectURL(url)
+    covers.delete(name)
+  }
 }
 
 /** Buku semua akun kecuali `keep`. Antrean yang belum terkirim tidak ada di sini. */
@@ -195,11 +204,7 @@ export async function removeUser(user: number): Promise<void> {
   await transact<void>(['books', 'covers', 'annotations', 'chunks'], 'readwrite', (stores) => {
     for (const store of Object.values(stores)) store.delete(under(user))
   })
-  for (const [name, url] of covers) {
-    if (!name.startsWith(`${user}/`)) continue
-    URL.revokeObjectURL(url)
-    covers.delete(name)
-  }
+  dropCovers(`${user}/`)
   show(user, [])
   shown = null
   channel?.postMessage(null)
@@ -283,7 +288,11 @@ export async function openFile(user: number, id: number): Promise<LocalFile | nu
   if (!book || !isComplete(book)) return null
   let last: { index: number; data: Promise<ArrayBuffer> } | null = null
   const chunk = (index: number) => {
-    if (last?.index !== index) last = { index, data: readChunk(book, index) }
+    if (last?.index !== index) {
+      const data = readChunk(book, index)
+      last = { index, data }
+      data.catch(() => (last = null))
+    }
     return last.data
   }
   return {

@@ -1,14 +1,14 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Compass, TriangleAlert } from 'lucide-react'
 import { useEffect } from 'react'
-import { Link, useRouteError } from 'react-router'
+import { Link, useLocation, useRouteError } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { focusMain } from '@/lib/focus-main'
-import { confirmReload, mayReload } from '@/lib/unsaved-work'
+import { confirmReload, mayReload, mayReloadOnce } from '@/lib/unsaved-work'
 import { CHUNK_FAILED } from './chunk-failed'
 
 export function NotFoundPage() {
@@ -38,6 +38,7 @@ function describe(error: unknown): string {
 export function PageError() {
   const error = useRouteError()
   const client = useQueryClient()
+  const { pathname } = useLocation()
   useEffect(() => console.error(error), [error])
   useEffect(() => {
     // Yang tadi mendapat fokus sudah hilang bersama halamannya.
@@ -45,12 +46,14 @@ export function PageError() {
   }, [])
   useEffect(() => {
     if (!isChunkFailure(error)) return
+    // Sekali per halaman dan versi. Bila tetap gagal, tersisa tombolnya.
+    const build = document.querySelector<HTMLMetaElement>('meta[name="agam-build"]')?.content
     const reload = () => {
-      if (mayReload(client)) window.location.reload()
+      if (mayReload(client) && mayReloadOnce(`${build} ${pathname}`)) window.location.reload()
     }
     window.addEventListener('online', reload)
     return () => window.removeEventListener('online', reload)
-  }, [error, client])
+  }, [error, client, pathname])
   return (
     <StatusMessage
       icon={TriangleAlert}

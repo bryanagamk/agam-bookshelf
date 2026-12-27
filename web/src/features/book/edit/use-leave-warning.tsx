@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useBeforeUnload, useBlocker } from 'react-router'
 import { LOGIN_PATH } from '@/app/session'
 import { guardLogout } from '@/lib/logout-guard'
+import { warnBeforeUnload } from '@/lib/unsaved-work'
 
 const loadDialog = () => import('@/components/ConfirmDialog')
 type Dialog = Awaited<ReturnType<typeof loadDialog>>['ConfirmDialog']
@@ -23,7 +24,7 @@ export function useLeaveWarning(isDirty: boolean): { allow: () => void; dialog: 
   const isAsking = blocker.state === 'blocked' || logout !== null
 
   useBeforeUnload((event) => {
-    if (isDirty) event.preventDefault()
+    if (isDirty) warnBeforeUnload(event)
   })
   useEffect(() => {
     if (!isDirty) return

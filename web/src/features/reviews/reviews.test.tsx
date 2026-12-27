@@ -5,7 +5,8 @@ import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { toast } from '@/components/toast'
-import { currentUserQuery, type User } from '@/features/auth/current-user'
+import { currentUserQuery, endSession, startSession, type User } from '@/features/auth/current-user'
+import { forgetWork, mayReload } from '@/lib/unsaved-work'
 import { server } from '@/mocks/node'
 import { BookReviews } from './BookReviews'
 import { reviewsQuery, type Review } from './queries'
@@ -73,6 +74,7 @@ beforeEach(() => {
   )
 })
 afterEach(() => {
+  forgetWork(null)
   toast.dismiss()
   vi.restoreAllMocks()
   server.resetHandlers()
@@ -181,6 +183,41 @@ it('changes and deletes the own review', async () => {
   await screen.findByRole('button', { name: 'Kirim ulasan' })
   expect(requests).toEqual(['DELETE 50'])
   expect(screen.getByText('Komentar 1')).toBeTruthy()
+})
+
+it('is unsaved work only while it differs from the saved review', async () => {
+  reviews = [mine({ rating: 3, comment: 'Lama' })]
+  const { client } = open()
+  await userEvent.click(await screen.findByRole('button', { name: 'Ubah ulasan' }))
+  expect(mayReload(client)).toBe(true)
+  await userEvent.type(comment(), '!')
+  expect(mayReload(client)).toBe(false)
+  await userEvent.type(comment(), '{Backspace}')
+  expect(mayReload(client)).toBe(true)
+  await userEvent.click(await star(4))
+  expect(mayReload(client)).toBe(false)
+  await press('Batal')
+  expect(mayReload(client)).toBe(true)
+})
+
+it.each([
+  ['logging out', () => endSession(), ''],
+  ['somebody else signs in', () => startSession(createQueryClient(), { id: 9 } as User), ''],
+  ['the same user signs in again', () => startSession(createQueryClient(), { id: ME } as User), 'Rahasia'],
+])('what was typed after %s', async (_, happen, left) => {
+  const { client, unmount } = open()
+  await star(1)
+  await userEvent.type(comment(), 'Rahasia')
+  expect(mayReload(client)).toBe(false)
+  // The session has ended: the login page.
+  unmount()
+  expect(mayReload(client)).toBe(false)
+  happen()
+  expect(mayReload(client)).toBe(left === '')
+  open()
+  await star(1)
+  expect(comment().value).toBe(left)
+  await userEvent.clear(comment())
 })
 
 it('lets an admin delete any review, but write none', async () => {

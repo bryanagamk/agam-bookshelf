@@ -13,24 +13,35 @@ export function markOnline(): void {
 }
 
 /**
- * Mencocokkan status offline saat aplikasi terlihat lagi, dan berkala selama offline. `askServer`
- * dipanggil bila browser masih bilang offline; jawaban apa pun memanggil `markOnline` (api/client.ts).
+ * Mencocokkan status offline saat aplikasi terlihat lagi, dan berkala selama offline. Browser yang
+ * bilang offline belum tentu benar, jadi statusnya baru berubah setelah `askServer`: isinya status
+ * HTTP, atau gagal bila server tidak terjangkau.
  */
-export function watchConnection(askServer: () => void): () => void {
-  function check() {
+export function watchConnection(askServer: () => Promise<number>): () => void {
+  let isAsking = false
+  async function check() {
     if (document.visibilityState !== 'visible') return
     if (navigator.onLine) return markOnline()
-    onlineManager.setOnline(false)
-    askServer()
+    if (isAsking) return
+    isAsking = true
+    try {
+      // 5xx: ada yang menjawab, tetapi aplikasinya belum bisa dipakai. Statusnya dibiarkan.
+      if ((await askServer()) < 500) markOnline()
+    } catch {
+      if (!navigator.onLine) onlineManager.setOnline(false)
+    } finally {
+      isAsking = false
+    }
   }
+  const onShown = () => void check()
   const timer = setInterval(() => {
-    if (!onlineManager.isOnline()) check()
+    if (!onlineManager.isOnline()) void check()
   }, CHECK_EVERY_MS)
-  document.addEventListener('visibilitychange', check)
-  window.addEventListener('pageshow', check)
+  document.addEventListener('visibilitychange', onShown)
+  window.addEventListener('pageshow', onShown)
   return () => {
     clearInterval(timer)
-    document.removeEventListener('visibilitychange', check)
-    window.removeEventListener('pageshow', check)
+    document.removeEventListener('visibilitychange', onShown)
+    window.removeEventListener('pageshow', onShown)
   }
 }
