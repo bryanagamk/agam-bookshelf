@@ -21,6 +21,8 @@ import {
   keptAnnotations,
   latestProgress,
   openFile,
+  putCover,
+  removeBook,
   removeUser,
   writeChunk,
 } from './library'
@@ -100,7 +102,12 @@ const queueNote = (user: number, book: number, body: string) =>
     }),
   )
 
-beforeAll(() => server.listen({ onUnhandledRequest: 'error' }))
+/** Only since Safari 17.4, while the app runs on older ones. */
+const { any } = AbortSignal
+beforeAll(() => {
+  Reflect.deleteProperty(AbortSignal, 'any')
+  server.listen({ onUnhandledRequest: 'error' })
+})
 beforeEach(() => {
   books = new Map([BOOK, 8].map((id) => [id, detail(id)]))
   asked = []
@@ -152,7 +159,10 @@ afterEach(async () => {
   localStorage.clear()
   server.resetHandlers()
 })
-afterAll(() => server.close())
+afterAll(() => {
+  AbortSignal.any = any
+  server.close()
+})
 
 describe('saving a book', () => {
   it('keeps every byte, and reads any part of it', async () => {
@@ -205,6 +215,9 @@ describe('saving a book', () => {
     await vi.waitFor(async () =>
       expect((await findBook(BUDI, BOOK))?.received).toBe(CHUNK_SIZE),
     )
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    // Looked at again, but still offline.
+    document.dispatchEvent(new Event('visibilitychange'))
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(asked).toHaveLength(1)
     onlineManager.setOnline(true)
@@ -273,6 +286,52 @@ describe('saving a book', () => {
     expect(await booksOf(BUDI)).toEqual([])
   })
 
+  it('is not started again by another tab that was waiting for its turn', async () => {
+    let release = () => {}
+    const held = new Promise<void>((resolve) => (release = resolve))
+    Object.defineProperty(navigator, 'locks', {
+      configurable: true,
+      value: { request: (_: string, __: object, run: () => Promise<void>) => held.then(run) },
+    })
+    await beginBook(BUDI, detail())
+    sync()
+    await vi.waitFor(() => expect(saveStateOf(BUDI, BOOK)).toEqual({ phase: 'saving' }))
+    // "Batal" where it was being saved.
+    await removeBook(BUDI, BOOK)
+    release()
+    await vi.waitFor(() => expect(saveStateOf(BUDI, BOOK)).toBeUndefined())
+    Reflect.deleteProperty(navigator, 'locks')
+    expect(asked).toEqual([])
+    expect(await booksOf(BUDI)).toEqual([])
+  })
+
+  it('is not started again when it was cancelled in another tab during a pause', async () => {
+    trouble = [cutAfter(2 * CHUNK_SIZE)]
+    saveBook(signIn(), BUDI, BOOK)
+    await vi.waitFor(async () =>
+      expect((await findBook(BUDI, BOOK))?.received).toBe(2 * CHUNK_SIZE),
+    )
+    await removeBook(BUDI, BOOK)
+    await vi.waitFor(() => expect(saveStateOf(BUDI, BOOK)).toBeUndefined(), { timeout: 5000 })
+    expect(asked).toEqual([0])
+    expect(await booksOf(BUDI)).toEqual([])
+  })
+
+  it('leaves no cover behind when it was cancelled meanwhile', async () => {
+    const cover = { type: 'image/png', data: new ArrayBuffer(4) }
+    const covers = () =>
+      transact<number>(['covers'], 'readonly', (stores, done) => {
+        const request = stores.covers.count()
+        request.onsuccess = () => done(request.result)
+      })
+    await beginBook(BUDI, detail())
+    await putCover(BUDI, BOOK, cover)
+    expect(await covers()).toBe(1)
+    await removeBook(BUDI, BOOK)
+    await putCover(BUDI, BOOK, cover)
+    expect(await covers()).toBe(0)
+  })
+
   it('is no longer complete when a part is lost, and gets only the rest again', async () => {
     await save()
     await transact<void>(['chunks'], 'readwrite', ({ chunks }) => void chunks.delete([BUDI, BOOK, 5]))
@@ -338,6 +397,31 @@ describe('when the server can be reached', () => {
     expect(pendingTotal(BUDI).changes).toBe(1)
     dropPending(BUDI, BOOK)
     expect(goneBooks(BUDI).size + pendingTotal(BUDI).changes).toBe(0)
+  })
+
+  it('gives up a book that was deleted before all of it was here', async () => {
+    const info = vi.spyOn(toast, 'info')
+    await beginBook(BUDI, detail())
+    books.delete(BOOK)
+    sync()
+    await vi.waitFor(() => expect(info).toHaveBeenCalledWith(expect.stringContaining('“Buku 7”')))
+    expect(await booksOf(BUDI)).toEqual([])
+    expect(saveStateOf(BUDI, BOOK)).toBeUndefined()
+  })
+
+  it('sends what is waiting, although the storage for books is blocked', async () => {
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    const error = vi.spyOn(toast, 'error')
+    const position = { percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' }
+    queueNote(BUDI, BOOK, 'Buku ini dihapus')
+    books.delete(BOOK)
+    progressQueue(BUDI).put(8, { ...position, page: 6 })
+    sync()
+    await vi.waitFor(() => expect(positions).toEqual([{ book: 8, page: 6 }]))
+    expect(error).toHaveBeenCalledWith(expect.stringContaining('“Buku 7”'))
+    expect(pendingTotal(BUDI).changes).toBe(1)
   })
 
   it('removes the books of another account, but not what it has not sent', async () => {

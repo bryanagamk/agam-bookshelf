@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -88,6 +88,20 @@ async function choose(status: string) {
   await userEvent.click(await screen.findByRole('button', { name: /^Status baca/ }))
   await userEvent.click(await screen.findByRole('menuitemradio', { name: status }))
 }
+
+it('asks for the internet, and does not call a book deleted that is not on this device after all', async () => {
+  onlineManager.setOnline(false)
+  onTestFinished(() => {
+    onlineManager.setOnline(true)
+    localStorage.removeItem('agam.offline.2')
+  })
+  localStorage.setItem('agam.offline.2', '[1]')
+  server.use(http.get('*/api/books/:id', () => HttpResponse.error()))
+  open()
+  await screen.findByRole('heading', { name: 'Butuh internet' })
+  expect(screen.getByRole('link', { name: 'Kembali ke katalog' })).toBeTruthy()
+  expect(screen.queryByText(/dihapus/)).toBeNull()
+})
 
 describe('reading', () => {
   it('starts a new book without writing progress', async () => {

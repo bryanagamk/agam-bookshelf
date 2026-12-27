@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { BookX, Ellipsis, FolderPlus } from 'lucide-react'
 import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
-import { ApiError } from '@/api/errors'
+import { ApiError, networkError } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
 import { BookCover } from '@/components/BookCover'
 import { deferMenu } from '@/components/deferred'
@@ -61,31 +61,39 @@ function Book({ id }: { id: number }) {
   const isSaved = savedIds(user).has(id)
   const { data: book, error, isFetching, refetch } = useQuery(bookQuery(id))
   const isUnreachable = error instanceof ApiError && (error.status === 0 || error.status >= 500)
-  if (isSaved && (isOffline || (!book && isUnreachable))) return <OfflineDetail id={id} user={user} />
+  const failed = (
+    <LoadFailed
+      page
+      title="Buku gagal dimuat"
+      error={error ?? networkError()}
+      isFetching={isFetching}
+      onRetry={() => void refetch()}
+    >
+      <ToCatalog variant="secondary" />
+    </LoadFailed>
+  )
+  if (isSaved && (isOffline || (!book && isUnreachable)))
+    return <OfflineDetail id={id} user={user} missing={failed} />
   // Juga bila bukunya dihapus selagi halaman ini terbuka.
   if (error instanceof ApiError && error.status === 404) return <NotFound />
   if (book) return <Detail book={book} />
-  if (error) {
-    return (
-      <LoadFailed
-        page
-        title="Buku gagal dimuat"
-        error={error}
-        isFetching={isFetching}
-        onRetry={() => void refetch()}
-      >
-        <ToCatalog variant="secondary" />
-      </LoadFailed>
-    )
-  }
-  return <Loading id={id} />
+  return error ? failed : <Loading id={id} />
 }
 
-function OfflineDetail({ id, user }: { id: number; user: number | undefined }) {
+/** `missing`: ternyata tidak ada di perangkat, yang tidak berarti sudah dihapus dari perpustakaan. */
+function OfflineDetail({
+  id,
+  user,
+  missing,
+}: {
+  id: number
+  user: number | undefined
+  missing: ReactNode
+}) {
   const books = useOfflineBooks(user)
   const book = books?.find((other) => other.id === id && isComplete(other))
   if (book) return <Detail book={asBook(book)} offline />
-  return books ? <NotFound /> : <Loading id={id} />
+  return books ? missing : <Loading id={id} />
 }
 
 /** `offline`: dari salinan di perangkat, tanpa semua yang butuh internet. */

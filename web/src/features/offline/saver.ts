@@ -8,6 +8,7 @@ import { isFull } from './db'
 import {
   beginBook,
   CHUNK_SIZE,
+  findBook,
   isComplete,
   keepAnnotations,
   putCover,
@@ -64,8 +65,11 @@ export const useSaveState = (user: number, id: number): SaveState | undefined =>
 /** Pesan untuk pengguna; mencoba lagi sendiri tidak akan menolong. */
 class SaveError extends Error {}
 
-/** Menyimpan buku di perangkat ini, dari tempat terakhir bila pernah terputus. */
-export function saveBook(client: QueryClient, user: number, id: number): void {
+/**
+ * Menyimpan buku di perangkat ini, dari tempat terakhir bila pernah terputus. `resume`: tidak diminta
+ * pengguna sekarang, jadi hanya bila bukunya belum dibatalkan.
+ */
+export function saveBook(client: QueryClient, user: number, id: number, resume = false): void {
   const name = nameOf(user, id)
   const running = jobs.get(name)
   if (running && running.state.phase !== 'failed') return
@@ -74,7 +78,7 @@ export function saveBook(client: QueryClient, user: number, id: number): void {
   listeners.forEach((notify) => notify())
   // Bila tab lain sedang menyimpannya, tab ini menggantikannya hanya bila yang itu ditutup.
   const locks = navigator.locks as LockManager | undefined
-  const run = () => save(client, user, id, controller)
+  const run = () => save(client, user, id, controller, resume)
   const result = locks
     ? locks.request(`agam.offline.save.${name}`, { signal: controller.signal }, run)
     : run()
@@ -110,7 +114,13 @@ function messageOf(error: unknown): string {
   return 'Buku tidak bisa disimpan di perangkat ini.'
 }
 
-async function save(client: QueryClient, user: number, id: number, controller: AbortController) {
+async function save(
+  client: QueryClient,
+  user: number,
+  id: number,
+  controller: AbortController,
+  resume: boolean,
+) {
   const { signal } = controller
   const name = nameOf(user, id)
   const state = (next: SaveState) => setState(name, controller, next)
@@ -118,7 +128,9 @@ async function save(client: QueryClient, user: number, id: number, controller: A
   let received = -1
   for (;;) {
     try {
-      const book = await begin(client, user, id, signal)
+      const book = await begin(client, user, id, signal, resume)
+      // Sejak ini tercatat, jadi bila hilang berarti dibatalkan.
+      resume = true
       const progress = (now: OfflineBook) => {
         if (now.received > received) failures = 0
         received = now.received
@@ -165,7 +177,14 @@ function mayPass(error: unknown): boolean {
 }
 
 /** Mencocokkan versi berkasnya, dan menyimpan semua yang dibutuhkan untuk membacanya offline. */
-async function begin(client: QueryClient, user: number, id: number, signal: AbortSignal) {
+async function begin(
+  client: QueryClient,
+  user: number,
+  id: number,
+  signal: AbortSignal,
+  resume: boolean,
+) {
+  if (resume && !(await findBook(user, id))) throw new RemovedError()
   if (client.getQueryData(currentUserQuery.queryKey)?.id !== user) throw new RemovedError()
   const path = { params: { path: { bookId: id } }, signal }
   const [detail, annotations] = await Promise.all([
@@ -173,7 +192,7 @@ async function begin(client: QueryClient, user: number, id: number, signal: Abor
     unwrap(api.GET('/api/books/{bookId}/annotations', path)),
   ])
   const cover = await loadCover(detail, signal)
-  const book = await beginBook(user, detail)
+  const book = await beginBook(user, detail, resume)
   if (book.received === 0) await checkSpace(book)
   await putCover(user, id, cover)
   await keepAnnotations(user, id, annotations)
@@ -218,16 +237,16 @@ async function saveNext(
 ): Promise<OfflineBook> {
   const begin = book.received
   const end = Math.min(begin + REQUEST_SIZE, book.size)
-  const stalled = new AbortController()
-  let timer = setTimeout(() => stalled.abort(), STALL_MS)
+  const request = follow(signal)
+  let timer = setTimeout(request.abort, STALL_MS)
   const alive = () => {
     clearTimeout(timer)
-    timer = setTimeout(() => stalled.abort(), STALL_MS)
+    timer = setTimeout(request.abort, STALL_MS)
   }
   try {
     const response = await fetch(`/api/books/${book.id}/file`, {
       headers: { Range: `bytes=${begin}-${end - 1}` },
-      signal: AbortSignal.any([signal, stalled.signal]),
+      signal: request.signal,
       credentials: 'same-origin',
       cache: 'no-store',
     })
@@ -249,6 +268,7 @@ async function saveNext(
     return now
   } finally {
     clearTimeout(timer)
+    request.release()
   }
 }
 
@@ -298,8 +318,22 @@ async function* chunksOf(response: Response, skip: number, length: number, alive
   }
 }
 
+/** Batal bersama `outer`, atau sendiri. `AbortSignal.any` baru ada di Safari 17.4. */
+function follow(outer: AbortSignal) {
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  if (outer.aborted) abort()
+  outer.addEventListener('abort', abort)
+  return {
+    signal: controller.signal,
+    abort,
+    release: () => outer.removeEventListener('abort', abort),
+  }
+}
+
 function pause(ms: number, signal: AbortSignal): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (signal.aborted) return reject(signal.reason as Error)
     const timer = setTimeout(resolve, ms)
     signal.addEventListener('abort', () => {
       clearTimeout(timer)
@@ -309,19 +343,16 @@ function pause(ms: number, signal: AbortSignal): Promise<void> {
 }
 
 async function untilOnline(signal: AbortSignal): Promise<void> {
-  const woken = new AbortController()
-  const wake = () => woken.abort()
-  const onVisible = () => document.visibilityState === 'visible' && wake()
-  window.addEventListener('online', wake)
-  document.addEventListener('visibilitychange', onVisible)
-  try {
-    do
-      await pause(CHECK_ONLINE_MS, AbortSignal.any([signal, woken.signal])).catch(() => {
-        signal.throwIfAborted()
-      })
-    while (!onlineManager.isOnline())
-  } finally {
-    window.removeEventListener('online', wake)
+  do {
+    // Baru setiap kali: yang sudah batal tidak bisa menunggu lagi.
+    const waiting = follow(signal)
+    const onVisible = () => document.visibilityState === 'visible' && waiting.abort()
+    window.addEventListener('online', waiting.abort)
+    document.addEventListener('visibilitychange', onVisible)
+    await pause(CHECK_ONLINE_MS, waiting.signal).catch(() => {})
+    waiting.release()
+    window.removeEventListener('online', waiting.abort)
     document.removeEventListener('visibilitychange', onVisible)
-  }
+    signal.throwIfAborted()
+  } while (!onlineManager.isOnline())
 }

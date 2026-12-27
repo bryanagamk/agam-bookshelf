@@ -24,10 +24,10 @@ function write(users: number[]): void {
 }
 
 /** Setelah keluar: menghapus buku, catatan tentangnya, dan antrean akun itu dari perangkat. */
-export async function wipe(user: number): Promise<void> {
+export async function wipe(user: number, keepQueue = false): Promise<void> {
   write([...new Set([...waiting(), user])])
   stopSaving(user)
-  dropAccount(user)
+  if (!keepQueue) dropAccount(user)
   await finishWiping()
 }
 

@@ -3,6 +3,7 @@ import type { createBrowserRouter } from 'react-router'
 import { setSessionCheck, setUnauthorizedHandler } from '@/api/client'
 import { toast } from '@/components/toast'
 import { confirmSession, currentUserQuery, recheckSession } from '@/features/auth/current-user'
+import { settleLeaving } from '@/features/auth/leaving'
 import { storeAccount, watchSessionMarker } from '@/features/auth/session-marker'
 
 type AppRouter = ReturnType<typeof createBrowserRouter>
@@ -49,6 +50,7 @@ export function connectSession(router: AppRouter, queryClient: QueryClient): () 
   const stopHandling = setUnauthorizedHandler(() => {
     // Sesinya habis: aplikasi tidak boleh terbuka lagi dengan akun ini tanpa internet.
     storeAccount(null)
+    settleLeaving(null)
     // Beberapa request bisa gagal bersamaan; cukup satu redirect.
     const current = router.state.navigation.location ?? router.state.location
     if (current.pathname === LOGIN_PATH || current.pathname === INVITE_PATH) return

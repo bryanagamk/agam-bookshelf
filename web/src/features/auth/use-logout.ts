@@ -8,6 +8,7 @@ import { toast } from '@/components/toast'
 import { mayLogOut } from '@/lib/logout-guard'
 import { pendingTotal } from '@/lib/pending'
 import { currentUserQuery, endSession } from './current-user'
+import { writeLeaving } from './leaving'
 
 /** Yang hilang dari perangkat ini bila akunnya keluar. */
 export interface Losses {
@@ -15,6 +16,10 @@ export interface Losses {
   drafts: number
   books: number
 }
+
+/** Server pasti belum mengeluarkannya. 401 `unauthorized`: justru sudah. */
+const isRefusal = ({ status, code }: ApiError) =>
+  code === 'session_changed' || (status >= 400 && status < 500 && status !== 401 && status !== 408)
 
 /** Pemanggilnya menampilkan `losses` sebagai pertanyaan, dan menjawabnya dengan `answer`. */
 export function useLogout() {
@@ -52,8 +57,14 @@ export function useLogout() {
           if (!(await ask(lost))) return null
         }
       }
-      await unwrap(api.POST('/api/auth/logout'))
+      // Bila jawabannya hilang, server mungkin sudah mengakhiri sesinya: itu baru terlihat nanti.
+      if (user !== undefined && offline) writeLeaving({ user, queue: offline.queueState(user) })
+      await unwrap(api.POST('/api/auth/logout')).catch((error: unknown) => {
+        if (error instanceof ApiError && isRefusal(error)) writeLeaving(null)
+        throw error
+      })
       return () => {
+        writeLeaving(null)
         if (user !== undefined) void offline?.wipe(user).catch(() => {})
       }
     },

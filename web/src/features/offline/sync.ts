@@ -20,7 +20,7 @@ import {
   refresh,
   removeOthers,
 } from './library'
-import { forgetBook, loadCover, saveBook } from './saver'
+import { forgetBook, loadCover, saveBook, saveStateOf } from './saver'
 import { savedIds } from './saved'
 import { finishWiping } from './wipe'
 
@@ -29,6 +29,8 @@ const AGAIN_MS = 60_000
 /** Salinan buku yang lebih baru dari ini tidak dimuat lagi. */
 const FRESH_MS = 10 * 60_000
 const SETTLE_MS = 500
+
+const ignore = () => {}
 
 const isUnreachable = (error: unknown) =>
   !(error instanceof ApiError) || error.status === 0 || error.status >= 500 || error.status === 401
@@ -76,7 +78,8 @@ async function bookIsGone(user: number, id: number): Promise<void> {
   if (position) queue.remove(id, position)
   const { changes = 0, drafts = 0 } = pendingBooks(user).get(id) ?? {}
   if (changes + drafts > 0) markGone(user, id, title)
-  await forgetBook(user, id)
+  // Penyimpanan yang diblokir tidak menghalangi buku berikutnya.
+  await forgetBook(user, id).catch(() => {})
   const text = `“${title}” sudah dihapus dari perpustakaan`
   if (changes + drafts > 0) toast.error(`${text}. Yang belum terkirim dari Anda ada di Profil.`)
   else if (book) toast.info(`${text}, jadi salinan offline-nya juga dihapus.`)
@@ -87,17 +90,16 @@ async function refreshBooks(client: QueryClient, user: number): Promise<void> {
   for (const book of await booksOf(user)) {
     const { id } = book
     const name = `${user}/${id}`
-    if (!isComplete(book)) {
-      // Diminta pengguna, tetapi terputus.
-      saveBook(client, user, id)
-      continue
-    }
-    if (Date.now() - (checkedAt.get(name) ?? -Infinity) < FRESH_MS) continue
+    const isWhole = isComplete(book)
+    const state = saveStateOf(user, id)
+    if (!isWhole && state && state.phase !== 'failed') continue
+    if (isWhole && Date.now() - (checkedAt.get(name) ?? -Infinity) < FRESH_MS) continue
     if (signedIn(client) !== user) return
     try {
       const detail = await getDetail(id)
-      if (detail.file_sha256 !== book.sha) {
-        saveBook(client, user, id)
+      // Diminta pengguna, tetapi terputus; atau berkasnya sudah lain.
+      if (!isWhole || detail.file_sha256 !== book.sha) {
+        saveBook(client, user, id, true)
         continue
       }
       if (detail.cover_url !== book.detail.cover_url)
@@ -129,15 +131,15 @@ export function startSync(client: QueryClient): () => void {
     try {
       while (wanted) {
         wanted = false
-        await finishWiping()
+        // Masing-masing sendiri: penyimpanan buku yang diblokir atau rusak tidak boleh menahan yang
+        // lain, terutama antrean, yang ada di localStorage.
+        await finishWiping().catch(ignore)
         // Buku akun lain. Yang belum ia kirim tetap menunggunya di localStorage.
-        await removeOthers(user)
-        await sendAll(client, user)
-        await refreshBooks(client, user)
-        await refresh(user, false)
+        await removeOthers(user).catch(ignore)
+        await sendAll(client, user).catch(ignore)
+        await refreshBooks(client, user).catch(ignore)
+        await refresh(user, false).catch(ignore)
       }
-    } catch {
-      // Penyimpanan diblokir atau rusak: aplikasi tetap berjalan seperti tanpa buku offline.
     } finally {
       running = false
     }

@@ -116,12 +116,16 @@ export const findBook = (user: number, id: number) =>
     request.onsuccess = () => done(request.result as OfflineBook | undefined)
   })
 
-/** Mulai menyimpan, atau melanjutkan yang terputus bila berkasnya masih sama. */
-export const beginBook = (user: number, detail: BookDetail) =>
-  transact<OfflineBook>(['books', 'chunks'], 'readwrite', (stores, done) => {
+/**
+ * Mulai menyimpan, atau melanjutkan yang terputus bila berkasnya masih sama. `resume`: hanya yang
+ * masih tercatat; yang dibatalkan, mungkin di tab lain, tidak dimulai lagi.
+ */
+export const beginBook = (user: number, detail: BookDetail, resume = false) =>
+  transact<OfflineBook>(['books', 'chunks'], 'readwrite', (stores, done, fail) => {
     const request = stores.books.get([user, detail.id])
     request.onsuccess = () => {
       const old = request.result as OfflineBook | undefined
+      if (resume && !old) return fail(new RemovedError())
       const { file_sha256: sha, file_size_bytes: size } = detail
       const isSame = old?.sha === sha && old.size === size
       if (!isSame) stores.chunks.delete(under(user, detail.id))
@@ -234,10 +238,14 @@ interface Cover {
   data: ArrayBuffer
 }
 
+/** Hanya untuk buku yang disimpan. */
 export const putCover = (user: number, id: number, cover: Cover | null) =>
-  transact<void>(['covers'], 'readwrite', (stores) => {
-    if (cover) stores.covers.put(cover, [user, id])
-    else stores.covers.delete([user, id])
+  transact<void>(['books', 'covers'], 'readwrite', (stores) => {
+    const request = stores.books.getKey([user, id])
+    request.onsuccess = () => {
+      if (cover && request.result !== undefined) stores.covers.put(cover, [user, id])
+      else stores.covers.delete([user, id])
+    }
   })
 
 /** Hanya untuk buku yang disimpan. */
