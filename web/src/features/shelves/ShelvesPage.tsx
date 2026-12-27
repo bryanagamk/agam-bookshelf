@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { ChevronRight, Plus, SquareLibrary } from 'lucide-react'
+import { ChevronRight, CloudCheck, CloudOff, Plus, SquareLibrary } from 'lucide-react'
 import { lazy, Suspense, useState } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { LoadFailed } from '@/components/LoadFailed'
@@ -7,7 +7,11 @@ import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useCurrentUser } from '@/features/auth/current-user'
+import { useOffline } from '@/features/auth/use-offline'
 import { Notice } from '@/features/catalog/Notice'
+import { useSavedIds } from '@/features/offline/saved'
+import { OFFLINE_SHELF } from '@/features/offline/shelf'
 import { fromApp } from '@/lib/came-from-app'
 import { shelfPath, shelvesQuery, type Shelf } from './queries'
 
@@ -15,6 +19,8 @@ const ShelfDialog = lazy(() => import('./ShelfDialog'))
 
 export function Component() {
   const { data: shelves, error, isFetching, refetch } = useQuery(shelvesQuery)
+  const isOffline = useOffline()
+  const saved = useSavedIds(useCurrentUser().data?.id).size
   const navigate = useNavigate()
   const [creating, setCreating] = useState<boolean | null>(null)
   const own = shelves?.filter((shelf) => shelf.is_owner) ?? []
@@ -28,8 +34,23 @@ export function Component() {
 
   return (
     <>
-      <PageHeader title="Rak" actions={own.length > 0 && createButton} />
-      {shelves ? (
+      <PageHeader title="Rak" actions={!isOffline && own.length > 0 && createButton} />
+      {/* Tidak menunggu server: sudah pasti ada, juga saat rak lain gagal dimuat. */}
+      {saved > 0 && <OfflineShelf count={saved} />}
+      {isOffline ? (
+        saved > 0 ? (
+          <p className="flex max-w-3xl items-center gap-3 text-sm text-muted-foreground">
+            <CloudOff aria-hidden className="size-5 shrink-0" />
+            Rak lain butuh internet, dan muncul lagi begitu tersambung.
+          </p>
+        ) : (
+          <Notice
+            icon={CloudOff}
+            title="Butuh internet"
+            description="Rak Anda muncul lagi begitu tersambung. Supaya ada buku yang bisa dibaca tanpa internet, buka sebuah buku saat tersambung lalu ketuk “Simpan untuk offline”."
+          />
+        )
+      ) : shelves ? (
         <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-10">
           {own.length > 0 ? (
             <ShelfList label="Rak saya" shelves={own} />
@@ -73,6 +94,25 @@ export function Component() {
     </>
   )
 }
+
+/** Bukan rak dari server: hanya ada selama ada buku yang tersimpan di perangkat ini. */
+const OfflineShelf = ({ count }: { count: number }) => (
+  <section aria-label="Di perangkat ini" className="mb-10 max-w-3xl">
+    <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Di perangkat ini</h2>
+    <Link
+      to={OFFLINE_SHELF}
+      state={fromApp}
+      className="group flex min-h-16 items-center gap-4 rounded-2xl bg-primary-soft p-4 text-primary-soft-foreground"
+    >
+      <CloudCheck aria-hidden className="size-6 shrink-0" />
+      <span className="min-w-0 flex-1">
+        <span className="block font-semibold group-hover:underline">Offline</span>
+        <span className="block text-sm">{count} buku · Bisa dibaca tanpa internet</span>
+      </span>
+      <ChevronRight aria-hidden className="size-5 shrink-0" />
+    </Link>
+  </section>
+)
 
 function ShelfList({ label, shelves }: { label: string; shelves: Shelf[] }) {
   return (

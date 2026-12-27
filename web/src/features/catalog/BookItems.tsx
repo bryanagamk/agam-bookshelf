@@ -1,4 +1,5 @@
-import { Check, CloudCheck, Ellipsis } from 'lucide-react'
+import { Check, Ellipsis } from 'lucide-react'
+import type { ReactNode } from 'react'
 import { Link } from 'react-router'
 import { BookCover } from '@/components/BookCover'
 import { Button } from '@/components/ui/button'
@@ -6,6 +7,7 @@ import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { bookPath, shownPercent, type Book } from '@/features/book/book'
+import { OfflineMark } from '@/features/offline/OfflineMark'
 import { useSavedIds } from '@/features/offline/saved'
 import type { Shelf } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
@@ -24,15 +26,18 @@ export function BookItems({
   view,
   shelf,
   linkState = fromApp,
-  offline = false,
+  menu = true,
+  markOf,
 }: {
   books: Book[]
   view: CatalogView
   shelf?: Shelf
   /** `state` tautan ke buku; menentukan tulisan tombol kembali di sana. */
   linkState?: object
-  /** Semuanya tersimpan di perangkat, dan raknya butuh internet. */
-  offline?: boolean
+  /** Menu rak di tiap buku; butuh internet. */
+  menu?: boolean
+  /** Pengganti tanda offline yang biasa. */
+  markOf?: (book: Book) => ReactNode
 }) {
   const saved = useSavedIds(useCurrentUser().data?.id)
   const Item = view === 'list' ? Row : Card
@@ -46,8 +51,8 @@ export function BookItems({
             eager={index < EAGER}
             shelf={shelf}
             linkState={linkState}
-            saved={!offline && saved.has(book.id)}
-            menu={!offline}
+            mark={markOf ? markOf(book) : saved.has(book.id) && <OfflineMark />}
+            menu={menu}
           />
         ))}
       </ul>
@@ -60,12 +65,12 @@ interface ItemProps {
   eager: boolean
   shelf?: Shelf
   linkState: object
-  /** Tersimpan di perangkat ini. */
-  saved: boolean
+  /** Tersimpan di perangkat ini, atau sedang disimpan. */
+  mark: ReactNode
   menu: boolean
 }
 
-function Card({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
+function Card({ book, eager, shelf, linkState, mark, menu }: ItemProps) {
   const isReading = book.progress?.status === 'reading'
   return (
     <li className="group/item @container relative min-w-0">
@@ -74,7 +79,7 @@ function Card({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
         state={linkState}
         className="group block rounded-md outline-offset-4"
       >
-        <span className="relative block">
+        <span className="group/cover relative block" data-marked={mark ? '' : undefined}>
           <BookCover
             book={book}
             eager={eager}
@@ -83,7 +88,8 @@ function Card({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
           {book.progress?.status === 'finished' && (
             <Finished className="absolute right-2 bottom-2 z-1 shadow-sm" />
           )}
-          {saved && <Saved className="absolute bottom-2 left-2 z-1 shadow-sm" />}
+          {/* Setinggi tanda selesai di seberangnya. */}
+          {mark && <span className="absolute bottom-2 left-2 z-1 flex h-6 items-center">{mark}</span>}
         </span>
         {book.progress?.status === 'reading' && (
           <Progress
@@ -114,7 +120,7 @@ function Card({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
   )
 }
 
-function Row({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
+function Row({ book, eager, shelf, linkState, mark, menu }: ItemProps) {
   const details = [
     book.series && [book.series, book.series_index].filter((part) => part !== null).join(' #'),
     book.published_year,
@@ -135,11 +141,11 @@ function Row({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
           <span className="line-clamp-1 text-sm break-all text-muted-foreground">
             {book.authors.join(', ')}
           </span>
-          <span className="mt-0.5 line-clamp-1 text-[0.8125rem] break-all text-muted-foreground">
-            {details.join(' · ')}
+          <span className="mt-1 flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
+            {mark}
+            <span className="line-clamp-1 break-all">{details.join(' · ')}</span>
           </span>
         </span>
-        {saved && <Saved />}
         {book.progress?.status === 'finished' && <Finished />}
         {book.progress?.status === 'reading' && (
           <span className="flex shrink-0 items-center gap-3 text-sm font-medium tabular-nums">
@@ -170,20 +176,6 @@ const CardMenu = ({ book, shelf }: { book: Book; shelf?: Shelf }) => (
     </Button>
   </ShelfMenu>
 )
-
-function Saved({ className }: { className?: string }) {
-  return (
-    <span
-      className={cn(
-        'grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground',
-        className,
-      )}
-    >
-      <CloudCheck aria-hidden className="size-4" />
-      <span className="sr-only">Tersimpan offline</span>
-    </span>
-  )
-}
 
 function Finished({ className }: { className?: string }) {
   return (
