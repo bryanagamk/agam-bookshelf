@@ -450,3 +450,4 @@ Aturan:
 | D49 | Info PDF untuk buku lama | Disetujui pemilik 2026-12-27. Buku yang diunggah sebelum D47 dibaca ulang satu kali, otomatis setelah deploy. Hanya penerbit, tahun, nama seri, dan nomor seri yang kosong diisi; nilai yang sudah ada tidak diubah. Bahasa tidak diubah, karena nilai bawaan tidak bisa dibedakan dari pilihan pengguna. |
 | D50 | Filter seri | Permintaan pemilik 2026-12-27: filter seri di Katalog, supaya mudah membaca seri tertentu. |
 | D51 | Halaman Beranda | Permintaan pemilik 2026-12-27: halaman home/dashboard untuk pengguna, karena Katalog sudah mulai kompleks. Isinya menunggu persetujuan. |
+| D52 | Pencapaian membaca | Permintaan pemilik 2026-12-27: sesuatu di Beranda yang membuat pengguna ketagihan terus membaca, seperti pencapaian di game. Rinciannya menunggu persetujuan. |
