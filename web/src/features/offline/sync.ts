@@ -88,7 +88,7 @@ async function forgetGone(user: number, id: number): Promise<void> {
   const title = book?.detail.title ?? `Buku ${id}`
   // Juga bila hanya posisi bacanya yang menunggu: berguna lagi bila bukunya terlihat lagi.
   if (pendingBooks(user).has(id)) markGone(user, id, title)
-  const { changes = 0, drafts = 0 } = pendingBooks(user).get(id) ?? {}
+  const { changes = 0, drafts = 0 } = pendingBooks(user, true).get(id) ?? {}
   // Penyimpanan yang diblokir tidak menghalangi buku berikutnya.
   await forgetBook(user, id).catch(() => {})
   const text = `“${title}” tidak lagi tersedia di perpustakaan`

@@ -1,8 +1,11 @@
 import { onlineManager, type QueryClient } from '@tanstack/react-query'
+import { renderHook } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { startSession, type User } from '@/features/auth/current-user'
+import { sendAll } from '@/features/offline/sync'
+import { pendingTotal, usePendingChanges } from '@/lib/pending'
 import { forgetWork } from '@/lib/unsaved-work'
 import { server } from '@/mocks/node'
 import type { HighlightDraft } from '../engine'
@@ -1155,6 +1158,53 @@ describe('what a withdrawal has left behind', () => {
     await settle()
     expect(backend.data.highlights).toHaveLength(1)
     expect(backend.requests.join()).not.toContain('DELETE')
+  })
+})
+
+describe('what is only being withdrawn', () => {
+  type Tab = Awaited<ReturnType<typeof open>>
+  const count = () => renderHook(() => usePendingChanges(USER.id, BOOK)).result.current
+  /** Sent, but not confirmed; then the connection is gone. */
+  async function unconfirmed(edit: (tab: Tab) => unknown) {
+    const tab = await open()
+    backend.delayWhen(() => true)
+    await edit(tab)
+    await settle()
+    backend.delayWhen(null)
+    lose()
+    return tab
+  }
+  it.each<[string, (tab: Tab) => unknown, (tab: Tab) => unknown]>([
+    [
+      'a highlight',
+      ({ store }) => store.addHighlights([words(1)], 'red'),
+      ({ store, view }) => store.removeHighlight(view().highlights[0].key),
+    ],
+    [
+      'the text of a note',
+      ({ store }) => store.saveNote({ kind: 'page', page: 4 }, 'dibuang', true).catch(() => {}),
+      ({ store }) => store.dropDraft({ kind: 'page', page: 4 }),
+    ],
+    ['a bookmark that failed', ({ store }) => store.addBookmark(5), () => {}],
+  ])('is not counted, but still sent: %s', async (_, edit, remove) => {
+    const tab = await unconfirmed(edit)
+    await remove(tab)
+    expect(waiting()).toEqual([`agam.reader.changes.${USER.id}.${BOOK}`])
+    expect(count()).toBe(0)
+    // Leaving the account would give it up, so there it does count.
+    expect(pendingTotal(USER.id).changes).toBe(1)
+    // What the user has changed does count.
+    tab.store.addBookmark(6)
+    expect(count()).toBe(1)
+    tab.store.removeBookmark(6)
+
+    reconnect()
+    server.use(http.get(`*/api/books/${BOOK}`, () => HttpResponse.json({ id: BOOK })))
+    await sendAll(tab.client, USER.id)
+    backend.arriveAll()
+    expect(waiting()).toEqual([])
+    expect(backend.data.highlights).toEqual([])
+    expect(backend.data.page_notes).toEqual([])
   })
 })
 
