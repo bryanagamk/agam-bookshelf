@@ -544,7 +544,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-050 · PWA: aplikasi terbuka tanpa internet
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 + BE-1 · **Estimasi** M · **Depends on** AB-037, AB-038 · **Status** `In Review` |
+| **Track** | FE-2 + BE-1 · **Estimasi** M · **Depends on** AB-037, AB-038 · **Status** `Done` |
 | **Deskripsi** | Manifest, ikon, dan service worker; aplikasi bisa dipasang dan terbuka tanpa internet dengan akun terakhir (PRD §3.G, D44). |
 | **DoD** | • Setelah sekali dibuka online, aplikasi terbuka tanpa internet, juga di alamat dalam (test browser, build produksi).<br>• Deploy baru sampai ke pengguna tanpa halaman rusak atau versi yang tertahan; ada cara mematikan service worker dari server (test).<br>• Service worker tidak menyimpan jawaban `/api` atau URL bertanda tangan; setelah keluar atau ganti akun tidak ada data akun lama (test).<br>• Halaman yang butuh internet mengatakannya dengan jelas dan pulih sendiri saat online. |
 
@@ -628,7 +628,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-047 | Panel filter katalog | BE-2 + FE-1 | 3 | M | 017, 025 | Done |
 | AB-048 | Filter rating di katalog | BE-2 + FE-1 | 3 | S | 046, 047 | Done |
 | AB-049 | Aktivitas pengguna untuk admin | BE-1 + FE-1 | 3 | M | 019, 020, 023, 029 | Done |
-| AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | In Review |
+| AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | Done |
 | AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | In Progress |
 
 ### Beban per Track (1 agent per track)
