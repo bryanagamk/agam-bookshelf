@@ -184,7 +184,7 @@ describe('session in <App />', () => {
           isSignedIn ? HttpResponse.json(example('getMe', 200, 'budi')) : refused(),
         ),
         // So that something stays in the queue.
-        http.put('*/api/books/:id/progress', () => new HttpResponse(null, { status: 503 })),
+        http.all('*/api/books/:id/progress', () => new HttpResponse(null, { status: 503 })),
       )
       await writeChunk(await beginBook(2, book), new ArrayBuffer(8))
       localStorage.setItem(POSITIONS, JSON.stringify(read(5)))

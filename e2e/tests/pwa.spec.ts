@@ -14,7 +14,8 @@ const test = base.extend<{ deployment: Deployment }>({
     const deployment = await Deployment.start(playwright, testInfo.parallelIndex, testInfo.outputDir)
     await use(deployment)
     // What Chromium says about requests while the server is being replaced.
-    const others = problems.filter((problem) => !/net::ERR_CONNECTION_(REFUSED|RESET)/.test(problem))
+    const cutOff = /net::ERR_(CONNECTION_(REFUSED|RESET)|EMPTY_RESPONSE)/
+    const others = problems.filter((problem) => !cutOff.test(problem))
     problems.splice(0, problems.length, ...others)
     await deployment.dispose()
   },
