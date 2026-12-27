@@ -488,14 +488,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-037 · Security hardening
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-013, AB-016, AB-023 · **Status** `In Review` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-013, AB-016, AB-023 · **Status** `Done` |
 | **Deskripsi** | Security headers (CSP mengizinkan domain R2 + worker pdf.js), cek `Origin` pada request mutasi, batas body JSON, batas ukuran import 5 MB, verifikasi rate limit (login 5×/15 menit, upload & import 30/menit/user), cek `Origin` terhadap `APP_BASE_URL`, audit log aksi admin, `govulncheck` + `pnpm audit` di CI. |
 | **DoD** | • Request mutasi cross-origin ditolak.<br>• securityheaders.com minimal **A**.<br>• Tidak ada vulnerability high/critical. |
 
 #### AB-038 · Integrasi FE–BE & E2E
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS (+ semua track untuk bug fixing) · **Estimasi** L · **Depends on** seluruh Wave 2 · **Status** `In Review` |
+| **Track** | OPS (+ semua track untuk bug fixing) · **Estimasi** L · **Depends on** seluruh Wave 2 · **Status** `Done` |
 | **Deskripsi** | Matikan MSW dan auth stub, jalankan FE melawan backend asli + MinIO. Playwright E2E: login → upload PDF → cari → baca → progres tersimpan → bookmark → highlight + note → jadikan publik → user lain melihat → export → user lain import → muncul di posisi yang sama → shelf → logout; serta alur admin (kelola user, edit metadata, moderasi anotasi). |
 | **DoD** | • Seluruh skenario E2E hijau di CI (viewport desktop & mobile).<br>• Contract test: respons asli sesuai OpenAPI.<br>• Bug blocker/critical = 0. |
 
@@ -565,21 +565,21 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-053 · Urutan nomor seri di katalog
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-017, AB-047 · **Status** `In Progress` |
+| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-017, AB-047 · **Status** `Done` |
 | **Deskripsi** | Urutan `series` di `listBooks` dan pilihan "Nomor seri" di katalog, aktif otomatis saat satu seri dibuka (D46). `contract-change`, disetujui pemilik. |
 | **DoD** | • Membuka satu seri menampilkan bukunya menurut nomor (#1, #2, #10; 1.5 di antara 1 dan 2) tanpa mengatur apa pun (test browser).<br>• Buku tanpa nomor di akhir, menurut judul; nomor yang sama diurutkan menurut judul.<br>• Paginasi cursor tidak melewatkan atau menggandakan buku (test).<br>• Pengguna tetap bisa memilih urutan lain, dan pilihannya bertahan di URL. |
 
 #### AB-054 · Penerbit, tahun, dan seri dari PDF
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-006, AB-016 · **Status** `In Review` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-006, AB-016 · **Status** `Done` |
 | **Deskripsi** | `internal/pdfmeta` membaca penerbit, tahun terbit, nama seri, dan nomor seri dari Info/XMP, dan upload menyimpannya (D47). |
 | **DoD** | • Buku yang diunggah terisi penerbit, tahun, nama seri, dan nomor seri bila PDF-nya memuatnya (test dari berkas sampai database).<br>• Tanggal pembuatan berkas tidak dipakai sebagai tahun terbit.<br>• Nilai rusak atau terlalu panjang tidak menggagalkan upload.<br>• Info dari Google Books, Open Library, atau Crossref tidak menghapus seri dari PDF, dan yang kosong di sana tetap terisi dari PDF. |
 
 #### AB-055 · Buku privat
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-045, AB-049, AB-051 · **Status** `In Progress` |
+| **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-045, AB-049, AB-051 · **Status** `In Review` |
 | **Deskripsi** | Pilihan "Semua pembaca" atau "Hanya saya dan admin" per buku, saat upload dan di halaman edit (D48). `contract-change`: menunggu persetujuan pemilik sebelum merge. |
 | **DoD** | • Buku privat hanya terlihat oleh pengunggahnya dan admin; bagi orang lain setiap endpoint menjawab sama seperti untuk buku yang tidak ada (test untuk setiap operasi yang menerima atau mengembalikan buku).<br>• Tidak bocor lewat pencarian, saran, jumlah di filter, rak publik, anotasi publik, ulasan, sampul, berkas, import/export, atau duplikat saat upload (test).<br>• Mengubah buku menjadi privat langsung berlaku untuk orang lain, dan salinan offline mereka dihapus begitu tersambung; mengubahnya kembali mengembalikan progres dan anotasi mereka (test).<br>• Pengunggah dan admin melihat tanda "Privat" di buku itu.<br>• Buku yang sudah ada tetap terlihat semua pembaca. |
 
@@ -590,10 +590,38 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Temuan ringan dari review AB-052: rak Offline tidak boleh menyatakan kosong, atau hilang, hanya karena penyimpanan perangkat sesekali gagal dibaca. |
 | **DoD** | • Bila IndexedDB gagal atau tidak menjawab, daftar buku offline tidak dihapus, dan pengguna melihat pesan yang benar dengan "Coba lagi" (test).<br>• Buku tersimpan yang ternyata sudah dihapus di server hilang dari rak begitu dibuka (test).<br>• "Lanjutkan membaca" tidak melebar keluar layar pada 320 px dan huruf besar (test browser). |
 
+#### AB-057 · Baca ulang info PDF untuk buku lama
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-054 · **Status** `Done` |
+| **Deskripsi** | Buku yang diunggah sebelum AB-054 dibaca ulang satu kali di latar belakang setelah deploy, dan hanya kolom yang kosong yang diisi (D49). |
+| **DoD** | • Setelah deploy, penerbit, tahun, nama seri, dan nomor seri buku lama terisi dari PDF-nya tanpa tindakan siapa pun (test dari berkas sampai database).<br>• Nilai yang sudah ada tidak pernah berubah, juga bila diubah pengguna saat pembacaan berjalan (test).<br>• Setiap buku dibaca paling banyak sekali sampai berhasil; restart melanjutkan sisanya, dan berkas yang rusak, hilang, atau terlalu rumit tidak menghentikan buku lain atau diulang tanpa henti (test).<br>• Aplikasi langsung bisa dipakai saat deploy, upload tidak tertahan lama, dan memori tetap dalam batas yang sama dengan upload. |
+
+#### AB-058 · Filter seri yang mudah ditemukan
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-053, AB-055, AB-056, AB-057 · **Status** `To Do` |
+| **Deskripsi** | Filter seri sudah ada, tetapi tersembunyi: di desktop hanya di menu opsi, di ponsel di tab terakhir. Letakkan di tempat yang langsung terlihat (D50). |
+| **DoD** | • Di desktop, "Seri" ada di panel filter di samping katalog; di ponsel, seri bisa dipilih tanpa membuka menu lebih dulu (test browser).<br>• Memilih seri langsung menampilkan bukunya menurut nomor.<br>• Tanpa buku berseri, tidak ada bagian kosong.<br>• Seri dari buku privat orang lain tidak muncul.<br>• Tampilan disetujui pemilik sebelum merge. |
+
+#### AB-059 · Halaman Beranda
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 + BE-2 · **Estimasi** L · **Depends on** AB-058 · **Status** `To Do` |
+| **Deskripsi** | Halaman pertama setelah masuk, supaya Katalog hanya untuk mencari dan menelusuri (D51). Isi dan navigasinya menunggu persetujuan pemilik; perubahan kontrak API dirinci dulu bila perlu. |
+| **DoD** | • Beranda menjadi halaman pertama, dan "Lanjutkan membaca" pindah ke sana.<br>• Tautan katalog lama, termasuk yang memuat pencarian dan filter, tetap membuka hasil yang sama (test).<br>• Saat offline, Beranda menampilkan buku yang tersimpan di perangkat.<br>• Setiap bagian bisa ditindaklanjuti; bagian tanpa isi tidak ditampilkan.<br>• Rancangan disetujui pemilik sebelum dibangun, dan tampilan akhirnya sebelum merge. |
+
+#### AB-060 · Pencapaian membaca
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-059 · **Status** `To Do` |
+| **Deskripsi** | Runtutan hari membaca, target harian, dan lencana di Beranda, supaya pengguna terdorong terus membaca (D52). Database baru menyimpan posisi terakhir per buku, jadi catatan membaca per hari harus dibuat dulu. Perubahan kontrak API dirinci dan disetujui pemilik sebelum dibangun. |
+| **DoD** | • Hari membaca dihitung menurut zona waktu pengguna, termasuk yang dibaca offline, tanpa terhitung dua kali (test).<br>• Melompat halaman atau membuka buku tanpa membaca tidak menambah pencapaian (test).<br>• Pencapaian tidak hilang atau berkurang bila buku dihapus atau menjadi privat.<br>• Rancangan disetujui pemilik sebelum dibangun, dan tampilan akhirnya sebelum merge. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** M · **Depends on** AB-012, AB-038 · **Status** `To Do` |
+| **Track** | OPS · **Estimasi** M · **Depends on** AB-012, AB-038 · **Status** `Done` |
 | **Deskripsi** | Service Railway dari Dockerfile, volume `/data`, env var PRD §5, healthcheck `/healthz`, custom domain **`book.agamtech.id`** (record CNAME di DNS agamtech.id + HTTPS Railway), `APP_BASE_URL`, bucket R2 (buku & backup) + CORS yang hanya mengizinkan origin `https://book.agamtech.id`, auto-deploy dari `main`. Siapkan environment **staging** (domain Railway default) untuk Gate 3. |
 | **DoD** | • `https://book.agamtech.id` dapat diakses dengan sertifikat valid.<br>• Staging berjalan dan dipakai untuk Gate 3.<br>• RAM idle **20–60 MB**, image **< 50 MB** terkompresi (bukti metrik Railway).<br>• Restart/redeploy tanpa kehilangan data; uji restore Litestream di production berhasil.<br>• `docs/runbook.md` mencakup deploy, rollback, dan restore. |
 
@@ -604,7 +632,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-040 · UAT & rilis v1.0
 | Field | Isi |
 | :--- | :--- |
-| **Track** | Semua · **Estimasi** S · **Depends on** AB-037, AB-039 · **Status** `To Do` |
+| **Track** | Semua · **Estimasi** S · **Depends on** AB-037, AB-039 · **Status** `Done` |
 | **Deskripsi** | UAT di production terhadap seluruh fitur PRD §3 A–E, perbaikan bug minor, tag `v1.0.0`, changelog. |
 | **DoD** | • Checklist UAT PRD §3 A–E lulus.<br>• Tag `v1.0.0` dan changelog tersedia.<br>• Tidak ada bug terbuka berprioritas tinggi. |
 
@@ -653,10 +681,10 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | Done |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | Done |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | Cancelled |
-| AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | In Review |
-| AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | In Review |
-| AB-039 | Deploy ke Railway | OPS | 3 | M | 012, 038 | To Do |
-| AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | To Do |
+| AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | Done |
+| AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | Done |
+| AB-039 | Deploy ke Railway | OPS | 3 | M | 012, 038 | Done |
+| AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | Done |
 | AB-044 | Link undangan | BE-1 + FE-1 | 3 | M | 014, 024, 029 | Done |
 | AB-045 | Peran kontributor | BE-1 + BE-2 + FE-1 | 3 | M | 014, 016, 028, 029 | Done |
 | AB-046 | Ulasan buku: rating & komentar | BE-1 + FE-1 | 3 | M | 015, 026, 045 | Done |
@@ -666,10 +694,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | Done |
 | AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | Done |
 | AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | Done |
-| AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | In Progress |
-| AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | In Review |
-| AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Progress |
+| AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | Done |
+| AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | Done |
+| AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Review |
 | AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Progress |
+| AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | Done |
+| AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | To Do |
+| AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
+| AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | To Do |
 
 ### Beban per Track (1 agent per track)
 
@@ -864,3 +896,5 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-040 (dari review AB-051) | Posisi baca (`web/src/features/reader/progress/deliver.ts`): (1) jam perangkat yang maju lebih dari semenit dan buku dibuka offline bisa membuat posisi perangkat lain tertimpa; (2) di jaringan lambat, halaman terakhir yang dibalik tepat sebelum tab ditutup baru terkirim saat aplikasi dibuka lagi: catat di `web/README.md`; (3) posisi perangkat lain yang tiba di antara GET dan PUT, atau kurang dari 10 detik setelah jawaban terakhir, masih bisa tertimpa: menutupnya butuh PUT bersyarat (`contract-change`). |
 | Semua tiket web (dari AB-051) | Sisa ruang bundel awal hanya ±1 KB dari batas 200 KB: fitur baru wajib dimuat malas. Batas Safari yang nyata sekitar 17.0 (`URL.canParse` di `web/src/app/session.ts`). |
 | AB-040 (dari AB-050, AB-051) | Uji pemilik di iPhone belum dilakukan saat merge, padahal termasuk DoD AB-051: dua buku dibaca bergantian dalam mode pesawat, simpan buku besar sambil layar terkunci, tulisan offline sampai tepat sekali, dan peringatan saat keluar akun. Lakukan di Railway dengan R2 asli. |
+| Belum ada tiket (dari review AB-057) | (1) `internal/book/reread.go`: disk penuh atau gagal tulis database dihitung sebagai kegagalan buku; daftar ulang ada di runbook §10. (2) `changesOf` di `web/src/features/book/edit/book-form.ts` hanya mengirim kolom yang berubah: mengganti seri di formulir yang dibuka sebelum nomornya terisi membuat nomor lama menempel ke seri baru. (3) `internal/enrich` mempertahankan wilayah bahasa (`pt-BR`), `pdfmeta` membuangnya (`pt`), jadi filter bahasa bisa memuat keduanya. |
+| AB-037–AB-040 (2026-12-27) | Ditandai Done oleh pemilik. Yang belum ada buktinya di repo saat itu: nilai securityheaders.com, uji Safari/iOS, Android asli, dan Firefox, uji restore Litestream dan RAM idle di production, checklist UAT, changelog, dan tag `v1.0.0`. Catatan terbuka untuk tiket-tiket ini di tabel ini tetap berlaku dan perlu tiket baru bila dikerjakan. |

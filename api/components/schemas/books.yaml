@@ -2,7 +2,7 @@
 
 BookSort:
   type: string
-  enum: [relevance, newest, title, last_read]
+  enum: [relevance, newest, title, last_read, series]
 
 Sha256:
   type: string
