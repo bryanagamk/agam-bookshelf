@@ -409,8 +409,10 @@ test('what this device had left to send does not turn the page back', async ({
   await page.goto(`/read/${book.id}`)
   await reader.expectAt(1)
   await reader.goTo(3)
-  // Closed before the server has answered, and opened again.
-  await page.goto(`/read/${book.id}`)
+  // Left before the server has answered, and opened again.
+  await reader.showControls()
+  await page.getByRole('link', { name: 'Kembali ke detail buku' }).click()
+  await page.getByRole('link', { name: /^(Mulai membaca|Lanjutkan|Buka buku)/ }).click()
   await reader.expectAt(3)
   await reader.goTo(5)
   server.release()
