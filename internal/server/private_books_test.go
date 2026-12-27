@@ -53,8 +53,8 @@ const (
 // returns a book, or something that belongs to one.
 var privateProbes = map[string][]privateProbe{
 	"listBooks": {
-		probeGet("/books"), probeGet("/books?sort=title"), probeGet("/books?sort=last_read"),
-		probeGet("/books?sort=title&limit=1"), probeGet("/books?limit=2"), // cursors
+		probeGet("/books"), probeGet("/books?sort=title"), probeGet("/books?sort=last_read"), probeGet("/books?sort=series"),
+		probeGet("/books?sort=title&limit=1"), probeGet("/books?sort=series&limit=1"), probeGet("/books?limit=2"), // cursors
 		probeGet("/books?q=gelap"), probeGet("/books?q=g"), probeGet("/books?q=buku"), probeGet("/books?q=buku&limit=1", noOne), // the cursor must not tell the score
 		probeGet("/books?q=gelap&sort=newest"), probeGet("/books?q=gelap&sort=title"), probeGet("/books?q=gelap&sort=last_read"),
 		probeGet("/books?author=Penulis+Gelap"), probeGet("/books?tag=gelap"), probeGet("/books?series=Seri+Gelap"),
@@ -84,7 +84,7 @@ var privateProbes = map[string][]privateProbe{
 	"listShelves":           {probeGet("/shelves")}, // the public shelf 1 of the uploader, the shelf 2 of the reader
 	"getShelf":              {probeGet("/shelves/1")},
 	"updateShelf":           {probeSend("PATCH", "/shelves/1", `{"name":"Umum"}`, "uploader"), probeSend("PATCH", "/shelves/2", `{"name":"Rakku"}`, noOne)},
-	"listShelfBooks":        {probeGet("/shelves/1/books"), probeGet("/shelves/1/books?q=gelap"), probeGet("/shelves/1/books?limit=1&sort=title"), probeGet("/shelves/2/books", noOne)},
+	"listShelfBooks":        {probeGet("/shelves/1/books"), probeGet("/shelves/1/books?q=gelap"), probeGet("/shelves/1/books?limit=1&sort=title"), probeGet("/shelves/1/books?limit=1&sort=series"), probeGet("/shelves/2/books", noOne)},
 	"addBookToShelf":        {probeSend("POST", "/shelves/3/books/2", "", noOne), probeSend("POST", "/shelves/1/books/2", "", "uploader")},
 	"removeBookFromShelf":   {probeSend("DELETE", "/shelves/2/books/2", "", noOne)}, // 204 for any id
 	"getBookAnnotations":    {probeGet("/books/2/annotations")},
