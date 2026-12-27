@@ -150,6 +150,7 @@ export class AnnotationStore {
     this.#bookId = bookId
     this.queryKey = ['annotations', userId, bookId]
     this.outbox = new LocalRecord<OutboxEntry>(
+      userId,
       `agam.reader.highlights.${userId}.${bookId}`,
       ({ page, quote, rects, color }) =>
         typeof page === 'number' &&
@@ -161,6 +162,7 @@ export class AnnotationStore {
       () => void this.refresh(),
     )
     this.drafts = new LocalRecord<NoteDraft>(
+      userId,
       `agam.reader.notes.${userId}.${bookId}`,
       ({ target, body, page }) =>
         typeof target === 'object' && typeof body === 'string' && typeof page === 'number',

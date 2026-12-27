@@ -3,6 +3,7 @@ import { api, beginSession, unwrap } from '@/api/client'
 import { ApiError, networkError } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { toast } from '@/components/toast'
+import { forgetWork } from '@/lib/unsaved-work'
 import { readAccount, readSessionMarker, storeAccount, writeSessionMarker } from './session-marker'
 
 /** Isian yang tidak disimpan di perangkat. */
@@ -105,6 +106,7 @@ function adoptUser(client: QueryClient, user: User): void {
     client.removeQueries({ predicate: (query) => query.queryKey[0] !== queryKey[0] })
     toast.info(`Sekarang masuk sebagai ${user.display_name}`)
   }
+  forgetWork(user.id)
   if (user.unverified) return
   remember(user)
   // Server terjangkau lagi, walau browser tidak pernah merasa offline.
@@ -120,6 +122,7 @@ function remember(user: User): void {
 /** Panggil setelah login berhasil, sebelum pindah halaman. Tidak ada sisa data user sebelumnya. */
 export function startSession(client: QueryClient, user: User): void {
   leaveSession()
+  forgetWork(user.id)
   client.clear()
   client.setQueryData(queryKey, user)
   remember(user)
@@ -128,6 +131,7 @@ export function startSession(client: QueryClient, user: User): void {
 /** Panggil setelah logout berhasil. Cache dibuang pemanggilnya setelah meninggalkan halaman. */
 export function endSession(): void {
   leaveSession()
+  forgetWork(null)
   writeSessionMarker(null)
   storeAccount(null)
 }

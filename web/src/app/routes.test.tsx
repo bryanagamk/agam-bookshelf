@@ -7,6 +7,7 @@ import { createMemoryRouter, type RouteObject } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
 import { afterAll, afterEach, beforeAll, describe, expect, it, onTestFinished, vi } from 'vitest'
 import { api } from '@/api/client'
+import { guardLogout } from '@/lib/logout-guard'
 import { resetMockState } from '@/mocks/handlers'
 import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
@@ -263,6 +264,19 @@ describe('a page that fails', () => {
     await waitFor(() => expect(document.activeElement?.id).toBe('main'))
     await userEvent.click(screen.getAllByRole('link', { name: 'Anotasi' })[0]!)
     await screen.findByRole('heading', { level: 1, name: 'Anotasi' })
+  })
+
+  it('asks before it is loaded again while something is not finished', async () => {
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false)
+    onTestFinished(guardLogout(() => Promise.resolve(true)))
+    openBroken({ lazy: () => Promise.reject(new TypeError('Importing a module script failed.')) })
+    await failed()
+    await userEvent.click(screen.getByRole('button', { name: 'Muat ulang' }))
+    expect(confirm).toHaveBeenCalledOnce()
+    expect(confirm.mock.calls[0]![0]).toMatch(/belum selesai.*Tetap muat ulang\?/s)
+    await userEvent.click(screen.getByRole('link', { name: 'Ke katalog' }))
+    expect(confirm).toHaveBeenCalledTimes(2)
+    await failed()
   })
 
   it('does not lose the focus with the button that broke it', async () => {

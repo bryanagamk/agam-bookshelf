@@ -7,7 +7,6 @@ import { routes } from '@/app/routes'
 import { connectSession } from '@/app/session'
 import { watchTheme } from '@/app/theme'
 import { Toaster } from '@/components/Toaster'
-import { currentUserQuery } from '@/features/auth/current-user'
 import { watchConnection } from '@/lib/connection'
 import '@/pwa/install'
 
@@ -16,9 +15,9 @@ onlineManager.setOnline(navigator.onLine)
 const queryClient = createQueryClient()
 const router = createBrowserRouter(routes)
 connectSession(router, queryClient)
-watchConnection(() => {
-  const { queryKey } = currentUserQuery
-  void queryClient.refetchQueries({ queryKey, type: 'active' }, { cancelRefetch: false })
+watchConnection(async () => {
+  const signal = AbortSignal.timeout(10_000)
+  return (await fetch('/healthz', { method: 'HEAD', cache: 'no-store', signal })).status
 })
 if (import.meta.env.PROD) {
   // Setelah halaman pertama tampil: mode offline tidak boleh memperlambatnya.

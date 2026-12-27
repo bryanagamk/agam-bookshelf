@@ -101,6 +101,24 @@ it('reloads once per version, also when the server keeps answering with it', asy
   expect(reload).toHaveBeenCalledTimes(2)
 })
 
+it('does not go back and forth between two servers with different versions', async () => {
+  const visits = [
+    { own: 'lama', other: 'baru', reloads: 1 },
+    { own: 'baru', other: 'lama', reloads: 1 },
+    { own: 'lama', other: 'baru', reloads: 0 },
+    { own: 'baru', other: 'lama', reloads: 0 },
+  ]
+  for (const { own, other, reloads } of visits) {
+    document.head.innerHTML = page(own)
+    deployed = other
+    const { router, reload } = start()
+    await router.navigate('/broken')
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(reload).toHaveBeenCalledTimes(reloads)
+    cleanUp.splice(0).forEach((stop) => stop())
+  }
+})
+
 it('takes the new version at once when a page of the old one is gone', async () => {
   const { router, reload } = start()
   await router.navigate('/broken')
