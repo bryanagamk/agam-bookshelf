@@ -488,14 +488,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-037 · Security hardening
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-013, AB-016, AB-023 · **Status** `In Review` |
+| **Track** | BE-1 · **Estimasi** S · **Depends on** AB-013, AB-016, AB-023 · **Status** `Done` |
 | **Deskripsi** | Security headers (CSP mengizinkan domain R2 + worker pdf.js), cek `Origin` pada request mutasi, batas body JSON, batas ukuran import 5 MB, verifikasi rate limit (login 5×/15 menit, upload & import 30/menit/user), cek `Origin` terhadap `APP_BASE_URL`, audit log aksi admin, `govulncheck` + `pnpm audit` di CI. |
 | **DoD** | • Request mutasi cross-origin ditolak.<br>• securityheaders.com minimal **A**.<br>• Tidak ada vulnerability high/critical. |
 
 #### AB-038 · Integrasi FE–BE & E2E
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS (+ semua track untuk bug fixing) · **Estimasi** L · **Depends on** seluruh Wave 2 · **Status** `In Review` |
+| **Track** | OPS (+ semua track untuk bug fixing) · **Estimasi** L · **Depends on** seluruh Wave 2 · **Status** `Done` |
 | **Deskripsi** | Matikan MSW dan auth stub, jalankan FE melawan backend asli + MinIO. Playwright E2E: login → upload PDF → cari → baca → progres tersimpan → bookmark → highlight + note → jadikan publik → user lain melihat → export → user lain import → muncul di posisi yang sama → shelf → logout; serta alur admin (kelola user, edit metadata, moderasi anotasi). |
 | **DoD** | • Seluruh skenario E2E hijau di CI (viewport desktop & mobile).<br>• Contract test: respons asli sesuai OpenAPI.<br>• Bug blocker/critical = 0. |
 
@@ -600,7 +600,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** M · **Depends on** AB-012, AB-038 · **Status** `To Do` |
+| **Track** | OPS · **Estimasi** M · **Depends on** AB-012, AB-038 · **Status** `Done` |
 | **Deskripsi** | Service Railway dari Dockerfile, volume `/data`, env var PRD §5, healthcheck `/healthz`, custom domain **`book.agamtech.id`** (record CNAME di DNS agamtech.id + HTTPS Railway), `APP_BASE_URL`, bucket R2 (buku & backup) + CORS yang hanya mengizinkan origin `https://book.agamtech.id`, auto-deploy dari `main`. Siapkan environment **staging** (domain Railway default) untuk Gate 3. |
 | **DoD** | • `https://book.agamtech.id` dapat diakses dengan sertifikat valid.<br>• Staging berjalan dan dipakai untuk Gate 3.<br>• RAM idle **20–60 MB**, image **< 50 MB** terkompresi (bukti metrik Railway).<br>• Restart/redeploy tanpa kehilangan data; uji restore Litestream di production berhasil.<br>• `docs/runbook.md` mencakup deploy, rollback, dan restore. |
 
@@ -611,7 +611,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-040 · UAT & rilis v1.0
 | Field | Isi |
 | :--- | :--- |
-| **Track** | Semua · **Estimasi** S · **Depends on** AB-037, AB-039 · **Status** `To Do` |
+| **Track** | Semua · **Estimasi** S · **Depends on** AB-037, AB-039 · **Status** `Done` |
 | **Deskripsi** | UAT di production terhadap seluruh fitur PRD §3 A–E, perbaikan bug minor, tag `v1.0.0`, changelog. |
 | **DoD** | • Checklist UAT PRD §3 A–E lulus.<br>• Tag `v1.0.0` dan changelog tersedia.<br>• Tidak ada bug terbuka berprioritas tinggi. |
 
@@ -660,10 +660,10 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-034 | UI layer anotasi publik | FE-2 | 2 | S | 033 | Done |
 | AB-035 | Halaman Semua Anotasi + export/import UI | FE-1 | 2 | M | 010 | Done |
 | AB-036 | Endpoint OPDS 1.2 | BE-2 | 3 | M | 013, 017, 018 | Cancelled |
-| AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | In Review |
-| AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | In Review |
-| AB-039 | Deploy ke Railway | OPS | 3 | M | 012, 038 | To Do |
-| AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | To Do |
+| AB-037 | Security hardening | BE-1 | 3 | S | 013, 016, 023 | Done |
+| AB-038 | Integrasi FE–BE & E2E | OPS + semua | 3 | L | Wave 2 | Done |
+| AB-039 | Deploy ke Railway | OPS | 3 | M | 012, 038 | Done |
+| AB-040 | UAT & rilis v1.0 | Semua | 4 | S | 037, 039 | Done |
 | AB-044 | Link undangan | BE-1 + FE-1 | 3 | M | 014, 024, 029 | Done |
 | AB-045 | Peran kontributor | BE-1 + BE-2 + FE-1 | 3 | M | 014, 016, 028, 029 | Done |
 | AB-046 | Ulasan buku: rating & komentar | BE-1 + FE-1 | 3 | M | 015, 026, 045 | Done |
@@ -872,3 +872,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-040 (dari review AB-051) | Posisi baca (`web/src/features/reader/progress/deliver.ts`): (1) jam perangkat yang maju lebih dari semenit dan buku dibuka offline bisa membuat posisi perangkat lain tertimpa; (2) di jaringan lambat, halaman terakhir yang dibalik tepat sebelum tab ditutup baru terkirim saat aplikasi dibuka lagi: catat di `web/README.md`; (3) posisi perangkat lain yang tiba di antara GET dan PUT, atau kurang dari 10 detik setelah jawaban terakhir, masih bisa tertimpa: menutupnya butuh PUT bersyarat (`contract-change`). |
 | Semua tiket web (dari AB-051) | Sisa ruang bundel awal hanya ±1 KB dari batas 200 KB: fitur baru wajib dimuat malas. Batas Safari yang nyata sekitar 17.0 (`URL.canParse` di `web/src/app/session.ts`). |
 | AB-040 (dari AB-050, AB-051) | Uji pemilik di iPhone belum dilakukan saat merge, padahal termasuk DoD AB-051: dua buku dibaca bergantian dalam mode pesawat, simpan buku besar sambil layar terkunci, tulisan offline sampai tepat sekali, dan peringatan saat keluar akun. Lakukan di Railway dengan R2 asli. |
+| AB-037–AB-040 (2026-12-27) | Ditandai Done oleh pemilik. Yang belum ada buktinya di repo saat itu: nilai securityheaders.com, uji Safari/iOS, Android asli, dan Firefox, uji restore Litestream dan RAM idle di production, checklist UAT, changelog, dan tag `v1.0.0`. Catatan terbuka untuk tiket-tiket ini di tabel ini tetap berlaku dan perlu tiket baru bila dikerjakan. |
