@@ -1,6 +1,6 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
-import type { CatalogParams, NameFilter } from './catalog-params'
+import { withSort, type CatalogParams, type NameFilter } from './catalog-params'
 
 const PAGE_SIZE = 48
 
@@ -11,7 +11,7 @@ export const booksQuery = (params: CatalogParams) =>
     queryFn: ({ pageParam, signal }) =>
       unwrap(
         api.GET('/api/books', {
-          params: { query: { ...params, limit: PAGE_SIZE, cursor: pageParam } },
+          params: { query: { ...withSort(params), limit: PAGE_SIZE, cursor: pageParam } },
           signal,
         }),
       ),

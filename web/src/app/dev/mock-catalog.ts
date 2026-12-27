@@ -227,6 +227,13 @@ function cover(item: Book): string {
 }
 
 const readAt = (item: Book) => item.progress?.updated_at ?? ''
+const byTitle = (a: Book, b: Book) => a.title.localeCompare(b.title, 'id')
+/** Tanpa nomor di akhir serinya, tanpa seri di akhir semuanya. */
+const bySeries = (a: Book, b: Book) =>
+  Number(!a.series) - Number(!b.series) ||
+  (a.series ?? '').localeCompare(b.series ?? '', 'id', { sensitivity: 'accent' }) ||
+  (a.series_index ?? Infinity) - (b.series_index ?? Infinity) ||
+  byTitle(a, b)
 const byCreated = (a: Book, b: Book) => b.created_at.localeCompare(a.created_at)
 const failure = () =>
   HttpResponse.json(
@@ -341,7 +348,8 @@ export function catalogHandlers(isAdmin: () => boolean) {
       )
     })
     items.sort(byCreated)
-    if (sort === 'title') items.sort((a, b) => a.title.localeCompare(b.title, 'id'))
+    if (sort === 'title') items.sort(byTitle)
+    if (sort === 'series') items.sort(bySeries)
     if (sort === 'last_read') items.sort((a, b) => readAt(b).localeCompare(readAt(a)))
     const start = Number(search.get('cursor') ?? 0)
     if (start > 0 && failures > 0) {

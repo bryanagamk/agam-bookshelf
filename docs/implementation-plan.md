@@ -565,7 +565,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-053 · Urutan nomor seri di katalog
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-017, AB-047 · **Status** `In Review` |
+| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-017, AB-047 · **Status** `Done` |
 | **Deskripsi** | Urutan `series` di `listBooks` dan pilihan "Nomor seri" di katalog, aktif otomatis saat satu seri dibuka (D46). `contract-change`, disetujui pemilik. |
 | **DoD** | • Membuka satu seri menampilkan bukunya menurut nomor (#1, #2, #10; 1.5 di antara 1 dan 2) tanpa mengatur apa pun (test browser).<br>• Buku tanpa nomor di akhir, menurut judul; nomor yang sama diurutkan menurut judul.<br>• Paginasi cursor tidak melewatkan atau menggandakan buku (test).<br>• Pengguna tetap bisa memilih urutan lain, dan pilihannya bertahan di URL. |
 
@@ -593,7 +593,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-057 · Baca ulang info PDF untuk buku lama
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-054 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-054 · **Status** `In Review` |
 | **Deskripsi** | Buku yang diunggah sebelum AB-054 dibaca ulang satu kali di latar belakang setelah deploy, dan hanya kolom yang kosong yang diisi (D49). |
 | **DoD** | • Setelah deploy, penerbit, tahun, nama seri, dan nomor seri buku lama terisi dari PDF-nya tanpa tindakan siapa pun (test dari berkas sampai database).<br>• Nilai yang sudah ada tidak pernah berubah, juga bila diubah pengguna saat pembacaan berjalan (test).<br>• Setiap buku dibaca paling banyak sekali sampai berhasil; restart melanjutkan sisanya, dan berkas yang rusak, hilang, atau terlalu rumit tidak menghentikan buku lain atau diulang tanpa henti (test).<br>• Aplikasi langsung bisa dipakai saat deploy, upload tidak tertahan lama, dan memori tetap dalam batas yang sama dengan upload. |
 
@@ -673,11 +673,11 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | Done |
 | AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | Done |
 | AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | Done |
-| AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | In Review |
+| AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | Done |
 | AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | Done |
 | AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Review |
 | AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Progress |
-| AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | In Progress |
+| AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | In Review |
 
 ### Beban per Track (1 agent per track)
 

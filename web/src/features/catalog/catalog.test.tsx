@@ -272,6 +272,48 @@ describe('options', () => {
     await userEvent.click(screen.getByRole('radio', { name: 'Terbaru' }))
     expect(router.state.location.search).toBe('')
   })
+
+  const sorts = async () =>
+    within(await screen.findByRole('radiogroup', { name: 'Urutkan' }))
+      .getAllByRole('radio')
+      .map((radio) => `${radio.textContent}${radio.getAttribute('aria-checked') === 'true' ? '*' : ''}`)
+
+  it('sorts one series by number unless another order is chosen', async () => {
+    const router = renderCatalog('/?series=S')
+    await books()
+    expect(requests).toEqual(['series=S&sort=series'])
+    await userEvent.click(screen.getByRole('button', { name: /^Tampilan dan filter/ }))
+    expect(await sorts()).toEqual(['Terbaru', 'Judul A–Z', 'Terakhir dibaca', 'Nomor seri*'])
+    await userEvent.click(screen.getByRole('radio', { name: 'Terbaru' }))
+    expect(router.state.location.search).toBe('?series=S&sort=newest')
+    await waitFor(() => expect(requests.at(-1)).toBe('series=S&sort=newest'))
+    expect(await sorts()).toContain('Terbaru*')
+    await userEvent.click(screen.getByRole('radio', { name: 'Nomor seri' }))
+    expect(router.state.location.search).toBe('?series=S')
+  })
+
+  it('keeps that order while searching in the series, and drops it with the series', async () => {
+    const router = renderCatalog('/?q=kopi&series=S')
+    await books()
+    expect(requests).toEqual(['q=kopi&series=S&sort=series'])
+    await userEvent.click(screen.getByRole('button', { name: /^Tampilan dan filter/ }))
+    expect(await sorts()).toContain('Nomor seri*')
+    await userEvent.click(screen.getByRole('radio', { name: 'Paling cocok' }))
+    expect(router.state.location.search).toBe('?q=kopi&series=S&sort=relevance')
+    await userEvent.click(screen.getByRole('radio', { name: 'Nomor seri' }))
+    await userEvent.keyboard('{Escape}')
+    await userEvent.click(screen.getByRole('button', { name: /^Hapus filter/ }))
+    expect(router.state.location.search).toBe('?q=kopi')
+    await waitFor(() => expect(requests.at(-1)).toBe('q=kopi'))
+  })
+
+  it('sorts all books by series on request', async () => {
+    const router = renderCatalog('/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Tampilan dan filter' }))
+    await userEvent.click(await screen.findByRole('radio', { name: 'Nomor seri' }))
+    expect(router.state.location.search).toBe('?sort=series')
+    await waitFor(() => expect(requests.at(-1)).toBe('sort=series'))
+  })
 })
 
 describe('active filters', () => {
@@ -621,6 +663,8 @@ describe('parameters', () => {
   it.each([
     ['sort=asal', {}],
     ['sort=relevance', {}],
+    ['sort=series', { sort: 'series' }],
+    ['series=S', { series: 'S' }],
     ['q=%20%20&tag=', {}],
     ['q=a&sort=relevance', { q: 'a', sort: 'relevance' }],
     [`tag=${'x'.repeat(51)}&author=${'x'.repeat(201)}&series=${'x'.repeat(201)}`, {}],

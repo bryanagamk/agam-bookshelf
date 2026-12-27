@@ -5,12 +5,14 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/db/dbtest"
 )
@@ -39,7 +41,7 @@ func pages(t *testing.T, h http.Handler, target string, limit int) []Book {
 }
 
 // tiedLibrary has many equal sort keys. All 60 books contain "kata", and user 1
-// has read 20 of them.
+// has read 20 of them. Some are in a series, a few of those without a number.
 func tiedLibrary(t *testing.T) (*db.DB, []int64) {
 	d := dbtest.New(t)
 	addUser(t, d, 1)
@@ -50,6 +52,8 @@ func tiedLibrary(t *testing.T) (*db.DB, []int64) {
 			Title:       []string{"buku", "Buku", "kata", "Apel " + strings.Repeat("panjang ", 20)}[i%4],
 			Description: "kata" + strings.Repeat(" isi", i%3),
 			Created:     testTime.Add(time.Duration(i/7) * time.Second),
+			Series:      []string{"", "Seri B", "seri a", "Seri A", "Seri B"}[i%5],
+			SeriesIndex: []any{nil, nil, 10, 2, 1.5, 1.5, 1.25}[i%7*min(i%5, 1)],
 		}
 	}
 	list := addBooks(t, d, books...)
@@ -61,7 +65,8 @@ func tiedLibrary(t *testing.T) (*db.DB, []int64) {
 	return d, list
 }
 
-var sortTargets = []string{"/books?", "/books?sort=title", "/books?sort=last_read", "/books?q=kata", "/books?q=kata&sort=title", "/books?q=kata&sort=last_read", "/books?q=kata&sort=newest"}
+var sortTargets = []string{"/books?", "/books?sort=title", "/books?sort=last_read", "/books?q=kata", "/books?q=kata&sort=title", "/books?q=kata&sort=last_read", "/books?q=kata&sort=newest",
+	"/books?sort=series", "/books?q=kata&sort=series"}
 
 func TestPagesAreTheWholeList(t *testing.T) {
 	d, list := tiedLibrary(t)
@@ -226,8 +231,10 @@ func TestCursorBelongsToItsQuery(t *testing.T) {
 	}
 	// The right query with a key that this server never issues.
 	for sort, keys := range map[Sort][]string{
-		SortNewest:    {"", "x", "2026-01-01"},
-		SortLastRead:  {"", "x", "-", "-x"},
+		SortNewest:   {"", "x", "2026-01-01"},
+		SortLastRead: {"", "x", "-", "-x"},
+		SortSeries: {"", "x", "+", "+x", "+\x02" + strings.Repeat("\x00", 9), "+" + strings.Repeat("\x00", 9),
+			"+" + strings.Repeat("\x00", 9) + "\x02x", "+\x00\x7f\xf8" + strings.Repeat("\x00", 7)},
 		SortRelevance: {"", "x", "{}x", `{"a":[{},{},{},{},{},{}]}`},
 	} {
 		text := map[bool]string{true: "kata"}[sort == SortRelevance]
@@ -308,6 +315,73 @@ func TestLongTitles(t *testing.T) {
 	}
 	list := addBooks(t, d, books...)
 	wantIDs(t, "titles that differ late", ids(pages(t, h, "/books?sort=title", 2)), list...)
+	dbtest.CheckFTS(t, d)
+}
+
+func TestSeriesOrder(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	list := addBooks(t, d,
+		testBook{Title: "Tanpa seri B"},                                     // 0
+		testBook{Title: "Zeta", Series: "CNC"},                              // 1
+		testBook{Title: "Sepuluh", Series: "CNC", SeriesIndex: 10},          // 2
+		testBook{Title: "Satu", Series: "CNC", SeriesIndex: 1},              // 3
+		testBook{Title: "alfa", Series: "CNC"},                              // 4
+		testBook{Title: "Dua b", Series: "cnc", SeriesIndex: 2},             // 5
+		testBook{Title: "dua A", Series: "CNC", SeriesIndex: 2.0},           // 6
+		testBook{Title: "Satu setengah", Series: "CNC", SeriesIndex: 1.5},   // 7
+		testBook{Title: "Dua A", Series: "CNC", SeriesIndex: 2},             // 8
+		testBook{Title: "Lain", Series: "Bubut", SeriesIndex: 99},           // 9
+		testBook{Title: "Nol", Series: "CNC", SeriesIndex: 0},               // 10
+		testBook{Title: "tanpa seri A"},                                     // 11
+		testBook{Title: "Zzz", Series: "aljabar", Tags: []string{"hitung"}}, // 12
+		testBook{Title: "Kecil", Series: "CNC", SeriesIndex: 0.1 + 0.2},     // 13
+		testBook{Title: "Hampir sama", Series: "CNC", SeriesIndex: 0.3},     // 14
+	)
+	exec(t, d, "UPDATE books SET series = NULL WHERE id = ?", list[0])
+	at := func(places ...int) []int64 {
+		want := make([]int64, len(places))
+		for i, p := range places {
+			want[i] = list[p]
+		}
+		return want
+	}
+	addUser(t, d, 1)
+	exec(t, d, "INSERT INTO shelves (id, user_id, name) VALUES (7, 1, 'Rak')")
+	exec(t, d, "INSERT INTO shelf_books (shelf_id, book_id) SELECT 7, id FROM books WHERE id IN (?, ?, ?, ?)", list[0], list[2], list[4], list[8])
+	allowed := func(context.Context, *sql.Tx) error { return nil }
+	shelf := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = ServeBooks(w, r, &app.Deps{DB: d, Logger: slog.New(slog.DiscardHandler)}, 7, allowed)
+	})
+	for _, limit := range []int{1, 2, 3, 50} {
+		for target, want := range map[string][]int64{
+			"/books?sort=series":                  at(12, 9, 10, 14, 13, 3, 7, 6, 8, 5, 2, 4, 1, 11, 0),
+			"/books?sort=series&series=CNC":       at(10, 14, 13, 3, 7, 6, 8, 2, 4, 1),
+			"/books?sort=series&series=CNC&q=dua": at(6, 8),
+			"/books?sort=series&tag=hitung":       at(12),
+		} {
+			wantIDs(t, fmt.Sprintf("%s in pages of %d", target, limit), ids(pages(t, h, target, limit)), want...)
+		}
+		wantIDs(t, fmt.Sprintf("shelf in pages of %d", limit), ids(pages(t, shelf, "/x?sort=series", limit)), at(8, 2, 4, 0)...)
+	}
+	dbtest.CheckFTS(t, d)
+}
+
+func TestLongSeries(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	var books []testBook
+	for _, series := range []string{strings.Repeat("s", 199) + "b", strings.Repeat("s", 199) + "a", strings.Repeat("😀", 200), ""} {
+		for i := range 4 { // numbers that go against the titles and ids
+			books = append(books, testBook{Title: strings.Repeat("😀", 499) + "x", Series: series, SeriesIndex: 4 - i})
+		}
+	}
+	list := addBooks(t, d, books...)
+	var want []int64
+	for _, i := range []int{7, 6, 5, 4, 3, 2, 1, 0, 11, 10, 9, 8, 12, 13, 14, 15} {
+		want = append(want, list[i])
+	}
+	wantIDs(t, "long names", ids(pages(t, h, "/books?sort=series", 1)), want...)
 	dbtest.CheckFTS(t, d)
 }
 

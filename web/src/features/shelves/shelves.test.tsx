@@ -423,6 +423,19 @@ describe("another reader's shelf", () => {
     open('/shelves/3')
     await screen.findByRole('heading', { name: 'Rak tidak ditemukan' })
   })
+
+  it('has its books of one series in the order of their numbers', async () => {
+    const sorts: (string | null)[] = []
+    server.use(
+      http.get('*/api/shelves/3/books', ({ request }) => {
+        sorts.push(new URL(request.url).searchParams.get('sort'))
+        return HttpResponse.json({ items: BOOKS, next_cursor: null })
+      }),
+    )
+    open('/shelves/3?series=S')
+    await screen.findByText('Laut Biru')
+    expect(sorts).toEqual(['series'])
+  })
 })
 
 describe('a shelf that is no longer shared', () => {

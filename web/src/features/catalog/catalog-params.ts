@@ -23,7 +23,7 @@ export interface CatalogParams extends Partial<Record<(typeof PANEL_FILTERS)[num
   /** Rata-rata rating minimal, salah satu dari `RATINGS`. */
   min_rating?: number
   series?: string
-  /** Kosong berarti urutan bawaan server: paling cocok bila mencari, selain itu terbaru. */
+  /** Kosong berarti urutan bawaan, lihat `usualSort`. */
   sort?: BookSort
 }
 
@@ -38,7 +38,21 @@ const FILTER_MAX: Record<NameFilter, number> = {
 /** Juga dari kontrak: nilai dalam satu filter. */
 export const MAX_VALUES = 20
 export const RATINGS = [4, 3, 2, 1]
-const SORTS: readonly string[] = ['relevance', 'newest', 'title', 'last_read'] satisfies BookSort[]
+const SORTS: readonly string[] = [
+  'relevance',
+  'newest',
+  'title',
+  'last_read',
+  'series',
+] satisfies BookSort[]
+
+/** Satu seri selalu menurut nomornya, juga saat mencari di dalamnya: hasilnya hanya menyempit. */
+export const usualSort = ({ q, series }: CatalogParams): BookSort =>
+  series ? 'series' : q ? 'relevance' : 'newest'
+
+/** Untuk request: urutan bawaan sebuah seri tidak dikenal server. */
+export const withSort = (params: CatalogParams): CatalogParams =>
+  params.series ? { ...params, sort: params.sort ?? usualSort(params) } : params
 
 /** Nilai aktif satu filter; kosong bila tidak dipakai. */
 export const valuesOf = (params: CatalogParams, name: FilterName): string[] =>
