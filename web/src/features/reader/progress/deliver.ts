@@ -179,9 +179,13 @@ export function isRefused(error: unknown): boolean {
   return error.status >= 400 && error.status < 500 && ![401, 403, 408, 429].includes(error.status)
 }
 
+/** Deleted, or private for now: then the position is of use again later. */
+export const isMissing = (error: unknown): boolean =>
+  error instanceof ApiError && error.status === 404
+
 /**
  * Sends what is in the queue, without a reader. Gives what the server has, or null when there was
- * nothing or the server refuses it.
+ * nothing or the server refuses it. When there is no such book, it throws, and the position stays.
  */
 export async function deliverQueued(
   options: Pick<Delivery, 'queue' | 'bookId' | 'load' | 'save'>,
@@ -197,7 +201,7 @@ export async function deliverQueued(
       queue.remove(bookId, position)
     return state
   } catch (error) {
-    if (!isRefused(error)) throw error
+    if (!isRefused(error) || isMissing(error)) throw error
     queue.remove(bookId, queued)
     return null
   }

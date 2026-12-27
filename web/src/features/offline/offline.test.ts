@@ -1,4 +1,5 @@
 import { onlineManager } from '@tanstack/react-query'
+import { act, renderHook } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
@@ -6,10 +7,11 @@ import { toast } from '@/components/toast'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { bookQuery, type BookDetail } from '@/features/book/queries'
 import { progressQueue } from '@/features/reader/progress/queue'
+import { sendQueued } from '@/features/reader/progress/send'
 import { goneBooks, pendingTotal } from '@/lib/pending'
 import { server } from '@/mocks/node'
 import { transact } from './db'
-import { dropPending, unsentText } from './gone'
+import { dropPending, unsentText, useGoneBooks } from './gone'
 import { beforeLeaving, wipe } from './leave'
 import {
   beginBook,
@@ -125,7 +127,9 @@ beforeEach(() => {
         : notFound(),
     ),
     http.get('*/api/books/:id/progress', ({ params }) =>
-      HttpResponse.json({ book_id: Number(params.id), page: 1, client_updated_at: null }),
+      books.has(Number(params.id))
+        ? HttpResponse.json({ book_id: Number(params.id), page: 1, client_updated_at: null })
+        : notFound(),
     ),
     http.put('*/api/books/:id/progress', async ({ params, request }) => {
       const body = (await request.json()) as { page: number }
@@ -428,6 +432,49 @@ describe('when the server can be reached', () => {
     await vi.waitFor(() => expect(pendingTotal(BUDI).changes).toBe(0))
     expect(goneBooks(BUDI).size).toBe(0)
     expect(notes).toMatchObject([{ book_id: BOOK, page: 3, body: 'Jangan hilang' }])
+  })
+
+  it('keeps where the user was in a book that became private, without counting it', async () => {
+    const error = vi.spyOn(toast, 'error')
+    await save()
+    const position = { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' }
+    progressQueue(BUDI).put(BOOK, position)
+    const book = books.get(BOOK)!
+    books.delete(BOOK)
+    const { result } = renderHook(() => useGoneBooks(BUDI))
+    sync()
+    await vi.waitFor(async () => expect(await booksOf(BUDI)).toEqual([]))
+    expect(progressQueue(BUDI).get(BOOK)).toEqual(position)
+    expect(pendingTotal(BUDI)).toEqual({ changes: 0, drafts: 0 })
+    expect(result.current).toEqual([])
+    expect(error).not.toHaveBeenCalled()
+    // Buku lain yang dibuka mengirim semua yang menunggu.
+    await expect(sendQueued(signIn(), BUDI, BOOK)).rejects.toMatchObject({ status: 404 })
+    expect(positions).toEqual([])
+
+    books.set(BOOK, book)
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(positions).toEqual([{ book: BOOK, page: 5 }]))
+    await vi.waitFor(() => expect(progressQueue(BUDI).books()).toEqual([]))
+    expect(goneBooks(BUDI).size).toBe(0)
+  })
+
+  it('keeps that position also when the user drops what was written', async () => {
+    await save()
+    queueNote(BUDI, BOOK, 'Buang saja')
+    progressQueue(BUDI).put(BOOK, { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' })
+    const book = books.get(BOOK)!
+    books.delete(BOOK)
+    const { result } = renderHook(() => useGoneBooks(BUDI))
+    sync()
+    // Hanya catatannya yang dihitung.
+    await vi.waitFor(() => expect(result.current).toMatchObject([{ id: BOOK, changes: 1, drafts: 0 }]))
+    act(() => dropPending(BUDI, BOOK))
+    expect(result.current).toEqual([])
+    expect(pendingTotal(BUDI)).toEqual({ changes: 0, drafts: 0 })
+    books.set(BOOK, book)
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(positions).toEqual([{ book: BOOK, page: 5 }]))
   })
 
   it('removes the copy of a book that became private as soon as the connection is back', async () => {

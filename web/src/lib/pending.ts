@@ -22,7 +22,10 @@ export interface Pending {
   drafts: number
 }
 
-/** Per buku. */
+/**
+ * Per buku. Posisi baca di buku yang tidak ada lagi tidak dihitung: tidak ada yang bisa dilakukan
+ * pengguna dengannya, tetapi tetap disimpan untuk saat bukunya terlihat lagi.
+ */
 export function pendingBooks(userId: number): Map<number, Pending> {
   const books = new Map<number, Pending>()
   const add = (book: number, changes: number, drafts = 0) => {
@@ -38,7 +41,9 @@ export function pendingBooks(userId: number): Map<number, Pending> {
       const drafts = kind === 'notes' ? entries.filter((entry) => !entry?.auto).length : 0
       add(Number(book), entries.length - drafts, drafts)
     }
-    for (const book of Object.keys(read(progressKey(userId)))) add(Number(book), 1)
+    const gone = goneBooks(userId)
+    for (const book of Object.keys(read(progressKey(userId))))
+      if (!gone.has(Number(book))) add(Number(book), 1)
   } catch {
     // Penyimpanan diblokir: tidak ada antrean yang bertahan.
   }

@@ -6,7 +6,6 @@ import { annotationStore } from '@/features/annotations/data/store'
 import type { BookAnnotations } from '@/features/annotations/data/types'
 import { currentUserQuery } from '@/features/auth/current-user'
 import type { BookDetail } from '@/features/book/queries'
-import { progressQueue } from '@/features/reader/progress/queue'
 import { isReading, sendQueued } from '@/features/reader/progress/send'
 import { goneBooks, pendingBooks } from '@/lib/pending'
 import { markGone, unmarkGone } from './gone'
@@ -52,9 +51,9 @@ const checkedAt = new Map<string, number>()
  * penolakan: sisanya juga tidak akan sampai.
  */
 export async function sendAll(client: QueryClient, user: number): Promise<void> {
-  for (const [id, { changes }] of pendingBooks(user)) {
+  const waiting = [...pendingBooks(user)].filter(([, { changes }]) => changes > 0).map(([id]) => id)
+  for (const id of new Set([...waiting, ...goneBooks(user).keys()])) {
     const wasGone = goneBooks(user).has(id)
-    if (changes === 0 && !wasGone) continue
     if (signedIn(client) !== user) return
     try {
       await getDetail(id)
@@ -87,12 +86,9 @@ const leaving = new Map<string, Promise<void>>()
 async function forgetGone(user: number, id: number): Promise<void> {
   const book = await findBook(user, id).catch(() => undefined)
   const title = book?.detail.title ?? `Buku ${id}`
-  // Di mana pengguna berhenti membaca tidak ada gunanya lagi.
-  const queue = progressQueue(user)
-  const position = queue.get(id)
-  if (position) queue.remove(id, position)
+  // Juga bila hanya posisi bacanya yang menunggu: berguna lagi bila bukunya terlihat lagi.
+  if (pendingBooks(user).has(id)) markGone(user, id, title)
   const { changes = 0, drafts = 0 } = pendingBooks(user).get(id) ?? {}
-  if (changes + drafts > 0) markGone(user, id, title)
   // Penyimpanan yang diblokir tidak menghalangi buku berikutnya.
   await forgetBook(user, id).catch(() => {})
   const text = `“${title}” tidak lagi tersedia di perpustakaan`
