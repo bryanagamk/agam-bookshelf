@@ -5,7 +5,7 @@ versi sebelumnya ada di [panduan deploy ke Railway](deploy-railway.md).
 
 **Status uji.** Semua perintah di blok `sh` di bawah sudah dijalankan dengan image production di Docker, dengan MinIO
 sebagai pengganti R2. Railway dan R2 asli belum tersedia; yang baru bisa diuji di sana ditandai **[AB-039]** dan
-dikumpulkan di [bagian terakhir](#9-belum-diuji-ab-039).
+dikumpulkan di [bagian terakhir](#10-belum-diuji-ab-039).
 
 ## Ringkasan
 
@@ -425,7 +425,27 @@ Go membersihkan memori lebih sering, bukan berhenti. Dalam pemakaian normal tida
 gunanya saat PDF yang sangat rumit diproses. Jangan jauh lebih kecil: dengan 64 MiB, pemrosesan PDF terberat di test
 menjadi ±45% lebih lama (sekali ukur) tanpa puncak memori yang lebih rendah.
 
-## 9. Belum diuji [AB-039]
+## 9. Mematikan service worker
+
+Service worker membuat aplikasi bisa dibuka tanpa internet. Ia menyimpan berkas aplikasi saja (±2,5 MB terunduh, 5,3 MB di
+perangkat), di cache `agam-app-<versi>`. Jawaban `/api`, PDF, dan sampul tidak pernah lewat situ.
+
+Halaman selalu diambil dari server dulu; salinan di perangkat hanya dipakai bila server tidak menjawab dalam 4 detik atau
+menjawab 5xx. Jadi deploy biasa, juga rollback ke versi mana pun, langsung sampai tanpa tindakan khusus. Tab yang masih
+terbuka memakai berkas versinya sendiri, lalu pindah ke versi baru saat pengguna berpindah halaman (tidak saat membaca atau
+mengisi formulir). Versi yang sedang dipakai: `curl -s https://<domain>/ | grep agam-build`.
+
+Matikan bila berkas aplikasi yang tersimpan sendiri jadi masalah, mis. halaman putih yang hilang di jendela privat:
+
+1. Set `SERVICE_WORKER=off` di service Railway, lalu deploy ulang.
+2. `/sw.js` kini berisi pengganti yang menghapus cache aplikasi dan mencabut dirinya. Tiap perangkat mengambilnya saat
+   aplikasi dibuka atau halaman dimuat berikutnya; tab yang terbuka tidak dimuat ulang.
+3. Periksa: `curl -s https://<domain>/sw.js | grep unregister`.
+
+Selama mati, aplikasi berjalan seperti biasa tetapi hanya dengan internet. Biarkan mati sampai penyebabnya diperbaiki:
+perangkat yang belum dibuka sejak itu masih menyimpan yang lama. Menyalakannya kembali: hapus variabelnya atau isi `on`.
+
+## 10. Belum diuji [AB-039]
 
 - Semua hal di atas terhadap **R2 asli**, terutama restore ke volume kosong dan lamanya.
 - Padanan Railway di [Persiapan](#persiapan): `railway ssh`, Start Command `sleep infinity`, `apk add --no-cache sqlite`.

@@ -148,6 +148,21 @@ Mesinnya di `src/features/annotations/engine`; coba di `/dev/highlight` (hanya d
 - Judul dengan jarak antarhuruf yang lebar bisa menghasilkan `quote` seperti "h u r u f": pdf.js
   membaca jarak itu sebagai spasi, jadi setiap huruf juga dihitung sebagai satu kata.
 
+## Offline (PWA)
+
+- `src/pwa/sw.js` adalah service worker, ditulis sendiri karena tugasnya hanya dua: halaman dari server dengan cadangan di
+  perangkat, dan berkas aplikasi dari perangkat. `scripts/service-worker.ts` menambahkan versi dan daftar berkas saat build,
+  dan memberi `index.html` versi yang sama (`<meta name="agam-build">`). Di dev server tidak ada service worker.
+- Semua potongan ikut disimpan, jadi halaman baru tidak perlu didaftarkan. `/api` dan URL bertanda tangan jangan pernah
+  masuk cache ini.
+- `src/pwa/updates.ts` memindahkan tab lama ke versi baru saat pengguna berpindah halaman. Pekerjaan yang hilang bila
+  halaman dimuat ulang harus memasang `guardLogout` atau berupa mutation yang sedang berjalan.
+- Tanpa server, aplikasi dibuka dengan akun terakhir dari `localStorage` (`agam.account`: id, nama, peran); user itu
+  bertanda `unverified` dan tanpa email. 401 menghapusnya.
+- Isi yang gagal dimuat memakai `components/LoadFailed`: saat offline ia mengatakan "Butuh internet", dan query-nya dimuat
+  ulang sendiri saat online.
+- Mematikannya dari server: `docs/runbook.md` §9.
+
 ## Pratinjau desain
 
 Hanya ada di dev server, dengan data contoh dan tanpa API: `/_desain/katalog` (juga

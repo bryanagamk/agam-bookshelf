@@ -1,0 +1,374 @@
+// The app without internet, and what a deploy does to pages that are open (AB-050).
+import type { Page } from '@playwright/test'
+import { stage } from '../harness/env.ts'
+import { Deployment } from '../support/deployment.ts'
+import { ignoreOffline } from '../support/guard.ts'
+import { sample, upload } from '../support/library.ts'
+import { Reader } from '../support/reader.ts'
+import { expect, test as base } from '../support/test.ts'
+
+const test = base.extend<{ deployment: Deployment }>({
+  deployment: async ({ playwright, problems }, use, testInfo) => {
+    const deployment = await Deployment.start(playwright, testInfo.parallelIndex, testInfo.outputDir)
+    await use(deployment)
+    // What Chromium says about requests while the server is being replaced.
+    const others = problems.filter((problem) => !/net::ERR_CONNECTION_(REFUSED|RESET)/.test(problem))
+    problems.splice(0, problems.length, ...others)
+    await deployment.dispose()
+  },
+})
+
+const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true })
+const badge = (page: Page) => page.getByRole('status').filter({ hasText: 'Offline' })
+const needsInternet = (page: Page) => page.getByText('Butuh internet', { exact: true })
+/** Within the app: no page is loaded, unless the app itself wants to. */
+const go = (page: Page, name: string) =>
+  page.getByRole('navigation').getByRole('link', { name, exact: true }).filter({ visible: true }).click()
+
+const versionOf = (page: Page) =>
+  page.evaluate(() => document.querySelector<HTMLMetaElement>('meta[name="agam-build"]')!.content)
+
+/** Until all of this version is on the device and its service worker answers for the page. */
+async function stored(page: Page, version?: string): Promise<string> {
+  const build = version ?? (await versionOf(page))
+  await expect
+    .poll(() =>
+      page.evaluate(
+        async (cacheName) =>
+          Boolean(navigator.serviceWorker.controller) &&
+          Boolean(await caches.match('/', { cacheName })),
+        `agam-app-${build}`,
+      ),
+    )
+    .toBe(true)
+  return build
+}
+
+/** Every address that any cache of the app holds. */
+const cached = (page: Page) =>
+  page.evaluate(async () => {
+    const urls: string[] = []
+    for (const name of await caches.keys())
+      for (const { url } of await (await caches.open(name)).keys()) urls.push(url)
+    return urls
+  })
+
+const menu = (page: Page, name: string, isMobile: boolean) =>
+  page.getByRole('button', { name: isMobile ? 'Akun dan tema' : `Akun ${name}` }).click()
+
+test('opens without internet at any address, says so, and recovers by itself', async ({
+  openAs,
+  newUser,
+  newBook,
+  problems,
+}) => {
+  const user = await newUser()
+  const book = await newBook()
+  const first = await openAs(user)
+  await first.goto('/')
+  await stored(first)
+  await first.close()
+
+  const context = first.context()
+  await context.setOffline(true)
+  for (const address of ['/', '/shelves', '/annotations', `/books/${book.id}`, `/read/${book.id}`]) {
+    const page = await context.newPage()
+    await page.goto(address)
+    await expect(needsInternet(page), address).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Coba lagi' }), address).toHaveCount(0)
+    if (!address.startsWith('/read')) await expect(badge(page), address).toBeVisible()
+    await page.close()
+  }
+  const page = await context.newPage()
+  await page.goto(`/books/${book.id}`)
+  await expect(needsInternet(page)).toBeVisible()
+  const reader = await context.newPage()
+  await reader.goto(`/read/${book.id}`)
+  await expect(needsInternet(reader)).toBeVisible()
+
+  await context.setOffline(false)
+  await expect(heading(page, book.title)).toBeVisible()
+  await expect(badge(page)).toHaveCount(0)
+  await expect(reader.getByRole('group', { name: 'Halaman 1', exact: true })).toBeVisible()
+  ignoreOffline(problems)
+})
+
+test('opens when the server is down, and goes on when it is back', async ({ deployment, openAs }) => {
+  const page = await openAs(await deployment.newUser('Budi'))
+  await page.goto(deployment.app)
+  await stored(page)
+  await deployment.stop()
+  await page.goto(`${deployment.app}/shelves`)
+  await expect(badge(page)).toBeVisible()
+  await deployment.deploy('current')
+  // The browser never noticed anything, so the app asks by itself.
+  await expect(badge(page)).toHaveCount(0)
+  await expect(page.getByText('Rak gagal dimuat')).toHaveCount(0)
+})
+
+test('keeps the files of the app on the device, and nothing of the library', async ({
+  openAs,
+  newUser,
+  newBook,
+  read,
+}) => {
+  const page = await openAs(await newUser())
+  const book = await newBook()
+  await page.goto(`/books/${book.id}`)
+  await stored(page)
+  await page.reload()
+  await expect(heading(page, book.title)).toBeVisible()
+  await (await read(page, book)).painted(1)
+
+  const urls = await cached(page)
+  expect(urls.filter((url) => new URL(url).origin !== stage().app)).toEqual([])
+  const paths = urls.map((url) => new URL(url).pathname)
+  expect(paths.filter((path) => !/^\/($|assets\/|theme-init\.js$|favicon\.svg$)/.test(path))).toEqual([])
+  // All that reading needs, also what no book here has used.
+  for (const file of [/\/pdf\.worker\b.*js$/, /\.wasm$/, /\.bcmap$/, /\.ttf$/, /\.pfb$/, /ReaderPage.*js$/])
+    expect(paths.filter((path) => file.test(path)), String(file)).not.toEqual([])
+})
+
+test('a deploy reaches pages that are open, without a broken one', async ({
+  deployment,
+  openAs,
+  problems,
+}) => {
+  const page = await openAs(await deployment.newUser('Budi'))
+  await page.goto(deployment.app)
+  const old = await stored(page)
+  const other = await page.context().newPage()
+  await other.goto(deployment.app)
+  await expect(heading(other, 'Katalog')).toBeVisible()
+
+  await deployment.deploy('next')
+  // Everything that this page had not loaded yet is gone from the server.
+  await go(page, 'Rak')
+  await expect(heading(page, 'Rak')).toBeVisible()
+
+  const fresh = await page.context().newPage()
+  await fresh.goto(`${deployment.app}/profile`)
+  await expect(heading(fresh, 'Profil versi berikutnya')).toBeVisible()
+  const next = await stored(fresh)
+  expect(next).not.toBe(old)
+
+  // The other page is told when it is looked at again, and changes at the next page.
+  await other.evaluate(() => window.dispatchEvent(new Event('online')))
+  await expect
+    .poll(async () => {
+      await go(other, 'Rak')
+      await expect(heading(other, 'Rak')).toBeVisible()
+      await go(other, 'Katalog')
+      await expect(heading(other, 'Katalog')).toBeVisible()
+      return versionOf(other)
+    })
+    .toBe(next)
+
+  await page.context().setOffline(true)
+  await fresh.goto(`${deployment.app}/profile`)
+  await expect(heading(fresh, 'Profil versi berikutnya')).toBeVisible()
+  await expect(badge(fresh)).toBeVisible()
+  ignoreOffline(problems)
+})
+
+test('a page that has nothing on the device takes the new version when its own is gone', async ({
+  browser,
+  deployment,
+}) => {
+  const user = await deployment.newUser('Budi')
+  const context = await browser.newContext({
+    storageState: await user.api.storageState(),
+    serviceWorkers: 'block',
+  })
+  const page = await context.newPage()
+  await page.goto(deployment.app)
+  await expect(heading(page, 'Katalog')).toBeVisible()
+  await deployment.deploy('next')
+  await page.evaluate(() => {
+    history.pushState(null, '', '/profile')
+    dispatchEvent(new PopStateEvent('popstate'))
+  })
+  await expect(heading(page, 'Profil versi berikutnya')).toBeVisible()
+  await context.close()
+})
+
+test('a deploy never reloads a book that is being read', async ({
+  deployment,
+  openAs,
+  isMobile,
+}) => {
+  const user = await deployment.newUser('Budi')
+  const book = await upload(deployment.root, sample())
+  const page = await openAs(user)
+  const loads: string[] = []
+  await page.goto(deployment.app)
+  await stored(page)
+  await page.goto(`${deployment.app}/read/${book.id}`)
+  const reader = new Reader(page, book, isMobile)
+  await reader.painted(1)
+  page.on('load', () => loads.push(page.url()))
+
+  await deployment.deploy('next')
+  await page.evaluate(() => window.dispatchEvent(new Event('online')))
+  // The new version is on the device and in charge, next to the one that this page still uses.
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(2)
+  await stored(page, await page.evaluate(async (own) => {
+    const names = await caches.keys()
+    return names.map((name) => name.replace('agam-app-', '')).find((name) => name !== own)
+  }, await versionOf(page)))
+  await reader.goTo(4)
+  await expect
+    .poll(async () => {
+      const progress = await user.api.get(`/api/books/${book.id}/progress`)
+      return ((await progress.json()) as { page: number }).page
+    })
+    .toBe(4)
+  expect(loads).toEqual([])
+})
+
+test('the service worker can be switched off from the server', async ({ deployment, openAs }) => {
+  const page = await openAs(await deployment.newUser('Budi'))
+  await page.goto(deployment.app)
+  await stored(page)
+  await page.evaluate(() => caches.open('milik-fitur-lain'))
+
+  await deployment.deploy('current', { SERVICE_WORKER: 'off' })
+  await page.goto(`${deployment.app}/shelves`)
+  await expect(heading(page, 'Rak')).toBeVisible()
+  await expect
+    .poll(() =>
+      page.evaluate(async () => ({
+        workers: (await navigator.serviceWorker.getRegistrations()).length,
+        caches: await caches.keys(),
+      })),
+    )
+    .toEqual({ workers: 0, caches: ['milik-fitur-lain'] })
+  await go(page, 'Katalog')
+  await expect(heading(page, 'Katalog')).toBeVisible()
+
+  await deployment.deploy('current')
+  await page.goto(deployment.app)
+  await stored(page)
+})
+
+test('repairs what the browser threw away', async ({ openAs, newUser }) => {
+  const page = await openAs(await newUser())
+  await page.goto('/')
+  await stored(page)
+  const all = (await cached(page)).length
+  await page.evaluate(async () => {
+    for (const name of await caches.keys()) await caches.delete(name)
+  })
+  await page.reload()
+  await expect(heading(page, 'Katalog')).toBeVisible()
+  await expect.poll(async () => (await cached(page)).length).toBe(all)
+})
+
+test('without internet, logging out says that it did not happen', async ({
+  openAs,
+  newUser,
+  isMobile,
+  problems,
+}) => {
+  const user = await newUser()
+  const page = await openAs(user)
+  await page.goto('/')
+  await stored(page)
+  await page.context().setOffline(true)
+  await page.goto('/')
+  await expect(badge(page)).toBeVisible()
+  await menu(page, user.name, isMobile)
+  await page.getByRole('menuitem', { name: 'Keluar' }).click()
+  await expect(page.getByRole('alert').filter({ hasText: 'Keluar butuh internet' })).toBeAttached()
+  expect((await user.api.get('/api/auth/me')).status()).toBe(200)
+  ignoreOffline(problems)
+})
+
+test('nothing of an account is left after logging out or switching, also in another tab', async ({
+  openAs,
+  newUser,
+  isMobile,
+  problems,
+}) => {
+  const [budi, siti] = [await newUser('reader', 'Budi Lama'), await newUser('reader', 'Siti Baru')]
+  const page = await openAs(budi)
+  await page.goto('/')
+  await stored(page)
+  const other = await page.context().newPage()
+  await other.goto('/shelves')
+  await expect(heading(other, 'Rak')).toBeVisible()
+  await menu(page, budi.name, isMobile)
+  await page.getByRole('menuitem', { name: 'Keluar' }).click()
+  await expect(heading(page, 'Masuk')).toBeVisible()
+  await expect(heading(other, 'Masuk')).toBeVisible()
+
+  const kept = () => page.evaluate(() => JSON.stringify(localStorage))
+  expect(await kept()).not.toContain('Budi Lama')
+  await page.context().setOffline(true)
+  await other.goto('/shelves')
+  await expect(needsInternet(other)).toBeVisible()
+  await expect(other.getByText('Budi Lama')).toHaveCount(0)
+  await page.context().setOffline(false)
+  await expect(heading(other, 'Masuk')).toBeVisible()
+
+  await other.getByLabel('Email').fill(siti.email)
+  await other.getByLabel('Kata sandi', { exact: true }).fill(siti.password)
+  await other.getByRole('button', { name: 'Masuk' }).click()
+  await expect(heading(other, 'Rak')).toBeVisible()
+  await expect.poll(kept).toContain('Siti Baru')
+  await page.context().setOffline(true)
+  await other.goto('/profile')
+  await expect(other.getByLabel('Nama tampilan')).toHaveValue('Siti Baru')
+  await expect(other.getByText('Budi Lama')).toHaveCount(0)
+  ignoreOffline(problems)
+})
+
+test('a session that ended is not opened again without internet', async ({ openAs, newUser, problems }) => {
+  const user = await newUser()
+  const page = await openAs(user)
+  await page.goto('/')
+  await stored(page)
+  await user.api.post('/api/auth/logout')
+  await page.goto('/')
+  await expect(heading(page, 'Masuk')).toBeVisible()
+  await page.context().setOffline(true)
+  await page.goto('/')
+  await expect(needsInternet(page)).toBeVisible()
+  await expect(page.getByText(user.name)).toHaveCount(0)
+  ignoreOffline(problems)
+})
+
+test('can be installed', async ({ page }) => {
+  await page.goto('/')
+  const href = await page.locator('link[rel="manifest"]').getAttribute('href')
+  const response = await page.request.get(href!)
+  expect(response.headers()['content-type']).toBe('application/manifest+json')
+  const manifest = (await response.json()) as { display: string; icons: { src: string; sizes: string }[] }
+  expect(manifest.display).toBe('standalone')
+  const touchIcon = await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')
+  const icons = [...manifest.icons, { src: touchIcon!, sizes: '180x180' }]
+  for (const { src, sizes } of icons) {
+    const size = await page.evaluate(async (url) => {
+      const image = new Image()
+      image.src = url
+      await image.decode()
+      return `${image.naturalWidth}x${image.naturalHeight}`
+    }, src)
+    expect(size, src).toBe(sizes)
+  }
+})
+
+test('in the installed app on an iPhone, a PDF opens outside of the app', async ({ openAs, newUser, newBook, librarian }) => {
+  const book = await newBook()
+  await librarian.patch(`/api/books/${book.id}`, { data: { download_allowed: true } })
+  const page = await openAs(await newUser())
+  await page.addInitScript(() => Object.defineProperty(navigator, 'standalone', { value: true }))
+  await page.goto(`/books/${book.id}`)
+  // Chromium downloads it; an iPhone shows another site in a sheet with "Selesai".
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('link', { name: 'Unduh PDF' }).click(),
+  ])
+  expect(new URL(download.url()).origin).toBe(stage().storage)
+  expect(new URL(page.url()).pathname).toBe(`/books/${book.id}`)
+})

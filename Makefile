@@ -77,6 +77,7 @@ $(E2E)/node_modules/.modules.yaml: $(E2E)/package.json $(E2E)/pnpm-lock.yaml
 .PHONY: e2e
 # E2E_ARGS goes to Playwright, e.g. E2E_ARGS="--project=mobile reading".
 e2e: build $(E2E)/node_modules/.modules.yaml ## Build the app and test it in a browser against MinIO (E2E_ARGS, see e2e/README.md)
+	cd $(WEB) && node scripts/build-next.ts ../$(BIN)-next
 	pnpm --dir $(E2E) exec playwright install --only-shell chromium
 	pnpm --dir $(E2E) exec playwright test $(E2E_ARGS)
 

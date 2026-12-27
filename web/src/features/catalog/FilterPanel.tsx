@@ -1,6 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { useId, useRef, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
+import { useOnline } from '@/lib/use-online'
 import {
   FILTER_LABELS,
   PANEL_FILTERS,
@@ -23,6 +24,7 @@ export default function FilterPanel({
   params: CatalogParams
   onChange: (change: Partial<CatalogParams>) => void
 }) {
+  const isOnline = useOnline()
   const lists = [
     useMostUsed('language'),
     useMostUsed('tag'),
@@ -36,6 +38,8 @@ export default function FilterPanel({
       return <FilterPanelSkeleton />
     setReady(true)
   }
+  // Offline tanpa isi: halamannya sudah mengatakannya, tidak perlu diulang di setiap kartu.
+  if (!isOnline && lists.every(({ data }) => !data)) return null
   return (
     <div className="grid gap-4">
       <Card
