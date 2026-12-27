@@ -75,12 +75,10 @@ export class LocalRecord<T extends object> {
   }
 
   /**
-   * Its user has left: nobody else may see them, or be kept waiting for them. There may be room in
-   * the storage by now; then they wait there for their user, like all others.
+   * Its user has left: nobody else may see them, or be kept waiting for them. Only for what could
+   * not be stored, which the user was told; everything else waits in the storage for its user.
    */
   forget(): void {
-    this.#write(this.#entries)
-    if (!this.#storageFailed) return
     this.#entries = {}
     this.#raw = null
     this.#storageFailed = false

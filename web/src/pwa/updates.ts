@@ -10,8 +10,12 @@ const READER = /^\/read\//
 
 const buildIn = (html: string) => /<meta name="agam-build" content="(\w+)"/.exec(html)?.[1]
 
-/** Cukup sekali per versi: server yang bergantian menjawab dengan dua versi tidak boleh memutar. */
-const mayReloadFor = (build: string) => mayReloadOnce(`versi ${build}`)
+/**
+ * Server yang bergantian menjawab dengan dua versi tidak boleh memutar. Tetapi versi yang ditarik
+ * lalu dipasang lagi harus bisa sampai.
+ */
+const SAME_VERSION_EVERY_MS = 10 * 60_000
+const mayReloadFor = (build: string) => mayReloadOnce(`versi ${build}`, SAME_VERSION_EVERY_MS)
 
 /**
  * Aplikasi yang dibiarkan terbuka (di iPhone bisa berhari-hari) pindah ke versi baru saat pengguna
