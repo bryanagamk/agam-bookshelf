@@ -1,6 +1,7 @@
 package pdfmeta
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -151,6 +152,23 @@ func TestUnclearYear(t *testing.T) {
 		"not a date":                 {created, dcDate("kemarin"), 0},
 		"stated date goes first":     {created, dcDate("1999") + "<prism:coverDate>2005</prism:coverDate>", 2005},
 		"stated date may be of file": {created, "<prism:publicationDate>2026-01-10</prism:publicationDate>", 2026},
+
+		"day of the file, copyright":            {created, dcDate("2026-01-10") + rights("© 2026 Sari Contoh"), 2026},
+		"moment of the file, copyright":         {created, dcDate("2026-01-09T19:00:00Z") + rights("Hak cipta © Sari Contoh, 2026. UU No. 28 Tahun 2014"), 2026},
+		"clock, copyright":                      {"", dcDate("2026-01-10T02:00:01Z") + rights("Copyright (c) 2026"), 2026},
+		"day of the file, usage terms":          {created, dcDate("2026-01-10") + `<r:UsageTerms xmlns:r="http://ns.adobe.com/xap/1.0/rights/">© 2026</r:UsageTerms>`, 2026},
+		"day of the file, PRISM":                {created, dcDate("2026-01-10") + "<prism:copyrightYear>2026</prism:copyrightYear>", 2026},
+		"day of the file, copyright in Info":    {created + " /Copyright (2026 Sari Contoh)", dcDate("2026-01-10"), 2026},
+		"day of the file, older copyright":      {created, dcDate("2026-01-10") + rights("© 2019 Sari Contoh"), 0},
+		"day of the file, range":                {created, dcDate("2026-01-10") + rights("© 2019–2026 Sari Contoh"), 0},
+		"day of the file, range that begins":    {created, dcDate("2026-01-10") + rights("© 2026-2027 Sari Contoh"), 0},
+		"day of the file, two notices":          {created, dcDate("2026-01-10") + rights("© 2019 Penulis. © 2026 Penerjemah"), 0},
+		"day of the file, two rights":           {created + " /Rights (© 2019)", dcDate("2026-01-10") + rights("© 2026"), 0},
+		"day of the file, no year":              {created, dcDate("2026-01-10") + rights("© Sari Contoh"), 0},
+		"day of the file, publisher":            {created, dcDate("2026-01-10") + "<dc:publisher>Penerbit Contoh</dc:publisher>", 0},
+		"copyright alone":                       {created, rights("© 2026 Sari Contoh"), 0},
+		"copyright does not change a good date": {created, dcDate("2005-09-01") + rights("© 1999"), 2005},
+		"copyright does not choose":             {created, dcDate("1999", "2005") + rights("© 2005"), 0},
 	} {
 		info := ""
 		if tt.info != "" {
@@ -158,6 +176,57 @@ func TestUnclearYear(t *testing.T) {
 		}
 		if m, err := extractBytes(onePage(info, description("", tt.xmp)), "x.pdf"); err != nil || m.PublishedYear != tt.want {
 			t.Errorf("%s: got %d, %v; want %d", name, m.PublishedYear, err, tt.want)
+		}
+	}
+}
+
+func rights(s string) string {
+	return `<dc:rights><rdf:Alt><rdf:li xml:lang="x-default">` + s + `</rdf:li></rdf:Alt></dc:rights>`
+}
+
+func TestCopyrightYear(t *testing.T) {
+	for s, want := range map[string]int{
+		"© 2026 Sari": 2026, "©2026": 2026, "Copyright © 2026 by Sari": 2026, "(C) Sari 2026": 2026, "2026 Sari": 2026, "© 2026. © 2026": 2026,
+		"© 2026, 2 jilid": 2026, "Hak Cipta 2026 dilindungi Undang-Undang Hak Cipta No. 28 Tahun 2014": 2026,
+		"": 0, "Sari": 0, "© 2019-2026": 0, "© 2019—26": 0, "© 2019, 2026": 0, "© 2019 dan 2026": 0, "© 2019 s.d. 2026": 0, "2019 2026": 0, "© 12026": 0,
+	} {
+		if got := copyrightYear([]string{s}); got != want {
+			t.Errorf("copyrightYear(%q) = %d, want %d", s, got, want)
+		}
+	}
+}
+
+func TestLanguage(t *testing.T) {
+	dc := func(codes ...string) string {
+		return "<dc:language><rdf:Bag><rdf:li>" + strings.Join(codes, "</rdf:li><rdf:li>") + "</rdf:li></rdf:Bag></dc:language>"
+	}
+	const typst = "<xmp:CreatorTool>Typst 0.15.1</xmp:CreatorTool>"
+	for name, tt := range map[string]struct{ lang, xmp, want string }{
+		"XMP":                {"", dc("en"), "en"},
+		"XMP first":          {"jv", dc("nl"), "nl"},
+		"region":             {"", dc("en-US"), "en"},
+		"three letters":      {"", dc("ind"), "id"},
+		"script":             {"", dc("zh-Hant-TW"), "zh-Hant"},
+		"underscore, case":   {"", dc("ID_id"), "id"},
+		"the same twice":     {"", dc("id", "id-ID"), "id"},
+		"bilingual":          {"", dc("id", "en"), ""},
+		"unknown":            {"", dc("und", "mul", "qaa", "Bahasa Indonesia", "x-default", "12", strings.Repeat("a-", 50)), ""},
+		"Typst default":      {"en", typst + dc("en"), ""},
+		"Typst":              {"", typst + dc("id"), "id"},
+		"catalog":            {"nl-NL", "", "nl"},
+		"catalog, a default": {"en-US", "", ""},
+		"catalog, damaged":   {"\\377\\376x", "", ""},
+		"nothing":            {"", "", ""},
+	} {
+		var buf bytes.Buffer
+		b := newBuilder(&buf)
+		extra := "/Lang (" + tt.lang + ")"
+		if tt.xmp != "" {
+			extra += " /Metadata " + ref(b.stream("/Type /Metadata /Subtype /XML", description("", tt.xmp)))
+		}
+		b.finish(b.flatPages(1), extra)
+		if m, err := extractBytes(buf.Bytes(), "x.pdf"); err != nil || m.Language != tt.want {
+			t.Errorf("%s: got %q, %v; want %q", name, m.Language, err, tt.want)
 		}
 	}
 }
@@ -221,6 +290,7 @@ func TestImprintHugeXMP(t *testing.T) {
 	for name, body := range map[string]string{
 		"items":            "<dc:publisher><rdf:Alt>" + fill(`<rdf:li xml:lang="x-default">P</rdf:li>`) + "</rdf:Alt></dc:publisher>",
 		"dates":            "<dc:date>" + fill(`<a>2005</a>`) + "</dc:date>",
+		"rights":           rights(fill("© ")) + rights(fill("2026 ")) + dcDate("2026"),
 		"properties":       fill(`<dc:date>2005</dc:date>`),
 		"nested":           fill("<a>"),
 		"nested in series": "<calibre:series>" + fill("<a>"),

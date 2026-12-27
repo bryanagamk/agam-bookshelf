@@ -855,7 +855,8 @@ export interface paths {
          *        `cover_status: missing | invalid`;
          *     6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count. Publisher, year of
          *        publication, series and its number are empty unless the PDF clearly has them; the date on which
-         *        the file was created is not a year of publication. Moves objects
+         *        the file was created is not a year of publication, unless the copyright in the metadata is of the
+         *        same year. The language is `id` unless the PDF has another one. Moves objects
          *        to `books/{uuid}.pdf` / `covers/{uuid}.jpg`, creates the book + FTS row → `200 status: created`.
          *     7. asks Crossref if there is a DOI in the file name, the metadata or `first_page_text` (there, title and
          *        author must be on the page too); otherwise, or if Crossref does not know it, Google Books (if the

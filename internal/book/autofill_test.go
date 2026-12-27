@@ -61,17 +61,18 @@ func TestUploadUsesInfoOfProvider(t *testing.T) {
 // The series is only known from the PDF, and what a provider lacks stays.
 func TestUploadInfoKeepsImprintOfThePDF(t *testing.T) {
 	const info = "/Title (Agam Sample Book) /Author (Rina Pustaka) /Publisher (Dari PDF) /Year 1999 /Series (Dwilogi) /SeriesIndex 2"
-	without := strings.NewReplacer(`"publisher":"Balai",`, "", `"publishedDate":"2020",`, "").Replace(sampleVolume)
-	for name, tt := range map[string]struct{ volume, want string }{
-		"complete": {sampleVolume, "Balai|2020|Dwilogi|2"},
-		"gaps":     {without, "Dari PDF|1999|Dwilogi|2"},
+	const xmp = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:language>en</dc:language></rdf:Description></rdf:RDF>`
+	without := strings.NewReplacer(`"language":"id",`, "", `"publisher":"Balai",`, "", `"publishedDate":"2020",`, "").Replace(sampleVolume)
+	for name, tt := range map[string]struct{ volume, want, language string }{
+		"complete": {sampleVolume, "Balai|2020|Dwilogi|2", "id"},
+		"gaps":     {without, "Dari PDF|1999|Dwilogi|2", "en"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			e := newAutofillEnv(t, answer(tt.volume))
-			res := decode[uploadResult](e, e.complete(e.upload("a.pdf", pdfWith(info), "")))
+			res := decode[uploadResult](e, e.complete(e.upload("a.pdf", pdfWith(info, xmp), "")))
 			b := e.get(1, res.Book.ID)
-			if got := imprintOf(b); res.InfoSource == nil || b.ISBN == "" || got != tt.want {
-				t.Errorf("got %q from %v, want %q", got, res.InfoSource, tt.want)
+			if got := imprintOf(b); res.InfoSource == nil || b.ISBN == "" || got != tt.want || b.Language != tt.language {
+				t.Errorf("got %q, %q from %v, want %q, %q", got, b.Language, res.InfoSource, tt.want, tt.language)
 			}
 			if res.Book.Series == nil || *res.Book.Series != "Dwilogi" || !slices.Equal(e.search("Dwilogi"), []int64{b.ID}) {
 				t.Errorf("answer %+v, search %v", res.Book, e.search("Dwilogi"))

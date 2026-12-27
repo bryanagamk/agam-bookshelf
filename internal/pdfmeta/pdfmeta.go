@@ -1,5 +1,5 @@
 // Package pdfmeta extracts what the catalog needs from an uploaded PDF: title,
-// authors, subject, keywords, publisher, year of publication, series (see
+// authors, subject, keywords, publisher, year of publication, series, language (see
 // imprint.go), page count and SHA-256.
 //
 // It is a pure package: no database, HTTP or storage, no logging and no files.
@@ -56,6 +56,7 @@ type Metadata struct {
 	PublishedYear int      // 0 if not known
 	Series        string   // may be known without a number
 	SeriesIndex   *float64 // not negative; nil if not known or if there is no series
+	Language      string   // BCP 47, such as "id"; empty if not known
 
 	PageCount int    // at least 1
 	SHA256    string // lower-case hex, of the whole file
@@ -120,6 +121,7 @@ func extract(ctx context.Context, rs io.ReadSeeker, filename string, lim limits)
 	m.Keywords = chooseKeywords(doc.xmp.keywords, doc.info.keywords)
 	m.Publisher = choosePublisher(doc.xmp.dc, doc.xmp.custom, doc.info.custom)
 	m.PublishedYear = chooseYear(doc.xmp, doc.info)
+	m.Language = chooseLanguage(doc.xmp, doc.info, doc.lang)
 	m.Series, m.SeriesIndex = chooseSeries(m.Title, doc.xmp.calibre, doc.xmp.prism, doc.xmp.custom, doc.info.custom)
 	return m, nil
 }
@@ -209,6 +211,7 @@ func (s *source) Seek(offset int64, whence int) (int64, error) {
 type document struct {
 	pages     int
 	info, xmp texts
+	lang      string // of the catalog
 }
 
 // texts are the metadata fields as found, not cleaned.
@@ -218,10 +221,11 @@ type texts struct {
 	subject  string
 	keywords []string
 
-	// See imprint.go. Info has only custom, created and changed.
+	// See imprint.go. Info has only custom, created, changed and tools.
 	calibre, prism, dc, custom imprint
 	cover                      []string // prism:coverDate
 	created, changed           []string // when the file was made and changed
+	languages, tools           []string // dc:language; the programs that made the document
 }
 
 // readDocument parses the file in a goroutine and gives up on it when ctx is
@@ -350,6 +354,9 @@ func parseMasked(ctx context.Context, rs io.ReadSeeker, lim limits) (document, e
 	// Broken metadata is no reason to reject a file.
 	doc.info = readInfo(pdf)
 	doc.xmp = readXMP(pdf, catalog)
+	if o, err := pdf.Dereference(catalog["Lang"]); err == nil {
+		doc.lang = textString(o)
+	}
 	return doc, nil
 }
 
@@ -444,6 +451,7 @@ func readInfo(pdf *model.Context) texts {
 	}
 	addValues(&t.created, text("CreationDate"))
 	addValues(&t.changed, text("ModDate"))
+	addValues(&t.tools, text("Creator"), text("Producer"))
 	return t
 }
 

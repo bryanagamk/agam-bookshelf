@@ -12,6 +12,7 @@ import (
 
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/types"
+	"golang.org/x/text/language"
 )
 
 // This file finds the publisher, the year of publication and the series. A value
@@ -25,8 +26,8 @@ import (
 // Year:
 //  1. XMP prism:publicationDate, then prism:coverDate
 //  2. a custom property in XMP, then in the Info dictionary
-//  3. XMP dc:date, unless it looks like the time at which the file was made, see
-//     unclearYear
+//  3. XMP dc:date; if it looks like the time at which the file was made, only
+//     together with a copyright of the same year, see unclearYear
 //
 // CreationDate, ModDate, xmp:CreateDate and the like are about the file. They are
 // only used to recognize such a dc:date.
@@ -37,6 +38,10 @@ import (
 //  2. XMP prism:seriesTitle and prism:seriesNumber
 //  3. a custom property in XMP, then in the Info dictionary
 //  4. the title, if it has one of the forms in seriesInTitle
+//
+// Language, see chooseLanguage:
+//  1. XMP dc:language
+//  2. /Lang of the document catalog
 //
 // prism:publicationName and prism:volume are not used: they are about the journal
 // or book that an article is part of.
@@ -54,7 +59,9 @@ import (
 //   - WeasyPrint: with custom metadata, any <meta name> of the HTML as a key of the
 //     Info dictionary, for example /Publisher.
 //   - Apache FOP: dc:date is the creation date of the file (PDFMetadata.java).
-//   - Typst and LibreOffice: none of the four; a date is the creation date.
+//   - Typst and LibreOffice: none of the four; a date is the creation date. Both
+//     write a language that nobody chose: Typst "en", also as dc:language, and
+//     LibreOffice the one of the system, as /Lang.
 //
 // Not checked, from memory: Acrobat repeats custom keys of the Info dictionary as
 // pdfx properties, with a code such as ↂ0020 for characters that XML does not allow
@@ -75,6 +82,7 @@ const (
 // imprint is what one place says, not cleaned, in the order found.
 type imprint struct {
 	publishers, dates, series, indexes []string
+	rights                             []string // copyright notices
 }
 
 // custom returns where the value of a custom property goes, or nil. The names are
@@ -94,6 +102,8 @@ func (i *imprint) custom(name string) *[]string {
 		return &i.dates
 	case "series", "seriesname", "seriestitle", "bookseries", "seri", "namaseri":
 		return &i.series
+	case "copyright", "copyrightnotice", "copyrightyear", "rights", "hakcipta":
+		return &i.rights
 	case "seriesindex", "seriesnumber", "seriesnum", "seriesno", "nomorseri":
 		return &i.indexes
 	}
@@ -181,18 +191,24 @@ func chooseYear(xmp, info texts) int {
 			}
 		}
 	}
-	return unclearYear(xmp.dc.dates, slices.Concat(xmp.created, info.created), slices.Concat(xmp.changed, info.changed))
+	return unclearYear(xmp.dc.dates, slices.Concat(xmp.created, info.created), slices.Concat(xmp.changed, info.changed),
+		copyrightYear(slices.Concat(xmp.dc.rights, xmp.prism.rights, xmp.custom.rights, info.custom.rights)))
 }
 
 // unclearYear returns the year of dc:date. Its meaning is open: "a date associated
 // with an event in the life of the resource". For calibre it is the published date,
-// for Apache FOP the creation date of the file. So it is not used if
+// for Apache FOP the creation date of the file. So, unless it is of the same year
+// as the copyright of the document, it is not used if
 //   - it is within two days (time zones may be missing) of a time at which the file
 //     was made or changed, or
 //   - it has seconds, like the clock of a computer, and the file does not say when
 //     it was made, or
-//   - there are several, of different years.
-func unclearYear(dates, created, changed []string) (year int) {
+//   - there are several, of different years (even if one is that of the copyright).
+//
+// Authors who publish their own books often do so on the day on which they make the
+// file; the copyright shows that. A dc:publisher does not: it says who, not when,
+// and a template or a later export of an old book has it too.
+func unclearYear(dates, created, changed []string, copyrighted int) (year int) {
 	var made []time.Time
 	createdKnown := false
 	for i, s := range slices.Concat(created, changed) {
@@ -207,10 +223,11 @@ func unclearYear(dates, created, changed []string) (year int) {
 			continue // a clock can also look like "Sat Jan 10 02:00:00 2026"
 		}
 		ofFile := func(t time.Time) bool { return d.time.Sub(t).Abs() < 48*time.Hour }
-		if d.hasDay && (slices.ContainsFunc(made, ofFile) || d.time.Second() != 0 && !createdKnown) {
+		y := statedYear(s)
+		if y != copyrighted && d.hasDay && (slices.ContainsFunc(made, ofFile) || d.time.Second() != 0 && !createdKnown) {
 			continue
 		}
-		switch y := statedYear(s); {
+		switch {
 		case year != 0 && year != y:
 			return 0
 		default:
@@ -218,6 +235,98 @@ func unclearYear(dates, created, changed []string) (year int) {
 		}
 	}
 	return year
+}
+
+var (
+	// copyright is a notice with a year: "© 2026 Budi", "Hak cipta (c) Budi, 2026".
+	copyright = regexp.MustCompile(`(?i)(?:©|\(c\)|\bcopyright\b|\bhak cipta\b)[^\d]{0,80}(\d+)`)
+	// moreYears after a year is a range or a list: "2019–2026", "2019, 2026".
+	moreYears = regexp.MustCompile(`(?i)^\s*(?:\p{Pd}|[/,;&]|dan\b|and\b|to\b|sampai\b|hingga\b|s\.\s?d\.)\s*(?:©\s*)?(?:\d{4}|\d\d)\b`)
+)
+
+// copyrightYear returns the year of the copyright if there is only one, or 0. In
+// "2019–2026", the last year may just be the current one. A text without a sign of
+// copyright must have no other number than the year. The year only confirms a
+// dc:date: alone it can be that of the original of a translation or a reprint.
+func copyrightYear(rights []string) (year int) {
+	for _, s := range rights {
+		if s = clean(s, maxRights); s == "" {
+			continue
+		}
+		var found []int
+		for _, m := range copyright.FindAllStringSubmatchIndex(s, -1) {
+			if moreYears.MatchString(s[m[3]:]) {
+				return 0
+			}
+			if y, err := strconv.Atoi(s[m[2]:m[3]]); err == nil && y >= minYear && y <= maxYear {
+				found = append(found, y)
+			}
+		}
+		if len(found) == 0 {
+			found = append(found, statedYear(s))
+		}
+		for _, y := range found {
+			if y != 0 && year != 0 && y != year {
+				return 0
+			}
+			year = max(year, y)
+		}
+	}
+	return year
+}
+
+// maxRights is how much of a copyright notice is read.
+const maxRights = 2000
+
+// chooseLanguage returns a BCP 47 tag without a region, or "". Regions come from
+// the settings of programs, and "id-ID" would be another language than "id" in the
+// catalog. Several languages are none, as for a bilingual book.
+//
+// "en" is what programs write if nobody chose a language. It is not used if it comes
+// from Typst or is only in /Lang.
+func chooseLanguage(xmp, info texts, lang string) string {
+	list := xmp.languages
+	english := !slices.ContainsFunc(slices.Concat(xmp.tools, info.tools), func(s string) bool {
+		return strings.HasPrefix(strings.TrimSpace(s), "Typst")
+	})
+	if len(list) == 0 {
+		list, english = []string{lang}, false
+	}
+	found := ""
+	for _, s := range list {
+		tag := languageTag(s)
+		if tag == "" || tag == found {
+			continue
+		}
+		if found != "" {
+			return ""
+		}
+		found = tag
+	}
+	if found == "en" && !english {
+		return ""
+	}
+	return found
+}
+
+func languageTag(s string) string {
+	if s = strings.TrimSpace(s); len(s) > 35 {
+		return ""
+	}
+	tag, err := language.Parse(s)
+	if err != nil {
+		return ""
+	}
+	base, script, _ := tag.Raw()
+	switch code := base.String(); {
+	case code == "und" || code == "mul" || code == "zxx" || code == "mis",
+		len(code) == 3 && code >= "qaa" && code <= "qtz": // private use
+		return ""
+	case script.String() == "Zzzz": // none
+		return code
+	default:
+		return code + "-" + script.String()
+	}
 }
 
 type date struct {

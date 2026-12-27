@@ -13,11 +13,12 @@ const (
 	nsRDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 	nsXML = "http://www.w3.org/XML/1998/namespace"
 
-	nsXMP     = "http://ns.adobe.com/xap/1.0/"
-	nsPDFX    = "http://ns.adobe.com/pdfx/1.3/"        // custom properties
-	nsPRISM   = "http://prismstandard.org/namespaces/" // then "basic/2.0/", "1.2/basic/" and so on
-	nsCalibre = "http://calibre-ebook.com/xmp-namespace"
-	nsXMPMM   = "http://ns.adobe.com/xap/1.0/mm/"
+	nsXMP       = "http://ns.adobe.com/xap/1.0/"
+	nsXMPRights = "http://ns.adobe.com/xap/1.0/rights/"
+	nsPDFX      = "http://ns.adobe.com/pdfx/1.3/"        // custom properties
+	nsPRISM     = "http://prismstandard.org/namespaces/" // then "basic/2.0/", "1.2/basic/" and so on
+	nsCalibre   = "http://calibre-ebook.com/xmp-namespace"
+	nsXMPMM     = "http://ns.adobe.com/xap/1.0/mm/"
 	// The number of a series has a namespace of its own.
 	nsCalibreIndex = nsCalibre + "-series-index"
 
@@ -110,6 +111,12 @@ func (t *texts) list(n xml.Name) *[]string {
 		return &t.dc.publishers
 	case xml.Name{Space: nsDC, Local: "date"}:
 		return &t.dc.dates
+	case xml.Name{Space: nsDC, Local: "rights"}, xml.Name{Space: nsXMPRights, Local: "UsageTerms"}:
+		return &t.dc.rights
+	case xml.Name{Space: nsDC, Local: "language"}:
+		return &t.languages
+	case xml.Name{Space: nsXMP, Local: "CreatorTool"}:
+		return &t.tools
 	case xml.Name{Space: nsXMP, Local: "CreateDate"}:
 		return &t.created
 	case xml.Name{Space: nsXMP, Local: "ModifyDate"}, xml.Name{Space: nsXMP, Local: "MetadataDate"}:
@@ -128,6 +135,8 @@ func (t *texts) list(n xml.Name) *[]string {
 			return &t.prism.dates
 		case "coverDate":
 			return &t.cover
+		case "copyright", "copyrightYear":
+			return &t.prism.rights
 		case "seriesTitle":
 			return &t.prism.series
 		case "seriesNumber":

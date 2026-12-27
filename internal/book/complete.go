@@ -423,6 +423,9 @@ func (h *handlers) uploadedCover(ctx context.Context, u upload) (data []byte, st
 	return data, coverOK, nil
 }
 
+// defaultLanguage is that of the column books.language.
+const defaultLanguage = "id"
+
 // insertBook adds the book described by the PDF. Its keywords become tags.
 func insertBook(ctx context.Context, tx *sql.Tx, userID int64, meta pdfmeta.Metadata, pdfKey, coverKey string) (id int64, err error) {
 	// Nobody sees an error about these: save what can be saved.
@@ -454,14 +457,18 @@ func insertBook(ctx context.Context, tx *sql.Tx, userID int64, meta pdfmeta.Meta
 		u.SeriesIndex.value = n
 	}
 	u.Series.value = &meta.Series
+	if !languagePattern.MatchString(meta.Language) {
+		meta.Language = defaultLanguage
+	}
+	u.Language = &meta.Language
 	if invalid := u.clean(); len(invalid) > 0 {
 		return 0, fmt.Errorf("unusable metadata: %v", map[string]string(invalid))
 	}
 	res, err := tx.ExecContext(ctx, `INSERT INTO books (title, description, storage_key, file_size_bytes, file_sha256, page_count, cover_key, authors_text, tags_text, uploaded_by,
-			publisher, published_year, series, series_index)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			publisher, published_year, series, series_index, language)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		*u.Title, *u.Description, pdfKey, meta.Size, meta.SHA256, meta.PageCount, coverKey, strings.Join(*u.Authors, ", "), strings.Join(*u.Tags, ", "), userID,
-		*u.Publisher, u.PublishedYear.value, *u.Series.value, u.SeriesIndex.value)
+		*u.Publisher, u.PublishedYear.value, *u.Series.value, u.SeriesIndex.value, *u.Language)
 	if err != nil {
 		return 0, err
 	}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -473,6 +474,10 @@ func FuzzImprint(f *testing.F) {
 		m.Publisher = choosePublisher(x.dc, x.custom, info.custom)
 		m.PublishedYear = chooseYear(x, info)
 		m.Series, m.SeriesIndex = chooseSeries(name, x.calibre, x.prism, x.custom, info.custom)
+		m.Language = chooseLanguage(x, info, name)
+		if y := copyrightYear([]string{name, date}); y != 0 && (y < minYear || y > maxYear) {
+			t.Fatalf("bad copyright: %d", y)
+		}
 		checkImprint(t, m)
 	})
 }
@@ -480,6 +485,9 @@ func FuzzImprint(f *testing.F) {
 func checkImprint(t *testing.T, m Metadata) {
 	t.Helper()
 	n := m.SeriesIndex
+	if m.Language != "" && !regexp.MustCompile(`^[a-z]{2,3}(-[A-Z][a-z]{3})?$`).MatchString(m.Language) {
+		t.Fatalf("bad language: %q", m.Language)
+	}
 	if len([]rune(m.Publisher)) > maxName || len([]rune(m.Series)) > maxName || !utf8.ValidString(m.Publisher+m.Series) ||
 		m.PublishedYear != 0 && (m.PublishedYear < minYear || m.PublishedYear > maxYear) ||
 		n != nil && (m.Series == "" || !(*n >= 0 && *n < 1e6)) {
