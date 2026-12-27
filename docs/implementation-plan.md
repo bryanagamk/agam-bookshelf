@@ -628,6 +628,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Kiriman yang koneksinya putus bisa tiba di server setelah aplikasi mengirim ulang. Terbukti (branch `ab-051-send-once`, test di `offline.test.ts` dan `offline.spec.ts`): highlight dan catatan halaman tersimpan dua kali; highlight, catatan halaman, dan bookmark yang sudah dihapus muncul lagi; label baru bookmark tertimpa yang lama. Mengenali duplikat dari isinya ditolak: highlight baru beserta catatannya bisa hilang. **Usulan:** kunci unik per anotasi dari perangkat di header opsional `Idempotency-Key` pada tiga operasi pembuatan. Kunci dikenal dan item masih ada: `200` dengan item apa adanya. Item sudah dihapus: `410`, tidak ada yang dibuat. Header dipilih, bukan field, karena server versi lama mengabaikannya; field baru ditolaknya dengan 422 dan klien lalu membuang highlight. Migrasi `0007` menambah satu tabel kunci tanpa mengubah tabel lama. |
 | **DoD** | • Semua test pembuktian di branch lulus tanpa `it.fails` dan `test.fail`.<br>• Teks catatan pengguna tidak pernah dibuang karena `410`.<br>• Klien lama dengan server baru, dan sebaliknya, tidak kehilangan data (test).<br>• Dua anotasi sah yang isinya sama tetap dua. |
 
+#### AB-062 · Tombol darurat mode offline dan port e2e
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 + OPS · **Estimasi** S · **Depends on** AB-056 · **Status** `To Do` |
+| **Deskripsi** | Dengan `SERVICE_WORKER=off`, `sw_off.js` kadang tertahan di `installed` selama worker lama masih aktif, jadi mode offline baru mati saat halaman berikutnya dibuka (diukur di Chromium, sama seringnya sebelum dan sesudah AB-056). Navigasi hanya menggantung bila debugger seperti Playwright menempel ke worker; itu sebabnya `offline.spec.ts:861` sesekali gagal (2 dari 120). Terpisah: e2e memakai port tetap 8140–8149, jadi dua worktree yang menjalankan e2e bersamaan saling menggagalkan. |
+| **DoD** | • Pekerjaan worker lama yang menahan penggantian ditemukan, atau test menguji hasil yang sama tanpa bergantung padanya; bukan dengan jeda atau melonggarkan pemeriksaan.<br>• Lulus 200 ulangan di Chromium CI.<br>• Runbook §9 menyebut kapan `off` berlaku di perangkat, termasuk bila ada tab lain.<br>• Dicoba di iPhone.<br>• Dua e2e bersamaan di dua worktree sama-sama lulus. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -713,6 +720,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
 | AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | To Do |
 | AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Blocked |
+| AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | To Do |
 
 ### Beban per Track (1 agent per track)
 
