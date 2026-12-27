@@ -44,15 +44,22 @@ const (
 // not happen to the one that is being processed.
 var processing = make(chan struct{}, 1)
 
+// yield is received from by a holder of processing that gives up its turn as soon as
+// somebody else waits, see downloadUnlessUpload.
+var yield = make(chan struct{})
+
 // extractPDF is a variable for tests.
 var extractPDF = pdfmeta.Extract
 
 func lockProcessing(ctx context.Context) (unlock func(), err error) {
-	select {
-	case processing <- struct{}{}:
-		return func() { <-processing }, nil
-	case <-ctx.Done():
-		return nil, context.Cause(ctx)
+	for {
+		select {
+		case processing <- struct{}{}:
+			return func() { <-processing }, nil
+		case yield <- struct{}{}: // soon it is free
+		case <-ctx.Done():
+			return nil, context.Cause(ctx)
+		}
 	}
 }
 
@@ -309,6 +316,9 @@ func (h *handlers) inspect(ctx context.Context, u upload) (meta pdfmeta.Metadata
 		return meta, "", errTooComplex
 	}
 	f, etag, err := h.download(ctx, storage.UploadPDFKey(u.id))
+	if errors.Is(err, storage.ErrNotFound) {
+		err = errUploadIncomplete
+	}
 	if err != nil {
 		return meta, "", err
 	}
@@ -364,15 +374,12 @@ func (f tempFile) close() {
 	_ = os.Remove(f.Name()) // fails if it already has no name
 }
 
-// download copies the uploaded PDF to a temporary file: the storage cannot seek,
+// download copies the PDF to a temporary file: the storage cannot seek,
 // and it is too large for memory. Size and ETag come from the same response as
 // the content. Unlike Stat, Open also tells a missing object from a missing
 // bucket.
 func (h *handlers) download(ctx context.Context, key string) (_ tempFile, etag string, err error) {
 	object, err := h.Storage.Open(ctx, key, storage.Range{})
-	if errors.Is(err, storage.ErrNotFound) {
-		return tempFile{}, "", errUploadIncomplete
-	}
 	if err != nil {
 		return tempFile{}, "", err
 	}
@@ -426,6 +433,27 @@ func (h *handlers) uploadedCover(ctx context.Context, u upload) (data []byte, st
 // defaultLanguage is that of the column books.language.
 const defaultLanguage = "id"
 
+// imprint returns the publisher, year and series of the PDF. What cannot be saved is
+// left out, but Publisher and Series.value are never nil.
+func imprint(meta pdfmeta.Metadata) (u update) {
+	line := func(s string) *string {
+		if s = textline.Repair(s); textline.Clean(&s, 0, maxName) != "" {
+			s = ""
+		}
+		return &s
+	}
+	u.Publisher = line(meta.Publisher)
+	if year := int64(meta.PublishedYear); year > 0 && year <= maxYear {
+		u.PublishedYear = nullable[int64]{set: true, value: &year}
+	}
+	u.Series = nullable[string]{set: true, value: line(meta.Series)}
+	// As in update.apply, only a book in a series has a number.
+	if n := meta.SeriesIndex; *u.Series.value != "" && n != nil && *n >= 0 && !math.IsInf(*n, 0) {
+		u.SeriesIndex = nullable[float64]{set: true, value: n}
+	}
+	return u
+}
+
 // insertBook adds the book described by the PDF. Its keywords become tags.
 func insertBook(ctx context.Context, tx *sql.Tx, userID int64, meta pdfmeta.Metadata, pdfKey, coverKey string) (id int64, err error) {
 	// Nobody sees an error about these: save what can be saved.
@@ -441,22 +469,8 @@ func insertBook(ctx context.Context, tx *sql.Tx, userID int64, meta pdfmeta.Meta
 	if textline.Clean(&meta.Title, 1, maxTitle) != "" {
 		meta.Title = pdfmeta.FallbackTitle
 	}
-	u := update{Title: &meta.Title, Description: &meta.Subject, Authors: &meta.Authors, Tags: &meta.Keywords, Publisher: &meta.Publisher}
-	line := func(s string) string {
-		if s = textline.Repair(s); textline.Clean(&s, 0, maxName) != "" {
-			return ""
-		}
-		return s
-	}
-	meta.Publisher, meta.Series = line(meta.Publisher), line(meta.Series)
-	if year := int64(meta.PublishedYear); year > 0 && year <= maxYear {
-		u.PublishedYear.value = &year
-	}
-	// As in update.apply, only a book in a series has a number.
-	if n := meta.SeriesIndex; meta.Series != "" && n != nil && *n >= 0 && !math.IsInf(*n, 0) {
-		u.SeriesIndex.value = n
-	}
-	u.Series.value = &meta.Series
+	u := imprint(meta)
+	u.Title, u.Description, u.Authors, u.Tags = &meta.Title, &meta.Subject, &meta.Authors, &meta.Keywords
 	if !languagePattern.MatchString(meta.Language) {
 		meta.Language = defaultLanguage
 	}

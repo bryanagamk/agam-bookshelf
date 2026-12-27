@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"os/signal"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -254,6 +256,125 @@ func TestRunClosesDatabaseOnEveryExit(t *testing.T) {
 			t.Error("database was created before the configuration was checked")
 		}
 	})
+}
+
+// TestOldBooksAreReadAgain starts the server with the database of an older one.
+func TestOldBooksAreReadAgain(t *testing.T) {
+	port, path := setServerEnv(t)
+	files, err := storage.NewLocalFS(storage.LocalFSOptions{Dir: t.TempDir(), BaseURL: "http://localhost/_storage"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = files.Close() }()
+	pdf, err := os.ReadFile("../../testdata/pdf/tools/calibre-xmp.pdf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	keys := []string{storage.BookKey("0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90"), storage.BookKey("0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a91")}
+	old, err := db.Open(ctx, path, slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	err = old.Write(ctx, func(tx *sql.Tx) error {
+		if _, err := tx.ExecContext(ctx, "DROP TABLE pdf_rereads; DELETE FROM schema_migrations WHERE version = 107"); err != nil {
+			return err
+		}
+		for i, key := range keys {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO books (id, title, storage_key, file_size_bytes, file_sha256, page_count)
+				VALUES (?, 'Judul Lama', ?, ?, ?, 1)`, i+1, key, len(pdf), key); err != nil {
+				return err
+			}
+			if err := db.BooksFTS.Insert(ctx, tx, int64(i+1)); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err = errors.Join(err, old.Close(), files.Put(ctx, keys[0], bytes.NewReader(pdf), int64(len(pdf)))); err != nil {
+		t.Fatal(err)
+	}
+
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	hanging, done := make(chan struct{}), make(chan error, 1)
+	var closed, closedEarly atomic.Bool
+	go func() {
+		done <- run(ctx, slog.New(slog.DiscardHandler), func(*config.Config, *slog.Logger) (storage.Storage, func(), error) {
+			return hangingStorage{files, keys[1], hanging, &closed, &closedEarly}, func() { closed.Store(true) }, nil
+		})
+	}()
+	<-hanging // the first book is done, and the storage does not answer for the second one
+	if status, body := getHealthz(t, port); status != http.StatusOK {
+		t.Errorf("healthz = %d %s", status, body)
+	}
+	req, err := http.NewRequest(http.MethodGet, "http://127.0.0.1:"+port+"/api/books/1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.AddCookie(login(t, port))
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	var b struct {
+		Title, Publisher, Series string
+		PublishedYear            int     `json:"published_year"`
+		SeriesIndex              float64 `json:"series_index"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&b); err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprintf("%s|%s|%d|%s|%v", b.Title, b.Publisher, b.PublishedYear, b.Series, b.SeriesIndex); got != "Judul Lama|Penerbit Contoh|2005|Seri Contoh|2.5" {
+		t.Errorf("status %d, got %s", resp.StatusCode, got)
+	}
+
+	start := time.Now()
+	cancel()
+	if err := <-done; err != nil {
+		t.Error(err)
+	}
+	if d := time.Since(start); d > 5*time.Second {
+		t.Errorf("the shutdown took %v", d)
+	}
+	if closedEarly.Load() || !closed.Load() {
+		t.Error("the storage was closed while a book was read, or never")
+	}
+	wantCleanDB(t, path)
+}
+
+// hangingStorage does not answer for one object until the request is cancelled.
+type hangingStorage struct {
+	storage.Storage
+	key                 string
+	hanging             chan struct{}
+	closed, closedEarly *atomic.Bool
+}
+
+func (s hangingStorage) Open(ctx context.Context, key string, rng storage.Range) (*storage.Object, error) {
+	if key != s.key {
+		return s.Storage.Open(ctx, key, rng)
+	}
+	close(s.hanging)
+	<-ctx.Done()
+	time.Sleep(50 * time.Millisecond)
+	s.closedEarly.Store(s.closed.Load())
+	return nil, ctx.Err()
+}
+
+func login(t *testing.T, port string) *http.Cookie {
+	t.Helper()
+	resp, err := http.Post("http://127.0.0.1:"+port+"/api/auth/login", "application/json", strings.NewReader(`{"email":"a@example.com","password":"s3cr3t-pw"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	cookies := resp.Cookies()
+	if resp.StatusCode != http.StatusOK || len(cookies) != 1 {
+		t.Fatalf("login: status %d, cookies %v", resp.StatusCode, cookies)
+	}
+	return cookies[0]
 }
 
 // serverEnv is a complete environment with a free port.
