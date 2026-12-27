@@ -608,7 +608,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-059 · Halaman Beranda
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 + BE-2 · **Estimasi** L · **Depends on** AB-058 · **Status** `To Do` |
+| **Track** | FE-1 + BE-2 · **Estimasi** L · **Depends on** AB-058 · **Status** `In Progress` |
 | **Deskripsi** | Halaman pertama setelah masuk, supaya Katalog hanya untuk mencari dan menelusuri (D51). Perubahan kontrak API dirinci dan disetujui pemilik sebelum dibangun. |
 | **Rancangan** | Disetujui pemilik 2026-12-27: branch `ab-059-home-design` (gambar di `docs/rancangan/beranda/`, kode pratinjau di `web/src/app/dev/desain/beranda/`), arah 1 "buku dulu", gambar 01, 02, 05–08, 16, 21. **Belum ada di API:** buku berikutnya per seri dan jumlah selesai; tiga sampul pertama dan jumlah selesai per seri. **Bundel:** menu baru saja menaikkan bundel awal ke 200,6 KB (batas 200 KB), jadi langkah pertama adalah mengurangi kerangka atau `UserMenu` ±0,6 KB; panel dimuat saat dibuka. |
 | **DoD** | • Beranda menjadi halaman pertama, dan "Lanjutkan membaca" pindah ke sana.<br>• Tautan katalog lama, termasuk yang memuat pencarian dan filter, tetap membuka hasil yang sama (test).<br>• Saat offline, Beranda menampilkan buku yang tersimpan di perangkat.<br>• Setiap bagian bisa ditindaklanjuti; bagian tanpa isi tidak ditampilkan.<br>• Hasilnya sesuai rancangan yang disetujui, dan tampilan akhirnya disetujui pemilik sebelum merge. |
@@ -631,14 +631,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-062 · Tombol darurat mode offline dan port e2e
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 + OPS · **Estimasi** S · **Depends on** AB-056 · **Status** `To Do` |
+| **Track** | FE-1 + OPS · **Estimasi** S · **Depends on** AB-056 · **Status** `In Progress` |
 | **Deskripsi** | Dengan `SERVICE_WORKER=off`, `sw_off.js` kadang tertahan di `installed` selama worker lama masih aktif, jadi mode offline baru mati saat halaman berikutnya dibuka (diukur di Chromium, sama seringnya sebelum dan sesudah AB-056). Navigasi hanya menggantung bila debugger seperti Playwright menempel ke worker; itu sebabnya `offline.spec.ts:861` sesekali gagal (2 dari 120). Terpisah: e2e memakai port tetap 8140–8149, jadi dua worktree yang menjalankan e2e bersamaan saling menggagalkan. |
 | **DoD** | • Pekerjaan worker lama yang menahan penggantian ditemukan, atau test menguji hasil yang sama tanpa bergantung padanya; bukan dengan jeda atau melonggarkan pemeriksaan.<br>• Lulus 200 ulangan di Chromium CI.<br>• Runbook §9 menyebut kapan `off` berlaku di perangkat, termasuk bila ada tab lain.<br>• Dicoba di iPhone.<br>• Dua e2e bersamaan di dua worktree sama-sama lulus. |
 
 #### AB-063 · Perapian kiriman anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-061 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-061 · **Status** `In Progress` |
 | **Deskripsi** | Temuan kecil dari review AB-061 di `web/src/features/annotations/data/`: (1) `store.ts:909`: "Urungkan" penghapusan bookmark berlabel saat koneksi putus bisa menghilangkan labelnya, karena label kini dikirim terpisah; biarkan perubahan label menunggu di antrean. (2) Empat pengaman belum dijaga test: `!change.failed`, `sent.includes(ours.label)`, `!wasSent(attempt, note.body)`, dan `keep`. (3) Catatan penanda "Dihapus sebelum terkirim (…)" bisa tertinggal bila pengguna keluar akun sebelum selesai; hapus saat anotasi dimuat. Penanda itu privat dan tanpa teks pengguna, tetapi tampil di pencarian, ekspor, dan hitungan. (4) `overlay` di `changes.ts`: bookmark laptop tidak tampil sementara di ponsel setelah "Bookmark gagal disimpan". (5) Hitungan "belum terkirim" memuat penarikan yang tidak dikenali pengguna. (6) `store.ts`: satukan penarikan di `discard`, `discard-note`, dan `#sendBookmark`. |
 | **DoD** | • Setiap butir (1)–(5) punya test yang merah tanpa perbaikannya.<br>• Uji acak dua perangkat tetap lulus dan mengenali `PATCH` yang jawabannya hilang sesudah aplikasi dibuka ulang.<br>• Penyederhanaan tidak mengurangi test yang ada. |
 
@@ -724,11 +724,11 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | Done |
 | AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | Done |
 | AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | Done |
-| AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
+| AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | In Progress |
 | AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | To Do |
 | AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Done |
-| AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | To Do |
-| AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | To Do |
+| AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | In Progress |
+| AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
