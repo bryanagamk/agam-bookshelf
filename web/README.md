@@ -183,6 +183,10 @@ per akun: potongan 1 MB, sampul, detail, dan anotasi terakhir dari server.
   Hanya konfirmasi server, atau pengguna sendiri, yang boleh menghapusnya. Sesi habis tidak menghapus apa pun,
   kecuali pengguna sudah meminta keluar dan jawabannya hilang (`agam.leaving`, `features/auth/leaving.ts`); yang ia
   tulis sesudah itu tetap ada.
+- Posisi baca: aturannya di `features/reader/progress/deliver.ts`, dan `positions.test.ts` memeriksanya dalam urutan
+  acak. Posisi perangkat lain yang belum pernah ditampilkan di sini tidak pernah ditimpa, juga bila yang di sini lebih
+  baru: reader pindah ke sana dan menawarkan "Kembali ke hlm. N". Yang ditulis perangkat ini sendiri tidak
+  memindahkan reader. Karena itu server ditanya sebelum mengirim, kecuali ia baru saja menjawab.
 - Yang dihapus dikirim sebelum yang baru: highlight atau catatan yang dibuat ulang tampak sama dengan yang dihapus.
 - `sync.ts` mengirimnya saat online, satu tab setiap kali. Buku yang sedang dibuka dikirim oleh reader-nya sendiri.
 - Buku yang sudah dihapus di server: salinannya dibuang, tulisan yang belum terkirim tetap bisa disalin di Profil.

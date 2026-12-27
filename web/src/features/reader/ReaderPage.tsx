@@ -67,7 +67,7 @@ function backLabel(origin: string, bookId: number): string {
 }
 
 function Reader({ userId, bookId, opening }: { userId: number; bookId: number; opening: Opening }) {
-  const { progress, late, local } = opening
+  const { progress, askedAt, late, left, local } = opening
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { state, search } = useLocation()
@@ -89,12 +89,15 @@ function Reader({ userId, bookId, opening }: { userId: number; bookId: number; o
   const knownTitle = book?.title ?? opening.title
   const title = knownTitle ?? 'Baca buku'
   usePageTitle(title)
+  /** Another device had read on. The document opens where this one was, for the way back there. */
+  const isLeft = left !== undefined && left !== progress.page && !link
   /** Where another device was, learned before the document was open. */
-  const target = useRef<number | null>(null)
+  const target = useRef<number | null>(isLeft ? progress.page : null)
   const sync = useProgressSync({
     userId,
     bookId,
     initial: progress,
+    askedAt,
     late,
     onMovedElsewhere: (page) => {
       // The page that was asked for wins.
@@ -116,12 +119,13 @@ function Reader({ userId, bookId, opening }: { userId: number; bookId: number; o
         src={`/api/books/${bookId}/file`}
         local={local}
         title={knownTitle}
-        initialPage={progress.page}
+        initialPage={isLeft ? left : progress.page}
         link={link}
         onLoad={(info) => {
           openedAt.current = info.page
           if (!link) sync.onLoad(info)
-          if (target.current !== null) reader.current?.goToPage(target.current)
+          if (target.current !== null)
+            reader.current?.goToPage(target.current, { offerReturn: true })
           target.current = null
         }}
         onLinkLeft={() => {

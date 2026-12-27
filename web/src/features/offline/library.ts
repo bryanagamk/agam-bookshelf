@@ -289,10 +289,11 @@ export function latestProgress({ user, id, detail }: OfflineBook): Progress | nu
   const { progress } = detail
   const waiting = progressQueue(user).get(id)
   if (!waiting || timeOf(waiting) <= timeOf(progress)) return progress
+  const { page, percentage, client_updated_at } = waiting
   return {
     updated_at: null,
     ...progress,
-    ...waiting,
+    ...{ page, percentage, client_updated_at },
     book_id: id,
     status: progress?.status === 'finished' ? 'finished' : 'reading',
   }

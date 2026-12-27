@@ -4,6 +4,7 @@ import {
   goneKey,
   pendingBooks,
   pendingChanged,
+  positionsKey,
   progressKey,
   QUEUE_KEY,
   read,
@@ -61,6 +62,7 @@ export function dropAccount(userId: number): void {
     (key) =>
       Number(QUEUE_KEY.exec(key)?.[2]) === userId ||
       key === progressKey(userId) ||
+      key === positionsKey(userId) ||
       key === goneKey(userId),
   )
   pendingChanged()

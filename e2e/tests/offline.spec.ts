@@ -3,7 +3,7 @@ import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { stage } from '../harness/env.ts'
 import { Deployment } from '../support/deployment.ts'
 import { ignoreOffline } from '../support/guard.ts'
-import { type Book, json, sample, upload } from '../support/library.ts'
+import { type Book, json, sample, upload, type User } from '../support/library.ts'
 import { badge, menu, stored } from '../support/pwa.ts'
 import { Reader } from '../support/reader.ts'
 import { expect, test } from '../support/test.ts'
@@ -361,6 +361,106 @@ test('a server that answers slowly does not lose where another device is', async
   expect(sent).toEqual([])
   expect(await pageOf(user.api, book)).toBe(5)
 })
+
+/** A book that is on this device, and a way to hold up and to break everything about its position. */
+async function heldUp(page: Page, user: User, book: Book) {
+  await saveOffline(page, book)
+  let open = () => {}
+  let gate: Promise<void> | null = null
+  let isBroken = false
+  const sent: number[] = []
+  await page.route(`**/api/books/${book.id}/progress`, async (route) => {
+    await gate
+    if (isBroken) return route.fulfill({ status: 502, body: '' })
+    if (route.request().method() !== 'GET')
+      sent.push((route.request().postDataJSON() as { page: number }).page)
+    // The page may be gone by now.
+    await route.continue().catch(() => {})
+  })
+  return {
+    sent,
+    hold: () => void (gate = new Promise((resolve) => (open = resolve))),
+    release: (broken = false) => {
+      isBroken = broken
+      gate = null
+      open()
+    },
+    readElsewhere: async (number: number) => {
+      const time = new Date(Date.now() - 60_000).toISOString()
+      const data = { page: number, percentage: number * 10, client_updated_at: time }
+      await json(await user.api.put(`/api/books/${book.id}/progress`, { data }))
+    },
+  }
+}
+
+test('what this device had left to send does not turn the page back', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+}) => {
+  const user = await newUser()
+  const book = await newBook()
+  const page = await openAs(user)
+  const server = await heldUp(page, user, book)
+  const reader = new Reader(page, book, isMobile)
+
+  server.hold()
+  await page.goto(`/read/${book.id}`)
+  await reader.expectAt(1)
+  await reader.goTo(3)
+  // Closed before the server has answered, and opened again.
+  await page.goto(`/read/${book.id}`)
+  await reader.expectAt(3)
+  await reader.goTo(5)
+  server.release()
+  await expect.poll(() => pageOf(user.api, book)).toBe(5)
+  await reader.expectAt(5)
+  await expect.poll(async () => (await left(page)).waiting).toBe(0)
+})
+
+for (const [how, fail] of [
+  ['with a failure', 'fails'],
+  ['only after the page was loaded again', 'reload'],
+] as const) {
+  test(`a server that answers slowly, and then ${how}, does not lose where another device is`, async ({
+    openAs,
+    newUser,
+    newBook,
+    isMobile,
+    problems,
+  }) => {
+    const user = await newUser()
+    const book = await newBook()
+    const page = await openAs(user)
+    const server = await heldUp(page, user, book)
+    await server.readElsewhere(5)
+    const reader = new Reader(page, book, isMobile)
+
+    server.hold()
+    await page.goto(`/read/${book.id}`)
+    await reader.expectAt(1)
+    await reader.goTo(2)
+    if (fail === 'fails') {
+      const failed = page.waitForResponse((response) => response.status() === 502)
+      server.release(true)
+      await failed
+      server.release()
+      // The next question, here because the user comes back to the tab.
+      await page.evaluate(() => document.dispatchEvent(new Event('visibilitychange')))
+    } else {
+      await page.reload()
+      await reader.expectAt(2)
+      server.release()
+    }
+    await reader.expectAt(5)
+    await page.getByRole('button', { name: 'Kembali ke hlm. 2' }).waitFor()
+    await expect.poll(async () => (await left(page)).waiting).toBe(0)
+    expect(server.sent).toEqual([])
+    expect(await pageOf(user.api, book)).toBe(5)
+    if (fail === 'fails') expect(problems.splice(0).every((problem) => problem.includes('502'))).toBe(true)
+  })
+}
 
 test('saving goes on where it stopped, also with an address that has expired', async ({
   openAs,

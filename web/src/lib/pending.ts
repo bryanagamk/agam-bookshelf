@@ -7,6 +7,8 @@ import { useSyncExternalStore } from 'react'
  */
 export const QUEUE_KEY = /^agam\.reader\.(highlights|notes|changes)\.(\d+)\.(\d+)$/
 export const progressKey = (userId: number) => `agam.reader.progress.${userId}`
+/** Yang diketahui perangkat ini tentang posisi di server; bukan antrean. */
+export const positionsKey = (userId: number) => `agam.reader.positions.${userId}`
 
 const listeners = new Set<() => void>()
 

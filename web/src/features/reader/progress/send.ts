@@ -4,8 +4,8 @@ import { ApiError } from '@/api/errors'
 import { currentUserQuery } from '@/features/auth/current-user'
 import { keepProgress } from '@/features/offline/library'
 import { savedIds } from '@/features/offline/saved'
-import { isRefused, type Progress } from './progressSync'
-import { progressQueue, type Position } from './queue'
+import { deliverQueued } from './deliver'
+import { progressQueue, type Position, type Progress } from './queue'
 import { readServerClock } from './serverClock'
 
 const open: number[] = []
@@ -45,10 +45,13 @@ export const load = async (userId: number, bookId: number, signal?: AbortSignal)
 export const isSignedIn = (client: QueryClient, userId: number) =>
   client.getQueryData(currentUserQuery.queryKey)?.id === userId
 
+function checkAccount(client: QueryClient, userId: number): void {
+  if (isSignedIn(client, userId)) return
+  throw new ApiError({ status: 401, code: 'session_changed', message: 'Akun sudah berganti.' })
+}
+
 export async function save(client: QueryClient, userId: number, bookId: number, body: Position) {
-  if (!isSignedIn(client, userId)) {
-    throw new ApiError({ status: 401, code: 'session_changed', message: 'Akun sudah berganti.' })
-  }
+  checkAccount(client, userId)
   const state = await unwrap(
     timed(api.PUT('/api/books/{bookId}/progress', { ...path(bookId), body })),
   )
@@ -56,29 +59,20 @@ export async function save(client: QueryClient, userId: number, bookId: number, 
   return keep(userId, bookId, state)
 }
 
-/** Sends a position left over from last time. Null when there is none or the server refuses it. */
+/** Sends a position left over from last time; see `deliverQueued`. */
 export async function sendQueued(client: QueryClient, userId: number, bookId: number) {
-  const queue = progressQueue(userId)
-  const queued = queue.get(bookId)
-  if (!queued) return null
-  const { after, ...position } = queued
-  if (after !== undefined) {
-    const state = await load(userId, bookId)
-    if ((Date.parse(state.client_updated_at ?? '') || 0) > after) {
-      queue.remove(bookId, position)
+  const state = await deliverQueued({
+    queue: progressQueue(userId),
+    bookId,
+    load: async () => {
+      const state = await load(userId, bookId)
+      checkAccount(client, userId)
       return state
-    }
-  }
-  try {
-    const state = await save(client, userId, bookId, position)
-    queue.remove(bookId, position)
-    refreshContinueReading(client)
-    return state
-  } catch (error) {
-    if (!isRefused(error)) throw error
-    queue.remove(bookId, position)
-    return null
-  }
+    },
+    save: (body) => save(client, userId, bookId, body),
+  })
+  if (state) refreshContinueReading(client)
+  return state
 }
 
 export const isContinueReading = (key: readonly unknown[]) => key[1] === 'continue'

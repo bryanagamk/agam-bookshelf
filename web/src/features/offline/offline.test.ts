@@ -124,6 +124,9 @@ beforeEach(() => {
         ? HttpResponse.json({ highlights, page_notes: [], bookmarks: [] })
         : notFound(),
     ),
+    http.get('*/api/books/:id/progress', ({ params }) =>
+      HttpResponse.json({ book_id: Number(params.id), page: 1, client_updated_at: null }),
+    ),
     http.put('*/api/books/:id/progress', async ({ params, request }) => {
       const body = (await request.json()) as { page: number }
       const book = Number(params.id)
@@ -460,6 +463,7 @@ describe('leaving', () => {
     queueNote(BUDI, BOOK, 'x')
     queueNote(SITI, BOOK, 'y')
     progressQueue(BUDI).put(BOOK, { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' })
+    progressQueue(BUDI).setKnown(BOOK, { left: { page: 4, turn: 1 } })
     await wipe(BUDI)
     expect(await booksOf(BUDI)).toEqual([])
     expect(Object.keys(localStorage).filter((key) => /\.1(\.|$)/.test(key))).toEqual([])
