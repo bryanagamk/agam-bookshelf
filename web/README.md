@@ -176,8 +176,14 @@ per akun: potongan 1 MB, sampul, detail, dan anotasi terakhir dari server.
   Jangan pernah memegang seluruh berkas di memori; `openFile` memberi reader satu potongan setiap kali.
 - IndexedDB, bukan OPFS: menulis OPFS dari halaman baru ada di Safari 26, dan OPFS tidak punya transaksi. Isinya
   `ArrayBuffer`, bukan `Blob`.
+- Yang diperiksa saat menyimpan: ukuran total dari `Content-Range`, panjang tiap potongan, dan `file_sha256` di detail
+  buku sebagai nomor versi berkasnya. Isinya sendiri **tidak** dicocokkan dengan sidik itu: `crypto.subtle.digest`
+  hanya menerima berkas utuh di memori.
 - Perubahan yang belum terkirim **tidak** di sana, tetapi di `localStorage` per akun (`src/lib/pending.ts` menghitungnya).
-  Hanya konfirmasi server, atau pengguna sendiri, yang boleh menghapusnya. Sesi habis tidak menghapus apa pun.
+  Hanya konfirmasi server, atau pengguna sendiri, yang boleh menghapusnya. Sesi habis tidak menghapus apa pun,
+  kecuali pengguna sudah meminta keluar dan jawabannya hilang (`agam.leaving`, `features/auth/leaving.ts`); yang ia
+  tulis sesudah itu tetap ada.
+- Yang dihapus dikirim sebelum yang baru: highlight atau catatan yang dibuat ulang tampak sama dengan yang dihapus.
 - `sync.ts` mengirimnya saat online, satu tab setiap kali. Buku yang sedang dibuka dikirim oleh reader-nya sendiri.
 - Buku yang sudah dihapus di server: salinannya dibuang, tulisan yang belum terkirim tetap bisa disalin di Profil.
 - Keluar akun lewat `useLogout`: mengirim dulu, bertanya bila ada yang akan hilang, lalu menghapus semuanya dari perangkat.

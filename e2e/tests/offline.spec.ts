@@ -294,6 +294,74 @@ test('two devices: the last page wins, and no text is lost', async ({
   ignoreOffline(problems)
 })
 
+test('words that are marked again keep their note, although the old highlight is deleted after that', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  const user = await newUser()
+  const book = await newBook()
+  const page = await openAs(user)
+  await saveOffline(page, book)
+  const reader = new Reader(page, book, isMobile)
+  await reader.open()
+  await mark(reader, 1, 2, 5)
+  const quote = reader.quote(1, 2, 5)
+  await expect.poll(async () => (await annotationsOf(user.api, book)).highlights).toHaveLength(1)
+  const [old] = (await annotationsOf(user.api, book)).highlights
+
+  await page.context().setOffline(true)
+  let card = await reader.openMark(quote)
+  await card.getByRole('button', { name: 'Hapus' }).click()
+  await expect(reader.mark(quote)).toHaveCount(0)
+  await mark(reader, 1, 2, 5)
+  card = await reader.openMark(quote)
+  await card.getByRole('button', { name: /catatan/i }).first().click()
+  await writeNote(page, 'sekali lagi')
+  await page.context().setOffline(false)
+
+  await expect.poll(async () => (await left(page)).waiting).toBe(0)
+  const { highlights } = await annotationsOf(user.api, book)
+  expect(highlights.map(({ quote, note }) => [quote, note?.body])).toEqual([[quote, 'sekali lagi']])
+  expect(highlights[0].id).not.toBe(old.id)
+  await expect(reader.mark(quote)).toHaveCount(1)
+  ignoreOffline(problems)
+})
+
+test('a server that answers slowly does not lose where another device is', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+}) => {
+  const user = await newUser()
+  const book = await newBook()
+  const page = await openAs(user)
+  await saveOffline(page, book)
+  const time = new Date(Date.now() - 60_000).toISOString()
+  const elsewhere = { page: 5, percentage: 50, client_updated_at: time }
+  await json(await user.api.put(`/api/books/${book.id}/progress`, { data: elsewhere }))
+
+  let answer = () => {}
+  const answered = new Promise<void>((resolve) => (answer = resolve))
+  const sent: number[] = []
+  await page.route(`**/api/books/${book.id}/progress`, async (route) => {
+    if (route.request().method() === 'GET') await answered
+    else sent.push((route.request().postDataJSON() as { page: number }).page)
+    await route.continue()
+  })
+  await page.goto(`/read/${book.id}`)
+  const reader = new Reader(page, book, isMobile)
+  await reader.expectAt(1)
+  await reader.goTo(2)
+  answer()
+  await reader.expectAt(5)
+  expect(sent).toEqual([])
+  expect(await pageOf(user.api, book)).toBe(5)
+})
+
 test('saving goes on where it stopped, also with an address that has expired', async ({
   openAs,
   newUser,
@@ -569,8 +637,9 @@ test('a new version, and one without a service worker, keep the books and what w
     const book = await upload(deployment.root, sample())
     let page = await openAs(user)
     const context = page.context()
-    // Closed before it is online: a page that is open installs the other service worker by itself,
-    // and opening another one during that makes Chromium hang now and then while Playwright watches.
+    // Closed before it is online. Next to a page that stays open, Chromium now and then leaves the
+    // new worker "installed", also without Playwright, although it has called `skipWaiting`. By itself
+    // that holds up nothing; with Playwright attached to the workers a navigation can then hang.
     const reopenOnline = async () => {
       await page.close()
       await context.setOffline(false)
