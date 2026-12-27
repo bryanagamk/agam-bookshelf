@@ -313,6 +313,47 @@ describe('options', () => {
     expect(router.state.location.search).toBe('?sort=series')
     await waitFor(() => expect(requests.at(-1)).toBe('sort=series'))
   })
+
+  it('forgets an order that became the default when the search is cleared', async () => {
+    const router = renderCatalog('/?q=kopi')
+    await books()
+    await userEvent.click(screen.getByRole('button', { name: 'Tampilan dan filter' }))
+    await userEvent.click(await screen.findByRole('radio', { name: 'Terbaru' }))
+    expect(router.state.location.search).toBe('?q=kopi&sort=newest')
+    await userEvent.keyboard('{Escape}')
+    await userEvent.clear(await searchBox())
+    await waitFor(() => expect(router.state.location.search).toBe(''))
+  })
+
+  it('starts every series that is opened with its numbers', async () => {
+    server.use(
+      http.get('*/api/series', () =>
+        HttpResponse.json({
+          items: ['S', 'T'].map((name, id) => ({ id, name, book_count: 2 })),
+          next_cursor: null,
+        }),
+      ),
+    )
+    const router = renderCatalog('/?sort=title')
+    await books()
+    await userEvent.click(screen.getByRole('button', { name: 'Tampilan dan filter' }))
+    await userEvent.click(await screen.findByRole('tab', { name: 'Seri' }))
+    await userEvent.click(await screen.findByRole('button', { name: /^S / }))
+    expect(router.state.location.search).toBe('?series=S')
+    await waitFor(() => expect(requests.at(-1)).toBe('series=S&sort=series'))
+
+    await userEvent.click(screen.getByRole('radio', { name: 'Judul A–Z' }))
+    await userEvent.click(screen.getByRole('button', { name: '4 bintang ke atas' }))
+    expect(router.state.location.search).toBe('?series=S&sort=title&min_rating=4')
+    await userEvent.click(screen.getByRole('button', { name: /^T / }))
+    expect(router.state.location.search).toBe('?min_rating=4&series=T')
+    await act(() => router.navigate(-1))
+    expect(await sorts()).toContain('Judul A–Z*')
+    await userEvent.keyboard('{Escape}')
+    await userEvent.type(await searchBox(), 'kopi')
+    await waitFor(() => expect(requests.at(-1)).toContain('q=kopi'))
+    expect(new URLSearchParams(router.state.location.search).get('sort')).toBe('title')
+  })
 })
 
 describe('active filters', () => {
