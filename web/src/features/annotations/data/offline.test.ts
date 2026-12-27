@@ -23,6 +23,7 @@ let notices: Notice[]
 
 /** Another tab, or the app after it was closed: only what is on the disk is still there. */
 async function open(client: QueryClient = createQueryClient(), userId = USER.id) {
+  client.setDefaultOptions({ queries: { ...client.getDefaultOptions().queries, retryDelay: 0 } })
   startSession(client, { ...USER, id: userId })
   const store = annotationStore(client, userId, BOOK)
   store.listen((notice) => notices.push(notice))
@@ -102,6 +103,15 @@ const EDITS: [string, (tab: Awaited<ReturnType<typeof start>>) => unknown, objec
   ['made public', ({ store, key }) => store.setHighlightPublic(key, true), { highlights: [{ is_public: true }] }],
   ['a deleted highlight', ({ store, key }) => store.removeHighlight(key), { highlights: [] }],
   [
+    'a removed highlight whose words are marked again, with a note',
+    async ({ store, key }) => {
+      store.removeHighlight(key)
+      const [again] = store.addHighlights([words(1)], 'green')
+      await store.saveNote({ kind: 'highlight', key: again }, 'sekali lagi', false)
+    },
+    { highlights: [{ quote: 'kutipan 1', color: 'green', note: { body: 'sekali lagi' } }] },
+  ],
+  [
     'a changed note of a highlight',
     ({ store, key }) => store.saveNote({ kind: 'highlight', key }, 'diubah', false),
     { highlights: [{ note: { body: 'diubah' } }] },
@@ -137,6 +147,22 @@ const EDITS: [string, (tab: Awaited<ReturnType<typeof start>>) => unknown, objec
   ],
   ['another label', ({ store }) => store.setBookmarkLabel(5, 'baru'), { bookmarks: [{ page: 5, label: 'baru' }] }],
   ['a deleted bookmark', ({ store }) => store.removeBookmark(5), { bookmarks: [] }],
+  [
+    'a removed page note that is written again',
+    async ({ store, note }) => {
+      store.removePageNote(note)
+      await store.saveNote(store.newPageNote(4), 'halaman', false)
+    },
+    { page_notes: [{ body: 'halaman', page: 4 }] },
+  ],
+  [
+    'a removed bookmark that is set again',
+    ({ store }) => {
+      store.removeBookmark(5)
+      store.addBookmark(5, 'lagi')
+    },
+    { bookmarks: [{ page: 5, label: 'lagi' }] },
+  ],
 ]
 
 describe('without a connection', () => {
@@ -425,3 +451,224 @@ describe('the account', () => {
   })
 })
 
+describe('made anew while the deletion cannot be sent', () => {
+  /** The server refuses to delete for now, but takes everything else. */
+  async function connectWithoutDeleting(store: Awaited<ReturnType<typeof open>>['store']) {
+    onlineManager.setOnline(true)
+    backend.failWhen((request) => request.method === 'DELETE', 503)
+    await store.retryUnsaved(true)
+  }
+  const texts = () => backend.data.highlights.map(({ quote, note }) => [quote, note?.body])
+
+  it('a highlight with a note', async () => {
+    const { store, view, key } = await start()
+    lose()
+    store.removeHighlight(key)
+    const [again] = store.addHighlights([words(1)], 'green')
+    await store.saveNote({ kind: 'highlight', key: again }, 'sekali lagi', false)
+    await connectWithoutDeleting(store)
+    expect(view().highlights).toMatchObject([{ color: 'green', note: { body: 'sekali lagi' } }])
+    reconnect()
+    await store.retryUnsaved(true)
+    expect(texts()).toEqual([['kutipan 1', 'sekali lagi']])
+    expect(waiting()).toEqual([])
+  })
+
+  it('a highlight of which the server never confirmed the first', async () => {
+    const { store, view } = await start()
+    lose()
+    const [first] = store.addHighlights([words(2)], 'red')
+    reconnect()
+    backend.loseAnswers(true)
+    backend.failWhen((request) => request.method === 'GET' && backend.data.highlights.length > 1)
+    await store.retryUnsaved(true)
+    backend.loseAnswers(false)
+    lose()
+    expect(texts()).toHaveLength(2)
+    store.removeHighlight(first)
+    const [again] = store.addHighlights([words(2)], 'green')
+    await store.saveNote({ kind: 'highlight', key: again }, 'sekali lagi', false)
+    await connectWithoutDeleting(store)
+    expect(view().highlights.map(({ quote, note }) => [quote, note?.body])).toEqual([
+      ['kutipan 1', 'catatan'],
+      ['kutipan 2', 'sekali lagi'],
+    ])
+    reconnect()
+    await store.retryUnsaved(true)
+    expect(texts()).toEqual([
+      ['kutipan 1', 'catatan'],
+      ['kutipan 2', 'sekali lagi'],
+    ])
+    expect(waiting()).toEqual([])
+  })
+
+  it('the same note of a highlight', async () => {
+    const { store, view, key } = await start()
+    lose()
+    store.removeHighlightNote(key)
+    await store.saveNote({ kind: 'highlight', key }, 'catatan', false)
+    await connectWithoutDeleting(store)
+    expect(view().highlights[0].note?.body).toBe('catatan')
+    // Also when it is changed again now that there is a connection.
+    expect(await store.saveNote({ kind: 'highlight', key }, 'catatan', false)).toBe('kept')
+    await settle()
+    reconnect()
+    await store.retryUnsaved(true)
+    expect(texts()).toEqual([['kutipan 1', 'catatan']])
+    expect(waiting()).toEqual([])
+  })
+
+  it('a bookmark that was deleted, although the answer got lost', async () => {
+    const { store } = await start()
+    lose()
+    store.removeBookmark(5)
+    onlineManager.setOnline(true)
+    backend.failWhen((request) => request.method === 'GET' && backend.data.bookmarks.length === 0)
+    backend.loseAnswers(true)
+    await store.retryUnsaved(true)
+    backend.loseAnswers(false)
+    lose()
+    expect(backend.data.bookmarks).toEqual([])
+    store.addBookmark(5, 'lagi')
+    reconnect()
+    await store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: 'lagi' }])
+  })
+})
+
+it('a note stays private when making it public was undone, although the server has done that', async () => {
+  const { store, note } = await start()
+  lose()
+  await store.saveNote({ kind: 'note', id: note }, 'diubah', true)
+  onlineManager.setOnline(true)
+  backend.failWhen((request) => request.method === 'GET' && backend.data.page_notes[0].is_public)
+  backend.loseAnswers(true)
+  await store.retryUnsaved(true)
+  backend.loseAnswers(false)
+  lose()
+  expect(backend.data.page_notes[0].is_public).toBe(true)
+  await store.saveNote({ kind: 'note', id: note }, 'diubah', false)
+  reconnect()
+  await store.retryUnsaved(true)
+  expect(backend.data.page_notes).toMatchObject([{ body: 'diubah', is_public: false }])
+  expect(waiting()).toEqual([])
+})
+
+/** The same numbers for the same seed. */
+function dice(seed: number) {
+  let state = seed
+  return (sides: number) => {
+    state = (Math.imul(state, 1103515245) + 12345) >>> 0
+    return (state >>> 8) % sides
+  }
+}
+
+describe('in any order', () => {
+  type Tab = Awaited<ReturnType<typeof open>>
+  type Shown = ReturnType<Tab['view']>
+  type Stored = typeof backend.data
+  const summary = (
+    highlights: Shown['highlights'] | Stored['highlights'],
+    notes: Shown['pageNotes'] | Stored['page_notes'],
+    bookmarks: Stored['bookmarks'],
+  ) => ({
+    highlights: highlights
+      .map(({ quote, color, is_public, note }) => [quote, color, is_public, note?.body].join())
+      .sort(),
+    notes: notes.map(({ page, body, is_public }) => [page, body, is_public].join()).sort(),
+    bookmarks: bookmarks.map(({ page, label }) => `${page} ${label}`).sort(),
+  })
+  const shownIn = (tab: Tab) => {
+    const { highlights, pageNotes, bookmarks } = tab.view()
+    const waiting = Object.values(tab.store.drafts.snapshot())
+    // What may still be public is shown as such, also when it was made private here.
+    const wanted = <T extends { id?: number; is_public: boolean; unsure: boolean }>(item: T): T => {
+      const draft = waiting.find(({ target, note_id }) =>
+        target.kind === 'note' ? target.id === item.id : !!item.id && note_id === item.id,
+      )
+      return { ...item, is_public: draft?.is_public ?? (item.is_public && !item.unsure) }
+    }
+    return summary(highlights.map(wanted), pageNotes.map(wanted), bookmarks)
+  }
+  const stored = () => {
+    const { highlights, page_notes, bookmarks } = backend.data
+    return summary(highlights, page_notes, bookmarks)
+  }
+
+  async function doSomething({ store, view }: Tab, roll: (sides: number) => number) {
+    const { highlights, pageNotes, bookmarks } = view()
+    const one = <T>(all: T[]): T | undefined => all[roll(Math.max(1, all.length))]
+    const text = `teks ${roll(3)}`
+    const page = 4 + roll(2)
+    // Twice the same text on one page may become one note, which loses nothing.
+    const isTaken = (where: number) =>
+      pageNotes.some((note) => note.page === where && note.body === text)
+    const action = roll(12)
+    if (action < 3) {
+      const [key] = store.addHighlights([words(1 + roll(2))], roll(2) ? 'red' : 'green')
+      if (action === 0) await store.saveNote({ kind: 'highlight', key }, text, false)
+    } else if (action < 7) {
+      const item = one(highlights)
+      if (!item) return
+      if (action < 5) store.removeHighlight(item.key)
+      else if (action === 5) store.removeHighlightNote(item.key)
+      else store.setHighlightPublic(item.key, roll(2) === 1)
+    } else if (action === 7) {
+      if (!isTaken(page)) await store.saveNote(store.newPageNote(page), text, roll(2) === 1)
+    } else if (action === 8) {
+      const note = one(pageNotes)
+      if (note?.target) store.removeWaitingNote(note.target)
+      else if (note) store.removePageNote(note.id)
+    } else if (action === 9) {
+      const note = one(pageNotes)
+      if (note && !isTaken(note.page))
+        await store.saveNote(note.target ?? { kind: 'note', id: note.id }, text, roll(2) === 1)
+    } else if (action === 10) store.addBookmark(page, text)
+    else {
+      const bookmark = one(bookmarks)
+      if (bookmark && roll(2)) store.removeBookmark(bookmark.page)
+      else if (bookmark) store.setBookmarkLabel(bookmark.page, text)
+    }
+  }
+
+  /** Online for a few requests; the last one may arrive without its answer. */
+  async function connectBriefly({ store }: Tab, roll: (sides: number) => number) {
+    let left = roll(8)
+    const losesLast = roll(2) === 1
+    backend.failWhen(() => {
+      if (left === 0) return true
+      left -= 1
+      backend.loseAnswers(left === 0 && losesLast)
+      return false
+    })
+    onlineManager.setOnline(true)
+    await store.retryUnsaved(true)
+    backend.loseAnswers(false)
+    lose()
+  }
+
+  it.each(Array.from({ length: 60 }, (_, index) => index + 1))(
+    'the server ends up with what was shown (%i)',
+    async (seed) => {
+      const roll = dice(seed)
+      let tab: Tab = await start()
+      lose()
+      for (let step = 0; step < 14; step++) {
+        if (roll(4)) await doSomething(tab, roll)
+        else await connectBriefly(tab, roll)
+        if (roll(5)) continue
+        // Closed, and opened again with what the server has.
+        backend.failWhen(null)
+        tab = await open()
+        lose()
+      }
+      const shown = shownIn(tab)
+      reconnect()
+      await tab.store.retryUnsaved(true)
+      await tab.store.retryUnsaved(true)
+      expect(stored()).toEqual(shown)
+      expect(shownIn(tab)).toEqual(shown)
+      expect(waiting()).toEqual([])
+    },
+  )
+})

@@ -289,7 +289,16 @@ export class AnnotationStore {
         restoring: entry.replaces !== undefined && !entry.failed,
       }
     })
-    const replaced = new Set(entries.map(([, entry]) => entry.replaces))
+    // Undoing a deletion has the old one until then. And although the answer got lost, the server
+    // may have what is still waiting here, or was deleted here since.
+    const arrived = (entry: OutboxEntry) => (entry.tried ? this.#twinIn(data, entry)?.id : undefined)
+    const replaced = new Set(entries.map(([, entry]) => entry.replaces ?? arrived(entry)))
+    const discardedNotes = new Set<number | undefined>()
+    for (const change of Object.values(changes)) {
+      if (change.kind === 'discard') replaced.add(arrived(change.entry))
+      if (change.kind === 'discard-note')
+        discardedNotes.add(this.#discardedNote(data, change.draft)?.id)
+    }
     const saved = data.highlights
       .filter(({ id }) => !replaced.has(id))
       .map((highlight): HighlightItem => {
@@ -303,12 +312,17 @@ export class AnnotationStore {
           rects: asRects(highlight.rects),
           is_public: highlight.is_public || unsure,
           unsure,
-          note: noteOf(key, highlight.id, highlight.note),
+          note: noteOf(
+            key,
+            highlight.id,
+            discardedNotes.has(highlight.note?.id) ? null : highlight.note,
+          ),
           unsaved: false,
           restoring: false,
         }
       })
-    const pageNotes = data.page_notes.map(({ id, page, body, is_public }): PageNoteItem => {
+    const keptNotes = data.page_notes.filter(({ id }) => !discardedNotes.has(id))
+    const pageNotes = keptNotes.map(({ id, page, body, is_public }): PageNoteItem => {
       const unsure = doubts.has(`n${id}`) || exposed.has(`n${id}`)
       return { key: `n${id}`, id, page, body, is_public: is_public || unsure, unsure }
     })
@@ -356,8 +370,10 @@ export class AnnotationStore {
       })
       return key
     })
-    if (!this.#isAway) void this.#createAll(added)
-    else if (added.length > 0) this.#tellKept()
+    if (this.#isAway) {
+      if (added.length > 0) this.#tellKept()
+    } else if (drafts.some((draft) => this.#isDiscarding(draft))) void this.retryUnsaved()
+    else void this.#createAll(added)
     return keys
   }
 
@@ -367,9 +383,10 @@ export class AnnotationStore {
       if (!quiet) this.#noticeFailure('Belum terkirim.', networkError(), () => void this.retryUnsaved())
       return
     }
+    // Deletions first: what was made anew since looks the same as what they are about.
+    await this.#sendChanges()
     const idle = Object.keys(this.outbox.snapshot()).filter((key) => !this.#queues.has(key))
     await this.#createAll(idle, quiet)
-    await this.#sendChanges()
     for (const [name, draft] of Object.entries(this.drafts.snapshot())) {
       if (!draft.auto || this.outbox.get(name)) continue // the latter failed just now
       await this.#finishRestoring(name, quiet)
@@ -547,8 +564,9 @@ export class AnnotationStore {
    * highlight a note, now loaded. 404: the highlight is gone.
    */
   async saveNote(target: NoteTarget, body: string, isPublic: boolean): Promise<'saved' | 'kept'> {
-    if (this.#isAway) {
+    if (this.#isAway || this.#isRemoving(target, body)) {
       this.#keepNote(target, body, isPublic)
+      if (!this.#isAway) this.#sendSoon()
       return 'kept'
     }
     await this.#saveDraft(target, () => {
@@ -570,7 +588,7 @@ export class AnnotationStore {
     const stored = this.#storedNote(target)
     const { body: was, is_public: wasPublic } = stored ?? { body: '', is_public: false }
     const base = old?.base ?? { body: was, is_public: wasPublic }
-    if (!old?.attempt && isSameBody(base.body, body) && base.is_public === is_public)
+    if (!old?.attempt && !old?.sent && isSameBody(base.body, body) && base.is_public === is_public)
       return this.drafts.remove(name)
     const page = old?.page ?? highlight?.page ?? stored?.page ?? 1
     this.#keep({
@@ -635,13 +653,14 @@ export class AnnotationStore {
       exclusive(this.#lockName(`note.${name}`), async () => {
         const wanted = read()
         if (!wanted) return
+        if (this.#isRemoving(target, wanted.body)) throw networkError()
         const { body, is_public } = this.#merge(target, wanted)
         if (target.kind === 'highlight') await this.#saveHighlightNote(target.key, body)
         else await this.#savePageNote(target, body, is_public)
         // Before the next tab has its turn: without the draft it has nothing to do.
         const now = this.drafts.get(name)
         if (now?.body === body && now.is_public === is_public) this.#finishDraft(name)
-        else if (now?.base) this.#keep({ ...now, base: { body, is_public } })
+        else if (now?.base) this.#keep({ ...now, base: { body, is_public }, sent: undefined })
       }),
     )
   }
@@ -662,13 +681,13 @@ export class AnnotationStore {
     const draft = this.drafts.get(name)
     const stored = this.#storedNote(target)
     if (!draft?.auto || !stored) return wanted
-    const { base, attempt } = draft
+    const { base, attempt, sent = [] } = draft
     let { body, is_public } = wanted
-    // Only what was changed here.
-    if (base?.is_public === is_public) is_public = stored.is_public
-    const isKnown = [base?.body ?? '', attempt?.body ?? '', body].some((text) =>
-      isSameBody(stored.body, text),
-    )
+    // Only what was changed here, also when that has been undone since.
+    const isOurs = base?.is_public !== is_public || sent.some((old) => old.is_public !== is_public)
+    if (!isOurs) is_public = stored.is_public
+    const known = [base?.body ?? '', attempt?.body ?? '', body, ...sent.map((old) => old.body)]
+    const isKnown = known.some((text) => isSameBody(stored.body, text))
     if (!isKnown) body = `${stored.body}\n\n${body}`
     if ([...body].length > MAX_NOTE_LENGTH && !isKnown)
       throw new ApiError({
@@ -678,7 +697,7 @@ export class AnnotationStore {
       })
     // On the disk before it is sent, so that it is not merged again after a lost answer.
     const next = { body: stored.body, is_public: stored.is_public }
-    this.#keep({ ...draft, body, is_public, base: next })
+    this.#keep({ ...draft, body, is_public, base: next, sent: [...sent, { body, is_public }] })
     return { body, is_public }
   }
 
@@ -906,6 +925,34 @@ export class AnnotationStore {
     )
   }
 
+  /** Its deletion waits, and goes by the text: a new one has to wait until that is done. */
+  #isDiscarding(draft: HighlightDraft): boolean {
+    return Object.values(this.changes.snapshot()).some(
+      (change) => change.kind === 'discard' && isSameText(change.entry, draft),
+    )
+  }
+
+  /** An earlier note in the same place is still to be deleted, and would be taken for this one. */
+  #isRemoving(target: NoteTarget, body: string): boolean {
+    const changes = this.changes.snapshot()
+    if (target.kind === 'highlight') {
+      const old = this.#data()?.highlights.find(({ id }) => this.#keyOf(id) === target.key)
+      return (
+        `discard-note.${target.key}` in changes ||
+        (old !== undefined && `delete.h${old.id}` in changes) ||
+        (old?.note != null && `delete.n${old.note.id}` in changes)
+      )
+    }
+    const page = target.kind === 'page' ? target.page : undefined
+    return Object.values(changes).some(
+      (change) =>
+        change.kind === 'discard-note' &&
+        change.draft.target.kind !== 'highlight' &&
+        change.draft.page === page &&
+        isSameBody(change.draft.attempt?.body ?? '', body),
+    )
+  }
+
   #tellKept(): void {
     if (!this.#isAway || this.#toldKept) return
     this.#toldKept = true
@@ -1103,40 +1150,41 @@ export class AnnotationStore {
           if (of === 'n') await this.#deleteNote(id)
           else await this.#deleteHighlight(id)
         }
+        // What is discarded later goes by the text, and must not find this one.
+        if (of === 'h') data.highlights = data.highlights.filter((other) => other.id !== id)
         if (of === 'h') this.#editHighlights((all) => all.filter((other) => other.id !== id))
-        else {
-          this.#editPageNotes((all) => all.filter((other) => other.id !== id))
-          this.#editHighlights((all) =>
-            all.map((other) => (other.note?.id === id ? { ...other, note: null } : other)),
-          )
-        }
+        else this.#dropNote(id)
         return this.changes.remove(slot)
       }
       case 'bookmark':
         return this.#sendBookmark(slot, change, data, mark)
       case 'discard': {
         const { entry } = change
-        const twin = data.highlights.find((other) =>
-          isSameText({ ...other, rects: asRects(other.rects) }, entry),
-        )
+        const twin = this.#twinIn(data, entry)
         mark({ ...change, tried: true })
         if (twin) await this.#deleteHighlight(twin.id)
         this.#editHighlights((all) => all.filter(({ id }) => id !== twin?.id))
         return this.changes.remove(slot)
       }
       case 'discard-note': {
-        const { target, attempt, highlight_id, page } = change.draft
-        const note =
-          target.kind === 'highlight'
-            ? data.highlights.find(({ id }) => id === (highlight_id ?? this.#idOf(target.key)))
-                ?.note
-            : attempt && findArrived(data, page, attempt)
+        const note = this.#discardedNote(data, change.draft)
         mark({ ...change, tried: true })
-        if (note && attempt && isSameBody(note.body, attempt.body)) await this.#deleteNote(note.id)
+        if (note) await this.#deleteNote(note.id)
+        if (note) this.#dropNote(note.id)
         this.changes.remove(slot)
         return void this.refresh()
       }
     }
+  }
+
+  /** What a deleted draft became on the server, although the answer got lost. */
+  #discardedNote(data: BookAnnotations, draft: NoteDraft): Note | undefined {
+    const { target, attempt, highlight_id, page } = draft
+    if (!attempt) return undefined
+    if (target.kind !== 'highlight') return findArrived(data, page, attempt)
+    const id = highlight_id ?? this.#idOf(target.key)
+    const note = data.highlights.find((other) => other.id === id)?.note
+    return note && isSameBody(note.body, attempt.body) ? note : undefined
   }
 
   async #sendBookmark(
@@ -1145,13 +1193,13 @@ export class AnnotationStore {
     data: BookAnnotations,
     mark: (next: Change) => void,
   ): Promise<void> {
-    const { page, value, was, id, sent = [], tried } = change
+    const { page, value, was, id, sent = [], tried, removed } = change
     let stored = data.bookmarks.find((other) => other.page === page)
     if (!value.present) {
       // Another one, that somebody made on another device since, stays.
       if (stored && (stored.id === id || (id === undefined && tried))) {
         const bookmarkId = stored.id
-        mark({ ...change, tried: true })
+        mark({ ...change, tried: true, removed: true })
         await this.#delete(
           () => api.DELETE('/api/bookmarks/{bookmarkId}', { params: { path: { bookmarkId } } }),
           ({ bookmarks }) => bookmarks.some((other) => other.id === bookmarkId),
@@ -1159,8 +1207,9 @@ export class AnnotationStore {
         stored = undefined
       }
     } else if (!stored) {
-      if (was.present && id !== undefined) return this.#changeIsGone(slot, change)
-      mark({ ...change, tried: true, sent: [...sent, value.label] })
+      // Unless it was deleted here, and set again before the server had answered.
+      if (was.present && id !== undefined && !removed) return this.#changeIsGone(slot, change)
+      mark({ ...change, id: undefined, tried: true, sent: [...sent, value.label] })
       stored = await this.#send(() =>
         api.POST('/api/bookmarks', { body: { book_id: this.#bookId, page, label: value.label } }),
       )
@@ -1170,7 +1219,7 @@ export class AnnotationStore {
       stored &&
       value.present &&
       stored.label !== label &&
-      label !== was.label &&
+      (label !== was.label || sent.some((old) => old !== label)) &&
       (sent.length === 0 || [was.label, ...sent].includes(stored.label))
     ) {
       const bookmarkId = stored.id
@@ -1388,6 +1437,7 @@ export class AnnotationStore {
         const twin = await this.#findTwin(before)
         return twin ? this.#accept(key, twin) : null
       }
+      if (this.#isDiscarding(entry)) throw networkError()
       const { page, color, quote, rects, is_public } = entry
       this.outbox.put(key, {
         ...entry,
@@ -1433,7 +1483,12 @@ export class AnnotationStore {
     const draft = this.drafts.get(key)
     if (draft) this.drafts.put(key, { ...draft, highlight_id: created.id })
     // Changed before the server answered.
-    if (wanted) {
+    if (wanted?.away) {
+      // On the disk, like everything that was done without a connection.
+      const { id, color, is_public } = created
+      if (wanted.color !== color) this.#keepColor(id, wanted.color)
+      if (wanted.is_public !== is_public) this.#keepPublic('h', id, wanted.is_public)
+    } else if (wanted) {
       this.setColor(key, wanted.color)
       this.setHighlightPublic(key, wanted.is_public)
     }
@@ -1451,8 +1506,18 @@ export class AnnotationStore {
 
   /** The highlight that an earlier attempt made on the server after all. */
   async #findTwin(entry: OutboxEntry): Promise<Highlight | undefined> {
-    const { highlights } = await this.#fetch()
-    return highlights.find((other) => isSameText({ ...other, rects: asRects(other.rects) }, entry))
+    const data = await this.#fetch()
+    const highlights = data.highlights.filter(({ id }) => !this.#removed.has(this.#keyOf(id)))
+    return this.#twinIn({ ...data, highlights }, entry)
+  }
+
+  /** Not one that is to be deleted: what is made of it would go with it. */
+  #twinIn({ highlights }: BookAnnotations, entry: OutboxEntry): Highlight | undefined {
+    return highlights.find(
+      (other) =>
+        !this.changes.get(`delete.h${other.id}`) &&
+        isSameText({ ...other, rects: asRects(other.rects) }, entry),
+    )
   }
 
   #patchHighlight(highlightId: number, body: { color?: HighlightColor; is_public?: boolean }) {
@@ -1600,7 +1665,7 @@ export class AnnotationStore {
   #recogniseNotes(data: BookAnnotations): void {
     for (const [name, draft] of Object.entries(this.drafts.snapshot())) {
       const { target, attempt, body, is_public } = draft
-      if (!attempt) continue
+      if (!attempt || this.#isRemoving(target, attempt.body)) continue
       if (target.kind === 'highlight') {
         const id = this.#idOf(target.key) ?? draft.highlight_id
         const note = data.highlights.find((highlight) => highlight.id === id)?.note
@@ -1846,6 +1911,12 @@ export class AnnotationStore {
   #setHighlightNote(key: string, note: Note | null): void {
     this.#editHighlights((all) =>
       all.map((item) => (this.#keyOf(item.id) === key ? { ...item, note } : item)),
+    )
+  }
+  #dropNote(id: number): void {
+    this.#editPageNotes((all) => all.filter((other) => other.id !== id))
+    this.#editHighlights((all) =>
+      all.map((other) => (other.note?.id === id ? { ...other, note: null } : other)),
     )
   }
   #dropHighlight(key: string): void {

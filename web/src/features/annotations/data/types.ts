@@ -96,6 +96,8 @@ export type Change = { tried?: boolean } & (
       value: BookmarkState
       was: BookmarkState
       sent?: string[]
+      /** Its deletion was sent, so that it is gone need not be the work of another device. */
+      removed?: boolean
     }
   /** Deleted before the server had confirmed it. */
   | { kind: 'discard'; entry: OutboxEntry }
@@ -120,6 +122,8 @@ export interface NoteDraft {
   note_id?: number
   /** Sent, but no answer came: the server may have it. `known` were there before. */
   attempt?: { body: string; known: number[] }
+  /** Changes to an existing note that may have arrived without us knowing. */
+  sent?: Pick<NoteDraft, 'body' | 'is_public'>[]
   /**
    * To be saved without asking again: written without a connection, or it was there and deleting it
    * is being undone. Shown like a note.
