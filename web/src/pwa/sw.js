@@ -23,6 +23,13 @@ const PARALLEL = 4
  */
 const PAGE_TIMEOUT_MS = 4000
 
+/**
+ * Satu unduhan yang tidak pernah selesai menahan seluruh pemasangan, juga sesudah halaman dimuat ulang.
+ * Batas ini per berkas, dan `PARALLEL` berkas berbagi koneksi. Bila keempatnya sebesar yang terbesar
+ * (sekitar 330 KB), semuanya masih sampai dengan 11 KB per detik; yang sudah sampai tidak diulang.
+ */
+const DOWNLOAD_TIMEOUT_MS = 120_000
+
 const files = new Set(FILES)
 
 self.addEventListener('install', (event) => {
@@ -31,6 +38,11 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(removeOldVersions().then(() => self.clients.claim()))
+})
+
+// `claim` di atas melewatkan halaman yang saat itu masih dimuat; halaman itu memintanya sendiri.
+self.addEventListener('message', (event) => {
+  if (event.data === 'claim') event.waitUntil(self.clients.claim())
 })
 
 self.addEventListener('fetch', (event) => {
@@ -63,7 +75,11 @@ async function store() {
 }
 
 async function download(url, cache) {
-  const response = await fetch(url, { cache, priority: 'low' })
+  const response = await fetch(url, {
+    cache,
+    priority: 'low',
+    signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
+  })
   if (!response.ok) throw new Error(`${response.status} untuk ${url}`)
   return response
 }

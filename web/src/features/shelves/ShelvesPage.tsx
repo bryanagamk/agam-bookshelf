@@ -10,6 +10,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { useOffline } from '@/features/auth/use-offline'
 import { Notice } from '@/features/catalog/Notice'
+import { useOfflineBooks } from '@/features/offline/library'
 import { useSavedIds } from '@/features/offline/saved'
 import { OFFLINE_SHELF } from '@/features/offline/shelf'
 import { fromApp } from '@/lib/came-from-app'
@@ -20,7 +21,10 @@ const ShelfDialog = lazy(() => import('./ShelfDialog'))
 export function Component() {
   const { data: shelves, error, isFetching, refetch } = useQuery(shelvesQuery)
   const isOffline = useOffline()
-  const saved = useSavedIds(useCurrentUser().data?.id).size
+  const user = useCurrentUser().data?.id
+  const saved = useSavedIds(user).size
+  // Hanya dibuka bila ada isinya. Sekaligus mencocokkan jumlahnya.
+  const isUnreadable = useOfflineBooks(saved > 0 ? user : undefined) === 'unreadable'
   const navigate = useNavigate()
   const [creating, setCreating] = useState<boolean | null>(null)
   const own = shelves?.filter((shelf) => shelf.is_owner) ?? []
@@ -36,7 +40,7 @@ export function Component() {
     <>
       <PageHeader title="Rak" actions={!isOffline && own.length > 0 && createButton} />
       {/* Tidak menunggu server: sudah pasti ada, juga saat rak lain gagal dimuat. */}
-      {saved > 0 && <OfflineShelf count={saved} />}
+      {saved > 0 && <OfflineShelf count={saved} isUnreadable={isUnreadable} />}
       {isOffline ? (
         saved > 0 ? (
           <p className="flex max-w-3xl items-center gap-3 text-sm text-muted-foreground">
@@ -96,7 +100,7 @@ export function Component() {
 }
 
 /** Bukan rak dari server: hanya ada selama ada buku yang tersimpan di perangkat ini. */
-const OfflineShelf = ({ count }: { count: number }) => (
+const OfflineShelf = ({ count, isUnreadable }: { count: number; isUnreadable: boolean }) => (
   <section aria-label="Di perangkat ini" className="mb-10 max-w-3xl">
     <h2 className="mb-3 text-sm font-semibold text-muted-foreground">Di perangkat ini</h2>
     <Link
@@ -107,7 +111,9 @@ const OfflineShelf = ({ count }: { count: number }) => (
       <CloudCheck aria-hidden className="size-6 shrink-0" />
       <span className="min-w-0 flex-1">
         <span className="block font-semibold group-hover:underline">Offline</span>
-        <span className="block text-sm">{count} buku · Bisa dibaca tanpa internet</span>
+        <span className="block text-sm">
+          {count} buku · {isUnreadable ? 'Sedang tidak bisa dibaca' : 'Bisa dibaca tanpa internet'}
+        </span>
       </span>
       <ChevronRight aria-hidden className="size-5 shrink-0" />
     </Link>

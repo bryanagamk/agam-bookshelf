@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter, RouterProvider } from 'react-router'
@@ -17,7 +17,7 @@ import { server } from '@/mocks/node'
 import type { PdfReaderHandle } from './DocumentView'
 import type { PdfReaderProps } from './PdfReader'
 import { progressQueue } from './progress/queue'
-import { sendQueued } from './progress/send'
+import { isReading, sendQueued } from './progress/send'
 import { readServerClock } from './progress/serverClock'
 import { Component as ReaderPage } from './ReaderPage'
 
@@ -96,7 +96,12 @@ beforeEach(() => {
     }),
   )
 })
-afterEach(() => server.resetHandlers())
+afterEach(async () => {
+  // Leaving the page sends what is left. That must not end up in the next test.
+  cleanup()
+  await vi.waitFor(() => expect(isReading(42)).toBe(false), { timeout: 5000 })
+  server.resetHandlers()
+})
 afterAll(() => server.close())
 
 it('opens the book at the stored page, with its title', async () => {
@@ -249,9 +254,10 @@ describe('a book on this device, and a server that takes 6 seconds to answer', (
     turnTo(90)
     await answerNow()
     await act(() => vi.advanceTimersByTimeAsync(10_000))
-    await waitFor(() => expect(stored.page).toBe(90))
+    // The server has it before its answer has reached the app.
+    await waitFor(() => expect(progressQueue(user.id).books()).toEqual([]))
+    expect(stored.page).toBe(90)
     expect(reader.goToPage).not.toHaveBeenCalled()
-    expect(progressQueue(user.id).books()).toEqual([])
     await act(() => view.router.navigate('/'))
   })
 })

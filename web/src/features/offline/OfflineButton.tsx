@@ -6,16 +6,29 @@ import { Progress } from '@/components/ui/progress'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { useOffline } from '@/features/auth/use-offline'
 import type { BookDetail } from '@/features/book/queries'
-import { isComplete, useOfflineBooks } from './library'
+import { isComplete, useOfflineBooks, type ListedBook } from './library'
 import { RemoveDialog } from './RemoveDialog'
+import { useSavedIds } from './saved'
 import { forgetBook, saveBook, useSaveState } from './saver'
 import { size } from './size'
+import { RetryButton } from './Unreadable'
 
 /** Tingginya sama di semua keadaan, supaya halaman tidak bergeser. */
 export function OfflineButton({ book }: { book: BookDetail }) {
   const user = useCurrentUser().data?.id
   const books = useOfflineBooks(user)
+  const isSaved = useSavedIds(user).has(book.id)
   if (user === undefined || !books) return null
+  if (books === 'unreadable')
+    return isSaved ? (
+      <Frame>
+        <span className="min-w-0 flex-1 text-left leading-tight">Buku offline tidak bisa dibaca</span>
+        <RetryButton user={user} size="sm" />
+      </Frame>
+    ) : (
+      // Menyimpan akan berhasil, atau mengatakan sendiri apa yang salah.
+      <Control book={book} user={user} stored={undefined} />
+    )
   return <Control book={book} user={user} stored={books.find(({ id }) => id === book.id)} />
 }
 
@@ -26,7 +39,7 @@ function Control({
 }: {
   book: BookDetail
   user: number
-  stored: NonNullable<ReturnType<typeof useOfflineBooks>>[number] | undefined
+  stored: ListedBook | undefined
 }) {
   const client = useQueryClient()
   const isOffline = useOffline()
