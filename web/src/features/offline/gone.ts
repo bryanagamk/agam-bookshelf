@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { progressQueue } from '@/features/reader/progress/queue'
 import {
   goneBooks,
   goneKey,
@@ -50,9 +51,7 @@ export function unmarkGone(userId: number, book: number): void {
   writeGone(userId, gone)
 }
 
-const hasPosition = (userId: number, book: number) => book in read(progressKey(userId))
-
-/** Membuang semua yang belum terkirim untuk buku itu, kecuali posisi bacanya. */
+/** Membuang semua yang belum terkirim untuk buku itu, juga posisi bacanya. */
 export function dropPending(userId: number, book: number): void {
   removeKeys(
     (key) => {
@@ -60,8 +59,10 @@ export function dropPending(userId: number, book: number): void {
       return Number(user) === userId && Number(id) === book
     },
   )
-  if (hasPosition(userId, book)) pendingChanged()
-  else unmarkGone(userId, book)
+  const queue = progressQueue(userId)
+  const position = queue.get(book)
+  if (position) queue.remove(book, position)
+  unmarkGone(userId, book)
 }
 
 /** Semua yang belum terkirim milik akun itu, setelah ia keluar. */

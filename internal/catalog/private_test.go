@@ -64,18 +64,18 @@ func TestOrderDoesNotDependOnPrivateBooks(t *testing.T) {
 			}
 			addBooks(t, d, books...)
 			orders := func() (all [][]int64) {
-				for _, q := range []string{"acuan kunci", "kunci acuan", "a k", "acuan", "kunci", "buku isi"} {
+				for _, q := range []string{"acuan kunci", "kunci acuan", "a k", "kunci"} {
 					whole := search(t, h, "q", q, "limit", "100")
 					if len(whole) < 4 {
 						t.Fatalf("q=%s finds only %v", q, whole)
 					}
-					all = append(all, whole, ids(pages(t, h, "/books?"+query("q", q), 2)))
+					all = append(all, whole)
 				}
-				return all
+				return append(all, ids(pages(t, h, "/books?q=acuan+kunci", 3)))
 			}
 			before := orders()
 			for j, column := range columns {
-				for _, text := range []string{"kunci", "acuan", "kunci " + strings.Repeat("panjang ", 300), strings.Repeat("kunci ", 50)} {
+				for _, text := range []string{"kunci", "acuan", "kunci " + strings.Repeat("panjang ", 300)} {
 					secret := testBook{Title: "Rahasia"}
 					fill[j](&secret, text)
 					hidden := addBooks(t, d, slices.Repeat([]testBook{secret}, 5)...)

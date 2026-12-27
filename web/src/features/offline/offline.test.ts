@@ -459,11 +459,10 @@ describe('when the server can be reached', () => {
     expect(goneBooks(BUDI).size).toBe(0)
   })
 
-  it('keeps that position also when the user drops what was written', async () => {
+  it('counts only what was written, and lets go of the position when the user drops that', async () => {
     await save()
     queueNote(BUDI, BOOK, 'Buang saja')
     progressQueue(BUDI).put(BOOK, { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' })
-    const book = books.get(BOOK)!
     books.delete(BOOK)
     const { result } = renderHook(() => useGoneBooks(BUDI))
     sync()
@@ -472,9 +471,8 @@ describe('when the server can be reached', () => {
     act(() => dropPending(BUDI, BOOK))
     expect(result.current).toEqual([])
     expect(pendingTotal(BUDI)).toEqual({ changes: 0, drafts: 0 })
-    books.set(BOOK, book)
-    window.dispatchEvent(new Event('online'))
-    await vi.waitFor(() => expect(positions).toEqual([{ book: BOOK, page: 5 }]))
+    expect(progressQueue(BUDI).get(BOOK)).toBeUndefined()
+    expect(goneBooks(BUDI).size).toBe(0)
   })
 
   it('removes the copy of a book that became private as soon as the connection is back', async () => {
