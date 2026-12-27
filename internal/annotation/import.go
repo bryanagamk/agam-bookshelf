@@ -13,6 +13,7 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/annotation/mdcodec"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
@@ -101,7 +102,8 @@ func (r *importReport) add(status string, e mdcodec.ItemError) {
 	}
 }
 
-// shaMismatchError means that there is no book for the file.
+// shaMismatchError means that there is no book for the file, or none that
+// the user may see.
 type shaMismatchError struct{ sha256 string }
 
 func (e *shaMismatchError) Error() string { return "no book with SHA-256 " + e.sha256 }
@@ -111,7 +113,7 @@ func (e *shaMismatchError) Error() string { return "no book with SHA-256 " + e.s
 // store, so both report the same.
 func merge(ctx context.Context, q db.Queryer, userID int64, file *mdcodec.File, store func(BookRef, mdcodec.Annotation) error) (*importReport, error) {
 	header := file.Header
-	book, err := one(queryBooks(ctx, q, "WHERE b.file_sha256 = ?", header.BookSHA256))
+	book, err := one(queryBooks(ctx, q, access.Viewer(userID), "b.file_sha256 = ?", header.BookSHA256))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, &shaMismatchError{header.BookSHA256}
 	}

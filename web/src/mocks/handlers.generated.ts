@@ -1321,6 +1321,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 2017,
                 "page_count": 432,
                 "download_allowed": true,
+                "is_private": false,
                 "cover_url": "/api/books/1/cover?v=20261205070000",
                 "progress": {
                   "book_id": 1,
@@ -2638,6 +2639,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 2018,
                 "page_count": 346,
                 "download_allowed": false,
+                "is_private": false,
                 "cover_url": "/api/books/5/cover?v=20261220033000",
                 "progress": null,
                 "created_at": "2026-12-20T03:30:00Z",
@@ -2659,6 +2661,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 2005,
                 "page_count": 529,
                 "download_allowed": true,
+                "is_private": false,
                 "cover_url": "/api/books/4/cover?v=20261207090000",
                 "progress": {
                   "book_id": 4,
@@ -2687,6 +2690,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 1981,
                 "page_count": 539,
                 "download_allowed": false,
+                "is_private": false,
                 "cover_url": null,
                 "progress": null,
                 "created_at": "2026-12-06T08:05:00Z",
@@ -2708,6 +2712,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 1980,
                 "page_count": 535,
                 "download_allowed": false,
+                "is_private": false,
                 "cover_url": "/api/books/2/cover?v=20261206080000",
                 "progress": null,
                 "created_at": "2026-12-06T08:00:00Z",
@@ -2729,6 +2734,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 2017,
                 "page_count": 432,
                 "download_allowed": true,
+                "is_private": false,
                 "cover_url": "/api/books/1/cover?v=20261205070000",
                 "progress": {
                   "book_id": 1,
@@ -2762,6 +2768,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 2017,
                 "page_count": 432,
                 "download_allowed": true,
+                "is_private": false,
                 "cover_url": "/api/books/1/cover?v=20261205070000",
                 "progress": {
                   "book_id": 1,
@@ -2795,6 +2802,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 1981,
                 "page_count": 539,
                 "download_allowed": false,
+                "is_private": false,
                 "cover_url": null,
                 "progress": null,
                 "created_at": "2026-12-06T08:05:00Z",
@@ -2816,6 +2824,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 1980,
                 "page_count": 535,
                 "download_allowed": false,
+                "is_private": false,
                 "cover_url": "/api/books/2/cover?v=20261206080000",
                 "progress": null,
                 "created_at": "2026-12-06T08:00:00Z",
@@ -3011,6 +3020,7 @@ export const mockOperations: MockOperation[] = [
             "published_year": 2017,
             "page_count": 432,
             "download_allowed": true,
+            "is_private": false,
             "cover_url": "/api/books/1/cover?v=20261205070000",
             "progress": {
               "book_id": 1,
@@ -3096,6 +3106,7 @@ export const mockOperations: MockOperation[] = [
             "published_year": 1980,
             "page_count": 535,
             "download_allowed": false,
+            "is_private": false,
             "cover_url": "/api/books/2/cover?v=20261222100000",
             "progress": null,
             "created_at": "2026-12-06T08:00:00Z",
@@ -3436,6 +3447,7 @@ export const mockOperations: MockOperation[] = [
             "published_year": 1980,
             "page_count": 535,
             "download_allowed": false,
+            "is_private": false,
             "cover_url": "/api/books/2/cover?v=20261222100000",
             "progress": null,
             "created_at": "2026-12-06T08:00:00Z",
@@ -4329,6 +4341,7 @@ export const mockOperations: MockOperation[] = [
               "published_year": 2006,
               "page_count": 292,
               "download_allowed": false,
+              "is_private": false,
               "cover_url": "/api/books/6/cover?v=20261222100500",
               "progress": null,
               "created_at": "2026-12-22T10:05:00Z",
@@ -4354,6 +4367,7 @@ export const mockOperations: MockOperation[] = [
               "published_year": 2007,
               "page_count": 288,
               "download_allowed": false,
+              "is_private": false,
               "cover_url": null,
               "progress": null,
               "created_at": "2026-12-22T10:07:00Z",
@@ -4382,6 +4396,7 @@ export const mockOperations: MockOperation[] = [
               "published_year": 2017,
               "page_count": 432,
               "download_allowed": false,
+              "is_private": false,
               "cover_url": "/api/books/1/cover?v=20261205070000",
               "progress": null,
               "created_at": "2026-12-05T07:00:00Z",
@@ -4501,6 +4516,12 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "pdf_too_complex",
               "message": "PDF terlalu rumit untuk diproses karena jumlah halaman atau objek di dalamnya melebihi batas."
+            }
+          },
+          "duplicateHidden": {
+            "error": {
+              "code": "duplicate_hidden",
+              "message": "File ini sudah ada di perpustakaan, tetapi tidak bisa ditampilkan untuk Anda. Hubungi admin bila Anda membutuhkannya."
             }
           }
         }
@@ -5345,6 +5366,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 1981,
                 "page_count": 539,
                 "download_allowed": false,
+                "is_private": false,
                 "cover_url": null,
                 "progress": null,
                 "created_at": "2026-12-06T08:05:00Z",
@@ -5366,6 +5388,7 @@ export const mockOperations: MockOperation[] = [
                 "published_year": 1980,
                 "page_count": 535,
                 "download_allowed": false,
+                "is_private": false,
                 "cover_url": "/api/books/2/cover?v=20261206080000",
                 "progress": null,
                 "created_at": "2026-12-06T08:00:00Z",

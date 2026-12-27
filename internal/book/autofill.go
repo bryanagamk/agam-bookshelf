@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/enrich"
@@ -74,7 +75,7 @@ func (h *handlers) autofill(ctx context.Context, userID int64, filename, firstPa
 		if !untouched {
 			return errors.New("the book was edited meanwhile")
 		}
-		tags, err := mergeTags(ctx, tx, found.Tags, b.Tags)
+		tags, err := mergeTags(ctx, tx, access.Viewer(userID), found.Tags, b.Tags)
 		if err != nil {
 			return err
 		}
@@ -85,7 +86,7 @@ func (h *handlers) autofill(ctx context.Context, userID int64, filename, firstPa
 		if err := db.BooksFTS.Update(ctx, tx, id, func() error { return u.apply(ctx, tx, id) }); err != nil {
 			return err
 		}
-		cards, err := catalog.Books(ctx, tx, userID, []int64{id})
+		cards, err := catalog.Books(ctx, tx, access.Viewer(userID), userID, []int64{id})
 		if err != nil {
 			return err
 		}
@@ -116,8 +117,9 @@ func infoUpdate(c *enrich.Candidate, tags []string) update {
 }
 
 // mergeTags appends the tags of the PDF to those of the provider. A tag that
-// other books already have in another case is written like theirs.
-func mergeTags(ctx context.Context, tx *sql.Tx, lists ...[]string) ([]string, error) {
+// other books, as far as the viewer sees them, already have in another case is
+// written like theirs.
+func mergeTags(ctx context.Context, tx *sql.Tx, viewer access.Viewer, lists ...[]string) ([]string, error) {
 	merged := []string{}
 	for _, name := range slices.Concat(lists...) {
 		if len(merged) == maxTags {
@@ -127,7 +129,7 @@ func mergeTags(ctx context.Context, tx *sql.Tx, lists ...[]string) ([]string, er
 			continue
 		}
 		err := tx.QueryRowContext(ctx, `SELECT t.name FROM tags t JOIN book_tags bt ON bt.tag_id = t.id
-			WHERE t.name = ? COLLATE NOCASE GROUP BY t.id ORDER BY count(*) DESC, t.id LIMIT 1`, name).Scan(&name)
+			WHERE t.name = ? COLLATE NOCASE AND `+access.Visible(viewer, "bt.book_id")+` GROUP BY t.id ORDER BY count(*) DESC, t.id LIMIT 1`, name).Scan(&name)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}

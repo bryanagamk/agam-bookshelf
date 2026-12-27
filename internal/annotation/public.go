@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/audit"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
@@ -38,17 +39,18 @@ type publicAnnotations struct {
 // loadBook, it needs a transaction and may return sql.ErrNoRows.
 func loadPublic(ctx context.Context, q db.Queryer, userID, bookID int64) (publicAnnotations, error) {
 	a := publicAnnotations{BookID: bookID, Highlights: []publicHighlight{}, PageNotes: []publicNote{}}
-	if _, err := pageCount(ctx, q, bookID); err != nil {
+	viewer := access.Viewer(userID)
+	if _, err := pageCount(ctx, q, viewer, bookID); err != nil {
 		return a, err
 	}
-	highlights, err := queryHighlights(ctx, q,
-		"WHERE h.book_id = ? AND h.is_public = 1 AND h.user_id <> ? ORDER BY h.page, h.created_at, h.id", bookID, userID)
+	highlights, err := queryHighlights(ctx, q, viewer,
+		"h.book_id = ? AND h.is_public = 1 AND h.user_id <> ? ORDER BY h.page, h.created_at, h.id", bookID, userID)
 	if err != nil {
 		return a, err
 	}
 	// Notes on a highlight are part of it. Their own is_public means nothing.
-	notes, err := queryNotes(ctx, q,
-		"WHERE n.book_id = ? AND n.highlight_id IS NULL AND n.is_public = 1 AND n.user_id <> ? ORDER BY n.page, n.created_at, n.id", bookID, userID)
+	notes, err := queryNotes(ctx, q, viewer,
+		"n.book_id = ? AND n.highlight_id IS NULL AND n.is_public = 1 AND n.user_id <> ? ORDER BY n.page, n.created_at, n.id", bookID, userID)
 	if err != nil {
 		return a, err
 	}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
 
@@ -25,6 +26,7 @@ type Book struct {
 	PageCount     int64    `json:"page_count"`
 	// DownloadAllowed is for readers. Admins may always download.
 	DownloadAllowed bool      `json:"download_allowed"`
+	IsPrivate       bool      `json:"is_private"` // see package access
 	CoverURL        *string   `json:"cover_url"`
 	Progress        *Progress `json:"progress"` // of the current user; nil = never opened
 	CreatedAt       time.Time `json:"created_at"`
@@ -53,8 +55,8 @@ func CoverURL(bookID int64, coverKey string) *string {
 }
 
 // Books returns the books with these ids, in this order, with the progress of
-// the user. Ids that do not exist are left out.
-func Books(ctx context.Context, tx db.Queryer, userID int64, ids []int64) ([]Book, error) {
+// the user. Ids that do not exist for the viewer are left out.
+func Books(ctx context.Context, tx db.Queryer, viewer access.Viewer, userID int64, ids []int64) ([]Book, error) {
 	if len(ids) == 0 {
 		return []Book{}, nil
 	}
@@ -70,7 +72,7 @@ func Books(ctx context.Context, tx db.Queryer, userID int64, ids []int64) ([]Boo
 		var percentage sql.NullFloat64
 		var status sql.NullString
 		var clientUpdated, updated sql.NullTime
-		err := rows.Scan(&b.ID, &b.Title, &b.Series, &b.SeriesIndex, &b.Language, &b.PublishedYear, &b.PageCount, &b.DownloadAllowed, &coverKey,
+		err := rows.Scan(&b.ID, &b.Title, &b.Series, &b.SeriesIndex, &b.Language, &b.PublishedYear, &b.PageCount, &b.DownloadAllowed, &b.IsPrivate, &coverKey,
 			&b.CreatedAt, &b.UpdatedAt, &page, &percentage, &status, &clientUpdated, &updated)
 		if err != nil {
 			return err
@@ -84,10 +86,10 @@ func Books(ctx context.Context, tx db.Queryer, userID int64, ids []int64) ([]Boo
 		}
 		found[b.ID] = &b
 		return nil
-	}, `SELECT b.id, b.title, nullif(b.series, ''), b.series_index, coalesce(b.language, ''), b.published_year, b.page_count, b.download_allowed, coalesce(b.cover_key, ''),
+	}, `SELECT b.id, b.title, nullif(b.series, ''), b.series_index, coalesce(b.language, ''), b.published_year, b.page_count, b.download_allowed, b.is_private, coalesce(b.cover_key, ''),
 			b.created_at, b.updated_at, p.page, p.percentage, p.status, p.client_updated_at, p.updated_at
 		FROM books b LEFT JOIN reading_progress p ON p.book_id = b.id AND p.user_id = ?
-		WHERE b.id IN (SELECT value FROM json_each(?))`, userID, string(list))
+		WHERE b.id IN (SELECT value FROM json_each(?)) AND `+access.Visible(viewer, "b.id"), userID, string(list))
 	if err != nil {
 		return nil, err
 	}
@@ -137,9 +139,9 @@ func ContinueReading(ctx context.Context, tx db.Queryer, userID int64, limit int
 		err := rows.Scan(&id)
 		ids = append(ids, id)
 		return err
-	}, "SELECT book_id FROM reading_progress WHERE user_id = ? AND status = 'reading' ORDER BY updated_at DESC, book_id DESC LIMIT ?", userID, limit)
+	}, "SELECT book_id FROM reading_progress WHERE user_id = ? AND status = 'reading' AND "+access.Visible(access.Viewer(userID), "book_id")+" ORDER BY updated_at DESC, book_id DESC LIMIT ?", userID, limit)
 	if err != nil {
 		return nil, err
 	}
-	return Books(ctx, tx, userID, ids)
+	return Books(ctx, tx, access.Viewer(userID), userID, ids)
 }

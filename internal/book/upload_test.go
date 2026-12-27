@@ -729,7 +729,7 @@ func TestInsertBookKeepsText(t *testing.T) {
 				Title: tt.in, Authors: []string{"\u200b", tt.in}, Keywords: []string{tt.in, "\u3164"},
 				PageCount: 1, Size: 1, SHA256: fmt.Sprintf("%064d", i),
 			}
-			id, err = insertBook(ctx, tx, 1, meta, fmt.Sprintf("books/%d.pdf", i), "")
+			id, err = insertBook(ctx, tx, upload{userID: 1}, meta, fmt.Sprintf("books/%d.pdf", i), "")
 			return err
 		})
 		b := e.get(1, id)

@@ -36,6 +36,12 @@ uploads:
                 size_bytes: 5242880
                 cover:
                   size_bytes: 48213
+            private:
+              summary: Only for the uploader and admins
+              value:
+                filename: catatan-pribadi.pdf
+                size_bytes: 1048576
+                is_private: true
             withoutCover:
               summary: Cover rendering failed in the browser
               value:
@@ -124,7 +130,8 @@ upload-complete:
       4. computes SHA-256; if a book with that hash exists → `200 status: skipped_duplicate` +
          `existing_book_id`, and the uploaded objects are deleted. A concurrent upload of the same file
          that loses the race on the `UNIQUE(file_sha256)` constraint is also reported as
-         `skipped_duplicate` (never a 5xx);
+         `skipped_duplicate` (never a 5xx). If that book is private and the caller may not see it →
+         `422 duplicate_hidden`, which does not tell which book it is;
       5. validates the cover object, if any (≤ 2 MB, intact JPEG, ≤ 1.5 million pixels). A missing or invalid
          cover **never fails the upload**: the book is created with `cover_url: null` and
          `cover_status: missing | invalid`;
@@ -144,7 +151,7 @@ upload-complete:
       | :--- | :--- | :--- | :--- |
       | `200` created / skipped_duplicate | consumed | moved / deleted | — (done) |
       | `409 upload_incomplete` | kept | kept | re-PUT the PDF if needed, then call `completeUpload` again |
-      | `413`, `422` (`invalid_pdf`, `password_protected`, `pdf_too_complex`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
+      | `413`, `422` (`invalid_pdf`, `password_protected`, `pdf_too_complex`, `duplicate_hidden`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
       | `5xx` / network error | kept | kept | call `completeUpload` again (until `expires_at`) |
       | `404` (unknown, consumed or expired session) | — | — | start over with `createUpload` |
       | `429` | kept | kept | wait `Retry-After`, then call `completeUpload` again |
@@ -188,6 +195,7 @@ upload-complete:
                     published_year: 2006
                     page_count: 292
                     download_allowed: false
+                    is_private: false
                     cover_url: /api/books/6/cover?v=20261222100500
                     progress: null
                     created_at: '2026-12-22T10:05:00Z'
@@ -211,6 +219,7 @@ upload-complete:
                     published_year: 2007
                     page_count: 288
                     download_allowed: false
+                    is_private: false
                     cover_url: null
                     progress: null
                     created_at: '2026-12-22T10:07:00Z'
@@ -234,6 +243,7 @@ upload-complete:
                     published_year: 2017
                     page_count: 432
                     download_allowed: false
+                    is_private: false
                     cover_url: /api/books/1/cover?v=20261205070000
                     progress: null
                     created_at: '2026-12-05T07:00:00Z'
@@ -272,7 +282,7 @@ upload-complete:
                 details:
                   max_bytes: 524288000
       '422':
-        description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`). Session consumed, objects deleted. Only an unacceptable request body (`validation_failed`) keeps the session.
+        description: Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`), or is the file of a private book that the caller may not see (`duplicate_hidden`). Session consumed, objects deleted. Only an unacceptable request body (`validation_failed`) keeps the session.
         content:
           application/json:
             schema:
@@ -296,6 +306,12 @@ upload-complete:
                   error:
                     code: pdf_too_complex
                     message: PDF terlalu rumit untuk diproses karena jumlah halaman atau objek di dalamnya melebihi batas.
+              duplicateHidden:
+                summary: The file of somebody else's private book
+                value:
+                  error:
+                    code: duplicate_hidden
+                    message: File ini sudah ada di perpustakaan, tetapi tidak bisa ditampilkan untuk Anda. Hubungi admin bila Anda membutuhkannya.
       '429':
         $ref: ../components/responses.yaml#/RateLimited
       5XX:

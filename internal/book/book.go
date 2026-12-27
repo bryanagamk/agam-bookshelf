@@ -12,6 +12,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
@@ -56,7 +57,7 @@ func register(r chi.Router, d *app.Deps, client *enrich.Client) {
 }
 
 // requireEditor answers 403 to contributors who did not upload the book in the
-// path. The uploader of a book never changes to somebody else, so this need not
+// path, or 404 if they cannot see it. The uploader of a book never changes to somebody else, so this need not
 // be checked again in the transaction that changes the book.
 func (h *handlers) requireEditor(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -67,7 +68,7 @@ func (h *handlers) requireEditor(next http.Handler) http.Handler {
 				return
 			}
 			var uploader sql.NullInt64
-			if err := h.DB.Read().QueryRowContext(r.Context(), "SELECT uploaded_by FROM books WHERE id = ?", id).Scan(&uploader); err != nil {
+			if err := h.DB.Read().QueryRowContext(r.Context(), "SELECT uploaded_by FROM books b WHERE b.id = ? AND "+access.Visible(access.Viewer(user.ID), "b.id"), id).Scan(&uploader); err != nil {
 				h.writeError(w, r, err)
 				return
 			}
@@ -109,7 +110,7 @@ type AnnotationCounts struct {
 // Get returns a book as the user sees it, or sql.ErrNoRows. Run it in a
 // transaction, so that its queries see the same data.
 func Get(ctx context.Context, tx db.Queryer, userID, id int64) (Detail, error) {
-	cards, err := catalog.Books(ctx, tx, userID, []int64{id})
+	cards, err := catalog.Books(ctx, tx, access.Viewer(userID), userID, []int64{id})
 	if err != nil {
 		return Detail{}, err
 	}

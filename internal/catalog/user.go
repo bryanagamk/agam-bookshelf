@@ -9,6 +9,7 @@ import (
 
 	"github.com/go-chi/chi/v5"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/app"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/httpx"
@@ -43,10 +44,11 @@ func ServeUserBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, q Query
 	q.Cursor, q.Limit = p.values.Get("cursor"), p.limit(defaultLimit, maxLimit)
 	var refused error
 	w.Header().Set("Cache-Control", "no-store")
-	respond(w, r, d, p, func(ctx context.Context, tx *sql.Tx, _ int64) (any, error) {
+	respond(w, r, d, p, func(ctx context.Context, tx *sql.Tx, adminID int64) (any, error) {
 		if refused = check(ctx, tx); refused != nil {
 			return nil, errRefused
 		}
+		q.Viewer = access.Viewer(adminID)
 		list, err := List(ctx, tx, q)
 		page := userBookPage{make([]UserBook, len(list.Items)), list.NextCursor}
 		for i, b := range list.Items {

@@ -10,6 +10,7 @@ import (
 	"database/sql"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
@@ -60,13 +61,13 @@ type errPageRange struct{ pageCount int64 }
 func (errPageRange) Error() string { return "page is beyond the end of the book" }
 
 // get returns the stored progress or the default, and the length of the book. The
-// error is sql.ErrNoRows if there is no such book.
+// error is sql.ErrNoRows if there is no such book for the user.
 func get(ctx context.Context, q db.Queryer, userID, bookID int64) (p Progress, pageCount int64, err error) {
 	var page sql.NullInt64
 	var percentage sql.NullFloat64
 	var status sql.NullString
 	err = q.QueryRowContext(ctx, `SELECT b.page_count, p.page, p.percentage, p.status, p.client_updated_at, p.updated_at
-		FROM books b LEFT JOIN reading_progress p ON p.book_id = b.id AND p.user_id = ? WHERE b.id = ?`, userID, bookID).
+		FROM books b LEFT JOIN reading_progress p ON p.book_id = b.id AND p.user_id = ? WHERE b.id = ? AND `+access.Visible(access.Viewer(userID), "b.id"), userID, bookID).
 		Scan(&pageCount, &page, &percentage, &status, &p.ClientUpdatedAt, &p.UpdatedAt)
 	if err != nil {
 		return Progress{}, 0, err

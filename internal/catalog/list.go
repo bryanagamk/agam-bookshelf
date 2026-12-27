@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
 
@@ -31,9 +32,10 @@ func (s Sort) valid() bool {
 
 // Query selects a page of books. Empty fields do not filter.
 type Query struct {
-	UserID  int64 // whose progress is shown and sorted by
-	ShelfID int64 // only books on this shelf; the caller checks access to it
-	Opened  bool  // only books of which the user has progress
+	Viewer  access.Viewer // who sees the result; other people's private books are left out
+	UserID  int64         // whose progress is shown and sorted by
+	ShelfID int64         // only books on this shelf; the caller checks access to it
+	Opened  bool          // only books of which the user has progress
 
 	Text string // words to search for
 	// Exact names, of which a book needs one per filter. Empty ones are ignored.
@@ -118,6 +120,9 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	}
 
 	var f filter
+	if order != SortRelevance { // byRelevance has it already
+		f.add(access.Visible(q.Viewer, "b.id"))
+	}
 	if q.MinRating != 0 { // rounded as it is shown
 		f.add("b.id IN (SELECT book_id FROM reviews GROUP BY book_id HAVING round(avg(rating), 1) >= ?)", q.MinRating)
 	}
@@ -145,7 +150,7 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	var rows []cursor
 	switch order {
 	case SortRelevance:
-		rows, err = byRelevance(ctx, tx, f, match, after, q.Limit+1)
+		rows, err = byRelevance(ctx, tx, f, q.Viewer, match, after, q.Limit+1)
 	case SortTitle:
 		rows, err = byTitle(ctx, tx, f, after, q.Limit+1)
 	case SortLastRead:
@@ -167,7 +172,7 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	for i, r := range rows {
 		ids[i] = int64(r.id) //nolint:gosec // G115: a row id read by scanPositions
 	}
-	page.Items, err = Books(ctx, tx, q.UserID, ids)
+	page.Items, err = Books(ctx, tx, q.Viewer, q.UserID, ids)
 	return page, err
 }
 
@@ -273,7 +278,7 @@ const maxAnchors = 5
 
 // relevanceKey is the cursor key of byRelevance, as JSON.
 type relevanceKey struct {
-	Score   float64  `json:"s"` // of the last book
+	Listed  int      `json:"n"` // number of books up to and including the last one
 	Anchors []anchor `json:"a"` // the last books, latest first
 }
 
@@ -288,54 +293,58 @@ type anchor struct {
 // Adding or deleting any book changes the bm25 scores of all others a little, so
 // a score is not a position that lasts until the next request. The cursor
 // therefore names the last books, and the next page continues after the current
-// score of the latest one that still matches and was not edited. The old score
-// is used only if there is none.
+// score of the latest one that still matches and was not edited. If there is none,
+// it continues after as many books as were listed so far. The cursor does not
+// contain the score itself: that depends on the private books of others too.
 //
 // The query computes the scores in a subquery that reads nothing but the index,
 // and looks at books only for the filters and the final rows: a short prefix
 // matches almost every book, and this is what keeps it fast. LIMIT -1 stops
 // SQLite from merging the subquery into the outer query, which would compute
 // each score several times.
-func byRelevance(ctx context.Context, tx db.Queryer, f filter, match string, after *cursor, limit int) ([]cursor, error) {
+func byRelevance(ctx context.Context, tx db.Queryer, f filter, viewer access.Viewer, match string, after *cursor, limit int) ([]cursor, error) {
 	var last relevanceKey
 	var h filter
+	offset := 0
+	h.add(access.Visible(viewer, "id"))
 	if len(f.conds) > 0 {
 		h.add("id IN (SELECT b.id FROM books b"+f.where()+")", f.args...)
 	}
 	if after != nil {
-		if err := json.Unmarshal([]byte(after.key), &last); err != nil || len(last.Anchors) > maxAnchors {
+		if err := json.Unmarshal([]byte(after.key), &last); err != nil || len(last.Anchors) > maxAnchors || last.Listed < 0 {
 			return nil, ErrCursor
 		}
-		score, id := last.Score, int64(after.id) //nolint:gosec // G115: as in byNewest
+		offset = last.Listed
 		for _, a := range last.Anchors {
 			var current float64
 			// coalesce: FTS5 ignores the condition rowid = NULL.
-			err := tx.QueryRowContext(ctx, "SELECT "+bm25+" FROM books_fts WHERE books_fts MATCH ? AND rowid = coalesce((SELECT id FROM books WHERE id = ? AND updated_at = ?), 0)",
+			err := tx.QueryRowContext(ctx, "SELECT "+bm25+" FROM books_fts WHERE books_fts MATCH ? AND rowid = coalesce((SELECT id FROM books WHERE id = ? AND updated_at = ? AND "+access.Visible(viewer, "id")+"), 0)",
 				match, a.ID, a.Updated).Scan(&current)
 			if err == nil {
-				score, id = current, a.ID
+				h.add("(score, -id) > (?, ?)", current, -a.ID)
+				offset = 0
 				break
 			}
 			if !errors.Is(err, sql.ErrNoRows) {
 				return nil, err
 			}
 		}
-		h.add("(score, -id) > (?, ?)", score, -id)
 	}
 	var list []cursor
 	err := each(ctx, tx, func(rows *sql.Rows) error {
 		var a anchor
-		if err := rows.Scan(&last.Score, &a.ID, &a.Updated); err != nil {
+		if err := rows.Scan(&a.ID, &a.Updated); err != nil {
 			return err
 		}
+		last.Listed++
 		last.Anchors = append([]anchor{a}, last.Anchors[:min(len(last.Anchors), maxAnchors-1)]...)
 		key, err := json.Marshal(last)
 		list = append(list, cursor{string(key), uint64(a.ID)}) //nolint:gosec // G115: converted back unchanged
 		return err
-	}, `SELECT h.score, h.id, CAST(b.updated_at AS TEXT) FROM (
+	}, `SELECT h.id, CAST(b.updated_at AS TEXT) FROM (
 			SELECT id, score FROM (SELECT rowid AS id, `+bm25+` AS score FROM books_fts WHERE books_fts MATCH ? LIMIT -1)`+h.where()+`
-			ORDER BY score, id DESC LIMIT ?
-		) h JOIN books b ON b.id = h.id ORDER BY h.score, h.id DESC`, append(append([]any{match}, h.args...), limit)...)
+			ORDER BY score, id DESC LIMIT ? OFFSET ?
+		) h JOIN books b ON b.id = h.id ORDER BY h.score, h.id DESC`, append(append([]any{match}, h.args...), limit, offset)...)
 	return list, err
 }
 
