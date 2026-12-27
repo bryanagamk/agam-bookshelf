@@ -3,6 +3,7 @@ import { Choices, OptionsSurface } from '@/components/OptionsSurface'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import {
   FILTER_LABELS,
+  usualSort,
   valuesOf,
   withValues,
   type BookSort,
@@ -47,10 +48,11 @@ const SORTS: { value: BookSort; label: string }[] = [
   { value: 'newest', label: 'Terbaru' },
   { value: 'title', label: 'Judul A–Z' },
   { value: 'last_read', label: 'Terakhir dibaca' },
+  { value: 'series', label: 'Nomor seri' },
 ]
 
 function OptionFields({ filters, params, onChange, view, onView }: CatalogOptionsProps) {
-  const usual: BookSort = params.q ? 'relevance' : 'newest'
+  const usual = usualSort(params)
   const names = filters.filter((name): name is NameFilter => name !== 'min_rating')
   const values = (name: NameFilter) => (
     <FilterValues
@@ -66,7 +68,7 @@ function OptionFields({ filters, params, onChange, view, onView }: CatalogOption
         label="Urutkan"
         options={params.q ? [{ value: 'relevance', label: 'Paling cocok' }, ...SORTS] : SORTS}
         value={params.sort ?? usual}
-        // Urutan bawaan tidak ditulis di URL, jadi pencarian berikutnya mulai dari yang paling cocok.
+        // Urutan bawaan tidak ditulis di URL, jadi ikut berubah saat mencari atau membuka satu seri.
         onChange={(sort) => onChange({ sort: sort === usual ? undefined : sort })}
       />
       {filters.includes('min_rating') && (

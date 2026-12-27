@@ -166,6 +166,62 @@ test('links with a filter work, also those of a book', async ({ openAs, newUser,
   await expect(page.getByRole('list', { name: 'Buku' })).toContainText(`${word} dua`)
 })
 
+test('a series is in the order of its numbers', async ({ openAs, newUser, newBook, librarian }) => {
+  const series = unique('Seri')
+  const books: Record<string, Book> = {}
+  // Uploaded in an order that is neither that of the numbers nor that of the titles.
+  for (const [name, series_index] of [
+    ['delapan', 8],
+    ['akhir b', null],
+    ['satu', 1],
+    ['sepuluh', 10],
+    ['akhir a', null],
+    ['dua', 2],
+    ['sisipan', 1.5],
+  ] as const) {
+    books[name] = await newBook(sample(`${name} ${series}`))
+    await json(await librarian.patch(`/api/books/${books[name].id}`, { data: { series, series_index } }))
+  }
+  const reader = await newUser()
+  const page = await openAs(reader)
+  const inOrder = (...names: string[]) =>
+    expect(page.getByRole('list', { name: 'Buku' }).getByRole('listitem')).toContainText(
+      names.map((name) => `${name} ${series}`),
+    )
+  const byNumber = ['satu', 'sisipan', 'dua', 'delapan', 'sepuluh', 'akhir a', 'akhir b']
+  const byTitle = [...byNumber].sort()
+  const options = page.getByRole('dialog', { name: 'Tampilan dan filter' })
+  /** The sheet of a phone hides the list, so it is closed again. */
+  const change = async (from: string, to: string) => {
+    await optionsButton(page).click()
+    await expect(options.getByRole('radio', { name: from })).toBeChecked()
+    await options.getByRole('radio', { name: to }).click()
+    await page.keyboard.press('Escape')
+    await expect(options).toBeHidden()
+  }
+
+  await page.goto(`/books/${books.dua!.id}`)
+  await page.getByRole('link', { name: series, exact: true }).click()
+  await expect(page).toHaveURL(`/?series=${series}`)
+  await inOrder(...byNumber)
+
+  // Another order is possible, and stays.
+  await change('Nomor seri', 'Judul A–Z')
+  await inOrder(...byTitle)
+  await page.reload()
+  await inOrder(...byTitle)
+  await change('Judul A–Z', 'Nomor seri')
+  await inOrder(...byNumber)
+  await expect(page).toHaveURL(`/?series=${series}`)
+
+  // A shelf does the same.
+  const { id } = await json<{ id: number }>(await reader.api.post('/api/shelves', { data: { name: 'Seri' } }))
+  for (const name of ['sepuluh', 'akhir a', 'satu', 'dua'])
+    expect((await reader.api.post(`/api/shelves/${id}/books/${books[name]!.id}`)).ok()).toBe(true)
+  await page.goto(`/shelves/${id}?series=${series}`)
+  await inOrder('satu', 'dua', 'sepuluh', 'akhir a')
+})
+
 test('the books of a shelf are filtered the same way', async ({ openAs, newUser, newBook, librarian }) => {
   const { word, tags, books } = await library(newBook, librarian)
   const reader = await newUser()

@@ -565,7 +565,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-053 · Urutan nomor seri di katalog
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-017, AB-047 · **Status** `In Review` |
+| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-017, AB-047 · **Status** `Done` |
 | **Deskripsi** | Urutan `series` di `listBooks` dan pilihan "Nomor seri" di katalog, aktif otomatis saat satu seri dibuka (D46). `contract-change`, disetujui pemilik. |
 | **DoD** | • Membuka satu seri menampilkan bukunya menurut nomor (#1, #2, #10; 1.5 di antara 1 dan 2) tanpa mengatur apa pun (test browser).<br>• Buku tanpa nomor di akhir, menurut judul; nomor yang sama diurutkan menurut judul.<br>• Paginasi cursor tidak melewatkan atau menggandakan buku (test).<br>• Pengguna tetap bisa memilih urutan lain, dan pilihannya bertahan di URL. |
 
@@ -673,7 +673,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | Done |
 | AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | Done |
 | AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | Done |
-| AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | In Review |
+| AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | Done |
 | AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | Done |
 | AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Review |
 | AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Progress |

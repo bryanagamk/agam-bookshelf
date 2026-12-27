@@ -67,7 +67,7 @@ func ServeBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, shelfID int
 		Limit:      p.limit(defaultLimit, maxLimit),
 	}
 	if q.Sort != "" && !q.Sort.valid() {
-		p.invalid("sort", "harus relevance, newest, title, atau last_read")
+		p.invalid("sort", "harus relevance, newest, title, last_read, atau series")
 	}
 	if shelfID == 0 { // listShelfBooks does not have it
 		q.DownloadAllowed = p.boolean("download_allowed")
