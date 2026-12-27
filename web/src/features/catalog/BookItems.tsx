@@ -99,6 +99,7 @@ function Card({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
         <span className="mt-0.5 line-clamp-1 pr-9 text-[0.8125rem] break-all text-muted-foreground">
           {book.authors.join(', ')}
         </span>
+        {/* Spasinya untuk pembaca layar, yang membaca tautan ini sebagai satu kalimat. */}{' '}
         {book.is_private && <PrivateMark className="mt-1.5" />}
       </Link>
       {/* Sejajar judul: di bawah sampul (2:3) dan garis progresnya. */}
@@ -135,7 +136,7 @@ function Row({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
             {book.title}
           </span>
           <span className="line-clamp-1 text-sm break-all text-muted-foreground">
-            {book.is_private && <PrivateMark className="mr-2 align-top" />}
+            {book.is_private && <PrivateMark className="mr-2 align-top" />}{' '}
             {book.authors.join(', ')}
           </span>
           <span className="mt-0.5 line-clamp-1 text-[0.8125rem] break-all text-muted-foreground">

@@ -59,6 +59,7 @@ export const UploadRow = memo(function UploadRow({
               {state.infoSource && ` · info dari ${INFO_SOURCE[state.infoSource]}`}
               {item.isPrivate && !book.is_private && ' · terlihat oleh semua pembaca'}
             </span>
+            {' '}
             {book.is_private && <PrivateMark className="mt-1.5" />}
             {book.title !== name && (
               <span className="mt-0.5 line-clamp-1 text-[0.8125rem] break-all text-muted-foreground">

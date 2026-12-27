@@ -57,7 +57,7 @@ interface World {
   note: number
 }
 
-type Tools = World & { newUser: (role?: 'admin' | 'reader') => Promise<User>; add: typeof add }
+type Tools = World & { newUser: (role?: 'admin' | 'contributor' | 'reader') => Promise<User>; add: typeof add }
 
 const COVER = readFileSync(new URL('../fixtures/blue.jpg', import.meta.url))
 const MISSING = 999_999_999
@@ -239,7 +239,15 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
   }),
   listContinueReading: async () => ({ success: {} }),
   getBook: async ({ book }) => ({ success: { path: { bookId: book.id } } }),
-  updateBook: async ({ book }) => ({ success: { path: { bookId: book.id }, body: METADATA } }),
+  updateBook: async ({ admin, book }) => {
+    const path = { bookId: (await upload(admin.api, sample())).id }
+    return {
+      success: [
+        { path: { bookId: book.id }, body: METADATA },
+        { path, body: { is_private: true } },
+      ],
+    }
+  },
   deleteBook: async ({ admin }) => {
     const book = await upload(admin.api, sample())
     return { success: { path: { bookId: book.id } } }
@@ -296,7 +304,7 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
     const { api } = await newUser('admin')
     const file = { filename: 'buku.pdf', size_bytes: 1000 }
     return {
-      success: [{ body: file }, { body: { ...file, cover: { size_bytes: 1000 } } }],
+      success: [{ body: file }, { body: { ...file, is_private: true, cover: { size_bytes: 1000 } } }],
       errors: { 429: { as: api, body: file, times: 31 } },
     }
   },
@@ -310,10 +318,15 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
       await admin.api.post('/api/uploads', { data: { filename: 'buku.pdf', size_bytes: 1000 } }),
     )
     const { api } = await newUser('admin')
+    // The same file is already there, as a private book of somebody else.
+    const hidden = await upload(admin.api, sample(), undefined, true)
+    const { api: contributor } = await newUser('contributor')
+    const refused = await startUpload(contributor, hidden)
     return {
       success: [{ path: { uploadId: first } }, { path: { uploadId: again }, body: {} }],
       errors: {
         409: { path: { uploadId: empty } },
+        422: { as: contributor, path: { uploadId: refused } },
         429: { as: api, path: { uploadId: randomUUID() }, times: 31 },
       },
     }

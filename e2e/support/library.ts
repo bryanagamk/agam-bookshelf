@@ -91,7 +91,12 @@ export async function createUser(root: APIRequestContext, role: Role, name: stri
 }
 
 /** Puts a book, and a cover if there is one, into the storage the way the page does it. */
-export async function startUpload(api: APIRequestContext, book: Sample, cover?: Buffer): Promise<string> {
+export async function startUpload(
+  api: APIRequestContext,
+  book: Sample,
+  cover?: Buffer,
+  isPrivate = false,
+): Promise<string> {
   interface Put {
     url: string
     headers: Record<string, string>
@@ -101,6 +106,7 @@ export async function startUpload(api: APIRequestContext, book: Sample, cover?: 
       data: {
         filename: `${book.title}.pdf`,
         size_bytes: book.pdf.length,
+        is_private: isPrivate,
         ...(cover && { cover: { size_bytes: cover.length } }),
       },
     }),
@@ -115,10 +121,15 @@ export async function startUpload(api: APIRequestContext, book: Sample, cover?: 
   return session.upload_id
 }
 
-/** Adds a book to the library. */
-export async function upload(api: APIRequestContext, book: Sample, cover?: Buffer): Promise<Book> {
+/** Adds a book to the library. `isPrivate`: for this user and the admins only. */
+export async function upload(
+  api: APIRequestContext,
+  book: Sample,
+  cover?: Buffer,
+  isPrivate = false,
+): Promise<Book> {
   const created = await json<{ book: { id: number; title: string } }>(
-    await api.post(`/api/uploads/${await startUpload(api, book, cover)}/complete`),
+    await api.post(`/api/uploads/${await startUpload(api, book, cover, isPrivate)}/complete`),
   )
   expect(created.book.title).toBe(book.title)
   return { ...book, id: created.book.id }
