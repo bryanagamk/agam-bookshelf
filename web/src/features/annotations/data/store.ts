@@ -2105,8 +2105,9 @@ export class AnnotationStore {
       const known = [...attempt.known, ...taken]
       const note = findArrived(data, draft.page, { ...attempt, known })
       if (!note) continue
-      if (attempt.idem && draft.auto) {
-        // Shown as this one. Sending it with its key tells whether that is so.
+      const isSame = isSameBody(note.body, body) && note.is_public === is_public
+      if (attempt.idem && (draft.auto || !isSame)) {
+        // Taken for this one, but it may be of another device. Sending it with its key tells.
         if (draft.note_id !== note.id) this.drafts.put(name, { ...draft, note_id: note.id })
         continue
       }
@@ -2116,7 +2117,7 @@ export class AnnotationStore {
       if (attempt.idem && others.some(isTwin)) continue
       this.#claim(note.id, name)
       this.#noteIds.set(name, note.id)
-      if (isSameBody(note.body, body) && note.is_public === is_public) this.#finishDraft(name)
+      if (isSame) this.#finishDraft(name)
       else this.#forgetAttempt(name, { note_id: note.id })
     }
   }

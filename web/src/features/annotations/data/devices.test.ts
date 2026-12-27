@@ -364,6 +364,26 @@ describe('what a key turns out to stand for', () => {
     expect(waiting()).toEqual([])
   })
 
+  it('a page note of the laptop with the same text stays when ours is changed', async () => {
+    const { store, reload } = await open()
+    const target = store.newPageNote(4)
+    const write = (body: string) => store.putDraft({ target, body, is_public: false, page: 4 })
+    write('sama')
+    const arrive = backend.delayNext('/api/notes')
+    await expect(store.saveNote(target, 'sama', false)).rejects.toMatchObject({ status: 0 })
+    const { id } = backend.addNote(null, 'sama', 4, true)
+    write('sama, dan lagi')
+    await reload()
+    await store.saveNote(target, 'sama, dan lagi', false)
+    arrive()
+    expect(backend.data.page_notes).toMatchObject([
+      { id, body: 'sama', is_public: true },
+      { body: 'sama, dan lagi', is_public: false },
+    ])
+    expect(backend.data.page_notes).toHaveLength(2)
+    expect(waiting()).toEqual([])
+  })
+
   it('a note that was saved again with the same text stays', async () => {
     const { store, view, reload } = await open()
     const [key] = store.addHighlights([words(1)], 'yellow')
@@ -556,8 +576,8 @@ function dice(seed: number) {
 const RUNS = [
   ...Array.from({ length: 80 }, (_, index) => [index + 1, 16] as const),
   ...Array.from({ length: 20 }, (_, index) => [index + 1001, 44] as const),
-  // Has found something.
-  [30203, 44] as const,
+  // Have found something.
+  ...[30203, 200158, 200521, 200743, 200856, 201276].map((seed) => [seed, 44] as const),
 ]
 it.each(RUNS)('two devices and a reader, in any order (%i, %i steps)', async (seed, steps) => {
   const roll = dice(seed * 7919)
