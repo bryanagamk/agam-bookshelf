@@ -1,6 +1,6 @@
 import type { InfiniteData, UseInfiniteQueryResult } from '@tanstack/react-query'
 import { SearchX, X } from 'lucide-react'
-import { useMemo, useRef, type Ref } from 'react'
+import { useMemo, useRef, type ReactNode, type Ref } from 'react'
 import { ApiError, errorMessage } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { LoadFailed } from '@/components/LoadFailed'
@@ -38,6 +38,10 @@ interface BookBrowserProps {
   toolbar?: Ref<HTMLDivElement>
   /** Filter di balik tombol "Tampilan dan filter", bila sisanya ada di luar komponen ini. */
   filters?: readonly FilterName[]
+  /** Pemilih seri di bawah kolom cari. */
+  seriesFilter?: ReactNode
+  /** Yang ditulis di "Filter aktif", bila sisanya bisa dilepas di tempat lain. */
+  activeFilters?: readonly FilterName[]
   /** Rak sendiri yang isinya sedang ditampilkan: bukunya bisa dikeluarkan dari sana. */
   shelf?: Shelf
   /** Lihat `BookItems`. */
@@ -54,6 +58,8 @@ export function BookBrowser({
   onView,
   toolbar,
   filters = FILTERS,
+  seriesFilter,
+  activeFilters = FILTERS,
   shelf,
   linkState,
 }: BookBrowserProps) {
@@ -74,7 +80,8 @@ export function BookBrowser({
           onView={onView}
         />
       </div>
-      <ActiveFilters params={params} onChange={onChange} />
+      {seriesFilter}
+      <ActiveFilters names={activeFilters} params={params} onChange={onChange} />
       <Results
         query={query}
         params={params}
@@ -88,13 +95,15 @@ export function BookBrowser({
 }
 
 function ActiveFilters({
+  names,
   params,
   onChange,
 }: {
+  names: readonly FilterName[]
   params: CatalogParams
   onChange: (change: Partial<CatalogParams>) => void
 }) {
-  const active = FILTERS.flatMap((name) => valuesOf(params, name).map((value) => ({ name, value })))
+  const active = names.flatMap((name) => valuesOf(params, name).map((value) => ({ name, value })))
   if (active.length === 0) return null
   function remove(change: Partial<CatalogParams>) {
     onChange(change)
@@ -127,7 +136,7 @@ function ActiveFilters({
       ))}
       {active.length > 1 && (
         <li>
-          <Button variant="link" onClick={() => remove(NO_FILTERS)}>
+          <Button variant="link" onClick={() => remove(Object.fromEntries(names.map((name) => [name, undefined])))}>
             Hapus semua <span className="sr-only">filter</span>
           </Button>
         </li>
@@ -204,7 +213,13 @@ function Results({
           aria-busy={isPlaceholderData}
           className={cn('mt-6 transition-opacity', isPlaceholderData && 'opacity-60')}
         >
-          <BookItems books={books} view={view} shelf={shelf} linkState={linkState} />
+          <BookItems
+            books={books}
+            view={view}
+            shelf={shelf}
+            linkState={linkState}
+            series={params.series}
+          />
         </div>
       ) : (
         <NoMatch params={params} onChange={onChange} />

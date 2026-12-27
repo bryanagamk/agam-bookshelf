@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from '@/features/auth/current-user'
-import { bookPath, shownPercent, type Book } from '@/features/book/book'
+import { bookPath, seriesNumber, shownPercent, type Book } from '@/features/book/book'
 import { OfflineMark } from '@/features/offline/OfflineMark'
 import { useSavedIds } from '@/features/offline/saved'
 import type { Shelf } from '@/features/shelves/queries'
@@ -29,6 +29,7 @@ export function BookItems({
   linkState = fromApp,
   menu = true,
   markOf,
+  series,
 }: {
   books: Book[]
   view: CatalogView
@@ -39,6 +40,8 @@ export function BookItems({
   menu?: boolean
   /** Pengganti tanda offline yang biasa. */
   markOf?: (book: Book) => ReactNode
+  /** Seri yang sedang dibuka: bukunya diberi nomor. */
+  series?: string
 }) {
   const saved = useSavedIds(useCurrentUser().data?.id)
   const Item = view === 'list' ? Row : Card
@@ -54,6 +57,7 @@ export function BookItems({
             linkState={linkState}
             mark={markOf ? markOf(book) : saved.has(book.id) && <OfflineMark />}
             menu={menu}
+            series={series}
           />
         ))}
       </ul>
@@ -69,9 +73,10 @@ interface ItemProps {
   /** Tersimpan di perangkat ini, atau sedang disimpan. */
   mark: ReactNode
   menu: boolean
+  series?: string
 }
 
-function Card({ book, eager, shelf, linkState, mark, menu }: ItemProps) {
+function Card({ book, eager, shelf, linkState, mark, menu, series }: ItemProps) {
   const isReading = book.progress?.status === 'reading'
   return (
     <li className="group/item @container relative min-w-0">
@@ -100,7 +105,7 @@ function Card({ book, eager, shelf, linkState, mark, menu }: ItemProps) {
           />
         )}
         <span className="mt-2.5 line-clamp-2 pr-9 text-sm leading-snug font-semibold break-words">
-          {book.title}
+          {series === book.series && seriesNumber(book)} {book.title}
         </span>
         <span className="mt-0.5 line-clamp-1 pr-9 text-[0.8125rem] break-all text-muted-foreground">
           {book.authors.join(', ')}
@@ -125,7 +130,7 @@ function Card({ book, eager, shelf, linkState, mark, menu }: ItemProps) {
 
 function Row({ book, eager, shelf, linkState, mark, menu }: ItemProps) {
   const details = [
-    book.series && [book.series, book.series_index].filter((part) => part !== null).join(' #'),
+    book.series && `${book.series} ${seriesNumber(book)}`.trim(),
     book.published_year,
     `${book.page_count} halaman`,
   ].filter(Boolean)

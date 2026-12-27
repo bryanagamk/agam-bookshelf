@@ -16,7 +16,7 @@ import { FilterValues } from './FilterValues'
 import { RatingValues } from './RatingValues'
 
 export interface CatalogOptionsProps {
-  /** Yang bisa dipilih di sini, minimal satu nama. */
+  /** Yang bisa dipilih di sini; kosong bila semuanya ada di luar. */
   filters: readonly FilterName[]
   params: CatalogParams
   onChange: (change: Partial<CatalogParams>) => void
@@ -79,11 +79,9 @@ function OptionFields({ filters, params, onChange, view, onView }: CatalogOption
           />
         </div>
       )}
-      <div>
-        <h3 className="mb-2.5 text-sm font-semibold">
-          {names.length > 1 ? 'Filter' : FILTER_LABELS[names[0]!]}
-        </h3>
-        {names.length > 1 ? (
+      {names.length > 0 && (
+        <div>
+          <h3 className="mb-2.5 text-sm font-semibold">Filter</h3>
           <Tabs defaultValue={names.find((name) => params[name]) ?? names[0]}>
             <TabsList className="w-full" aria-label="Filter">
               {names.map((name) => (
@@ -104,10 +102,8 @@ function OptionFields({ filters, params, onChange, view, onView }: CatalogOption
               </TabsContent>
             ))}
           </Tabs>
-        ) : (
-          values(names[0]!)
-        )}
-      </div>
+        </div>
+      )}
     </div>
   )
 }

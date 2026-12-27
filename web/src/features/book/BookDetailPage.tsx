@@ -29,7 +29,7 @@ import { ShelfMenu } from '@/features/shelves/ShelfMenu'
 import { openedFrom, originOf } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
-import { bookPath } from './book'
+import { bookPath, seriesNumber } from './book'
 import { languageName } from './language'
 import { bookQuery, type BookDetail } from './queries'
 import { DownloadButton, ReadButton, RestartButton, StatusControl } from './ReadingControls'
@@ -307,7 +307,6 @@ const megabytes = new Intl.NumberFormat('id', { maximumFractionDigits: 1 })
 /** Hanya yang diketahui; tidak ada baris kosong. */
 function Facts({ book }: { book: BookDetail }) {
   const shelves = useQuery(shelvesQuery).data?.filter(({ id }) => book.my_shelf_ids.includes(id))
-  const number = book.series_index === null ? '' : ` #${book.series_index}`
   const language = languageName(book.language)
   const inCatalog = (filter: FilterName, value: string, label = value) => (
     // Area sentuhnya lebih tinggi daripada tulisannya.
@@ -325,7 +324,8 @@ function Facts({ book }: { book: BookDetail }) {
       book.series && (
         <>
           {inCatalog('series', book.series)}
-          {number}
+          {' '}
+          {seriesNumber(book)}
         </>
       ),
     ],

@@ -1,5 +1,6 @@
 import { infiniteQueryOptions, keepPreviousData, queryOptions } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
+import type { Book } from '@/features/book/book'
 import { withSort, type CatalogParams, type NameFilter } from './catalog-params'
 
 const PAGE_SIZE = 48
@@ -19,6 +20,26 @@ export const booksQuery = (params: CatalogParams) =>
     getNextPageParam: (page) => page.next_cursor ?? undefined,
     // Hasil lama tetap tampil selagi pencarian berikutnya dimuat.
     placeholderData: keepPreviousData,
+  })
+
+/**
+ * Semua buku satu seri menurut nomornya, apa pun pencarian dan filter lain. Sampai halaman terakhir:
+ * jumlah selesai dan buku berikutnya tidak bisa diketahui dari sebagiannya.
+ */
+export const seriesBooksQuery = (series: string) =>
+  queryOptions({
+    queryKey: ['books', 'series', series],
+    queryFn: async ({ signal }) => {
+      const books = new Map<number, Book>()
+      let cursor: string | undefined
+      do {
+        const query = { ...withSort({ series }), limit: 100, cursor }
+        const page = await unwrap(api.GET('/api/books', { params: { query }, signal }))
+        for (const book of page.items) books.set(book.id, book)
+        cursor = page.next_cursor ?? undefined
+      } while (cursor)
+      return [...books.values()]
+    },
   })
 
 export const continueReadingQuery = queryOptions({

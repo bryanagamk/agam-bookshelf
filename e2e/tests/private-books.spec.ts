@@ -20,6 +20,10 @@ const catalog = (page: Page) => page.getByRole('list', { name: 'Buku', exact: tr
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 })
 const NOT_FOUND = 'Buku tidak ditemukan'
 
+interface Marks {
+  highlights: { quote: string; note: { body: string } | null }[]
+}
+
 /** The same answer as for a book that never existed. */
 async function expectMissing(api: APIRequestContext, id: number) {
   for (const path of ['', '/file', '/cover', '/progress', '/annotations', '/reviews']) {
@@ -78,17 +82,24 @@ test('a book uploaded for "only me and the admins" is never seen by anybody else
   await expect(page.getByText('Hanya terlihat oleh Anda dan admin')).toBeVisible()
   const author = unique('Penulis')
   const tag = unique('tag')
-  await json(await uploader.api.patch(`/api/books/${id}`, { data: { authors: [author], tags: [tag] } }))
+  const series = unique('Seri')
+  await json(await uploader.api.patch(`/api/books/${id}`, { data: { authors: [author], tags: [tag], series } }))
   await searchFor(page, secret)
   await expect(catalog(page).getByRole('listitem')).toContainText('Privat')
+  await page.goto(`/?series=${series}`)
+  await expect(page.getByText('0 dari 1 buku selesai')).toBeVisible()
 
   for (const user of [other, reader]) {
     await expectMissing(user.api, id)
-    for (const path of [`authors?q=${author}`, `tags?q=${tag}`, `books?q=${author}`]) {
+    for (const path of [`authors?q=${author}`, `tags?q=${tag}`, `series?q=${series}`, `books?q=${author}`]) {
       const { items } = await json<{ items: unknown[] }>(await user.api.get(`/api/${path}`))
       expect(items, path).toEqual([])
     }
     const theirs = await openAs(user)
+    // Not even with a link to it.
+    await theirs.goto(`/?series=${series}`)
+    await expect(theirs.getByRole('heading', { name: 'Tidak ada buku yang cocok' })).toBeVisible()
+    await expect(theirs.getByText(/dari \d+ buku selesai/)).toHaveCount(0)
     await searchFor(theirs, open)
     await expect(catalog(theirs).getByRole('listitem')).toHaveCount(1)
     await expect(catalog(theirs)).not.toContainText('Privat')
@@ -170,9 +181,7 @@ test('a book made private leaves everybody else at once, and comes back with all
   const countFor = async (user: User) =>
     (await json<{ book_count: number }>(await user.api.get(`/api/shelves/${shelf.id}`))).book_count
   const quotesOf = async (user: User) => {
-    const answer = await json<{ highlights: { quote: string }[] }>(
-      await user.api.get(`/api/books/${book.id}/annotations`),
-    )
+    const answer = await json<Marks>(await user.api.get(`/api/books/${book.id}/annotations`))
     return answer.highlights.map((highlight) => highlight.quote)
   }
 
@@ -236,9 +245,16 @@ test('a book made private leaves everybody else at once, and comes back with all
   // What was written without internet arrives after all.
   await device.reload()
   await expect(device.getByRole('button', { name: 'Salin tulisan' })).toHaveCount(0)
-  await expect.poll(() => quotesOf(reader)).toHaveLength(2)
-  const annotations = await reader.api.get(`/api/books/${book.id}/annotations`)
-  expect(await annotations.text()).toContain('Ditulis di kereta')
+  // The highlight first, and its note in a request after that.
+  await expect
+    .poll(async () => (await json<Marks>(await reader.api.get(`/api/books/${book.id}/annotations`))).highlights)
+    .toEqual([
+      expect.objectContaining({ quote, note: null }),
+      expect.objectContaining({
+        quote: reading.quote(4, 2, 5),
+        note: expect.objectContaining({ body: 'Ditulis di kereta' }),
+      }),
+    ])
   ignoreOffline(problems)
 })
 
@@ -262,7 +278,7 @@ test('the marks "Privat" and "Offline" do not cover each other', async ({ openAs
   }
   for (const view of ['Sampul', 'Daftar']) {
     await searchFor(page, book)
-    await page.getByRole('button', { name: 'Tampilan dan filter' }).click()
+    await page.getByRole('button', { name: /^Tampilan dan/ }).click()
     await page.getByRole('radio', { name: view }).click()
     await page.keyboard.press('Escape')
     await expectApart(catalog(page).getByRole('listitem'), view)

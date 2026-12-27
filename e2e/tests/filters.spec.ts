@@ -44,7 +44,24 @@ async function toggle(group: Locator, value: string) {
   await expect(box).toBeChecked({ checked: !wasOn })
 }
 
-const optionsButton = (page: Page) => page.getByRole('button', { name: /^Tampilan dan filter/ })
+const optionsButton = (page: Page) =>
+  page.getByRole('button', { name: /^Tampilan dan (filter|urutan)/ })
+
+/** In the card of the panel, or in the row below the search and what is behind it. */
+async function pickSeries(page: Page, series: string) {
+  const card = page.getByRole('complementary', { name: 'Filter' }).getByRole('region', { name: 'Seri' })
+  const row = page.getByRole('radiogroup', { name: 'Seri' })
+  await expect(card.or(row)).toBeVisible()
+  const isCard = await card.isVisible()
+  const value = isCard ? card.getByRole('button', { name: series }) : row.getByRole('radio', { name: series })
+  if (await value.isVisible()) return value.click()
+  await page.getByRole('button', { name: 'Lihat semua seri' }).click()
+  const all = isCard ? card : page.getByRole('dialog', { name: 'Semua seri' })
+  const search = all.getByRole('searchbox', { name: 'Cari seri' })
+  await expect(all.getByRole('list', { name: 'Seri' }).getByRole('button').first()).toBeVisible()
+  if (await search.isVisible()) await search.fill(series)
+  await all.getByRole('button', { name: series }).click()
+}
 
 /** In the sheet or popover of the options. */
 async function toggleInOptions(page: Page, filter: string, value: string) {
@@ -153,7 +170,8 @@ test('links with a filter work, also those of a book', async ({ openAs, newUser,
   ] as const) {
     await page.goto(`/?${new URLSearchParams({ [name]: value })}`)
     await expectBooks(page, word, ...found)
-    await expect(chips(page)).toContainText([value])
+    if (name === 'series') await expect(page.getByRole('heading', { name: value })).toBeVisible()
+    else await expect(chips(page)).toContainText([value])
   }
 
   await page.goto(`/books/${books.satu.id}`)
@@ -190,7 +208,7 @@ test('a series is in the order of its numbers', async ({ openAs, newUser, newBoo
     )
   const byNumber = ['satu', 'sisipan', 'dua', 'delapan', 'sepuluh', 'akhir a', 'akhir b']
   const byTitle = [...byNumber].sort()
-  const options = page.getByRole('dialog', { name: 'Tampilan dan filter' })
+  const options = page.getByRole('dialog', { name: /^Tampilan dan/ })
   /** The sheet of a phone hides the list, so it is closed again. */
   const change = async (from: string, to: string) => {
     await optionsButton(page).click()
@@ -215,7 +233,11 @@ test('a series is in the order of its numbers', async ({ openAs, newUser, newBoo
   await expect(page).toHaveURL(`/?series=${series}`)
 
   // The order of the whole catalog, or of a shelf, does not come along into a series.
-  const open = async () => {
+  await page.goto('/?sort=title')
+  await pickSeries(page, series)
+  await inOrder(...byNumber)
+  await expect(page).toHaveURL(`/?series=${series}`)
+  const openInShelf = async () => {
     await optionsButton(page).click()
     await options.getByRole('radio', { name: 'Judul A–Z' }).click()
     const tab = options.getByRole('tab', { name: 'Seri' })
@@ -228,15 +250,11 @@ test('a series is in the order of its numbers', async ({ openAs, newUser, newBoo
     await page.keyboard.press('Escape')
     await expect(options).toBeHidden()
   }
-  await page.goto('/')
-  await open()
-  await inOrder(...byNumber)
-  await expect(page).toHaveURL(`/?series=${series}`)
   const { id } = await json<{ id: number }>(await reader.api.post('/api/shelves', { data: { name: 'Seri' } }))
   for (const name of ['sepuluh', 'akhir a', 'satu', 'dua'])
     expect((await reader.api.post(`/api/shelves/${id}/books/${books[name]!.id}`)).ok()).toBe(true)
   await page.goto(`/shelves/${id}`)
-  await open()
+  await openInShelf()
   await inOrder('satu', 'dua', 'sepuluh', 'akhir a')
   await expect(page).toHaveURL(`/shelves/${id}?series=${series}`)
 })
@@ -276,10 +294,10 @@ test('the panel is there only if it fits, and is not needed for the catalog', as
   await expect(panel).toBeHidden()
 
   await page.setViewportSize({ width: 1280, height: 800 })
-  await expect(panel.getByRole('heading').first()).toHaveText('Rating')
+  await expect(panel.getByRole('heading', { name: 'Rating' })).toBeVisible()
   await page.getByRole('button', { name: 'Lompat ke filter' }).press('Enter')
   await page.keyboard.press('Tab')
-  await expect(panel.getByRole('button', { name: '4 bintang ke atas' })).toBeFocused()
+  await expect(panel.getByRole('button').first()).toBeFocused()
   await panel.getByRole('checkbox').first().press('Space')
   await expect(chips(page)).toHaveCount(1)
   await optionsButton(page).click()
@@ -293,4 +311,114 @@ test('the panel is there only if it fits, and is not needed for the catalog', as
   await expect(page.getByRole('heading', { name: books.satu.title })).toBeVisible()
   // The refused requests are in the console, once each.
   expect(problems.splice(0).every((problem) => problem.includes('400'))).toBe(true)
+})
+
+test('a series is picked without opening a menu, and shows what to read next', async ({
+  openAs,
+  newUser,
+  newBook,
+  librarian,
+  isMobile,
+}) => {
+  const word = unique('kisah')
+  const series = unique('Seri')
+  const books: Book[] = []
+  for (const [name, data] of [
+    ['akhir', { series }],
+    ['dua', { series, series_index: 2 }],
+    ['satu', { series, series_index: 1 }],
+    ['lain', {}],
+  ] as const) {
+    const book = await newBook(sample(`${word} ${name}`))
+    if ('series' in data) await json(await librarian.patch(`/api/books/${book.id}`, { data }))
+    books.push(book)
+  }
+  const [last, second, first] = books
+  const reader = await newUser()
+  const setStatus = async (book: Book, page: number, status: string) => {
+    const url = `/api/books/${book.id}/progress`
+    // Like the app: later than what is stored, in whole seconds. In the same second it would not count.
+    const stored = await json<{ client_updated_at: string | null }>(await reader.api.get(url))
+    const time = Math.max(Date.now(), Date.parse(stored.client_updated_at ?? '1970-01-01') + 1000)
+    const data = { page, percentage: page === 6 ? 100 : 40, status, client_updated_at: new Date(time).toISOString() }
+    expect(await json(await reader.api.put(url, { data }))).toMatchObject({ applied: true, status })
+  }
+  await setStatus(first!, 6, 'finished')
+  const page = await openAs(reader)
+  if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 })
+  const action = page.getByRole('link', { name: /^(Mulai|Lanjutkan) ?(#|:)/ })
+
+  await page.goto('/')
+  await pickSeries(page, series)
+  await expectBooks(page, word, 'satu', 'dua', 'akhir')
+  await expect(page.getByRole('heading', { name: series })).toBeVisible()
+  await expect(page.getByText('1 dari 3 buku selesai')).toBeVisible()
+  await expect(action).toHaveText(`Mulai #2: ${second!.title}`)
+  if (isMobile) await expect(page.getByRole('radio', { name: series })).toBeInViewport({ ratio: 1 })
+
+  // Searching in the series does not change what is said about it.
+  await page.getByRole('searchbox', { name: 'Cari buku' }).fill('akhir')
+  await expectBooks(page, word, 'akhir')
+  await expect(page.getByText('1 dari 3 buku selesai')).toBeVisible()
+  await page.getByRole('button', { name: 'Hapus pencarian' }).click()
+
+  await setStatus(second!, 2, 'reading')
+  await page.reload()
+  await expect(action).toHaveText(`Lanjutkan #2: ${second!.title}`)
+  await action.click()
+  await expect(page).toHaveURL(`/read/${second!.id}`)
+  await setStatus(second!, 6, 'finished')
+  await page.goto(`/?series=${series}`)
+  await expect(action).toHaveText(`Mulai: ${last!.title}`)
+  await setStatus(last!, 6, 'finished')
+  await page.reload()
+  await expect(page.getByText('3 dari 3 buku selesai')).toBeVisible()
+  await expect(action).toBeHidden()
+
+  // Two changes at almost the same time: both count.
+  await page.goto(`/?series=${series}`)
+  await expectBooks(page, word, 'satu', 'dua', 'akhir')
+  await page.getByRole('searchbox', { name: 'Cari buku' }).fill(word)
+  await pickSeries(page, series)
+  await expectBooks(page, word, 'satu', 'dua', 'akhir', 'lain')
+  await expect(page).toHaveURL(`/?q=${word}`)
+})
+
+test('series fit on every screen, also with long names', async ({ openAs, newUser, newBook, librarian, isMobile }) => {
+  test.skip(isMobile, 'sets the sizes itself')
+  const long = `${unique('Kisah')} Para Penjaga Mercusuar di Pesisir Selatan dan ${'Pulau'.repeat(20)}`
+  const book = await newBook()
+  await json(await librarian.patch(`/api/books/${book.id}`, { data: { series: long, series_index: 1.5 } }))
+  // One word that is wider than the panel, in the series with the most books of this test.
+  const word = `Seri_Petualangan_Detektif_Cilik_${unique('x')}`
+  for (let index = 0; index < 9; index += 1) {
+    const other = await newBook(sample(undefined, 1))
+    await json(await librarian.patch(`/api/books/${other.id}`, { data: { series: word } }))
+  }
+  // Enough for a row that has to scroll.
+  for (let index = 0; index < 4; index += 1) {
+    const other = await newBook()
+    await json(await librarian.patch(`/api/books/${other.id}`, { data: { series: unique('Petualangan Panjang') } }))
+  }
+  const page = await openAs(await newUser())
+  for (const width of [320, 390, 768, 1280, 1440]) {
+    await page.setViewportSize({ width, height: 800 })
+    for (const path of ['/', `/?${new URLSearchParams({ series: long })}`]) {
+      await page.goto(path)
+      await expect(page.getByRole('heading', { name: 'Seri', exact: true })).toBeVisible()
+      if (path !== '/') {
+        const start = page.getByRole('link', { name: 'Mulai #1,5' })
+        await expect(start).toBeInViewport({ ratio: 1 })
+        expect((await start.boundingBox())!.width, `${width}`).toBeGreaterThan(80)
+      }
+      const [wide, screen] = await page.evaluate(() => [document.documentElement.scrollWidth, innerWidth])
+      expect(wide, `${width} ${path}`).toBeLessThanOrEqual(screen!)
+      if (width < 1280) continue
+      // The panel scrolls by itself, so what is too wide in it does not show above.
+      const panel = page.locator('#panel-filter')
+      await expect(panel.getByRole('button', { name: word })).toBeVisible()
+      const [content, box] = await panel.evaluate((element) => [element.scrollWidth, element.clientWidth])
+      expect(content, `panel, ${width} ${path}`).toBeLessThanOrEqual(box!)
+    }
+  }
 })

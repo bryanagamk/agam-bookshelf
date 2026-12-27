@@ -26,6 +26,7 @@ export default function FilterPanel({
 }) {
   const isOnline = useOnline()
   const lists = [
+    useMostUsed('series'),
     useMostUsed('language'),
     useMostUsed('tag'),
     useMostUsed('author'),
@@ -40,8 +41,17 @@ export default function FilterPanel({
   }
   // Offline tanpa isi: halamannya sudah mengatakannya, tidak perlu diulang di setiap kartu.
   if (!isOnline && lists.every(({ data }) => !data)) return null
+  const namesCard = (name: NameFilter) => (
+    <NamesCard
+      key={name}
+      name={name}
+      selected={valuesOf(params, name)}
+      onSelect={(values) => onChange(withValues(name, values))}
+    />
+  )
   return (
     <div className="grid gap-4">
+      {namesCard('series')}
       <Card
         name="min_rating"
         onClear={params.min_rating !== undefined && (() => onChange({ min_rating: undefined }))}
@@ -51,14 +61,7 @@ export default function FilterPanel({
           onSelect={(min_rating) => onChange({ min_rating })}
         />
       </Card>
-      {PANEL_FILTERS.map((name) => (
-        <NamesCard
-          key={name}
-          name={name}
-          selected={valuesOf(params, name)}
-          onSelect={(values) => onChange(withValues(name, values))}
-        />
-      ))}
+      {PANEL_FILTERS.map(namesCard)}
     </div>
   )
 }
