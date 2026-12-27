@@ -597,6 +597,20 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Buku yang diunggah sebelum AB-054 dibaca ulang satu kali di latar belakang setelah deploy, dan hanya kolom yang kosong yang diisi (D49). |
 | **DoD** | • Setelah deploy, penerbit, tahun, nama seri, dan nomor seri buku lama terisi dari PDF-nya tanpa tindakan siapa pun (test dari berkas sampai database).<br>• Nilai yang sudah ada tidak pernah berubah, juga bila diubah pengguna saat pembacaan berjalan (test).<br>• Setiap buku dibaca paling banyak sekali sampai berhasil; restart melanjutkan sisanya, dan berkas yang rusak, hilang, atau terlalu rumit tidak menghentikan buku lain atau diulang tanpa henti (test).<br>• Aplikasi langsung bisa dipakai saat deploy, upload tidak tertahan lama, dan memori tetap dalam batas yang sama dengan upload. |
 
+#### AB-058 · Filter seri yang mudah ditemukan
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-053, AB-055, AB-056, AB-057 · **Status** `To Do` |
+| **Deskripsi** | Filter seri sudah ada, tetapi tersembunyi: di desktop hanya di menu opsi, di ponsel di tab terakhir. Letakkan di tempat yang langsung terlihat (D50). |
+| **DoD** | • Di desktop, "Seri" ada di panel filter di samping katalog; di ponsel, seri bisa dipilih tanpa membuka menu lebih dulu (test browser).<br>• Memilih seri langsung menampilkan bukunya menurut nomor.<br>• Tanpa buku berseri, tidak ada bagian kosong.<br>• Seri dari buku privat orang lain tidak muncul.<br>• Tampilan disetujui pemilik sebelum merge. |
+
+#### AB-059 · Halaman Beranda
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 + BE-2 · **Estimasi** L · **Depends on** AB-058 · **Status** `To Do` |
+| **Deskripsi** | Halaman pertama setelah masuk, supaya Katalog hanya untuk mencari dan menelusuri (D51). Isi dan navigasinya menunggu persetujuan pemilik; perubahan kontrak API dirinci dulu bila perlu. |
+| **DoD** | • Beranda menjadi halaman pertama, dan "Lanjutkan membaca" pindah ke sana.<br>• Tautan katalog lama, termasuk yang memuat pencarian dan filter, tetap membuka hasil yang sama (test).<br>• Saat offline, Beranda menampilkan buku yang tersimpan di perangkat.<br>• Setiap bagian bisa ditindaklanjuti; bagian tanpa isi tidak ditampilkan.<br>• Rancangan disetujui pemilik sebelum dibangun, dan tampilan akhirnya sebelum merge. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -678,6 +692,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Review |
 | AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Progress |
 | AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | In Review |
+| AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | To Do |
+| AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
 
 ### Beban per Track (1 agent per track)
 
