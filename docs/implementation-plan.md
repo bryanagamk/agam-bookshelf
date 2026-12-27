@@ -576,6 +576,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | `internal/pdfmeta` membaca penerbit, tahun terbit, nama seri, dan nomor seri dari Info/XMP, dan upload menyimpannya (D47). |
 | **DoD** | • Buku yang diunggah terisi penerbit, tahun, nama seri, dan nomor seri bila PDF-nya memuatnya (test dari berkas sampai database).<br>• Tanggal pembuatan berkas tidak dipakai sebagai tahun terbit.<br>• Nilai rusak atau terlalu panjang tidak menggagalkan upload.<br>• Info dari Google Books, Open Library, atau Crossref tidak menghapus seri dari PDF, dan yang kosong di sana tetap terisi dari PDF. |
 
+#### AB-055 · Buku privat
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-045, AB-049, AB-051 · **Status** `In Progress` |
+| **Deskripsi** | Pilihan "Semua pembaca" atau "Hanya saya dan admin" per buku, saat upload dan di halaman edit (D48). `contract-change`: menunggu persetujuan pemilik sebelum merge. |
+| **DoD** | • Buku privat hanya terlihat oleh pengunggahnya dan admin; bagi orang lain setiap endpoint menjawab sama seperti untuk buku yang tidak ada (test untuk setiap operasi yang menerima atau mengembalikan buku).<br>• Tidak bocor lewat pencarian, saran, jumlah di filter, rak publik, anotasi publik, ulasan, sampul, berkas, import/export, atau duplikat saat upload (test).<br>• Mengubah buku menjadi privat langsung berlaku untuk orang lain, dan salinan offline mereka dihapus begitu tersambung; mengubahnya kembali mengembalikan progres dan anotasi mereka (test).<br>• Pengunggah dan admin melihat tanda "Privat" di buku itu.<br>• Buku yang sudah ada tetap terlihat semua pembaca. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -654,6 +661,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | In Review |
 | AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | In Progress |
 | AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | In Progress |
+| AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
