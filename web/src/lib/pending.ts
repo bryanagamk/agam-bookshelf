@@ -28,12 +28,13 @@ type Entry = { auto?: boolean; kind?: string; failed?: boolean } | null
  * Bukan perubahan yang dikenali pengguna: yang ia buang sebelum server memastikannya ditarik lagi,
  * begitu juga bookmark yang katanya gagal disimpan.
  */
-const isWithdrawal = (entry: Entry) => entry?.failed || entry?.kind?.startsWith('discard')
+const isWithdrawal = (entry: Entry) => entry?.failed || /^discard/.test(entry?.kind ?? '')
 
 /**
  * Per buku. `shown`: untuk hitungan yang dilihat pengguna, jadi tanpa penarikan. Penarikan tetap harus
- * dikirim, dan hilang bila akunnya keluar. Posisi baca di buku yang tidak ada lagi tidak dihitung: tidak ada yang bisa dilakukan
- * pengguna dengannya, tetapi tetap disimpan untuk saat bukunya terlihat lagi.
+ * dikirim, dan hilang bila akunnya keluar. Posisi baca di buku yang tidak ada lagi tidak dihitung:
+ * tidak ada yang bisa dilakukan pengguna dengannya, tetapi tetap disimpan untuk saat bukunya terlihat
+ * lagi.
  */
 export function pendingBooks(userId: number, shown = false): Map<number, Pending> {
   const books = new Map<number, Pending>()
