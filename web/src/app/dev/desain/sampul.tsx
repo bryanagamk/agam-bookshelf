@@ -5,6 +5,7 @@ import './sampul.css'
 
 interface Line {
   y: number
+  x?: number
   text: string
   size: number
   /** Bawaannya rata kiri di x=16. */
@@ -16,7 +17,7 @@ interface Line {
   fill?: string
 }
 
-interface CoverDesign {
+export interface CoverDesign {
   paper: string
   ink: string
   art: ReactNode
@@ -298,29 +299,48 @@ const COVERS: Record<string, CoverDesign> = {
 
 /** Rasio 2:3. Hiasan: judulnya selalu tertulis juga sebagai teks di dekatnya. */
 export function Cover({ design, className }: { design: string; className?: string }) {
-  const { paper, ink, art, lines } = COVERS[design]
   return (
     <span className={cn('agam-cover block aspect-2/3 overflow-hidden rounded-md', className)}>
-      <svg viewBox="0 0 200 300" aria-hidden="true" className="block size-full">
-        <rect width="200" height="300" fill={paper} />
-        {art}
-        {lines.map((line: Line & { x?: number }, index) => (
-          <text
-            key={index}
-            x={line.x ?? (line.middle ? 100 : 16)}
-            y={line.y}
-            textAnchor={line.middle ? 'middle' : 'start'}
-            fontSize={line.size}
-            fontFamily={line.sans ? 'Plus Jakarta Sans' : 'Literata'}
-            fontStyle={line.italic ? 'italic' : undefined}
-            fontWeight={line.weight ?? 400}
-            letterSpacing={line.spacing}
-            fill={line.fill ?? ink}
-          >
-            {line.text}
-          </text>
-        ))}
-      </svg>
+      <CoverSvg design={COVERS[design]} className="block size-full" />
     </span>
+  )
+}
+
+export function CoverSvg({
+  design: { paper, ink, art, lines },
+  className,
+  children,
+}: {
+  design: CoverDesign
+  className?: string
+  children?: ReactNode
+}) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 200 300"
+      aria-hidden="true"
+      className={className}
+    >
+      {children}
+      <rect width="200" height="300" fill={paper} />
+      {art}
+      {lines.map((line, index) => (
+        <text
+          key={index}
+          x={line.x ?? (line.middle ? 100 : 16)}
+          y={line.y}
+          textAnchor={line.middle ? 'middle' : 'start'}
+          fontSize={line.size}
+          fontFamily={line.sans ? 'Plus Jakarta Sans' : 'Literata'}
+          fontStyle={line.italic ? 'italic' : undefined}
+          fontWeight={line.weight ?? 400}
+          letterSpacing={line.spacing}
+          fill={line.fill ?? ink}
+        >
+          {line.text}
+        </text>
+      ))}
+    </svg>
   )
 }

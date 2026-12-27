@@ -20,7 +20,24 @@ const devRoutes: RouteObject[] = import.meta.env.DEV
     ]
   : []
 const devFullScreenRoutes: RouteObject[] = import.meta.env.DEV
-  ? [{ path: '_desain/reader', lazy: () => import('./dev/desain/ReaderPreview') }]
+  ? [
+      { path: '_desain/reader', lazy: () => import('./dev/desain/ReaderPreview') },
+      {
+        // Kerangkanya sendiri: navigasi yang diusulkan berbeda dari `AppShell`.
+        lazy: () => import('./dev/desain/beranda/PreviewShell'),
+        children: [
+          { path: '_desain/beranda', lazy: () => import('./dev/desain/beranda/HomePreview') },
+          {
+            path: '_desain/beranda/pencapaian',
+            lazy: () => import('./dev/desain/beranda/AchievementsPreview'),
+          },
+          {
+            path: '_desain/katalog-seri',
+            lazy: () => import('./dev/desain/beranda/SeriesCatalogPreview'),
+          },
+        ],
+      },
+    ]
   : []
 
 /** Hanya merangkai: setiap halaman dimiliki dan di-lazy-load oleh `routes.tsx` fiturnya. */

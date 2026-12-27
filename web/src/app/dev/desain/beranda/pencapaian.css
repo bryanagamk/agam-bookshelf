@@ -1,0 +1,28 @@
+/* Coretan stabilo yang memancar sekali saat target tercapai atau buku selesai. */
+.agam-burst path {
+  stroke-dasharray: 1;
+  stroke-dashoffset: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .agam-burst path {
+    animation: agam-burst 700ms cubic-bezier(0.2, 0.8, 0.3, 1) 350ms backwards;
+  }
+
+  .agam-ring {
+    animation: agam-ring 700ms ease-out backwards;
+  }
+}
+
+@keyframes agam-burst {
+  from {
+    opacity: 0;
+    stroke-dashoffset: 1;
+  }
+}
+
+@keyframes agam-ring {
+  from {
+    stroke-dashoffset: 1;
+  }
+}
