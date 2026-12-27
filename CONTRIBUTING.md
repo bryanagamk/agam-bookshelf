@@ -100,6 +100,15 @@ Commit messages: conventional style with the ticket id, e.g.
   `migration-destructive` or `security`.
 - No force-push to `main`; revert through a PR.
 
+## Checks: where they run (owner's decision, 2026-12-27)
+
+- **On the PR:** all four CI checks, `e2e` included, must be green. If `master` has since changed code the PR also
+  touches, merge `master` into the branch and wait for CI again.
+- **On `master`:** CI runs again on every code merge, on the combined code. If it goes red, nothing else is merged until
+  it is fixed.
+- **Full local check of `master`:** once per group of merged PRs, and always before a deploy.
+- Agents run the tests related to their change; the full e2e suite is CI's job.
+
 ## Wave gates (human review)
 
 - **Gate 0:** API contract & repo structure (AB-001, AB-002) — before Wave 1.
