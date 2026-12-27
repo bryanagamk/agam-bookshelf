@@ -166,7 +166,9 @@ func TestInvalidKey(t *testing.T) {
 func TestAskForKeys(t *testing.T) {
 	a := newAPI(t)
 	got := decode[struct {
-		Error struct{ Details struct{ Fields map[string]string } }
+		Error struct {
+			Details struct{ Fields map[string]string }
+		}
 	}](t, []byte(a.wantOnce(budi, "/bookmarks", `{"book_id":1,"page":0}`, "-", 422, ""))).Error.Details.Fields
 	if got["page"] == "" || got[keyHeader] == "" || a.stored() != 0 {
 		t.Errorf("fields %v, %d annotations", got, a.stored())
