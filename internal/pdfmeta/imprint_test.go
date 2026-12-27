@@ -3,12 +3,15 @@ package pdfmeta
 import (
 	"bytes"
 	"context"
+	"encoding/binary"
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf16"
 )
 
 // imprintOf writes the four values as "publisher|year|series|number".
@@ -79,7 +82,7 @@ func TestImprint(t *testing.T) {
 			xmp: description("", "<dc:publisher>Unknown</dc:publisher><pdfx:Publisher>"+long+"</pdfx:Publisher><prism:coverDate>soon</prism:coverDate>"+
 				"<calibre:series> </calibre:series><prism:seriesTitle>-</prism:seriesTitle>"), want: "I|1990|I|9"},
 		"publishers": {
-			xmp: description("", "<dc:publisher><rdf:Bag><rdf:li>https://example.com</rdf:li><rdf:li>s.n.</rdf:li><rdf:li>Mizan</rdf:li><rdf:li>Bentang</rdf:li></rdf:Bag></dc:publisher>"), want: "Mizan|0||"},
+			xmp: description("", "<dc:publisher><rdf:Bag><rdf:li>https://example.com</rdf:li><rdf:li>calibre</rdf:li><rdf:li>s.n.</rdf:li><rdf:li>Mizan</rdf:li><rdf:li>Bentang</rdf:li></rdf:Bag></dc:publisher>"), want: "Mizan|0||"},
 		"attributes": {
 			xmp: description(`dc:publisher="Mizan" prism:coverDate="2008-05" prism12:seriesTitle="Sastra" prism12:seriesNumber="7"`, ""), want: "Mizan|2008|Sastra|7"},
 		"codes in names": {
@@ -107,7 +110,11 @@ func TestImprint(t *testing.T) {
 			xmp: description("", `<prism:publicationName>Jurnal</prism:publicationName><prism:volume>3</prism:volume><prism:number>4</prism:number>`), want: "|0||"},
 		"picture in the document": {
 			xmp: description("", `<xmpMM:Pantry><rdf:Bag><rdf:li rdf:parseType="Resource"><dc:publisher>Foto</dc:publisher>`+dcDate("2001")+`</rdf:li></rdf:Bag></xmpMM:Pantry><dc:publisher>Mizan</dc:publisher>`), want: "Mizan|0||"},
-		"title": {info: "/Title (Sang Pemimpi \\(Laskar Pelangi, #2\\))", want: "|0|Laskar Pelangi|2"},
+		"year in the name":  {info: "/Series (Prosiding [2019])", want: "|0|Prosiding [2019]|"},
+		"numbers too large": {info: "/Series (Sastra) /SeriesIndex 99999999999999999999", want: "|0|Sastra|"},
+		"number 0":          {info: "/Series (Sastra) /SeriesIndex (0)", want: "|0|Sastra|0"},
+		"Dublin Core terms": {
+			xmp: xmpPacket(`<rdf:Description xmlns:dcterms="http://purl.org/dc/terms/"><dcterms:publisher>Mizan</dcterms:publisher><dcterms:issued>2008-05-01</dcterms:issued><dcterms:created>2009</dcterms:created></rdf:Description>`), want: "Mizan|2008||"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			info := ""
@@ -142,7 +149,7 @@ func TestUnclearYear(t *testing.T) {
 		"ModDate":                    {created + " /ModDate (D:20270110)", dcDate("2027-01-10"), 0},
 		"a clock, nothing to check":  {"", dcDate("2026-01-10T02:00:01Z"), 0},
 		"clock, only ModDate known":  {"/ModDate (D:2027)", dcDate("2026-01-10T02:00:01Z"), 0},
-		"a day, nothing to check":    {"", dcDate("2005-09-01"), 2005},
+		"a day, nothing to check":    {"", dcDate("2005-09-01"), 0},
 		"file date and published":    {created, dcDate("2026-01-10", "2005"), 2005},
 		"several years":              {created, dcDate("1999", "2005"), 0},
 		"the same year twice":        {created, dcDate("2005", "2005-02-03"), 2005},
@@ -154,11 +161,19 @@ func TestUnclearYear(t *testing.T) {
 		"stated date may be of file": {created, "<prism:publicationDate>2026-01-10</prism:publicationDate>", 2026},
 
 		"day of the file, copyright":            {created, dcDate("2026-01-10") + rights("© 2026 Sari Contoh"), 2026},
-		"moment of the file, copyright":         {created, dcDate("2026-01-09T19:00:00Z") + rights("Hak cipta © Sari Contoh, 2026. UU No. 28 Tahun 2014"), 2026},
-		"clock, copyright":                      {"", dcDate("2026-01-10T02:00:01Z") + rights("Copyright (c) 2026"), 2026},
+		"moment of the file, copyright":         {created, dcDate("2026-01-09T19:00:00Z") + rights("© 2026"), 0}, // a clock
+		"nothing to check, copyright":           {"", dcDate("2026-01-10") + rights("Copyright (c) 2026"), 2026},
+		"nothing to check, only the year":       {"", dcDate("2026"), 0},
+		"unreadable CreationDate":               {"/CreationDate (1/10/2026 2:00:00 AM)", dcDate("2026-01-10"), 0},
+		"unreadable CreationDate, old":          {"/CreationDate (1/10/2026 2:00:00 AM)", dcDate("2005-01-10"), 0},
+		"CreationDate without minutes":          {"/CreationDate (D:2026011002)", dcDate("2026-01-10"), 0},
+		"CreationDate with a short zone":        {"/CreationDate (D:20260110020000+7'00')", dcDate("2026-01-10"), 0},
+		"CreationDate without a day":            {"/CreationDate (D:2026)", dcDate("2026-01-10"), 0},
+		"one of two unreadable":                 {"/CreationDate (kemarin)", "<xmp:CreateDate>2020-01-01</xmp:CreateDate>" + dcDate("2026-01-10"), 0},
+		"unreadable CreationDate, copyright":    {"/CreationDate (kemarin)", dcDate("2026-01-10") + rights("© 2026"), 2026},
 		"day of the file, usage terms":          {created, dcDate("2026-01-10") + `<r:UsageTerms xmlns:r="http://ns.adobe.com/xap/1.0/rights/">© 2026</r:UsageTerms>`, 2026},
-		"day of the file, PRISM":                {created, dcDate("2026-01-10") + "<prism:copyrightYear>2026</prism:copyrightYear>", 2026},
-		"day of the file, copyright in Info":    {created + " /Copyright (2026 Sari Contoh)", dcDate("2026-01-10"), 2026},
+		"day of the file, PRISM":                {created, dcDate("2026-01-10") + "<prism:copyright>© 2026</prism:copyright>", 2026},
+		"day of the file, copyright in Info":    {created + " /Copyright (\\2512026 Sari Contoh)", dcDate("2026-01-10"), 2026},
 		"day of the file, older copyright":      {created, dcDate("2026-01-10") + rights("© 2019 Sari Contoh"), 0},
 		"day of the file, range":                {created, dcDate("2026-01-10") + rights("© 2019–2026 Sari Contoh"), 0},
 		"day of the file, range that begins":    {created, dcDate("2026-01-10") + rights("© 2026-2027 Sari Contoh"), 0},
@@ -186,9 +201,11 @@ func rights(s string) string {
 
 func TestCopyrightYear(t *testing.T) {
 	for s, want := range map[string]int{
-		"© 2026 Sari": 2026, "©2026": 2026, "Copyright © 2026 by Sari": 2026, "(C) Sari 2026": 2026, "2026 Sari": 2026, "© 2026. © 2026": 2026,
-		"© 2026, 2 jilid": 2026, "Hak Cipta 2026 dilindungi Undang-Undang Hak Cipta No. 28 Tahun 2014": 2026,
-		"": 0, "Sari": 0, "© 2019-2026": 0, "© 2019—26": 0, "© 2019, 2026": 0, "© 2019 dan 2026": 0, "© 2019 s.d. 2026": 0, "2019 2026": 0, "© 12026": 0,
+		"© 2026 Sari": 2026, "©2026": 2026, "Copyright © 2026 by Sari": 2026, "(C) 2026 Sari": 2026, "Copyright: 2026": 2026, "© 2026. © 2026": 2026, "Hak cipta 2026 Sari": 2026,
+		"": 0, "Sari": 0, "2026 Sari": 0, "© Sari 2026": 0, "© 2019-2026": 0, "© 2026-27": 0, "© 2026–sekarang": 0, "© 2026 sampai 28": 0, "© 2019, 2026": 0, "© 2026, 2019": 0, "© 12026": 0,
+		"© 2026-01-10": 0, "© 2026 Sari, 10/01/2026": 0, "© 2026, 10 Januari 2026": 0, "© 2026, January 10, 2026": 0, "© 2026 Undang-Undang No. 28 Tahun 2014": 0,
+		"© 2026. Licensed to Budi": 0, "Downloaded by Budi. © 2026": 0, "© 2026, diunduh Budi": 0, "© 2026 dilisensikan": 0, "© 1448": 0,
+		"© 2026 " + strings.Repeat("x", maxRights): 0,
 	} {
 		if got := copyrightYear([]string{s}); got != want {
 			t.Errorf("copyrightYear(%q) = %d, want %d", s, got, want)
@@ -235,7 +252,7 @@ func TestStatedYear(t *testing.T) {
 	for s, want := range map[string]int{
 		"2019": 2019, " 2019-05 ": 2019, "20190501": 2019, "D:20190501120000+07'00'": 2019, "D:20190501120000Z00'00'": 2019, "2019:05:01 12:00:00": 2019,
 		"Mei 2019": 2019, "12/05/2019": 2019, "© 2019": 2019, "Cetakan 3, 2019": 2019, "2019-12-31T23:00:00-08:00": 2019,
-		"": 0, "0": 0, "999": 0, "0999": 0, "2101": 0, "9999-01-01": 0, "2019-2020": 0, "2019/2020": 0, "201": 0, "20191301": 0, "2019-02-30": 0,
+		"": 0, "0": 0, "999": 0, "0999": 0, "2101": 0, "9999-01-01": 0, "1440": 0, "1440 H": 0, "1500 H": 0, "1500 AH": 0, "1500 Hijriah": 0, "2019 M": 2019, "2019-2020": 0, "2019/2020": 0, "201": 0, "20191301": 0, "2019-02-30": 0,
 		"-2019-": 2019, "979 2019": 0, "978-0-13-449416-6": 0, strings.Repeat(" x", 30) + "2019": 0,
 	} {
 		if got := statedYear(s); got != want {
@@ -246,7 +263,7 @@ func TestStatedYear(t *testing.T) {
 
 func TestParseIndex(t *testing.T) {
 	for s, want := range map[string]float64{
-		"1": 1, "0": 0, "1.00": 1, "2.5": 2.5, "2,5": 2.5, " #3 ": 3, "Vol. 4": 4, "No.5": 5, "Jilid 6": 6, "007": 7,
+		"1": 1, "0": 0, "1.00": 1, "2.5": 2.5, "2,5": 2.5, " #3 ": 3, "Vol. 4": 4, "No.5": 5, "Jilid 6": 6, "007": 7, "1.": 1,
 		"": -1, "-1": -1, "NaN": -1, "Inf": -1, "1e3": -1, "0x10": -1, "1,234": -1, "1.2.3": -1, "3/10": -1, "III": -1, "1234567": -1, "Novel 3": -1,
 	} {
 		got := -1.0
@@ -259,26 +276,68 @@ func TestParseIndex(t *testing.T) {
 	}
 }
 
-func TestSeriesInTitle(t *testing.T) {
-	for title, want := range map[string]string{
-		"Sang Pemimpi (Laskar Pelangi, #2)":                "Laskar Pelangi|2",
-		"Sang Pemimpi (Laskar Pelangi #2)":                 "Laskar Pelangi|2",
-		"The Slow Regard (The Kingkiller Chronicle, #2.5)": "The Kingkiller Chronicle|2.5",
-		"Seri Detektif #2: Rahasia Loteng":                 "Seri Detektif|2",
-		"Seri Buku Anak, #10: Kancil":                      "Seri Buku Anak|10",
-	} {
-		name, n := seriesInTitle(title)
-		if n == nil || fmt.Sprintf("%s|%v", name, *n) != want {
-			t.Errorf("%q: got %q, %v; want %q", title, name, n, want)
+// No title makes a series, wherever it comes from.
+func TestNoSeriesFromTitle(t *testing.T) {
+	for _, title := range []string{"Sang Pemimpi (Laskar Pelangi, #2)", "Seri Detektif #2: Rahasia", "Modul Kalkulus (Pertemuan #3)", "Bumi [2]"} {
+		literal := strings.NewReplacer("(", "\\(", ")", "\\)").Replace(title)
+		for source, file := range map[string][]byte{
+			"Info": onePage("<< /Title ("+literal+") >>", ""), "XMP": onePage("", description("", "<dc:title>"+title+"</dc:title>")), "file name": onePage("", ""),
+		} {
+			if m, err := extractBytes(file, title+".pdf"); err != nil || m.Title != title || m.Series != "" || m.SeriesIndex != nil {
+				t.Errorf("%s: got %q, series %q, %v", source, m.Title, m.Series, err)
+			}
 		}
 	}
-	for _, title := range []string{
-		"", "Clean Architecture", "1984", "Judul 2", "Judul (Buku 2)", "Judul (Seri X)", "Judul (Seri X, 2)", "Judul (Seri X 2)", "(Seri X, #2)",
-		"Go in Action (2nd Edition, #1)", "Bumi (Cetakan #3)", "Majalah (Edisi, #3)", "Laporan #2: Keuangan", "Issue #12: Musik",
-		"Seri X #2", "Seri #2: Judul", "Seri X - 2 - Judul", "Belajar C# (C #7)x", "Judul (#2)", "Judul (1, #2)", "Judul (Seri X, #20190101)",
+}
+
+func TestChoosePublisher(t *testing.T) {
+	for _, s := range []string{
+		"Microsoft Word", "Microsoft® Word 2019", "Microsoft Office User", "Microsoft", "calibre", "calibre 7.2.0", "Adobe InDesign", "Adobe InDesign 18.2 (Windows)", "Adobe Acrobat", "LibreOffice 24.2",
+		"Canva", "pdfTeX", "LaTeX", "WeasyPrint 70.0", "Anonymous", "anonim", "Admin", "User", "Unknown", "n/a", "https://example.com",
 	} {
-		if name, n := seriesInTitle(title); name != "" || n != nil {
-			t.Errorf("%q: got %q, %v", title, name, n)
+		if got := choosePublisher(imprint{publishers: []string{s}}); got != "" {
+			t.Errorf("%q should not be a publisher", s)
+		}
+	}
+	for _, s := range []string{
+		"Microsoft Press", "Adobe Press", "Penerbit Nulisbuku.com", "www.nulisbuku.com", "Lulu.com", "Canva Press", "User Friendly", "47North", "Author House", "Calibre Audio", "Penerbit Pengguna", "Wordsworth",
+	} {
+		if got := choosePublisher(imprint{publishers: []string{s}}); got != s {
+			t.Errorf("%q: got %q", s, got)
+		}
+	}
+}
+
+// The memory for open elements is bounded, and what came before is kept.
+func TestXMPDepth(t *testing.T) {
+	deep := func(n int) string {
+		return "<dc:publisher>P</dc:publisher>" + strings.Repeat("<a>", n) + "<prism:coverDate>2005</prism:coverDate>" + strings.Repeat("</a>", n)
+	}
+	for n, want := range map[int]string{maxDepth / 2: "P|2005||", maxDepth: "P|0||"} {
+		m, err := extractBytes(onePage("", description("", deep(n))), "x.pdf")
+		if got := imprintOf(m); err != nil || got != want {
+			t.Errorf("%d levels: got %q, %v; want %q", n, got, err, want)
+		}
+	}
+	xmp := []byte(description("", strings.Repeat("<a>", 1_000_000)))
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	parseXMP(xmp)
+	runtime.ReadMemStats(&after)
+	if n := after.TotalAlloc - before.TotalAlloc; n > 1<<20 {
+		t.Errorf("a million levels take %d bytes", n)
+	}
+}
+
+func TestXMPInUTF16(t *testing.T) {
+	text := strings.TrimPrefix(description("", "<dc:publisher>Balai</dc:publisher>"), `<?xpacket begin="" id="W5M0MpCehiHzreSzNTczkc9d"?>`)
+	for name, order := range map[string]binary.AppendByteOrder{"big": binary.BigEndian, "little": binary.LittleEndian} {
+		var b []byte
+		for _, u := range utf16.Encode([]rune(text)) {
+			b = order.AppendUint16(b, u)
+		}
+		if m, err := extractBytes(onePage("", string(b)), "x.pdf"); err != nil || m.Publisher != "Balai" {
+			t.Errorf("%s: got %q, %v", name, m.Publisher, err)
 		}
 	}
 }

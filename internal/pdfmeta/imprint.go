@@ -7,7 +7,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode"
 	"unicode/utf8"
 
 	"github.com/pdfcpu/pdfcpu/pkg/pdfcpu/model"
@@ -37,7 +36,8 @@ import (
 //  1. XMP calibre:series
 //  2. XMP prism:seriesTitle and prism:seriesNumber
 //  3. a custom property in XMP, then in the Info dictionary
-//  4. the title, if it has one of the forms in seriesInTitle
+//
+// Not from the title: "Modul Kalkulus (Pertemuan #3)" looks like a series but has none.
 //
 // Language, see chooseLanguage:
 //  1. XMP dc:language
@@ -71,8 +71,8 @@ import (
 
 // Limits of BookUpdate in api/components/schemas/books.yaml.
 const (
-	maxName = 200 // publisher, series
-	minYear = 1000
+	maxName = 200  // publisher, series
+	minYear = 1450 // no printed book is older, but Islamic years are lower: 1448 is 2026
 	maxYear = 2100
 
 	// maxValues bounds the candidates that are kept for one field.
@@ -102,7 +102,7 @@ func (i *imprint) custom(name string) *[]string {
 		return &i.dates
 	case "series", "seriesname", "seriestitle", "bookseries", "seri", "namaseri":
 		return &i.series
-	case "copyright", "copyrightnotice", "copyrightyear", "rights", "hakcipta":
+	case "copyright", "copyrightnotice", "rights", "hakcipta":
 		return &i.rights
 	case "seriesindex", "seriesnumber", "seriesnum", "seriesno", "nomorseri":
 		return &i.indexes
@@ -145,6 +145,10 @@ func readCustomInfo(pdf *model.Context, d types.Dict) (custom imprint) {
 		}
 		switch o := o.(type) {
 		case types.Integer:
+			// pdfcpu also returns 0 for a number that is too large.
+			if o.Value() == 0 {
+				continue
+			}
 			addValues(list, strconv.Itoa(o.Value()))
 		case types.Float:
 			addValues(list, strconv.FormatFloat(o.Value(), 'f', -1, 64))
@@ -158,7 +162,7 @@ func readCustomInfo(pdf *model.Context, d types.Dict) (custom imprint) {
 func choosePublisher(places ...imprint) string {
 	for _, place := range places {
 		for _, s := range place.publishers {
-			if s = usableName(s); s != "" && !address.MatchString(s) {
+			if s = usableName(s); s != "" && !strings.Contains(s, "://") && !notPublisher.MatchString(s) {
 				return s
 			}
 		}
@@ -169,8 +173,11 @@ func choosePublisher(places ...imprint) string {
 var (
 	// noName is what programs and people write if they do not know a name.
 	noName = regexp.MustCompile(`(?i)^[^\pL\pN]*(s\.\s*n\.?|unknown( publisher| series)?|not specified|undefined|none|null|n/?a|publisher|penerbit|series|seri|tidak (ada|diketahui))?[^\pL\pN]*$`)
-	// address is a web site, which is more often a source of files than a publisher.
-	address = regexp.MustCompile(`(?i)^((https?|ftp)://|www\.)`)
+	// notPublisher matches programs and accounts, with an optional version. Only the
+	// whole name counts: Microsoft Press and Adobe Press are publishers.
+	notPublisher = regexp.MustCompile(`(?i)^(microsoft®? ?(office|word|excel|powerpoint|publisher|print to pdf|office (word|user))?( for .*)?|calibre|adobe ?(acrobat|indesign|illustrator|photoshop|pdf library)?( .*\d.*)?` +
+		`|libreoffice|openoffice(\.org)?|google docs|wps (office|writer)|canva|quarkxpress|scribus|pandoc|typst|weasyprint|ghostscript|(pdf|xe|lua)?(la)?tex|camscanner` +
+		`|anonymous|anonim|(windows |microsoft )?user|pengguna|admin(istrator)?|owner|author|penulis)(®|™)?[ v]*[\d.]*$`)
 )
 
 // usableName returns the name of a publisher or series, or "".
@@ -197,25 +204,23 @@ func chooseYear(xmp, info texts) int {
 
 // unclearYear returns the year of dc:date. Its meaning is open: "a date associated
 // with an event in the life of the resource". For calibre it is the published date,
-// for Apache FOP the creation date of the file. So, unless it is of the same year
-// as the copyright of the document, it is not used if
-//   - it is within two days (time zones may be missing) of a time at which the file
-//     was made or changed, or
-//   - it has seconds, like the clock of a computer, and the file does not say when
-//     it was made, or
-//   - there are several, of different years (even if one is that of the copyright).
+// for Apache FOP the creation date of the file. So it is only used if
+//   - the file says when it was made, all its dates can be read, and dc:date is more
+//     than two days (time zones may be missing) from each of them, or
+//   - it has no time of day and is of the same year as the copyright.
+//
+// Several dates of different years are none.
 //
 // Authors who publish their own books often do so on the day on which they make the
 // file; the copyright shows that. A dc:publisher does not: it says who, not when,
 // and a template or a later export of an old book has it too.
 func unclearYear(dates, created, changed []string, copyrighted int) (year int) {
 	var made []time.Time
-	createdKnown := false
-	for i, s := range slices.Concat(created, changed) {
-		if d, ok := parseDate(s); ok {
-			made = append(made, d.time)
-			createdKnown = createdKnown || i < len(created)
-		}
+	known := len(created) > 0
+	for _, s := range slices.Concat(created, changed) {
+		d, ok := parseDate(s)
+		known = known && ok && d.hasDay
+		made = append(made, d.time)
 	}
 	for _, s := range dates {
 		d, ok := parseDate(s)
@@ -223,60 +228,50 @@ func unclearYear(dates, created, changed []string, copyrighted int) (year int) {
 			continue // a clock can also look like "Sat Jan 10 02:00:00 2026"
 		}
 		ofFile := func(t time.Time) bool { return d.time.Sub(t).Abs() < 48*time.Hour }
+		published := known && (!d.hasDay || !slices.ContainsFunc(made, ofFile))
 		y := statedYear(s)
-		if y != copyrighted && d.hasDay && (slices.ContainsFunc(made, ofFile) || d.time.Second() != 0 && !createdKnown) {
+		if !published && (d.hasTime || y != copyrighted) {
 			continue
 		}
-		switch {
-		case year != 0 && year != y:
+		if year != 0 && year != y {
 			return 0
-		default:
-			year = y
 		}
+		year = y
 	}
 	return year
 }
 
 var (
-	// copyright is a notice with a year: "© 2026 Budi", "Hak cipta (c) Budi, 2026".
-	copyright = regexp.MustCompile(`(?i)(?:©|\(c\)|\bcopyright\b|\bhak cipta\b)[^\d]{0,80}(\d+)`)
-	// moreYears after a year is a range or a list: "2019–2026", "2019, 2026".
-	moreYears = regexp.MustCompile(`(?i)^\s*(?:\p{Pd}|[/,;&]|dan\b|and\b|to\b|sampai\b|hingga\b|s\.\s?d\.)\s*(?:©\s*)?(?:\d{4}|\d\d)\b`)
+	// copyright is a notice with the year next to the sign: "Hak cipta © 2026 Budi".
+	copyright = regexp.MustCompile(`(?i)(?:©|\(c\)|\bcopyright\b|\bhak cipta\b)[\s:]*(\d{4})\b`)
+	// otherDate matches texts of which the year may be another one: a range with a
+	// short or open end, a full date, and what shops and libraries add to a copy.
+	otherDate = regexp.MustCompile(`(?i)\d{4}\s*(?:\p{Pd}|/|s\.\s?d\.|sampai|hingga|to\b)\s*(?:\d|present|now|sekarang|kini)` +
+		`|\d[-/.]\d{1,2}[-/.]\d|\b\d{1,2}\s+\pL+\.?,?\s+\d{4}\b|\b\pL+\.?\s+\d{1,2},?\s+\d{4}\b` +
+		`|\blicen[sc]ed\b|\bdownloaded\b|\bdiunduh\b|\bdilisensikan\b`)
+	fourDigits = regexp.MustCompile(`\d{4,}`)
 )
 
-// copyrightYear returns the year of the copyright if there is only one, or 0. In
-// "2019–2026", the last year may just be the current one. A text without a sign of
-// copyright must have no other number than the year. The year only confirms a
-// dc:date: alone it can be that of the original of a translation or a reprint.
+// maxRights is the length up to which copyright notices are read.
+const maxRights = 2000
+
+// copyrightYear returns the year of the copyright, or 0 if the notices have anything
+// else that could be a year. In "2019–2026", the last year may just be the current
+// one. The result only confirms a dc:date: alone, it can be the year of the original
+// of a translation or a reprint.
 func copyrightYear(rights []string) (year int) {
-	for _, s := range rights {
-		if s = clean(s, maxRights); s == "" {
-			continue
-		}
-		var found []int
-		for _, m := range copyright.FindAllStringSubmatchIndex(s, -1) {
-			if moreYears.MatchString(s[m[3]:]) {
-				return 0
-			}
-			if y, err := strconv.Atoi(s[m[2]:m[3]]); err == nil && y >= minYear && y <= maxYear {
-				found = append(found, y)
-			}
-		}
-		if len(found) == 0 {
-			found = append(found, statedYear(s))
-		}
-		for _, y := range found {
-			if y != 0 && year != 0 && y != year {
-				return 0
-			}
-			year = max(year, y)
+	all := clean(strings.Join(rights, " | "), maxRights+1)
+	m := copyright.FindStringSubmatch(all)
+	if m == nil || utf8.RuneCountInString(all) > maxRights || otherDate.MatchString(all) {
+		return 0
+	}
+	for _, n := range fourDigits.FindAllString(all, -1) {
+		if n != m[1] {
+			return 0
 		}
 	}
-	return year
+	return statedYear(m[1])
 }
-
-// maxRights is how much of a copyright notice is read.
-const maxRights = 2000
 
 // chooseLanguage returns a BCP 47 tag without a region, or "". Regions come from
 // the settings of programs, and "id-ID" would be another language than "id" in the
@@ -330,8 +325,8 @@ func languageTag(s string) string {
 }
 
 type date struct {
-	time   time.Time
-	hasDay bool
+	time            time.Time
+	hasDay, hasTime bool
 }
 
 // datePattern matches ISO 8601, also without separators, the dates of PDF
@@ -369,8 +364,11 @@ func parseDate(s string) (date, bool) {
 		offset -= 2 * time.Duration(number(9, 0)) * time.Minute
 	}
 	t = t.Add(time.Duration(hour)*time.Hour + time.Duration(minute)*time.Minute + time.Duration(second)*time.Second - offset)
-	return date{t, m[3] != ""}, true
+	return date{t, m[3] != "", m[4] != ""}, true
 }
+
+// islamicYear is a year such as "1500 H" or "1500 AH".
+var islamicYear = regexp.MustCompile(`(?i)\b(a\.?)?h\b|hij?ri`)
 
 var digits = regexp.MustCompile(`\d+`)
 
@@ -385,7 +383,7 @@ func statedYear(s string) int {
 		year, _ := strconv.Atoi(strings.TrimPrefix(s, "D:")[:4])
 		return year
 	}
-	if datePattern.MatchString(s) { // but no such day
+	if datePattern.MatchString(s) || islamicYear.MatchString(s) { // no such day, or another calendar
 		return 0
 	}
 	year := 0
@@ -405,7 +403,7 @@ func statedYear(s string) int {
 
 // chooseSeries returns the name of the series and the number of the book in it,
 // if known.
-func chooseSeries(title string, places ...imprint) (name string, index *float64) {
+func chooseSeries(places ...imprint) (name string, index *float64) {
 	for _, place := range places {
 		found, n := place.seriesOf()
 		switch {
@@ -416,15 +414,12 @@ func chooseSeries(title string, places ...imprint) (name string, index *float64)
 			index = n
 		}
 	}
-	if name == "" {
-		return seriesInTitle(title)
-	}
 	return name, index
 }
 
 // numbered is a series together with its number: "Seri X #2", "Seri X, #2" or, as
-// calibre shows it, "Seri X [2]".
-var numbered = regexp.MustCompile(`^(.*[^\s,;])[\s,;]\s*(?:#\s?(\d+(?:\.\d+)?)|\[(\d+(?:\.\d+)?)\])$`)
+// calibre shows it, "Seri X [2]". A longer number is a year: "Prosiding [2019]".
+var numbered = regexp.MustCompile(`^(.*[^\s,;])[\s,;]\s*(?:#\s?(\d{1,3}(?:\.\d+)?)|\[(\d{1,3}(?:\.\d+)?)\])$`)
 
 func (i imprint) seriesOf() (name string, index *float64) {
 	for _, s := range i.series {
@@ -449,7 +444,7 @@ func (i imprint) seriesOf() (name string, index *float64) {
 }
 
 // indexPattern accepts a decimal comma only if it cannot separate thousands.
-var indexPattern = regexp.MustCompile(`(?i)^(?:#|(?:no|vol|nomor|volume|jilid|buku|book)\b\.?)?\s*(\d{1,6})(?:\.(\d{1,9})|,(\d{1,2}))?$`)
+var indexPattern = regexp.MustCompile(`(?i)^(?:#|(?:no|vol|nomor|volume|jilid|buku|book)\b\.?)?\s*(\d{1,6})(?:\.(\d{0,9})|,(\d{1,2}))?$`)
 
 func parseIndex(s string) *float64 {
 	m := indexPattern.FindStringSubmatch(clean(s, 50))
@@ -461,31 +456,4 @@ func parseIndex(s string) *float64 {
 		return nil
 	}
 	return &n
-}
-
-var (
-	titleSuffix = regexp.MustCompile(`^.*[^\s(].*\s\(([^()#]*[^()#\s,;])(?:[,;]\s*|\s+)#(\d{1,3}(?:\.\d{1,2})?)\)$`)
-	titlePrefix = regexp.MustCompile(`^((?i:seri)\s[^#:]*[^#:\s,])[\s,]\s*#(\d{1,3}(?:\.\d{1,2})?):\s+\S`)
-	// notSeries are words that show that the number counts something else.
-	notSeries   = regexp.MustCompile(`(?i)\b(edisi|edition|ed|cetakan|printing|revisi|revision|versi|version|issue|volume|vol|jilid|bagian|part|bab|chapter|buku|book|no|nomor)\b`)
-	namedSeries = regexp.MustCompile(`(?i)^seri\s`)
-)
-
-// seriesInTitle knows only two forms: "Judul (Seri X, #2)", with or without the
-// comma, which is how Goodreads and others write a series, and "Seri X #2: Judul",
-// where the word "Seri" is required because of "Laporan #2: ..." and the like.
-// Other forms are too often something else: "Judul (Buku 2)", "Judul 2", "X - 2 -
-// Judul". The title keeps the series.
-func seriesInTitle(title string) (name string, index *float64) {
-	m := titleSuffix.FindStringSubmatch(title)
-	if m == nil {
-		m = titlePrefix.FindStringSubmatch(title)
-	}
-	if m == nil || notSeries.MatchString(m[1]) && !namedSeries.MatchString(m[1]) || !strings.ContainsFunc(m[1], unicode.IsLetter) {
-		return "", nil
-	}
-	if name = usableName(m[1]); name == "" {
-		return "", nil
-	}
-	return name, parseIndex(m[2])
 }

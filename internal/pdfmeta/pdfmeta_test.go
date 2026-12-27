@@ -466,14 +466,14 @@ func FuzzExtract(f *testing.F) {
 // meaningful way.
 func FuzzImprint(f *testing.F) {
 	f.Add(description(`calibre:series="S"`, dcDate("2005")+"<calibre:series><rdf:value>S</rdf:value><calibreSI:series_index>1</calibreSI:series_index></calibre:series>"), "2005-01-02T03:04:05+07:00", "S, #2")
-	f.Add(description("", "<prism:publicationDate><rdf:Bag><rdf:li rdf:parseType='Resource'><prism:date>2005</prism:date></rdf:li></rdf:Bag></prism:publicationDate>"), "D:20050102030405+07'00'", "Judul (Seri X, #2)")
+	f.Add(description("", "<prism:publicationDate><rdf:Bag><rdf:li rdf:parseType='Resource'><prism:date>2005</prism:date></rdf:li></rdf:Bag></prism:publicationDate>"), "D:20050102030405+07'00'", "Seri X, #2")
 	f.Fuzz(func(t *testing.T, xmp, date, name string) {
 		x := parseXMP([]byte(xmp))
 		info := texts{custom: imprint{publishers: []string{name}, dates: []string{date}, series: []string{name}, indexes: []string{name}}, created: []string{date}}
 		var m Metadata
 		m.Publisher = choosePublisher(x.dc, x.custom, info.custom)
 		m.PublishedYear = chooseYear(x, info)
-		m.Series, m.SeriesIndex = chooseSeries(name, x.calibre, x.prism, x.custom, info.custom)
+		m.Series, m.SeriesIndex = chooseSeries(x.calibre, x.prism, x.custom, info.custom)
 		m.Language = chooseLanguage(x, info, name)
 		if y := copyrightYear([]string{name, date}); y != 0 && (y < minYear || y > maxYear) {
 			t.Fatalf("bad copyright: %d", y)

@@ -782,7 +782,7 @@ func TestUploadSavesImprint(t *testing.T) {
 		{"ExifTool", fixture(t, "tools/exiftool-prism.pdf"), "Penerbit Contoh|2005|Seri Contoh|4"},
 		{"WeasyPrint", fixture(t, "tools/weasyprint-custom-metadata.pdf"), "Penerbit Contoh|2005|Seri Contoh|3"},
 		{"only dates of the file", fixture(t, "tools/typst-date.pdf"), "|||"},
-		{"number 0", pdfWith("/Series (Prekuel) /SeriesIndex 0"), "||Prekuel|0"},
+		{"number 0", pdfWith("/Series (Prekuel) /SeriesIndex (0)"), "||Prekuel|0"},
 		{"longest names", pdfWith("/Publisher (" + long[1:] + ") /Series (" + long[1:] + ")"), long[1:] + "||" + long[1:] + "|"},
 		{"too long", pdfWith("/Publisher (" + long + ") /Series (" + long + ") /SeriesIndex 1"), "|||"},
 		{"damaged", pdfWith("/Publisher <FFFEFFFE00> /Year (99999) /Series (Sastra) /SeriesIndex (-1)"), "||Sastra|"},

@@ -3,6 +3,7 @@ package pdfmeta
 import (
 	"bytes"
 	"encoding/xml"
+	"errors"
 	"io"
 	"strings"
 )
@@ -13,6 +14,7 @@ const (
 	nsRDF = "http://www.w3.org/1999/02/22-rdf-syntax-ns#"
 	nsXML = "http://www.w3.org/XML/1998/namespace"
 
+	nsDCTerms   = "http://purl.org/dc/terms/"
 	nsXMP       = "http://ns.adobe.com/xap/1.0/"
 	nsXMPRights = "http://ns.adobe.com/xap/1.0/rights/"
 	nsPDFX      = "http://ns.adobe.com/pdfx/1.3/"        // custom properties
@@ -24,17 +26,57 @@ const (
 
 	// maxItems bounds the items of one property.
 	maxItems = 1000
+	// maxDepth bounds the nesting. The decoder remembers all open elements, which
+	// takes far more memory than their text. Real XMP has about ten levels.
+	maxDepth = 100
 )
+
+var errTooDeep = errors.New("XMP is nested too deeply")
+
+// xmpDecoder ends with an error at maxDepth.
+type xmpDecoder struct {
+	*xml.Decoder
+	depth int
+}
+
+func (d *xmpDecoder) Token() (xml.Token, error) {
+	if d.depth > maxDepth {
+		return nil, errTooDeep
+	}
+	tok, err := d.Decoder.Token()
+	switch tok.(type) {
+	case xml.StartElement:
+		d.depth++
+	case xml.EndElement:
+		d.depth--
+	}
+	return tok, err
+}
+
+// skip reads up to the end of the current element.
+func (d *xmpDecoder) skip() {
+	for end := d.depth - 1; d.depth > end; {
+		if _, err := d.Token(); err != nil {
+			return
+		}
+	}
+}
 
 // parseXMP reads the properties of the first resource that has them. It
 // accepts them as elements or attributes and keeps what it found before an
 // XML error.
 func parseXMP(b []byte) texts {
 	// XMP may be UTF-16 or UTF-32; the former is easy to support.
+	switch {
+	case bytes.HasPrefix(b, []byte("<\x00")):
+		b = append([]byte("\xff\xfe"), b...)
+	case bytes.HasPrefix(b, []byte("\x00<")):
+		b = append([]byte("\xfe\xff"), b...)
+	}
 	if bytes.HasPrefix(b, []byte("\xfe\xff")) || bytes.HasPrefix(b, []byte("\xff\xfe")) {
 		b = []byte(decodeText(b))
 	}
-	d := xml.NewDecoder(bytes.NewReader(b))
+	d := &xmpDecoder{Decoder: xml.NewDecoder(bytes.NewReader(b))}
 	d.Strict = false
 	// Declarations may name an encoding; anything but UTF-8 is rare.
 	d.CharsetReader = func(_ string, r io.Reader) (io.Reader, error) { return r, nil }
@@ -60,7 +102,7 @@ func parseXMP(b []byte) texts {
 		}
 		if el.Name.Space == nsXMPMM {
 			// The history of the file, and all properties of the pictures in it.
-			_ = d.Skip()
+			d.skip()
 			continue
 		}
 		if isSeries(el.Name) {
@@ -107,8 +149,10 @@ func parseXMP(b []byte) texts {
 // list returns where the values of a property that imprint.go uses go, or nil.
 func (t *texts) list(n xml.Name) *[]string {
 	switch n {
-	case xml.Name{Space: nsDC, Local: "publisher"}:
+	case xml.Name{Space: nsDC, Local: "publisher"}, xml.Name{Space: nsDCTerms, Local: "publisher"}:
 		return &t.dc.publishers
+	case xml.Name{Space: nsDCTerms, Local: "issued"}: // as clear as prism:publicationDate
+		return &t.prism.dates
 	case xml.Name{Space: nsDC, Local: "date"}:
 		return &t.dc.dates
 	case xml.Name{Space: nsDC, Local: "rights"}, xml.Name{Space: nsXMPRights, Local: "UsageTerms"}:
@@ -135,7 +179,7 @@ func (t *texts) list(n xml.Name) *[]string {
 			return &t.prism.dates
 		case "coverDate":
 			return &t.cover
-		case "copyright", "copyrightYear":
+		case "copyright":
 			return &t.prism.rights
 		case "seriesTitle":
 			return &t.prism.series
@@ -154,12 +198,12 @@ func isIndex(n xml.Name) bool {
 }
 
 func isDate(n xml.Name) bool {
-	return n.Local == "date" || strings.HasSuffix(n.Local, "Date")
+	return n.Local == "date" || n.Local == "issued" || strings.HasSuffix(n.Local, "Date")
 }
 
 // readSeries reads calibre:series up to its end: the name in rdf:value, or else
 // its own text, and the number in series_index. Each may be an attribute too.
-func readSeries(d *xml.Decoder, el xml.StartElement) (name, index string) {
+func readSeries(d *xmpDecoder, el xml.StartElement) (name, index string) {
 	isValue := func(n xml.Name) bool { return n == xml.Name{Space: nsRDF, Local: "value"} }
 	attributes := func(el xml.StartElement) {
 		for _, a := range el.Attr {
@@ -200,7 +244,7 @@ func readSeries(d *xml.Decoder, el xml.StartElement) (name, index string) {
 
 // readDates reads up to the end of the current element and returns each piece of
 // text in it. In PRISM 3.0, a date is a structure with a platform next to it.
-func readDates(d *xml.Decoder) (dates []string) {
+func readDates(d *xmpDecoder) (dates []string) {
 	for depth := 1; depth > 0; {
 		tok, err := d.Token()
 		if err != nil {
@@ -239,7 +283,7 @@ func first(items []string) string {
 // readItems reads up to the end of the current element and returns the texts
 // of its non-empty rdf:li elements, the default language first, or its own text if there
 // are none.
-func readItems(d *xml.Decoder) []string {
+func readItems(d *xmpDecoder) []string {
 	var items []string
 	var own, item strings.Builder
 	isDefault, inItem := false, 0

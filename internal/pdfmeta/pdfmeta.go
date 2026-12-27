@@ -122,7 +122,7 @@ func extract(ctx context.Context, rs io.ReadSeeker, filename string, lim limits)
 	m.Publisher = choosePublisher(doc.xmp.dc, doc.xmp.custom, doc.info.custom)
 	m.PublishedYear = chooseYear(doc.xmp, doc.info)
 	m.Language = chooseLanguage(doc.xmp, doc.info, doc.lang)
-	m.Series, m.SeriesIndex = chooseSeries(m.Title, doc.xmp.calibre, doc.xmp.prism, doc.xmp.custom, doc.info.custom)
+	m.Series, m.SeriesIndex = chooseSeries(doc.xmp.calibre, doc.xmp.prism, doc.xmp.custom, doc.info.custom)
 	return m, nil
 }
 
