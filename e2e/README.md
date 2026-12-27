@@ -21,15 +21,19 @@ pinned MinIO with `go install` into `~/.cache/agam-bookshelf-e2e`, which takes a
 
 ## How it works
 
-- `harness/` starts MinIO and the server on free ports (8130–8139 and 9130–9139) with random
+- `harness/` starts MinIO and the server on ports of this run alone (`harness/ports.ts`) with random
   credentials, a new database and an empty bucket, and stops and deletes all of it afterwards. The
   server cannot reach the internet. Its log is in `test-results/logs/`; a failed test has the part of
   its own time as attachment `server-log`.
+- Several worktrees can run the tests at the same time: ports, storage and data belong to one run, and
+  `bin/`, `test-results/` and `playwright-report/` to one worktree. Two runs in **one** worktree would
+  overwrite each other's results. Nothing keeps running when a run is stopped, not even after
+  `kill -9` (`harness/cleanup.ts`).
 - `support/test.ts` has the fixtures: `newUser`, `openAs` (a signed-in browser of its own), `newBook`
   and `read`. Every test makes its own users and books, because all of them run side by side against
   one server.
-- `support/deployment.ts` starts a server for one test alone (ports 8140–8149), which that test can stop
-  or replace by the next version. `tests/pwa.spec.ts` uses it for what a deploy does to open pages, and
+- `support/deployment.ts` starts a server for one test alone, which that test can stop or replace by
+  the next version. `tests/pwa.spec.ts` uses it for what a deploy does to open pages, and
   `tests/offline.spec.ts` for what it does to the books on the device.
 - `support/guard.ts` watches **every** test: a violation of the Content-Security-Policy, an uncaught
   error, an error in the console or an answer of 500 or more makes it fail. `tests/guard.spec.ts`

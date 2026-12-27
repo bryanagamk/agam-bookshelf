@@ -1,9 +1,20 @@
+/** The ports of this run alone, see ports.ts. The lists have one for each worker of Playwright. */
+export interface Ports {
+  app: number
+  storage: number
+  /** Servers of one test alone (support/deployment.ts). */
+  deployments: number[]
+  /** Pages of other origins. */
+  foreign: number[]
+}
+
 /** What the global setup tells the tests, through the environment that the workers inherit. */
 export interface Stage {
   /** Address of the app, equal to its APP_BASE_URL. */
   app: string
   /** Origin of the storage, equal to R2_ENDPOINT. */
   storage: string
+  ports: Ports
   admin: { email: string; password: string }
   serverLog: string
   /** The server that is tested, and the same app as if it were the next version. */
@@ -23,10 +34,3 @@ export function stage(): Stage {
   if (!value) throw new Error('the global setup did not run')
   return JSON.parse(value) as Stage
 }
-
-/** The app takes the first free port; pages of other origins in the tests use the next ones. */
-export const APP_PORTS = [8130, 8139] as const
-export const STORAGE_PORTS = [9130, 9139] as const
-
-/** Servers of one test alone (support/deployment.ts), one port for each worker of Playwright. */
-export const DEPLOYMENT_PORTS = Array.from({ length: 10 }, (_, index) => 8140 + index)
