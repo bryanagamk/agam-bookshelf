@@ -46,6 +46,20 @@ func TestPrivateUpload(t *testing.T) {
 	e.wantError(e.createUpload(2, `{"filename":"a.pdf","size_bytes":1,"is_private":"ya"}`), 422, "validation_failed", "is_private")
 }
 
+// The choice of the uploader and what the PDF says are saved in the same row.
+func TestPrivateUploadKeepsImprint(t *testing.T) {
+	e := newEnv(t, nil)
+	e.exec("UPDATE users SET role = ? WHERE id = 2", auth.RoleContributor)
+	pdf := selfPublished(`<dc:rights><rdf:Alt><rdf:li xml:lang="x-default">© 2026 Sari Contoh</rdf:li></rdf:Alt></dc:rights>`)
+	if status, body := e.uploadAs(2, `,"is_private":true`, pdf); status != 200 {
+		t.Fatalf("status %d: %s", status, body)
+	}
+	if n := e.count(`SELECT count(*) FROM books WHERE is_private = 1 AND uploaded_by = 2
+		AND publisher = 'Penerbit Contoh' AND published_year = 2026 AND series = 'Seri Kebun' AND series_index = 3 AND language = 'en'`); n != 1 {
+		t.Error("the book is stored otherwise")
+	}
+}
+
 func TestPrivateDuplicate(t *testing.T) {
 	e := newEnv(t, nil)
 	e.exec("UPDATE users SET role = ? WHERE id IN (2, 3)", auth.RoleContributor)

@@ -182,6 +182,9 @@ test('a book made private leaves everybody else at once, and comes back with all
   await device.getByRole('button', { name: /^Simpan untuk offline/ }).click()
   await expect(device.getByRole('button', { name: 'Hapus dari perangkat' })).toBeVisible()
   await stored(device)
+  const deviceShelf = device.getByRole('region', { name: 'Di perangkat ini' })
+  await device.goto('/shelves')
+  await expect(deviceShelf).toContainText('1 buku')
   await device.context().setOffline(true)
   await device.goto(`/read/${book.id}`)
   const reading = new Reader(device, book, isMobile)
@@ -210,6 +213,12 @@ test('a book made private leaves everybody else at once, and comes back with all
   ).toBeAttached()
   await device.goto(`/read/${book.id}`)
   await expect(device.getByRole('heading', { name: NOT_FOUND })).toBeVisible()
+  // Nor on the shelf that the app makes of what is on the device.
+  await device.goto('/shelves/offline')
+  await expect(device.getByText('Belum ada buku offline')).toBeVisible()
+  await device.goto('/shelves')
+  await expect(device.getByRole('region', { name: 'Rak saya' })).toBeVisible()
+  await expect(deviceShelf).toHaveCount(0)
   await device.goto('/profile')
   const kept = device.getByRole('region', { name: 'Buku offline' })
   await expect(kept).toContainText('Tidak ada buku yang tersimpan di perangkat ini')
@@ -241,19 +250,29 @@ test('the marks "Privat" and "Offline" do not cover each other', async ({ openAs
   await page.getByRole('button', { name: /^Simpan untuk offline/ }).click()
   await expect(page.getByRole('button', { name: 'Hapus dari perangkat' })).toBeVisible()
 
-  for (const view of ['Sampul', 'Daftar']) {
-    await searchFor(page, book)
-    await page.getByRole('button', { name: 'Tampilan dan filter' }).click()
-    await page.getByRole('radio', { name: view }).click()
-    await page.keyboard.press('Escape')
-    const item = catalog(page).getByRole('listitem')
+  const expectApart = async (item: Locator, where: string) => {
     const isPrivate = item.getByText('Privat', { exact: true })
-    const isOffline = item.locator('.lucide-cloud-check')
+    const isOffline = item.getByText('Offline', { exact: true })
     await expect(isPrivate).toBeVisible()
     await expect(isOffline).toBeVisible()
     const [a, b] = [(await isPrivate.boundingBox())!, (await isOffline.boundingBox())!]
     const apart =
       a.x + a.width <= b.x || b.x + b.width <= a.x || a.y + a.height <= b.y || b.y + b.height <= a.y
-    expect(apart, `${view}: ${JSON.stringify([a, b])}`).toBe(true)
+    expect(apart, `${where}: ${JSON.stringify([a, b])}`).toBe(true)
   }
+  for (const view of ['Sampul', 'Daftar']) {
+    await searchFor(page, book)
+    await page.getByRole('button', { name: 'Tampilan dan filter' }).click()
+    await page.getByRole('radio', { name: view }).click()
+    await page.keyboard.press('Escape')
+    await expectApart(catalog(page).getByRole('listitem'), view)
+    await page.goto('/shelves/offline')
+    await expectApart(catalog(page).getByRole('listitem'), `Rak Offline, ${view}`)
+  }
+
+  // The large book of "Lanjutkan membaca".
+  const position = { page: 2, percentage: 30, client_updated_at: new Date().toISOString() }
+  await json(await uploader.api.put(`/api/books/${book.id}/progress`, { data: position }))
+  await page.goto('/')
+  await expectApart(page.getByRole('region', { name: 'Lanjutkan membaca' }), 'Lanjutkan membaca')
 })
