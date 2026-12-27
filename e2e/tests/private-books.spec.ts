@@ -20,6 +20,10 @@ const catalog = (page: Page) => page.getByRole('list', { name: 'Buku', exact: tr
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1 })
 const NOT_FOUND = 'Buku tidak ditemukan'
 
+interface Marks {
+  highlights: { quote: string; note: { body: string } | null }[]
+}
+
 /** The same answer as for a book that never existed. */
 async function expectMissing(api: APIRequestContext, id: number) {
   for (const path of ['', '/file', '/cover', '/progress', '/annotations', '/reviews']) {
@@ -177,9 +181,7 @@ test('a book made private leaves everybody else at once, and comes back with all
   const countFor = async (user: User) =>
     (await json<{ book_count: number }>(await user.api.get(`/api/shelves/${shelf.id}`))).book_count
   const quotesOf = async (user: User) => {
-    const answer = await json<{ highlights: { quote: string }[] }>(
-      await user.api.get(`/api/books/${book.id}/annotations`),
-    )
+    const answer = await json<Marks>(await user.api.get(`/api/books/${book.id}/annotations`))
     return answer.highlights.map((highlight) => highlight.quote)
   }
 
@@ -243,9 +245,16 @@ test('a book made private leaves everybody else at once, and comes back with all
   // What was written without internet arrives after all.
   await device.reload()
   await expect(device.getByRole('button', { name: 'Salin tulisan' })).toHaveCount(0)
-  await expect.poll(() => quotesOf(reader)).toHaveLength(2)
-  const annotations = await reader.api.get(`/api/books/${book.id}/annotations`)
-  expect(await annotations.text()).toContain('Ditulis di kereta')
+  // The highlight first, and its note in a request after that.
+  await expect
+    .poll(async () => (await json<Marks>(await reader.api.get(`/api/books/${book.id}/annotations`))).highlights)
+    .toEqual([
+      expect.objectContaining({ quote, note: null }),
+      expect.objectContaining({
+        quote: reading.quote(4, 2, 5),
+        note: expect.objectContaining({ body: 'Ditulis di kereta' }),
+      }),
+    ])
   ignoreOffline(problems)
 })
 

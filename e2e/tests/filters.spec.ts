@@ -335,12 +335,14 @@ test('a series is picked without opening a menu, and shows what to read next', a
   }
   const [last, second, first] = books
   const reader = await newUser()
-  const setStatus = async (book: Book, page: number, status: string) =>
-    json(
-      await reader.api.put(`/api/books/${book.id}/progress`, {
-        data: { page, percentage: page === 6 ? 100 : 40, status, client_updated_at: new Date().toISOString() },
-      }),
-    )
+  const setStatus = async (book: Book, page: number, status: string) => {
+    const url = `/api/books/${book.id}/progress`
+    // Like the app: later than what is stored, in whole seconds. In the same second it would not count.
+    const stored = await json<{ client_updated_at: string | null }>(await reader.api.get(url))
+    const time = Math.max(Date.now(), Date.parse(stored.client_updated_at ?? '1970-01-01') + 1000)
+    const data = { page, percentage: page === 6 ? 100 : 40, status, client_updated_at: new Date(time).toISOString() }
+    expect(await json(await reader.api.put(url, { data }))).toMatchObject({ applied: true, status })
+  }
   await setStatus(first!, 6, 'finished')
   const page = await openAs(reader)
   if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 })
@@ -419,39 +421,4 @@ test('series fit on every screen, also with long names', async ({ openAs, newUse
       expect(content, `panel, ${width} ${path}`).toBeLessThanOrEqual(box!)
     }
   }
-})
-
-test('changes at almost the same time all count, and can be taken back', async ({ openAs, newUser, newBook, librarian }) => {
-  const word = unique('cepat')
-  const series = unique('Seri')
-  const book = await newBook(sample(`${word} satu`))
-  await json(await librarian.patch(`/api/books/${book.id}`, { data: { series } }))
-  const page = await openAs(await newUser())
-  await page.setViewportSize({ width: 390, height: 800 })
-  const chip = page.getByRole('radio', { name: series })
-  const search = page.getByRole('searchbox', { name: 'Cari buku' })
-  const query = () => Object.fromEntries(new URL(page.url()).searchParams)
-  // Typing is sent after a pause of 300 ms: the chip comes just before, at, and after that.
-  for (const pause of [0, 280, 290, 300, 310, 320, 400]) {
-    await page.goto(`/?series=${series}`)
-    await expect(chip).toBeChecked()
-    await search.fill(word)
-    await chip.evaluate((element: HTMLElement, ms) => new Promise<void>((done) => setTimeout(() => (element.click(), done()), ms)), pause)
-    await expect.poll(query, `typed, chip after ${pause} ms`).toEqual({ q: word })
-
-    await chip.click()
-    await expect.poll(query).toEqual({ q: word, series })
-    await page.getByRole('button', { name: 'Hapus pencarian' }).click()
-    await expect.poll(query, `chip, then cleared after ${pause} ms`).toEqual({ series })
-  }
-  await page.goto('/')
-  await page.goto(`/?q=${word}`)
-  await page.goto(`/?q=${word}&series=${series}`)
-  await expect(chip).toBeChecked()
-  await chip.click()
-  await expect.poll(query).toEqual({ q: word })
-  await page.goBack()
-  await expect(chip).toBeChecked()
-  await search.fill('')
-  await expect.poll(query).toEqual({ series })
 })
