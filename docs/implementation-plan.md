@@ -586,7 +586,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-056 · Rak Offline saat penyimpanan gagal dibaca
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-052 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-052 · **Status** `In Review` |
 | **Deskripsi** | Temuan ringan dari review AB-052: rak Offline tidak boleh menyatakan kosong, atau hilang, hanya karena penyimpanan perangkat sesekali gagal dibaca. |
 | **DoD** | • Bila IndexedDB gagal atau tidak menjawab, daftar buku offline tidak dihapus, dan pengguna melihat pesan yang benar dengan "Coba lagi" (test).<br>• Buku tersimpan yang ternyata sudah dihapus di server hilang dari rak begitu dibuka (test).<br>• "Lanjutkan membaca" tidak melebar keluar layar pada 320 px dan huruf besar (test browser). |
 
@@ -697,7 +697,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | Done |
 | AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | Done |
 | AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Review |
-| AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Progress |
+| AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Review |
 | AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | Done |
 | AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | To Do |
 | AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
