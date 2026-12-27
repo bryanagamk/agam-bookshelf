@@ -273,7 +273,6 @@ BooksUpdateAllowDownload:
   value:
     ids: [2, 3]
     download_allowed: true
-    is_private: false
 
 BookSelectionTwo:
   summary: Two books

@@ -5550,7 +5550,6 @@ components:
           - 2
           - 3
         download_allowed: true
-        is_private: false
     BooksChangedTwo:
       summary: Both books were changed
       value:
