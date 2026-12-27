@@ -1,4 +1,5 @@
 import type { components } from '@/api/schema'
+import { pendingChanged, progressKey } from '@/lib/pending'
 
 export type Position = components['schemas']['ProgressPositionUpdate']
 
@@ -27,7 +28,7 @@ const isPosition = (value: unknown): value is Position => {
 }
 
 export function progressQueue(userId: number): ProgressQueue {
-  const key = `agam.reader.progress.${userId}`
+  const key = progressKey(userId)
   // Without storage it still works for as long as the page is open.
   let memory: Entries = {}
   const read = (): Entries => {
@@ -47,6 +48,7 @@ export function progressQueue(userId: number): ProgressQueue {
     } catch {
       // Private mode or full storage.
     }
+    pendingChanged()
   }
   return {
     get: (bookId) => read()[bookId],

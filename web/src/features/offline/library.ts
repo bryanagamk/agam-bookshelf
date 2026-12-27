@@ -1,0 +1,327 @@
+import { useSyncExternalStore } from 'react'
+import type { components } from '@/api/schema'
+import type { BookDetail } from '@/features/book/queries'
+import type { LocalFile } from '@/features/reader/pdf/source'
+import { progressQueue } from '@/features/reader/progress/queue'
+import { transact, under } from './db'
+import { writeSavedIds } from './saved'
+
+type Progress = components['schemas']['ReadingProgress']
+type Annotations = components['schemas']['BookAnnotations']
+
+/** Sebesar ini satu tulisan ke perangkat, dan paling banyak sebesar ini yang ada di memori. */
+export const CHUNK_SIZE = 1024 * 1024
+
+export interface OfflineBook {
+  user: number
+  id: number
+  /** Versi berkasnya. Server belum pernah mengganti berkas sebuah buku, tetapi bila itu terjadi. */
+  sha: string
+  size: number
+  /** Byte dari awal berkas yang sudah tertulis. */
+  received: number
+  /** Kosong selama berkasnya belum lengkap. */
+  savedAt: string | null
+  /** Dari jawaban terakhir server, termasuk posisi bacanya. */
+  detail: BookDetail
+}
+
+export const isComplete = (book: OfflineBook) => book.savedAt !== null
+
+/** Buku ini dihapus dari perangkat selagi ditulis, mis. dibatalkan di tab lain. */
+export class RemovedError extends Error {
+  override name = 'RemovedError'
+}
+
+// ---- Daftar untuk tampilan ----------------------------------------------------------------------
+
+export interface ListedBook extends OfflineBook {
+  /** Alamat sementara dari sampul yang tersimpan. */
+  cover: string | null
+}
+
+let shown: { user: number; books: readonly ListedBook[] } | null = null
+const listeners = new Set<() => void>()
+const covers = new Map<string, string>()
+const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('agam-offline')
+channel?.addEventListener('message', () => {
+  if (shown) void refresh(shown.user, false)
+})
+
+const coverName = ({ user, id, detail }: OfflineBook) => `${user}/${id}/${detail.cover_url}`
+
+function show(user: number, books: readonly OfflineBook[]): void {
+  shown = {
+    user,
+    books: books.map((book) => ({ ...book, cover: covers.get(coverName(book)) ?? null })),
+  }
+  writeSavedIds(
+    user,
+    books.filter(isComplete).map(({ id }) => id),
+  )
+  listeners.forEach((notify) => notify())
+}
+
+let refreshes = 0
+
+/** Membaca ulang daftarnya dari perangkat. `tell`: juga di tab lain. */
+export async function refresh(user: number, tell = true): Promise<readonly OfflineBook[]> {
+  const turn = ++refreshes
+  if (tell) channel?.postMessage(null)
+  const books = await booksOf(user)
+  for (const book of books) {
+    const name = coverName(book)
+    if (covers.has(name)) continue
+    const cover = await transact<Cover | undefined>(['covers'], 'readonly', (stores, done) => {
+      const request = stores.covers.get([user, book.id])
+      request.onsuccess = () => done(request.result as Cover | undefined)
+    })
+    if (cover)
+      covers.set(name, URL.createObjectURL(new Blob([cover.data], { type: cover.type })))
+  }
+  if (turn === refreshes) show(user, books)
+  return books
+}
+
+const subscribe = (notify: () => void) => {
+  listeners.add(notify)
+  return () => void listeners.delete(notify)
+}
+
+/** `null` selama belum terbaca. */
+export function useOfflineBooks(user: number | undefined): readonly ListedBook[] | null {
+  return useSyncExternalStore(
+    (notify) => {
+      const stop = subscribe(notify)
+      if (user !== undefined && shown?.user !== user)
+        refresh(user).catch(() => show(user, [])) // penyimpanan diblokir atau rusak
+      return stop
+    },
+    () => (shown !== null && shown.user === user ? shown.books : null),
+  )
+}
+
+// ---- Buku ---------------------------------------------------------------------------------------
+
+export const booksOf = (user: number) =>
+  transact<OfflineBook[]>(['books'], 'readonly', (stores, done) => {
+    const request = stores.books.getAll(under(user))
+    request.onsuccess = () => done(request.result as OfflineBook[])
+  })
+
+export const findBook = (user: number, id: number) =>
+  transact<OfflineBook | undefined>(['books'], 'readonly', (stores, done) => {
+    const request = stores.books.get([user, id])
+    request.onsuccess = () => done(request.result as OfflineBook | undefined)
+  })
+
+/** Mulai menyimpan, atau melanjutkan yang terputus bila berkasnya masih sama. */
+export const beginBook = (user: number, detail: BookDetail) =>
+  transact<OfflineBook>(['books', 'chunks'], 'readwrite', (stores, done) => {
+    const request = stores.books.get([user, detail.id])
+    request.onsuccess = () => {
+      const old = request.result as OfflineBook | undefined
+      const { file_sha256: sha, file_size_bytes: size } = detail
+      const isSame = old?.sha === sha && old.size === size
+      if (!isSame) stores.chunks.delete(under(user, detail.id))
+      const book: OfflineBook = {
+        ...(isSame ? old : { user, id: detail.id, sha, size, received: 0, savedAt: null }),
+        detail,
+      }
+      stores.books.put(book)
+      done(book)
+    }
+  })
+
+/** Potongan berikutnya, tertulis bersama catatan kemajuannya atau tidak sama sekali. */
+export async function writeChunk(book: OfflineBook, data: ArrayBuffer): Promise<OfflineBook> {
+  const { user, id, sha, received } = book
+  const next = await transact<OfflineBook>(['books', 'chunks'], 'readwrite', (stores, done, fail) => {
+    const request = stores.books.get([user, id])
+    request.onsuccess = () => {
+      const now = request.result as OfflineBook | undefined
+      if (now?.sha !== sha || now.received !== received) return fail(new RemovedError())
+      const total = received + data.byteLength
+      const changed: OfflineBook = {
+        ...now,
+        received: total,
+        savedAt: total === now.size ? new Date().toISOString() : null,
+      }
+      stores.chunks.put(data, [user, id, received / CHUNK_SIZE])
+      stores.books.put(changed)
+      done(changed)
+    }
+  })
+  if (shown?.user === user)
+    show(
+      user,
+      shown.books.map((other) => (other.id === id ? next : other)),
+    )
+  channel?.postMessage(null)
+  return next
+}
+
+/** Tidak melakukan apa pun bila bukunya tidak tersimpan. */
+const change = (user: number, id: number, edit: (book: OfflineBook) => OfflineBook) =>
+  transact<boolean>(['books'], 'readwrite', (stores, done) => {
+    const request = stores.books.get([user, id])
+    request.onsuccess = () => {
+      const old = request.result as OfflineBook | undefined
+      if (old) stores.books.put(edit(old))
+      done(old !== undefined)
+    }
+  })
+
+export async function removeBook(user: number, id: number): Promise<void> {
+  await transact<void>(['books', 'covers', 'annotations', 'chunks'], 'readwrite', (stores) => {
+    stores.books.delete([user, id])
+    stores.covers.delete([user, id])
+    stores.annotations.delete([user, id])
+    stores.chunks.delete(under(user, id))
+  })
+  await refresh(user)
+}
+
+/** Buku semua akun kecuali `keep`. Antrean yang belum terkirim tidak ada di sini. */
+export async function removeOthers(keep: number | null): Promise<void> {
+  const users = await transact<Set<number>>(['books'], 'readonly', (stores, done) => {
+    const request = stores.books.getAllKeys()
+    request.onsuccess = () => done(new Set((request.result as [number, number][]).map(([u]) => u)))
+  })
+  for (const user of users) if (user !== keep) await removeUser(user)
+}
+
+export async function removeUser(user: number): Promise<void> {
+  await transact<void>(['books', 'covers', 'annotations', 'chunks'], 'readwrite', (stores) => {
+    for (const store of Object.values(stores)) store.delete(under(user))
+  })
+  for (const [name, url] of covers) {
+    if (!name.startsWith(`${user}/`)) continue
+    URL.revokeObjectURL(url)
+    covers.delete(name)
+  }
+  show(user, [])
+  shown = null
+  channel?.postMessage(null)
+}
+
+// ---- Yang menyertai berkasnya -------------------------------------------------------------------
+
+interface Cover {
+  type: string
+  data: ArrayBuffer
+}
+
+export const putCover = (user: number, id: number, cover: Cover | null) =>
+  transact<void>(['covers'], 'readwrite', (stores) => {
+    if (cover) stores.covers.put(cover, [user, id])
+    else stores.covers.delete([user, id])
+  })
+
+/** Hanya untuk buku yang disimpan. */
+export const keepAnnotations = (user: number, id: number, annotations: Annotations) =>
+  transact<void>(['books', 'annotations'], 'readwrite', (stores) => {
+    const request = stores.books.getKey([user, id])
+    request.onsuccess = () => {
+      if (request.result !== undefined) stores.annotations.put(annotations, [user, id])
+    }
+  })
+
+export const keptAnnotations = (user: number, id: number) =>
+  transact<Annotations | undefined>(['annotations'], 'readonly', (stores, done) => {
+    const request = stores.annotations.get([user, id])
+    request.onsuccess = () => done(request.result as Annotations | undefined)
+  })
+
+const timeOf = (position: { client_updated_at: string | null } | null | undefined) =>
+  Date.parse(position?.client_updated_at ?? '') || 0
+
+/** Posisi terakhir yang dikonfirmasi server, untuk membuka bukunya di sana saat offline. */
+export const keepProgress = (user: number, id: number, progress: Progress) =>
+  change(user, id, (book) =>
+    timeOf(progress) < timeOf(book.detail.progress)
+      ? book
+      : { ...book, detail: { ...book.detail, progress } },
+  )
+
+/** Yang lebih lama tidak menimpa posisi yang lebih baru di perangkat. */
+export const keepDetail = (user: number, id: number, detail: BookDetail) =>
+  change(user, id, (book) => ({
+    ...book,
+    detail:
+      timeOf(detail.progress) < timeOf(book.detail.progress)
+        ? { ...detail, progress: book.detail.progress }
+        : detail,
+  }))
+
+/** Termasuk halaman yang dibaca offline dan belum terkirim. */
+export function latestProgress({ user, id, detail }: OfflineBook): Progress | null {
+  const { progress } = detail
+  const waiting = progressQueue(user).get(id)
+  if (!waiting || timeOf(waiting) <= timeOf(progress)) return progress
+  return {
+    updated_at: null,
+    ...progress,
+    ...waiting,
+    book_id: id,
+    status: progress?.status === 'finished' ? 'finished' : 'reading',
+  }
+}
+
+/** Seperti yang ditampilkan katalog dan halaman detail. */
+export const asBook = (book: ListedBook): BookDetail => ({
+  ...book.detail,
+  cover_url: book.cover,
+  progress: latestProgress(book),
+})
+
+// ---- Membaca ------------------------------------------------------------------------------------
+
+/** Berkasnya untuk reader. Hanya satu potongan yang ditahan di memori. */
+export async function openFile(user: number, id: number): Promise<LocalFile | null> {
+  const book = await findBook(user, id)
+  if (!book || !isComplete(book)) return null
+  let last: { index: number; data: Promise<ArrayBuffer> } | null = null
+  const chunk = (index: number) => {
+    if (last?.index !== index) last = { index, data: readChunk(book, index) }
+    return last.data
+  }
+  return {
+    size: book.size,
+    read: async (begin, end) => {
+      const result = new Uint8Array(end - begin)
+      for (let at = begin; at < end; ) {
+        const index = Math.floor(at / CHUNK_SIZE)
+        const from = at - index * CHUNK_SIZE
+        const part = new Uint8Array(await chunk(index)).subarray(from, from + end - at)
+        result.set(part, at - begin)
+        at += part.byteLength
+      }
+      return result
+    },
+  }
+}
+
+async function readChunk(book: OfflineBook, index: number): Promise<ArrayBuffer> {
+  const { user, id, size } = book
+  const data = await transact<ArrayBuffer | undefined>(['chunks'], 'readonly', (stores, done) => {
+    const request = stores.chunks.get([user, id, index])
+    request.onsuccess = () => done(request.result as ArrayBuffer | undefined)
+  })
+  if (data?.byteLength === Math.min(CHUNK_SIZE, size - index * CHUNK_SIZE)) return data
+  // Hilang atau rusak: bukan lagi buku yang lengkap. Sisanya diambil lagi saat ada internet.
+  await transact<void>(['books', 'chunks'], 'readwrite', (stores) => {
+    const request = stores.books.get([user, id])
+    request.onsuccess = () => {
+      if (!request.result) return
+      stores.books.put({
+        ...(request.result as OfflineBook),
+        received: index * CHUNK_SIZE,
+        savedAt: null,
+      })
+      stores.chunks.delete(IDBKeyRange.bound([user, id, index], [user, id, []]))
+    }
+  })
+  await refresh(user)
+  throw new Error('Berkas offline tidak lengkap')
+}

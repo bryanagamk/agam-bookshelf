@@ -71,8 +71,16 @@ async function readAll(response: Response, onProgress: (percent: number) => void
   return new Uint8Array(await new Blob(chunks).arrayBuffer())
 }
 
+/** The same PDF as at `src`, on this device. */
+export interface LocalFile {
+  size: number
+  /** `end` is exclusive. Rejects when that part is missing; it is then downloaded. */
+  read: (begin: number, end: number) => Promise<Uint8Array<ArrayBuffer>>
+}
+
 export interface OpenOptions {
   signal: AbortSignal
+  local?: LocalFile | null
   /** Only for servers without Range support, where the whole file is downloaded first. */
   onProgress: (percent: number) => void
   /** A range could not be downloaded; pages depending on it wait until a later attempt succeeds. */
@@ -84,9 +92,11 @@ export interface OpenOptions {
 export async function openPdf(
   pdfjs: PdfjsModule,
   src: string,
-  { signal, onProgress, onRangeError, onRangesRecovered }: OpenOptions,
+  { signal, local, onProgress, onRangeError, onRangesRecovered }: OpenOptions,
 ): Promise<PDFDocumentLoadingTask> {
+  const localStart = await local?.read(0, Math.min(CHUNK_SIZE, local.size)).catch(() => null)
   const first = await withRetry(signal, async () => {
+    if (local && localStart) return { data: localStart, total: local.size }
     const response = await request(src, signal, `bytes=0-${CHUNK_SIZE - 1}`)
     const total = /\/(\d+)$/.exec(response.headers.get('Content-Range') ?? '')?.[1]
     if (response.status === 206 && total) {
@@ -105,6 +115,8 @@ export async function openPdf(
 
   const transport: PDFDataRangeTransport = new pdfjs.PDFDataRangeTransport(first.total, first.data)
   const fetchRange = async (begin: number, end: number) => {
+    const stored = await local?.read(begin, end).catch(() => null)
+    if (stored) return stored
     const response = await request(src, signal, `bytes=${begin}-${end - 1}`)
     const data = new Uint8Array(await response.arrayBuffer())
     if (data.byteLength !== end - begin) throw new Error('Unexpected range length')

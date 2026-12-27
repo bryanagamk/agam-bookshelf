@@ -11,7 +11,7 @@ import { clampPage, type PagePoint, type Size } from './layout'
 import type { RenderPageOverlay } from './PageView'
 import { READER_ERROR_TEXT, toReaderError, type ReaderError } from './pdf/errors'
 import { loadPdfjs, type PdfjsModule } from './pdf/pdfjs'
-import { openPdf } from './pdf/source'
+import { openPdf, type LocalFile } from './pdf/source'
 import {
   loadPreferences,
   savePreferences,
@@ -27,6 +27,8 @@ export interface PdfReaderProps {
   title?: string
   /** URL of the PDF. A same-origin URL that redirects to a presigned GET works, with Range. */
   src: string
+  /** The file at `src` when it is on this device. Only read when a document is opened. */
+  local?: LocalFile | null
   /** 1-based page to open; clamped to the document. Only read when a document is opened. */
   initialPage?: number
   /** Called when the reader moves to another page, not for the page it opened on. */
@@ -145,8 +147,9 @@ interface DocumentSessionProps extends Omit<PdfReaderProps, 'initialPage'> {
 
 /** One opened document. Keyed by `src`, so all document state resets when the source changes. */
 function DocumentSession(props: DocumentSessionProps) {
-  const { src, onLoad, onError, ...view } = props
+  const { src, local: _, onLoad, onError, ...view } = props
   const [initialPage] = useState(props.initialPage)
+  const [local] = useState(props.local)
   const [state, setState] = useState<SessionState>({
     status: 'loading',
     percent: null,
@@ -179,6 +182,7 @@ function DocumentSession(props: DocumentSessionProps) {
       if (signal.aborted) return
       task = await openPdf(pdfjs, src, {
         signal,
+        local,
         onProgress: (percent) => {
           if (!signal.aborted) setState({ status: 'loading', percent })
         },
@@ -209,7 +213,7 @@ function DocumentSession(props: DocumentSessionProps) {
     }
     open().catch(fail)
     return close
-  }, [src, initialPage])
+  }, [src, local, initialPage])
 
   useEffect(() => {
     if (state.status === 'ready') onLoad?.({ page: state.page, pageCount: state.doc.numPages })

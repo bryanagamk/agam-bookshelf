@@ -1,3 +1,4 @@
+import { pendingChanged } from '@/lib/pending'
 import { setUnsavedWork } from '@/lib/unsaved-work'
 
 /**
@@ -109,5 +110,6 @@ export class LocalRecord<T extends object> {
     // Then a reload would lose it, e.g. the text of a note when the storage is full.
     setUnsavedWork(this.#key, this.#storageFailed && Object.keys(entries).length > 0)
     this.#listeners.forEach((notify) => notify())
+    pendingChanged()
   }
 }
