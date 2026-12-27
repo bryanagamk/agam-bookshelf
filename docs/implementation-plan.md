@@ -579,7 +579,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-055 · Buku privat
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-045, AB-049, AB-051 · **Status** `In Review` |
+| **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-045, AB-049, AB-051 · **Status** `Done` |
 | **Deskripsi** | Pilihan "Semua pembaca" atau "Hanya saya dan admin" per buku, saat upload dan di halaman edit (D48). `contract-change`: menunggu persetujuan pemilik sebelum merge. |
 | **DoD** | • Buku privat hanya terlihat oleh pengunggahnya dan admin; bagi orang lain setiap endpoint menjawab sama seperti untuk buku yang tidak ada (test untuk setiap operasi yang menerima atau mengembalikan buku).<br>• Tidak bocor lewat pencarian, saran, jumlah di filter, rak publik, anotasi publik, ulasan, sampul, berkas, import/export, atau duplikat saat upload (test).<br>• Mengubah buku menjadi privat langsung berlaku untuk orang lain, dan salinan offline mereka dihapus begitu tersambung; mengubahnya kembali mengembalikan progres dan anotasi mereka (test).<br>• Pengunggah dan admin melihat tanda "Privat" di buku itu.<br>• Buku yang sudah ada tetap terlihat semua pembaca. |
 
@@ -713,7 +713,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | Done |
 | AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | Done |
 | AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | Done |
-| AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Review |
+| AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | Done |
 | AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | Done |
 | AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | Done |
 | AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | To Do |
