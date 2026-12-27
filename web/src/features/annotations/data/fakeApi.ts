@@ -15,7 +15,7 @@ export function fakeAnnotationApi(bookId: number) {
   let isStuck: ((path: string) => boolean) | null = null
   const stuck: (() => void)[] = []
   /** What the server knows by its idempotency key. */
-  let keys = new Map<string, number>()
+  let keys = new Map<string, { path: string; id: number }>()
   let knowsKeys = true
   let isHidden = false
   /** The id that the last POST answered with. */
@@ -38,6 +38,9 @@ export function fakeAnnotationApi(bookId: number) {
     requests,
     /** The keys that were sent, with what they were for. */
     sentKeys: [] as string[],
+    newId: () => nextId++,
+    /** Sees every request, also those that fail. */
+    onRequest: (() => {}) as (request: Request, body: Body | null) => void,
     /** A server from before the idempotency keys: it ignores them. */
     ignoreKeys() {
       knowsKeys = false
@@ -121,6 +124,7 @@ export function fakeAnnotationApi(bookId: number) {
       keys = new Map()
       knowsKeys = true
       api.sentKeys.length = 0
+      api.onRequest = () => {}
     },
     handlers: [
       http.all('*/api/*', async ({ request }) => {
@@ -129,6 +133,7 @@ export function fakeAnnotationApi(bookId: number) {
         const key = request.headers.get('Idempotency-Key')
         requests.push(`${request.method} ${path}`)
         if (key) api.sentKeys.push(key)
+        api.onRequest(request, body)
         if (fails?.(request, body)) return failure ? error(failure, 'validation_failed') : HttpResponse.error()
         if (request.method === 'POST' && delayed?.path === path) {
           delayed.arrive = () => void create(path, body ?? {}, key)
@@ -173,16 +178,23 @@ export function fakeAnnotationApi(bookId: number) {
     }
     if (isHidden) return error(404, 'not_found')
     if (!key || !knowsKeys) return respond('POST', path, body)
-    const known = keys.get(path + key)
-    if (known !== undefined) {
+    const known = keys.get(key)
+    if (known && known.path !== path) {
+      const details = { fields: { 'Idempotency-Key': 'sudah dipakai' } }
+      return HttpResponse.json(
+        { error: { code: 'validation_failed', message: 'Tidak valid', details } },
+        { status: 422 },
+      )
+    }
+    if (known) {
       const { highlights, page_notes, bookmarks } = api.data
       const notes = [...page_notes, ...highlights.map(({ note }) => note)]
       const all = path === '/api/notes' ? notes : path === '/api/highlights' ? highlights : bookmarks
-      const item = all.find((other) => other?.id === known)
+      const item = all.find((other) => other?.id === known.id)
       return item ? HttpResponse.json(item) : error(410, 'not_found')
     }
     const answer = respond('POST', path, body)
-    if (answer.ok) keys.set(path + key, lastMade)
+    if (answer.ok) keys.set(key, { path, id: lastMade })
     return answer
   }
 
@@ -202,7 +214,8 @@ export function fakeAnnotationApi(bookId: number) {
           lastMade = old.id
           return HttpResponse.json(old)
         }
-        const bookmark = { ...base, id: nextId++, page: body.page, label: body.label } as Bookmark
+        const label = (body.label as string | undefined) ?? ''
+        const bookmark: Bookmark = { ...base, id: nextId++, page: body.page as number, label }
         data.bookmarks.push(bookmark)
         lastMade = bookmark.id
         return HttpResponse.json(bookmark, { status: 201 })

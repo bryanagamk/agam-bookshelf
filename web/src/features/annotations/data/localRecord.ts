@@ -37,6 +37,15 @@ export class LocalRecord<T extends object> {
     return !this.#storageFailed
   }
 
+  /** What is left of an entry when the page is closed: nothing, or an older one if storage is full. */
+  stored(name: string): T | undefined {
+    try {
+      return this.#parse(localStorage.getItem(this.#key))[name]
+    } catch {
+      return undefined
+    }
+  }
+
   readonly snapshot = (): Readonly<Record<string, T>> => this.#entries
 
   readonly subscribe = (listener: () => void): (() => void) => {

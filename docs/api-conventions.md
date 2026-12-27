@@ -214,8 +214,13 @@ kept forever in `annotation_keys` in the same transaction as the annotation.
 * A client makes a random key per annotation, stores it before the first request, and never uses it for anything
   else, not even for the same annotation made again after a deletion. After `200` it still has to send what was
   changed since. After `410` it must not discard text that the user still wants: that gets a new key.
-* To delete something that was sent but never confirmed, the client sends it once more with its key and deletes
-  the result. After that a late request gets `410`.
+* To delete something that was sent but never confirmed, the client must not send its text again: others could see
+  it. It uses the key for something empty and private, a highlight for a highlight and a note on page 1 for the
+  rest, and deletes that. After that a late request gets `410`, or `422` if it is a bookmark. If the first request
+  did arrive, the answer is `200` with the real annotation, or `422` for a bookmark, and that is deleted.
+* The `200` of the bookmark upsert does not say whose bookmark it is: it may be one of another device. So the
+  client sets a bookmark without `label` and changes the label afterwards, and after a failure that the user was
+  told about it deletes nothing.
 
 ## 8. Files, covers & caching
 

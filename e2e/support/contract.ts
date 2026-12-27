@@ -15,7 +15,7 @@ interface Response {
 
 interface Parameter {
   name: string
-  in: 'path' | 'query'
+  in: 'path' | 'query' | 'header'
 }
 
 interface PathItem {

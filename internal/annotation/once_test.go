@@ -160,7 +160,6 @@ func TestInvalidKey(t *testing.T) {
 	}
 }
 
-// A key says nothing to other users, not even that it exists.
 // The web client asks in this way whether the server knows keys, because an older
 // one would create something again. So both problems must be reported.
 func TestAskForKeys(t *testing.T) {
@@ -175,6 +174,37 @@ func TestAskForKeys(t *testing.T) {
 	}
 }
 
+// The web client withdraws what was sent but never confirmed: it uses the key for
+// something empty and private, and deletes that.
+func TestLateRequestAfterItsKeyWasUsedUp(t *testing.T) {
+	const (
+		emptyNote      = `{"book_id":1,"page":1,"body":"-","is_public":false}`
+		emptyHighlight = `{"book_id":1,"page":1,"quote":"-","color":"yellow","rects":[[0,0,0.01,0.01]],"is_public":false}`
+	)
+	for _, tt := range creations {
+		path, body, status := "/notes", emptyNote, 410
+		if tt.path == "/highlights" {
+			path, body = tt.path, emptyHighlight
+		}
+		if tt.path == "/bookmarks" {
+			status = 422 // of another kind, also when the note is gone
+		}
+		t.Run(tt.name, func(t *testing.T) {
+			a := newAPI(t)
+			a.create(budi, "/highlights", newHighlight+`}`)
+			before := a.stored()
+			id := decode[struct{ ID int64 }](t, []byte(a.wantOnce(budi, path, body, key1, 201, ""))).ID
+			a.wantOnce(budi, tt.path, tt.body, key1, map[int]int{410: 200, 422: 422}[status], "")
+			a.want(204, "DELETE", fmt.Sprintf("%s/%d", path, id), "", "")
+			a.wantOnce(budi, tt.path, tt.body, key1, status, "")
+			if n := a.stored(); n != before {
+				t.Errorf("%d annotations, want %d", n, before)
+			}
+		})
+	}
+}
+
+// A key says nothing to other users, not even that it exists.
 func TestKeyOfAnotherUser(t *testing.T) {
 	a := newAPI(t)
 	a.create(siti, "/highlights", newHighlight+`}`)

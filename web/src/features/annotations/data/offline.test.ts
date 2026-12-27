@@ -891,7 +891,8 @@ describe('a request that arrives after the server was asked about it', () => {
     const keys = () =>
       new Set(waiting().flatMap((name) => localStorage.getItem(name)!.match(/"idem":"\w+"/g) ?? []))
     const known = keys()
-    expect(known.size).toBe(wasSent ? 4 : 0)
+    // The note gets its key when it is sent, the others at once.
+    expect(known.size).toBe(wasSent ? 4 : 3)
     // Twice, because it may be hidden before or while things are sent.
     for (const isLate of [false, true]) {
       backend.failWhen(null)
