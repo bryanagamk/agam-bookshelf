@@ -11,20 +11,26 @@ import type { Pending } from '@/lib/pending'
 import { dropPending, unsentText, useGoneBooks } from './gone'
 import { asBook, isComplete, useOfflineBooks, type ListedBook } from './library'
 import { RemoveDialog } from './RemoveDialog'
+import { useSavedIds } from './saved'
 import { useSaveState } from './saver'
 import { size } from './size'
+import { RetryButton } from './Unreadable'
 
 const ID = 'buku-offline'
 
 /** Tidak tampil bila tidak ada yang perlu dikelola. */
 export function OfflineSection({ user }: { user: number }) {
-  const books = useOfflineBooks(user)
+  const listed = useOfflineBooks(user)
+  const hasSaved = useSavedIds(user).size > 0
+  // Tanpa buku yang tercatat, tidak ada yang perlu dikhawatirkan pengguna.
+  const isUnreadable = listed === 'unreadable' && hasSaved
+  const books = listed === 'unreadable' ? null : listed
   const gone = useGoneBooks(user)
   const [removing, setRemoving] = useState<{ id: number; title: string } | null>(null)
   const [asking, setAsking] = useState(false)
   const { hash } = useLocation()
   const top = useRef<HTMLDivElement>(null)
-  const isShown = (books?.length ?? 0) > 0 || gone.length > 0
+  const isShown = (books?.length ?? 0) > 0 || gone.length > 0 || isUnreadable
   // Dimuat belakangan, jadi browser belum bisa menggulir ke sini sendiri.
   useEffect(() => {
     if (isShown && hash === `#${ID}`) top.current?.scrollIntoView({ block: 'start' })
@@ -38,11 +44,19 @@ export function OfflineSection({ user }: { user: number }) {
         id={ID}
         title="Buku offline"
         description={
-          books?.length
-            ? `${books.length} buku, ${size(total)}. Tersimpan di dalam aplikasi ini, hanya di perangkat ini.`
-            : 'Tidak ada buku yang tersimpan di perangkat ini.'
+          isUnreadable
+            ? 'Penyimpanan perangkat ini sedang tidak menjawab.'
+            : books?.length
+              ? `${books.length} buku, ${size(total)}. Tersimpan di dalam aplikasi ini, hanya di perangkat ini.`
+              : 'Tidak ada buku yang tersimpan di perangkat ini.'
         }
       >
+        {isUnreadable && (
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <p>Buku offline tidak bisa dibaca.</p>
+            <RetryButton user={user} size="sm" />
+          </div>
+        )}
         <ul className="-my-3 divide-y">
           {gone.map((book) => (
             <GoneBook key={book.id} user={user} {...book} />

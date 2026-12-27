@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useCallback, useSyncExternalStore } from 'react'
 import type { components } from '@/api/schema'
 import type { BookDetail } from '@/features/book/queries'
 import type { LocalFile } from '@/features/reader/pdf/source'
@@ -40,7 +40,10 @@ export interface ListedBook extends OfflineBook {
   cover: string | null
 }
 
-let shown: { user: number; books: readonly ListedBook[] } | null = null
+/** `unreadable`: penyimpanannya gagal atau tidak menjawab, jadi isinya tidak diketahui. */
+export type Listed = readonly ListedBook[] | 'unreadable'
+
+let shown: { user: number; books: Listed } | null = null
 const listeners = new Set<() => void>()
 const covers = new Map<string, string>()
 const channel = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel('agam-offline')
@@ -65,10 +68,28 @@ function show(user: number, books: readonly OfflineBook[]): void {
 
 let refreshes = 0
 
-/** Membaca ulang daftarnya dari perangkat. `tell`: juga di tab lain. */
+/**
+ * Membaca ulang daftarnya dari perangkat. `tell`: juga di tab lain. Bila gagal, daftar yang sudah
+ * tampil dan yang tercatat di saved.ts tetap: Safari kadang tidak menjawab, padahal bukunya ada.
+ */
 export async function refresh(user: number, tell = true): Promise<readonly OfflineBook[]> {
   const turn = ++refreshes
   if (tell) channel?.postMessage(null)
+  try {
+    const books = await readList(user)
+    if (turn === refreshes) show(user, books)
+    return books
+  } catch (error) {
+    if (turn === refreshes && shown?.user !== user) {
+      shown = { user, books: 'unreadable' }
+      listeners.forEach((notify) => notify())
+    }
+    throw error
+  }
+}
+
+/** Beserta sampulnya, yang ditaruh di `covers`. */
+async function readList(user: number): Promise<readonly OfflineBook[]> {
   const books = await booksOf(user)
   for (const book of books) {
     const name = coverName(book)
@@ -80,7 +101,6 @@ export async function refresh(user: number, tell = true): Promise<readonly Offli
     if (cover)
       covers.set(name, URL.createObjectURL(new Blob([cover.data], { type: cover.type })))
   }
-  if (turn === refreshes) show(user, books)
   return books
 }
 
@@ -90,14 +110,18 @@ const subscribe = (notify: () => void) => {
 }
 
 /** `null` selama belum terbaca. */
-export function useOfflineBooks(user: number | undefined): readonly ListedBook[] | null {
+export function useOfflineBooks(user: number | undefined): Listed | null {
   return useSyncExternalStore(
-    (notify) => {
-      const stop = subscribe(notify)
-      if (user !== undefined && shown?.user !== user)
-        refresh(user).catch(() => show(user, [])) // penyimpanan diblokir atau rusak
-      return stop
-    },
+    // Tetap sama antar-render: kalau tidak, yang gagal dicoba lagi di setiap render.
+    useCallback(
+      (notify) => {
+        const stop = subscribe(notify)
+        if (user !== undefined && (shown?.user !== user || shown.books === 'unreadable'))
+          refresh(user).catch(() => {}) // tercatat di `shown`
+        return stop
+      },
+      [user],
+    ),
     () => (shown !== null && shown.user === user ? shown.books : null),
   )
 }
@@ -169,6 +193,8 @@ export async function writeChunk(book: OfflineBook, data: ArrayBuffer): Promise<
 
 function showChanged(book: OfflineBook): void {
   if (shown?.user !== book.user) return
+  // Baru saja berhasil ditulis, jadi sekarang bisa dibaca lagi.
+  if (shown.books === 'unreadable') return void refresh(book.user, false).catch(() => {})
   show(
     book.user,
     shown.books.map((other) => (other.id === book.id ? book : other)),
