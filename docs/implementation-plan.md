@@ -544,14 +544,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-050 · PWA: aplikasi terbuka tanpa internet
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 + BE-1 · **Estimasi** M · **Depends on** AB-037, AB-038 · **Status** `In Progress` |
+| **Track** | FE-2 + BE-1 · **Estimasi** M · **Depends on** AB-037, AB-038 · **Status** `In Review` |
 | **Deskripsi** | Manifest, ikon, dan service worker; aplikasi bisa dipasang dan terbuka tanpa internet dengan akun terakhir (PRD §3.G, D44). |
 | **DoD** | • Setelah sekali dibuka online, aplikasi terbuka tanpa internet, juga di alamat dalam (test browser, build produksi).<br>• Deploy baru sampai ke pengguna tanpa halaman rusak atau versi yang tertahan; ada cara mematikan service worker dari server (test).<br>• Service worker tidak menyimpan jawaban `/api` atau URL bertanda tangan; setelah keluar atau ganti akun tidak ada data akun lama (test).<br>• Halaman yang butuh internet mengatakannya dengan jelas dan pulih sendiri saat online. |
 
 #### AB-051 · Simpan buku untuk offline
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-050 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-050 · **Status** `In Progress` |
 | **Deskripsi** | Tombol "Simpan untuk offline", halaman buku offline, reader yang membaca dari perangkat, serta sinkronisasi progres dan anotasi (PRD §3.G, D44). |
 | **DoD** | • Dua buku tersimpan bisa dibuka bergantian tanpa internet, dari awal aplikasi dibuka, dan semua halamannya terbaca (test browser).<br>• Progres, highlight, note, dan bookmark yang dibuat, diubah, atau dihapus offline sampai di server tepat sekali, juga setelah aplikasi ditutup (test).<br>• Simpan yang terputus, memori penuh, buku yang dihapus di server, dan sesi habis tidak merusak atau menghilangkan data tanpa pemberitahuan (test).<br>• Keluar akun menghapus buku offline, setelah memperingatkan bila ada yang belum terkirim (test).<br>• PDF besar (±100 MB) tidak membuat aplikasi kehabisan memori.<br>• Diuji pemilik di iPhone dalam mode pesawat. |
 
@@ -628,8 +628,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-047 | Panel filter katalog | BE-2 + FE-1 | 3 | M | 017, 025 | Done |
 | AB-048 | Filter rating di katalog | BE-2 + FE-1 | 3 | S | 046, 047 | Done |
 | AB-049 | Aktivitas pengguna untuk admin | BE-1 + FE-1 | 3 | M | 019, 020, 023, 029 | Done |
-| AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | In Progress |
-| AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | To Do |
+| AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | In Review |
+| AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
@@ -820,3 +820,4 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Sisa AB-038 | (1) Uji di Safari/iOS, Android asli, dan Firefox. (2) `touchmove` non-passive dibiarkan: ukur dulu di HP Android lambat. (3) Kembali dari reader masih memuat ulang semua hasil anotasi; perbaikannya butuh reader menandai hasil itu usang setelah tiap perubahan. (4) "Belum keluar" sengaja tetap tampil pada `session_changed`. (5) `completeUpload` menjawab 415 yang tidak ada di kontrak: menunggu keputusan pemilik; setelah ditambahkan, hapus entrinya di `KNOWN`. (6) Sebagian uji manual di `e2e/reader/*.mjs` belum dipindahkan. |
 | AB-040 (dari AB-049) | Sebelum mengundang pengguna lain: tulisan "Hanya Anda yang melihat" (rak), "Hanya Anda yang bisa membacanya" (catatan), dan "Hanya Anda yang bisa melihat anotasi hasil import" tidak benar lagi, karena admin bisa melihat isi privat (D43). Pemilik memilih membiarkannya selama penggunanya hanya ia sendiri (2026-12-26). |
 | AB-040 (dari review AB-049) | (1) Halaman aktivitas pengguna: 403 (peran admin diturunkan) dan 404 (user dihapus) saat halaman terbuka baru dikenali setelah jendela difokuskan lagi; pada 403 invalidasi `currentUserQuery`, pada 404 muat ulang `userQuery(id)`. (2) `PageHeader`: nama 50 karakter tanpa spasi menggeser halaman rak 17 px di 390 px, juga di `/shelves/:id`; tambahkan `wrap-anywhere` pada deskripsi. (3) Email yang terpotong di daftar pengguna tidak punya `title`. (4) Bundel awal terbesar 199,0 dari 200 KB: tiket berikutnya yang menyentuh halaman Koleksi perlu merampingkannya dulu. |
+| AB-040 (dari review AB-050) | (1) Tab yang tetap terbuka selama deploy v2, rollback ke v1, lalu v2 lagi tidak pindah otomatis (`web/src/pwa/updates.ts`): jatah muat ulang per versi tidak pernah habis masa berlakunya. Beri masa berlaku, mis. 10 menit. Membuka ulang aplikasi menyembuhkannya. (2) Keluar akun membuang draf ulasan yang belum dikirim tanpa bertanya; pertimbangkan bertanya dulu. (3) `deploy/r2-cors.json` hanya mengizinkan domain produksi: di staging, reader dan unduhan butuh aturan tambahan. |
