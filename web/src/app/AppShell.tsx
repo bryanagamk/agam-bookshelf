@@ -93,7 +93,8 @@ export function AppShell() {
       </Sidebar>
 
       <header className="sticky top-0 z-20 flex items-center justify-between gap-2 bg-background/90 px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:hidden">
-        <Brand className="h-14" />
+        {/* Nama yang terpotong lebih buruk daripada logonya saja. */}
+        <Brand className="h-14 [header:has([data-pending])>&>span]:sr-only" />
         <OfflineBadge />
         <UserMenu align="end">
           <Button

@@ -167,6 +167,21 @@ Mesinnya di `src/features/annotations/engine`; coba di `/dev/highlight` (hanya d
   ulang sendiri saat online.
 - Mematikannya dari server: `docs/runbook.md` §9.
 
+### Buku offline
+
+Kodenya di `src/features/offline`. Buku disimpan hanya bila diminta, untuk semua peran, di IndexedDB `agam-offline`
+per akun: potongan 1 MB, sampul, detail, dan anotasi terakhir dari server.
+
+- Tiap potongan ditulis dalam satu transaksi dengan catatan kemajuannya, jadi yang terputus selalu bisa dilanjutkan.
+  Jangan pernah memegang seluruh berkas di memori; `openFile` memberi reader satu potongan setiap kali.
+- IndexedDB, bukan OPFS: menulis OPFS dari halaman baru ada di Safari 26, dan OPFS tidak punya transaksi. Isinya
+  `ArrayBuffer`, bukan `Blob`.
+- Perubahan yang belum terkirim **tidak** di sana, tetapi di `localStorage` per akun (`src/lib/pending.ts` menghitungnya).
+  Hanya konfirmasi server, atau pengguna sendiri, yang boleh menghapusnya. Sesi habis tidak menghapus apa pun.
+- `sync.ts` mengirimnya saat online, satu tab setiap kali. Buku yang sedang dibuka dikirim oleh reader-nya sendiri.
+- Buku yang sudah dihapus di server: salinannya dibuang, tulisan yang belum terkirim tetap bisa disalin di Profil.
+- Keluar akun lewat `useLogout`: mengirim dulu, bertanya bila ada yang akan hilang, lalu menghapus semuanya dari perangkat.
+
 ## Pratinjau desain
 
 Hanya ada di dev server, dengan data contoh dan tanpa API: `/_desain/katalog` (juga

@@ -258,12 +258,15 @@ const SESSION_OVER = {
   message: 'Sesi Anda sudah berakhir. Masuk lagi untuk melanjutkan.',
 } as const
 
-/** Isi jawaban dalam potongan sebesar yang ditulis; hanya satu yang ada di memori. */
+/**
+ * Isi jawaban dalam potongan sebesar yang ditulis; hanya satu yang ada di memori, dan tempatnya
+ * dipakai lagi untuk yang berikutnya: `put` sudah menyalinnya saat dipanggil.
+ */
 async function* chunksOf(response: Response, skip: number, length: number, alive: () => void) {
   if (!response.body) throw networkError()
   const reader = response.body.getReader()
   let left = length
-  let chunk = new Uint8Array(Math.min(CHUNK_SIZE, left))
+  const chunk = new Uint8Array(Math.min(CHUNK_SIZE, left))
   let filled = 0
   try {
     while (left > 0) {
@@ -277,16 +280,16 @@ async function* chunksOf(response: Response, skip: number, length: number, alive
         part = part.subarray(skipped)
       }
       while (part.byteLength > 0 && left > 0) {
-        const taken = part.subarray(0, chunk.byteLength - filled)
+        const wanted = Math.min(CHUNK_SIZE, left)
+        const taken = part.subarray(0, wanted - filled)
         chunk.set(taken, filled)
         filled += taken.byteLength
         part = part.subarray(taken.byteLength)
-        if (filled < chunk.byteLength) continue
-        yield chunk.buffer
+        if (filled < wanted) continue
+        yield wanted === chunk.byteLength ? chunk.buffer : chunk.slice(0, wanted).buffer
         // Menulis juga butuh waktu, dan itu bukan salah jaringannya.
         alive()
         left -= filled
-        chunk = new Uint8Array(Math.min(CHUNK_SIZE, left))
         filled = 0
       }
     }

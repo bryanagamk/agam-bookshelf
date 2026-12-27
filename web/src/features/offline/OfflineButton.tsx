@@ -45,7 +45,7 @@ function Control({
         <Frame>
           <CloudCheck aria-hidden className="size-4 shrink-0 text-primary" />
           <span className="min-w-0 flex-1 text-left">
-            Tersimpan offline <Muted>{size(stored.size)}</Muted>
+            Tersimpan offline&ensp;<Muted>{size(stored.size)}</Muted>
           </span>
           <SmallButton onClick={() => setAsking(true)} label="Hapus dari perangkat">
             Hapus

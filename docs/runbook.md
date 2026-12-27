@@ -428,7 +428,8 @@ menjadi ±45% lebih lama (sekali ukur) tanpa puncak memori yang lebih rendah.
 ## 9. Mematikan service worker
 
 Service worker membuat aplikasi bisa dibuka tanpa internet. Ia menyimpan berkas aplikasi saja (±2,9 MB terunduh, 5,3 MB di
-perangkat), di cache `agam-app-<versi>`. Jawaban `/api`, PDF, dan sampul tidak pernah lewat situ.
+perangkat), di cache `agam-app-<versi>`. Jawaban `/api`, PDF, dan sampul tidak pernah lewat situ;
+buku offline disimpan aplikasi sendiri, di IndexedDB `agam-offline`.
 
 Halaman selalu diambil dari server dulu; salinan di perangkat hanya dipakai bila server tidak menjawab dalam 4 detik atau
 menjawab 5xx. Jadi deploy biasa, juga rollback ke versi yang punya service worker (AB-050 atau sesudahnya), langsung sampai
@@ -447,7 +448,8 @@ Matikan bila berkas aplikasi yang tersimpan sendiri jadi masalah, mis. halaman p
    aplikasi dibuka atau halaman dimuat berikutnya; tab yang terbuka tidak dimuat ulang.
 3. Periksa: `curl -s https://<domain>/sw.js | grep unregister`.
 
-Selama mati, aplikasi berjalan seperti biasa tetapi hanya dengan internet. Biarkan mati sampai penyebabnya diperbaiki:
+Selama mati, aplikasi berjalan seperti biasa tetapi hanya dengan internet. Buku offline dan perubahan yang belum terkirim
+tetap ada di perangkat; perubahannya dikirim saat aplikasi dibuka dengan internet. Biarkan mati sampai penyebabnya diperbaiki:
 perangkat yang belum dibuka sejak itu masih menyimpan yang lama. Menyalakannya kembali: hapus variabelnya atau isi `on`.
 
 ## 10. Belum diuji [AB-039]

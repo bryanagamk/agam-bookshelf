@@ -14,7 +14,7 @@ export function OfflineBadge() {
           <CloudOff aria-hidden className="size-4 text-muted-foreground" />
           Offline
           {pending > 0 && (
-            <span className="font-normal text-muted-foreground">{pending} belum terkirim</span>
+            <span data-pending className="font-normal text-muted-foreground">{pending} belum terkirim</span>
           )}
         </span>
       )}
