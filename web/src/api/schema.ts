@@ -2644,6 +2644,22 @@ export interface components {
          */
         UploadId: string;
         /**
+         * @description Names this creation, so that sending it again creates nothing, also when the first request
+         *     arrives long after the others. Unique per user: the client makes a new random key for every
+         *     annotation, stores it before sending and never uses it for another one. Kept forever, also
+         *     after the annotation was deleted.
+         *
+         *     * Key not used yet, or no key: a normal creation. Only a creation that succeeds uses the key.
+         *     * Known, and the annotation is still there: `200` with the annotation **as it is now**. Nothing
+         *       is changed, even if the body of the request differs.
+         *     * Known, but the annotation was deleted: `410`, nothing is created.
+         *
+         *     A malformed key, or one that was used for another kind of annotation, yields
+         *     `422 validation_failed`. Servers without this feature ignore the header.
+         * @example 5f1c0e9ab37d4c62a8e04b1f7d9c3e21
+         */
+        IdempotencyKey: string;
+        /**
          * @description Bookmark id.
          * @example 1
          */
@@ -5245,7 +5261,24 @@ export interface operations {
     createBookmark: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Names this creation, so that sending it again creates nothing, also when the first request
+                 *     arrives long after the others. Unique per user: the client makes a new random key for every
+                 *     annotation, stores it before sending and never uses it for another one. Kept forever, also
+                 *     after the annotation was deleted.
+                 *
+                 *     * Key not used yet, or no key: a normal creation. Only a creation that succeeds uses the key.
+                 *     * Known, and the annotation is still there: `200` with the annotation **as it is now**. Nothing
+                 *       is changed, even if the body of the request differs.
+                 *     * Known, but the annotation was deleted: `410`, nothing is created.
+                 *
+                 *     A malformed key, or one that was used for another kind of annotation, yields
+                 *     `422 validation_failed`. Servers without this feature ignore the header.
+                 * @example 5f1c0e9ab37d4c62a8e04b1f7d9c3e21
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5262,7 +5295,10 @@ export interface operations {
             };
         };
         responses: {
-            /** @description Bookmark already existed on this page (returned, label possibly updated). */
+            /**
+             * @description Bookmark already existed on this page (returned, label possibly updated), or was created by
+             *     an earlier request with this `Idempotency-Key` (returned unchanged).
+             */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -5284,6 +5320,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description The annotation of this `Idempotency-Key` was deleted (`not_found`); nothing was created. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             422: components["responses"]["ValidationFailed"];
@@ -5389,7 +5434,24 @@ export interface operations {
     createHighlight: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Names this creation, so that sending it again creates nothing, also when the first request
+                 *     arrives long after the others. Unique per user: the client makes a new random key for every
+                 *     annotation, stores it before sending and never uses it for another one. Kept forever, also
+                 *     after the annotation was deleted.
+                 *
+                 *     * Key not used yet, or no key: a normal creation. Only a creation that succeeds uses the key.
+                 *     * Known, and the annotation is still there: `200` with the annotation **as it is now**. Nothing
+                 *       is changed, even if the body of the request differs.
+                 *     * Known, but the annotation was deleted: `410`, nothing is created.
+                 *
+                 *     A malformed key, or one that was used for another kind of annotation, yields
+                 *     `422 validation_failed`. Servers without this feature ignore the header.
+                 * @example 5f1c0e9ab37d4c62a8e04b1f7d9c3e21
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5399,6 +5461,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Already created by an earlier request with this `Idempotency-Key`; returned unchanged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Highlight"];
+                };
+            };
             /** @description Created. */
             201: {
                 headers: {
@@ -5412,6 +5483,15 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+            /** @description The annotation of this `Idempotency-Key` was deleted (`not_found`); nothing was created. */
+            410: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
             413: components["responses"]["PayloadTooLarge"];
             415: components["responses"]["UnsupportedMediaType"];
             /** @description Validation failed (page range, colour, rects incl. off-page rects). */
@@ -5525,7 +5605,24 @@ export interface operations {
     createNote: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                /**
+                 * @description Names this creation, so that sending it again creates nothing, also when the first request
+                 *     arrives long after the others. Unique per user: the client makes a new random key for every
+                 *     annotation, stores it before sending and never uses it for another one. Kept forever, also
+                 *     after the annotation was deleted.
+                 *
+                 *     * Key not used yet, or no key: a normal creation. Only a creation that succeeds uses the key.
+                 *     * Known, and the annotation is still there: `200` with the annotation **as it is now**. Nothing
+                 *       is changed, even if the body of the request differs.
+                 *     * Known, but the annotation was deleted: `410`, nothing is created.
+                 *
+                 *     A malformed key, or one that was used for another kind of annotation, yields
+                 *     `422 validation_failed`. Servers without this feature ignore the header.
+                 * @example 5f1c0e9ab37d4c62a8e04b1f7d9c3e21
+                 */
+                "Idempotency-Key"?: components["parameters"]["IdempotencyKey"];
+            };
             path?: never;
             cookie?: never;
         };
@@ -5535,6 +5632,15 @@ export interface operations {
             };
         };
         responses: {
+            /** @description Already created by an earlier request with this `Idempotency-Key`; returned unchanged. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Note"];
+                };
+            };
             /** @description Created. */
             201: {
                 headers: {
@@ -5550,6 +5656,15 @@ export interface operations {
             404: components["responses"]["NotFound"];
             /** @description The highlight already has a note (`duplicate`). */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
+            /** @description The annotation of this `Idempotency-Key` was deleted (`not_found`); nothing was created. */
+            410: {
                 headers: {
                     [name: string]: unknown;
                 };

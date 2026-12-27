@@ -116,19 +116,22 @@ func (h handlers) createBookmark(w http.ResponseWriter, r *http.Request) {
 	if body.Label != nil {
 		*body.Label = c.label(*body.Label)
 	}
-	status := http.StatusOK
+	what := creation{key: c.key(r), kind: "bookmark", userID: userID(r), bookID: bookID}
+	var created bool
 	var b Bookmark
 	err := h.write(r, c.err(), func(ctx context.Context, tx *sql.Tx) (err error) {
-		if err := requirePage(ctx, tx, bookID, page); err != nil {
-			return err
+		get := func(ctx context.Context, q db.Queryer, id int64) (Bookmark, error) {
+			return getBookmark(ctx, q, userID(r), id)
 		}
-		var created bool
-		if b, created, err = saveBookmark(ctx, tx, userID(r), bookID, page, body.Label, h.now()); created {
-			status = http.StatusCreated
-		}
+		b, created, err = once(ctx, tx, what, get, func() (b Bookmark, id int64, created bool, err error) {
+			if err = requirePage(ctx, tx, bookID, page); err == nil {
+				b, created, err = saveBookmark(ctx, tx, userID(r), bookID, page, body.Label, h.now())
+			}
+			return b, b.ID, created, err
+		})
 		return err
 	})
-	h.respond(w, r, status, b, err)
+	h.respond(w, r, createdStatus(created), b, err)
 }
 
 func (h handlers) getBookmark(w http.ResponseWriter, r *http.Request) {
@@ -201,18 +204,23 @@ func (h handlers) createHighlight(w http.ResponseWriter, r *http.Request) {
 		hl.Color = *body.Color
 		c.color(hl.Color)
 	}
-	err := h.write(r, c.err(), func(ctx context.Context, tx *sql.Tx) error {
-		if err := requirePage(ctx, tx, hl.BookID, hl.Page); err != nil {
-			return err
-		}
-		id, err := insertHighlight(ctx, tx, hl, h.now())
-		if err != nil {
-			return err
-		}
-		hl, err = getHighlight(ctx, tx, id)
+	what := creation{key: c.key(r), kind: "highlight", userID: hl.UserID, bookID: hl.BookID}
+	var created bool
+	err := h.write(r, c.err(), func(ctx context.Context, tx *sql.Tx) (err error) {
+		hl, created, err = once(ctx, tx, what, getHighlight, func() (Highlight, int64, bool, error) {
+			if err := requirePage(ctx, tx, hl.BookID, hl.Page); err != nil {
+				return hl, 0, false, err
+			}
+			id, err := insertHighlight(ctx, tx, hl, h.now())
+			if err != nil {
+				return hl, 0, false, err
+			}
+			hl, err := getHighlight(ctx, tx, id)
+			return hl, id, true, err
+		})
 		return err
 	})
-	h.respond(w, r, http.StatusCreated, hl, err)
+	h.respond(w, r, createdStatus(created), hl, err)
 }
 
 func (h handlers) getHighlight(w http.ResponseWriter, r *http.Request) {
@@ -307,23 +315,27 @@ func (h handlers) createNote(w http.ResponseWriter, r *http.Request) {
 	if n.HighlightID == nil || body.Page != nil {
 		n.Page = c.positive("page", body.Page)
 	}
+	what := creation{key: c.key(r), kind: "note", userID: n.UserID, bookID: n.BookID}
+	var created bool
 	err := h.write(r, c.err(), func(ctx context.Context, tx *sql.Tx) (err error) {
-		if n.HighlightID == nil {
-			err = requirePage(ctx, tx, n.BookID, n.Page)
-		} else {
-			n.Page, err = attachTo(ctx, tx, n)
-		}
-		if err != nil {
-			return err
-		}
-		id, err := insertNote(ctx, tx, n, h.now())
-		if err != nil {
-			return err
-		}
-		n, err = getNote(ctx, tx, id)
+		n, created, err = once(ctx, tx, what, getNote, func() (_ Note, id int64, created bool, err error) {
+			if n.HighlightID == nil {
+				err = requirePage(ctx, tx, n.BookID, n.Page)
+			} else {
+				n.Page, err = attachTo(ctx, tx, n)
+			}
+			if err != nil {
+				return n, 0, false, err
+			}
+			if id, err = insertNote(ctx, tx, n, h.now()); err != nil {
+				return n, 0, false, err
+			}
+			n, err := getNote(ctx, tx, id)
+			return n, id, true, err
+		})
 		return err
 	})
-	h.respond(w, r, http.StatusCreated, n, err)
+	h.respond(w, r, createdStatus(created), n, err)
 }
 
 const followsHighlight = "note pada highlight mengikuti visibilitas highlight"
@@ -463,6 +475,8 @@ func (h handlers) respond(w http.ResponseWriter, r *http.Request, status int, v 
 		httpx.WriteJSON(w, status, v)
 	case errors.Is(err, sql.ErrNoRows): // first: it may be joined with an invalidError
 		httpx.WriteError(w, http.StatusNotFound, "not_found", "Data tidak ditemukan.")
+	case errors.Is(err, errGone):
+		httpx.WriteError(w, http.StatusGone, "not_found", "Anotasi ini sudah dihapus.")
 	case errors.Is(err, auth.ErrNoUser):
 		auth.WriteUnauthorized(w)
 	case errors.Is(err, errForbidden):

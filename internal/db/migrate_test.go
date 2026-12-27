@@ -305,3 +305,51 @@ func TestOpenWaitsForWriterBeforeWAL(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// 0007 may reach a database that has already run 0106 and 0107 of another track.
+func TestMigrateAnnotationKeysLate(t *testing.T) {
+	pool, ctx := migrationPool(t), context.Background()
+	all, err := fs.Sub(embedded, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const late = "0007_annotation_keys.sql"
+	before := fstest.MapFS{}
+	list, err := loadMigrations(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, m := range list {
+		if m.name != late {
+			before[m.name] = &fstest.MapFile{Data: []byte(m.sql)}
+		}
+	}
+	// The real one comes with AB-055; until then something in its place.
+	if before["0106_private_books.sql"] == nil {
+		before["0106_private_books.sql"] = &fstest.MapFile{Data: []byte("ALTER TABLE books ADD COLUMN is_private INTEGER NOT NULL DEFAULT 0;")}
+	}
+	if err := migrate(ctx, pool, before, discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(`INSERT INTO users (id, email, password_hash) VALUES (1, 'a', 'h');
+		INSERT INTO books (id, title, storage_key, file_size_bytes, file_sha256, page_count) VALUES (1, 'Lama', 'k', 1, 'x', 9);
+		INSERT INTO bookmarks (user_id, book_id, page, label) VALUES (1, 1, 5, 'lama');`); err != nil {
+		t.Fatal(err)
+	}
+	const others = "SELECT name || sql AS name FROM sqlite_schema WHERE sql IS NOT NULL AND name <> 'annotation_keys' ORDER BY name"
+	schema := names(t, pool, others)
+	for range 2 {
+		if err := migrate(ctx, pool, all, discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := names(t, pool, others); got != schema {
+		t.Errorf("the other tables changed:\n%s\nbefore:\n%s", got, schema)
+	}
+	if got := names(t, pool, "SELECT label AS name FROM bookmarks"); got != "lama" {
+		t.Errorf("bookmarks: %q", got)
+	}
+	if _, err := pool.Exec("INSERT INTO annotation_keys (user_id, key, kind, item_id) VALUES (1, 'k', 'bookmark', 1)"); err != nil {
+		t.Error(err)
+	}
+}

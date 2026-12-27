@@ -270,6 +270,8 @@ bookmarks:
       calls `createBookmark` when the page is not bookmarked and `deleteBookmark` when it is.
       `createBookmark` is idempotent: if a bookmark already exists on that page it is returned
       with `200` (its `label` is updated when `label` is sent); otherwise it is created with `201`.
+    parameters:
+      - $ref: ../components/parameters.yaml#/IdempotencyKey
     requestBody:
       required: true
       content:
@@ -282,7 +284,9 @@ bookmarks:
             label: Mulai bab 3
     responses:
       '200':
-        description: Bookmark already existed on this page (returned, label possibly updated).
+        description: |
+          Bookmark already existed on this page (returned, label possibly updated), or was created by
+          an earlier request with this `Idempotency-Key` (returned unchanged).
         content:
           application/json:
             schema:
@@ -307,6 +311,16 @@ bookmarks:
         $ref: ../components/responses.yaml#/Forbidden
       '404':
         $ref: ../components/responses.yaml#/NotFound
+      '410':
+        description: |
+          The annotation of this `Idempotency-Key` was deleted (`not_found`); nothing was created.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              deleted:
+                $ref: ../components/examples/annotations.yaml#/ErrorAnnotationGone
       '413':
         $ref: ../components/responses.yaml#/PayloadTooLarge
       '415':
@@ -397,6 +411,8 @@ highlights:
       `rects` come from the highlight engine (AB-032), normalised 0–1 with `x + w ≤ 1` and
       `y + h ≤ 1` (see `Rect`; violations → `422`, `reason_code: invalid_rects`). `page` ≤ `page_count`.
       Add a note afterwards with `createNote` (`highlight_id`). Syncs `highlights_fts`.
+    parameters:
+      - $ref: ../components/parameters.yaml#/IdempotencyKey
     requestBody:
       required: true
       content:
@@ -407,6 +423,15 @@ highlights:
             p45:
               $ref: ../components/examples/annotations.yaml#/HighlightCreateP45
     responses:
+      '200':
+        description: Already created by an earlier request with this `Idempotency-Key`; returned unchanged.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Highlight
+            examples:
+              p45:
+                $ref: ../components/examples/annotations.yaml#/HighlightBudiP45
       '201':
         description: Created.
         content:
@@ -424,6 +449,16 @@ highlights:
         $ref: ../components/responses.yaml#/Forbidden
       '404':
         $ref: ../components/responses.yaml#/NotFound
+      '410':
+        description: |
+          The annotation of this `Idempotency-Key` was deleted (`not_found`); nothing was created.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              deleted:
+                $ref: ../components/examples/annotations.yaml#/ErrorAnnotationGone
       '413':
         $ref: ../components/responses.yaml#/PayloadTooLarge
       '415':
@@ -526,6 +561,8 @@ notes:
     description: |
       See `NoteCreate` for the page-note vs highlight-note rules and `NoteBody` for the
       unsafe-content rule (`422`, `reason_code: unsafe_content`). Syncs `notes_fts`.
+    parameters:
+      - $ref: ../components/parameters.yaml#/IdempotencyKey
     requestBody:
       required: true
       content:
@@ -538,6 +575,15 @@ notes:
             pageNote:
               $ref: ../components/examples/annotations.yaml#/NoteCreatePage
     responses:
+      '200':
+        description: Already created by an earlier request with this `Idempotency-Key`; returned unchanged.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/annotations.yaml#/Note
+            examples:
+              pageNote:
+                $ref: ../components/examples/annotations.yaml#/NotePageBudi
       '201':
         description: Created.
         content:
@@ -566,6 +612,16 @@ notes:
             examples:
               duplicate:
                 $ref: ../components/examples/annotations.yaml#/ErrorNoteDuplicate
+      '410':
+        description: |
+          The annotation of this `Idempotency-Key` was deleted (`not_found`); nothing was created.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              deleted:
+                $ref: ../components/examples/annotations.yaml#/ErrorAnnotationGone
       '413':
         $ref: ../components/responses.yaml#/PayloadTooLarge
       '415':
