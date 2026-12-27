@@ -61,7 +61,7 @@
 * **PDF berpassword:** PDF yang membutuhkan *user password* untuk dibuka **ditolak saat upload** dengan pesan jelas. PDF yang hanya memiliki *owner password* (batasan print/copy) tetap diterima.
 * **Metadata Otomatis:**
   * Judul, penulis, subjek/kata kunci dari **PDF Info dictionary / XMP** jika tersedia; *fallback* ke nama file yang dibersihkan.
-  * Penerbit, tahun terbit, nama seri, dan nomor seri juga dibaca dari PDF bila tercantum di sana (D47).
+  * Penerbit, tahun terbit, nama seri, nomor seri, dan bahasa juga dibaca dari PDF bila tercantum di sana (D47).
   * **Jumlah halaman** dan **SHA-256** file dihitung server saat `complete`.
   * **Cover:** dirender di **browser** (halaman 1 via pdf.js → JPEG, maks. lebar 600px) lalu diunggah ke R2.
 * **Deteksi Duplikat:** Jika SHA-256 sudah ada di koleksi, file **dilewati otomatis** dan UI menampilkan status "sudah ada" beserta link ke buku tersebut. File lain dalam batch yang sama tetap diproses.
@@ -445,6 +445,6 @@ Aturan:
 | D44 | Mode offline (PWA) | Keputusan pemilik 2026-12-26: aplikasi dijadikan PWA. Semua user bisa memilih sendiri buku yang disimpan untuk offline; tidak ada penyimpanan otomatis. Buku tersimpan di dalam aplikasi, bukan sebagai berkas unduhan, sehingga tidak bergantung pada izin unduhan (D40). Keluar akun menghapus buku offline dari perangkat. Ini bukan proteksi salinan. |
 | D45 | Buku offline mudah dikenali | Masukan pemilik 2026-12-27 setelah memakai versi pertama: ikon kecil di sampul tidak cukup untuk mengetahui buku mana yang sudah tersimpan. Pemilik meminta rak otomatis untuk buku offline. |
 | D46 | Urutan nomor seri | Permintaan pemilik 2026-12-27: buku dalam satu seri tidak bisa diurutkan. Urutan baru `series` ditambahkan ke kontrak API (disetujui pemilik) dan aktif otomatis saat satu seri dibuka. Buku tanpa nomor berada di akhir. |
-| D47 | Penerbit, tahun, dan seri dari PDF | Permintaan pemilik 2026-12-27. Dibaca dari Info/XMP saat upload. Nilai yang meragukan dibiarkan kosong, bukan ditebak; tanggal pembuatan berkas bukan tahun terbit. |
+| D47 | Penerbit, tahun, dan seri dari PDF | Permintaan pemilik 2026-12-27. Dibaca dari Info/XMP saat upload. Nilai yang meragukan dibiarkan kosong, bukan ditebak; tanggal pembuatan berkas bukan tahun terbit, kecuali tahun hak cipta di properti PDF menyebut tahun yang sama. Seri tidak ditebak dari judul. |
 | D48 | Buku privat | Permintaan pemilik 2026-12-27: kontributor bisa mengunggah PDF yang hanya bisa dilihat pengunggahnya dan admin. Pilihannya per buku, bawaannya tetap "Semua pembaca", dan bisa diubah kapan saja oleh yang boleh mengedit buku itu. Bagi orang lain bukunya seolah tidak ada, termasuk di pencarian, jumlah di filter, rak, anotasi, ulasan, sampul, dan tautan langsung. Bila pengunggahnya dihapus, hanya admin yang melihatnya. Menjadikan buku privat tidak menghapus progres atau anotasi orang lain, hanya menyembunyikannya. |
 | D49 | Info PDF untuk buku lama | Disetujui pemilik 2026-12-27. Buku yang diunggah sebelum D47 dibaca ulang satu kali, otomatis setelah deploy. Hanya penerbit, tahun, nama seri, dan nomor seri yang kosong diisi; nilai yang sudah ada tidak diubah. Bahasa tidak diubah, karena nilai bawaan tidak bisa dibedakan dari pilihan pengguna. |
