@@ -389,11 +389,22 @@ test('a wrong word of the browser does not make the app blink when it is shown a
       if (document.body.innerText.includes('Offline')) seen.push('Offline')
     }).observe(document.body, { subtree: true, childList: true, characterData: true })
     window.addEventListener('online', () => seen.push('online'))
+    // Seen from the page: Playwright reports the end of a request only once its body was read, also
+    // of a HEAD in some versions of Chromium, and the app only looks at the status.
+    const { fetch } = window
+    window.fetch = async (...args) => {
+      const response = await fetch(...args)
+      const { url, status } = response
+      // After the app has reacted to it, and what it did is on the screen.
+      if (url.endsWith('/healthz'))
+        setTimeout(() => requestAnimationFrame(() => Object.assign(window, { answered: status })))
+      return response
+    }
   })
-  const answered = page.waitForResponse((response) => response.url().endsWith('/healthz'))
   await page.evaluate(() => window.dispatchEvent(new Event('pageshow')))
-  await (await answered).finished()
-  await page.evaluate(() => new Promise(requestAnimationFrame))
+  await expect
+    .poll(() => page.evaluate(() => (window as { answered?: number }).answered))
+    .toBe(200)
   expect(await page.evaluate(() => (window as unknown as { seen: string[] }).seen)).toEqual([])
   // Not the data once more.
   const asked = requests.filter((path) => ['/healthz', '/api/auth/me'].includes(path))
