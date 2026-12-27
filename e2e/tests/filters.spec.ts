@@ -191,22 +191,26 @@ test('a series is in the order of its numbers', async ({ openAs, newUser, newBoo
   const byNumber = ['satu', 'sisipan', 'dua', 'delapan', 'sepuluh', 'akhir a', 'akhir b']
   const byTitle = [...byNumber].sort()
   const options = page.getByRole('dialog', { name: 'Tampilan dan filter' })
-  const sort = (name: string) => options.getByRole('radio', { name })
+  /** The sheet of a phone hides the list, so it is closed again. */
+  const change = async (from: string, to: string) => {
+    await optionsButton(page).click()
+    await expect(options.getByRole('radio', { name: from })).toBeChecked()
+    await options.getByRole('radio', { name: to }).click()
+    await page.keyboard.press('Escape')
+    await expect(options).toBeHidden()
+  }
 
   await page.goto(`/books/${books.dua!.id}`)
   await page.getByRole('link', { name: series, exact: true }).click()
   await expect(page).toHaveURL(`/?series=${series}`)
   await inOrder(...byNumber)
-  await optionsButton(page).click()
-  await expect(sort('Nomor seri')).toBeChecked()
 
   // Another order is possible, and stays.
-  await sort('Judul A–Z').click()
+  await change('Nomor seri', 'Judul A–Z')
   await inOrder(...byTitle)
   await page.reload()
   await inOrder(...byTitle)
-  await optionsButton(page).click()
-  await sort('Nomor seri').click()
+  await change('Judul A–Z', 'Nomor seri')
   await inOrder(...byNumber)
   await expect(page).toHaveURL(`/?series=${series}`)
 
