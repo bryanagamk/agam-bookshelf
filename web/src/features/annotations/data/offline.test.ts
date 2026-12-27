@@ -536,6 +536,38 @@ describe('made anew while the deletion cannot be sent', () => {
   })
 })
 
+it('takes no more room with every attempt that the server refuses', async () => {
+  const { store, key, note } = await start()
+  lose()
+  const text = 'x'.repeat(10_000)
+  await store.saveNote({ kind: 'highlight', key }, text, false)
+  await store.saveNote({ kind: 'note', id: note }, text, true)
+  store.setColor(key, 'blue')
+  store.setHighlightPublic(key, true)
+  store.setBookmarkLabel(5, 'baru')
+  onlineManager.setOnline(true)
+  backend.failWhen(({ method }) => method !== 'GET', 500)
+  const size = () => waiting().reduce((sum, name) => sum + localStorage.getItem(name)!.length, 0)
+  const attempt = async () => {
+    await store.retryUnsaved(true)
+    await settle()
+  }
+  await attempt()
+  await attempt()
+  const before = size()
+  for (let i = 0; i < 10; i++) await attempt()
+  expect(size()).toBe(before)
+
+  reconnect()
+  await attempt()
+  expect(waiting()).toEqual([])
+  expect(backend.data).toMatchObject({
+    highlights: [{ color: 'blue', is_public: true, note: { body: text } }],
+    page_notes: [{ body: text, is_public: true }],
+    bookmarks: [{ label: 'baru' }],
+  })
+})
+
 it('a note stays private when making it public was undone, although the server has done that', async () => {
   const { store, note } = await start()
   lose()

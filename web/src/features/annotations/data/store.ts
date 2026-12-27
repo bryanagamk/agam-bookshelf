@@ -697,7 +697,9 @@ export class AnnotationStore {
       })
     // On the disk before it is sent, so that it is not merged again after a lost answer.
     const next = { body: stored.body, is_public: stored.is_public }
-    this.#keep({ ...draft, body, is_public, base: next, sent: [...sent, { body, is_public }] })
+    const isSent = sent.some((old) => old.body === body && old.is_public === is_public)
+    const all = isSent ? sent : [...sent, { body, is_public }]
+    this.#keep({ ...draft, body, is_public, base: next, sent: all })
     return { body, is_public }
   }
 
@@ -1114,7 +1116,7 @@ export class AnnotationStore {
         if (!item) return this.#changeIsGone(slot, change)
         const isOurs = mayReplace(item.color, change)
         if (isOurs && item.color !== value) {
-          mark({ ...change, sent: [...(change.sent ?? []), value] })
+          mark({ ...change, sent: withValue(change.sent, value) })
           await this.#patchHighlight(id, { color: value })
         }
         const color = isOurs ? value : item.color
@@ -1129,7 +1131,7 @@ export class AnnotationStore {
         if (!item) return this.#changeIsGone(slot, change)
         const isOurs = mayReplace(item.is_public, change)
         if (isOurs && item.is_public !== value) {
-          mark({ ...change, sent: [...(change.sent ?? []), value] })
+          mark({ ...change, sent: withValue(change.sent, value) })
           if (of === 'h') await this.#patchHighlight(id, { is_public: value })
           else await this.#patchNote(id, { is_public: value })
         }
@@ -1209,7 +1211,7 @@ export class AnnotationStore {
     } else if (!stored) {
       // Unless it was deleted here, and set again before the server had answered.
       if (was.present && id !== undefined && !removed) return this.#changeIsGone(slot, change)
-      mark({ ...change, id: undefined, tried: true, sent: [...sent, value.label] })
+      mark({ ...change, id: undefined, tried: true, sent: withValue(sent, value.label) })
       stored = await this.#send(() =>
         api.POST('/api/bookmarks', { body: { book_id: this.#bookId, page, label: value.label } }),
       )
@@ -1223,7 +1225,7 @@ export class AnnotationStore {
       (sent.length === 0 || [was.label, ...sent].includes(stored.label))
     ) {
       const bookmarkId = stored.id
-      mark({ ...change, tried: true, sent: [...sent, label] })
+      mark({ ...change, tried: true, sent: withValue(sent, label) })
       await this.#send(() =>
         api.PATCH('/api/bookmarks/{bookmarkId}', {
           params: { path: { bookmarkId } },
@@ -1937,6 +1939,10 @@ const findArrived = (
 /** What a draft that was deleted may have left on the server. */
 const discardNote = (name: string, draft: NoteDraft): Record<string, Change> =>
   draft.attempt ? { [`discard-note.${name}`]: { kind: 'discard-note', draft } } : {}
+
+/** Each attempt sends it again, and it may take many. */
+const withValue = <T>(sent: T[] = [], value: T): T[] =>
+  sent.includes(value) ? sent : [...sent, value]
 
 /** Not a value that another device has given it since ours may have arrived. */
 const mayReplace = <T>(stored: T, { was, value, sent }: { was: T; value: T; sent?: T[] }) =>
