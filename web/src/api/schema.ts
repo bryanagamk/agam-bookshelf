@@ -1770,7 +1770,7 @@ export interface components {
             display_name?: components["schemas"]["DisplayName"];
         };
         /** @enum {string} */
-        BookSort: "relevance" | "newest" | "title" | "last_read";
+        BookSort: "relevance" | "newest" | "title" | "last_read" | "series";
         /** @description Catalog card. Returned by list endpoints and embedded in other responses. */
         Book: {
             id: components["schemas"]["Id"];
@@ -2575,6 +2575,8 @@ export interface components {
          *     * `title` — title A–Z (case-insensitive).
          *     * `last_read` — the current user's `reading_progress.updated_at` descending; books the user
          *       never opened come last, ordered by `newest`.
+         *     * `series` — series name A–Z (case-insensitive), then `series_index` as a number, then title.
+         *       Books without a number come last in their series, books without a series after all others.
          *
          *     Default: `relevance` when `q` is present, otherwise `newest`.
          * @example newest
@@ -3623,6 +3625,8 @@ export interface operations {
                  *     * `title` — title A–Z (case-insensitive).
                  *     * `last_read` — the current user's `reading_progress.updated_at` descending; books the user
                  *       never opened come last, ordered by `newest`.
+                 *     * `series` — series name A–Z (case-insensitive), then `series_index` as a number, then title.
+                 *       Books without a number come last in their series, books without a series after all others.
                  *
                  *     Default: `relevance` when `q` is present, otherwise `newest`.
                  * @example newest
@@ -4869,6 +4873,8 @@ export interface operations {
                  *     * `title` — title A–Z (case-insensitive).
                  *     * `last_read` — the current user's `reading_progress.updated_at` descending; books the user
                  *       never opened come last, ordered by `newest`.
+                 *     * `series` — series name A–Z (case-insensitive), then `series_index` as a number, then title.
+                 *       Books without a number come last in their series, books without a series after all others.
                  *
                  *     Default: `relevance` when `q` is present, otherwise `newest`.
                  * @example newest

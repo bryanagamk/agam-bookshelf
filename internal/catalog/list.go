@@ -3,9 +3,11 @@ package catalog
 import (
 	"context"
 	"database/sql"
+	"encoding/binary"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"slices"
 	"strconv"
 	"strings"
@@ -23,10 +25,11 @@ const (
 	SortNewest    Sort = "newest"
 	SortTitle     Sort = "title"
 	SortLastRead  Sort = "last_read"
+	SortSeries    Sort = "series"
 )
 
 func (s Sort) valid() bool {
-	return s == SortRelevance || s == SortNewest || s == SortTitle || s == SortLastRead
+	return s == SortRelevance || s == SortNewest || s == SortTitle || s == SortLastRead || s == SortSeries
 }
 
 // Query selects a page of books. Empty fields do not filter.
@@ -150,6 +153,8 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 		rows, err = byTitle(ctx, tx, f, after, q.Limit+1)
 	case SortLastRead:
 		rows, err = byLastRead(ctx, tx, f, q.UserID, after, q.Limit+1)
+	case SortSeries:
+		rows, err = bySeries(ctx, tx, f, after, q.Limit+1)
 	case SortNewest:
 		rows, err = byNewest(ctx, tx, f, after, q.Limit+1)
 	default:
@@ -266,6 +271,101 @@ func byLastRead(ctx context.Context, tx db.Queryer, f filter, userID int64, afte
 		rows = append(rows, cursor{neverRead + r.key, r.id})
 	}
 	return rows, err
+}
+
+// bySeries has its own limits, in bytes, because a cursor holds both. A series in
+// ASCII always fits (it has at most 200 characters), so that only very long names
+// in other scripts can be taken for the same series.
+const (
+	seriesKeyBytes      = 200
+	seriesTitleKeyBytes = 150
+)
+
+// SQL expressions of the sort keys of bySeries, in order. NOCASE ignores the case
+// of ASCII letters, as for titles.
+var seriesKeys = []string{
+	fmt.Sprintf("CAST(substr(CAST(b.series AS BLOB), 1, %d) AS TEXT) COLLATE NOCASE", seriesKeyBytes),
+	"b.series_index IS NULL", // books without a number come last
+	"ifnull(b.series_index, 0.0)",
+	fmt.Sprintf("CAST(substr(CAST(b.title AS BLOB), 1, %d) AS TEXT) COLLATE NOCASE", seriesTitleKeyBytes),
+	"b.id",
+}
+
+// seriesPosition is the cursor key of a book in a series.
+type seriesPosition struct {
+	series     string
+	unnumbered bool
+	number     float64
+	title      string
+}
+
+// noSeries starts the cursor key of a book without a series. It is followed by
+// the key of byTitle. The key of a book in a series starts with inSeries.
+const inSeries, noSeries = "+", "-"
+
+func (p seriesPosition) encode() string {
+	b := []byte(inSeries)
+	if p.unnumbered {
+		b = append(b, 1)
+	} else {
+		b = append(b, 0)
+	}
+	b = binary.BigEndian.AppendUint64(b, math.Float64bits(p.number))
+	b = binary.AppendUvarint(b, uint64(len(p.series)))
+	return string(append(append(b, p.series...), p.title...))
+}
+
+func decodeSeriesPosition(key string) (p seriesPosition, err error) {
+	rest, ok := strings.CutPrefix(key, inSeries)
+	if !ok || len(rest) < 9 || rest[0] > 1 {
+		return p, ErrCursor
+	}
+	p.unnumbered = rest[0] == 1
+	p.number = math.Float64frombits(binary.BigEndian.Uint64([]byte(rest[1:9])))
+	names := rest[9:]
+	size, n := binary.Uvarint([]byte(names))
+	if n <= 0 || size > uint64(len(names)-n) || math.IsNaN(p.number) {
+		return p, ErrCursor
+	}
+	names = names[n:]
+	p.series, p.title = names[:size], names[size:]
+	return p, nil
+}
+
+// bySeries lists the books of each series by number, then all books without a
+// series by title.
+func bySeries(ctx context.Context, tx db.Queryer, f filter, after *cursor, limit int) ([]cursor, error) {
+	var list []cursor
+	if after == nil || !strings.HasPrefix(after.key, noSeries) {
+		in := f.with("b.series <> ''")
+		if after != nil {
+			p, err := decodeSeriesPosition(after.key)
+			if err != nil {
+				return nil, err
+			}
+			in = in.with("("+strings.Join(seriesKeys, ", ")+") > (?, ?, ?, ?, ?)",
+				p.series, p.unnumbered, p.number, p.title, int64(after.id)) //nolint:gosec // G115: as in byNewest
+		}
+		keys := strings.Join(seriesKeys, ", ")
+		err := each(ctx, tx, func(rows *sql.Rows) error {
+			var p seriesPosition
+			var id int64
+			err := rows.Scan(&p.series, &p.unnumbered, &p.number, &p.title, &id)
+			list = append(list, cursor{p.encode(), uint64(id)}) //nolint:gosec // G115: converted back unchanged
+			return err
+		}, "SELECT "+keys+" FROM books b"+in.where()+" ORDER BY "+keys+" LIMIT ?", append(in.args, limit)...)
+		if err != nil || len(list) == limit {
+			return list, err
+		}
+		after = nil
+	} else {
+		after = &cursor{strings.TrimPrefix(after.key, noSeries), after.id}
+	}
+	rest, err := byTitle(ctx, tx, f.with("ifnull(b.series, '') = ''"), after, limit-len(list))
+	for _, r := range rest {
+		list = append(list, cursor{noSeries + r.key, r.id})
+	}
+	return list, err
 }
 
 // maxAnchors is how many of the last books a relevance cursor remembers.
