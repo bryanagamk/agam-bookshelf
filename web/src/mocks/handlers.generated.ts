@@ -6704,6 +6704,19 @@ export const mockOperations: MockOperation[] = [
         }
       },
       {
+        "status": 410,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "deleted": {
+            "error": {
+              "code": "not_found",
+              "message": "Anotasi ini sudah dihapus."
+            }
+          }
+        }
+      },
+      {
         "status": 413,
         "contentType": "application/json",
         "headers": {},
@@ -6997,6 +7010,38 @@ export const mockOperations: MockOperation[] = [
     "defaultStatus": 201,
     "responses": [
       {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "p45": {
+            "id": 11,
+            "book_id": 1,
+            "page": 45,
+            "color": "green",
+            "quote": "Ketergantungan kode sumber harus mengarah ke dalam,\nmenuju kebijakan tingkat tinggi.",
+            "rects": [
+              [
+                0.1,
+                0.52,
+                0.78,
+                0.018
+              ],
+              [
+                0.1,
+                0.545,
+                0.41,
+                0.018
+              ]
+            ],
+            "is_public": false,
+            "note": null,
+            "created_at": "2026-12-21T19:45:00Z",
+            "updated_at": "2026-12-21T19:45:00Z"
+          }
+        }
+      },
+      {
         "status": 201,
         "contentType": "application/json",
         "headers": {},
@@ -7082,6 +7127,19 @@ export const mockOperations: MockOperation[] = [
             "error": {
               "code": "not_found",
               "message": "Data tidak ditemukan."
+            }
+          }
+        }
+      },
+      {
+        "status": 410,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "deleted": {
+            "error": {
+              "code": "not_found",
+              "message": "Anotasi ini sudah dihapus."
             }
           }
         }
@@ -7420,6 +7478,23 @@ export const mockOperations: MockOperation[] = [
     "defaultStatus": 201,
     "responses": [
       {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "pageNote": {
+            "id": 21,
+            "book_id": 1,
+            "highlight_id": null,
+            "page": 15,
+            "body": "Catatan halaman tanpa highlight.",
+            "is_public": false,
+            "created_at": "2026-12-20T13:10:00Z",
+            "updated_at": "2026-12-20T13:10:00Z"
+          }
+        }
+      },
+      {
         "status": 201,
         "contentType": "application/json",
         "headers": {},
@@ -7517,6 +7592,19 @@ export const mockOperations: MockOperation[] = [
                 "field": "highlight_id",
                 "existing_note_id": 20
               }
+            }
+          }
+        }
+      },
+      {
+        "status": 410,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "deleted": {
+            "error": {
+              "code": "not_found",
+              "message": "Anotasi ini sudah dihapus."
             }
           }
         }

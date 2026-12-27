@@ -2610,6 +2610,8 @@ paths:
         calls `createBookmark` when the page is not bookmarked and `deleteBookmark` when it is.
         `createBookmark` is idempotent: if a bookmark already exists on that page it is returned
         with `200` (its `label` is updated when `label` is sent); otherwise it is created with `201`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -2622,7 +2624,9 @@ paths:
               label: Mulai bab 3
       responses:
         '200':
-          description: Bookmark already existed on this page (returned, label possibly updated).
+          description: |
+            Bookmark already existed on this page (returned, label possibly updated), or was created by
+            an earlier request with this `Idempotency-Key` (returned unchanged).
           content:
             application/json:
               schema:
@@ -2647,6 +2651,16 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '410':
+          description: |
+            The annotation of this `Idempotency-Key` was deleted (`not_found`); nothing was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                deleted:
+                  $ref: '#/components/examples/ErrorAnnotationGone'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -2737,6 +2751,8 @@ paths:
         `rects` come from the highlight engine (AB-032), normalised 0–1 with `x + w ≤ 1` and
         `y + h ≤ 1` (see `Rect`; violations → `422`, `reason_code: invalid_rects`). `page` ≤ `page_count`.
         Add a note afterwards with `createNote` (`highlight_id`). Syncs `highlights_fts`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -2747,6 +2763,15 @@ paths:
               p45:
                 $ref: '#/components/examples/HighlightCreateP45'
       responses:
+        '200':
+          description: Already created by an earlier request with this `Idempotency-Key`; returned unchanged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Highlight'
+              examples:
+                p45:
+                  $ref: '#/components/examples/HighlightBudiP45'
         '201':
           description: Created.
           content:
@@ -2764,6 +2789,16 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+        '410':
+          description: |
+            The annotation of this `Idempotency-Key` was deleted (`not_found`); nothing was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                deleted:
+                  $ref: '#/components/examples/ErrorAnnotationGone'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -2866,6 +2901,8 @@ paths:
       description: |
         See `NoteCreate` for the page-note vs highlight-note rules and `NoteBody` for the
         unsafe-content rule (`422`, `reason_code: unsafe_content`). Syncs `notes_fts`.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
       requestBody:
         required: true
         content:
@@ -2878,6 +2915,15 @@ paths:
               pageNote:
                 $ref: '#/components/examples/NoteCreatePage'
       responses:
+        '200':
+          description: Already created by an earlier request with this `Idempotency-Key`; returned unchanged.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Note'
+              examples:
+                pageNote:
+                  $ref: '#/components/examples/NotePageBudi'
         '201':
           description: Created.
           content:
@@ -2906,6 +2952,16 @@ paths:
               examples:
                 duplicate:
                   $ref: '#/components/examples/ErrorNoteDuplicate'
+        '410':
+          description: |
+            The annotation of this `Idempotency-Key` was deleted (`not_found`); nothing was created.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                deleted:
+                  $ref: '#/components/examples/ErrorAnnotationGone'
         '413':
           $ref: '#/components/responses/PayloadTooLarge'
         '415':
@@ -6345,6 +6401,12 @@ components:
         page: 20
         label: Mulai bab 3
         created_at: '2026-12-20T13:00:00Z'
+    ErrorAnnotationGone:
+      summary: Created before with this Idempotency-Key, and deleted since
+      value:
+        error:
+          code: not_found
+          message: Anotasi ini sudah dihapus.
     HighlightCreateP45:
       summary: New highlight from a text selection
       value:
@@ -6457,17 +6519,6 @@ components:
         page: 15
         body: Catatan halaman tanpa highlight.
         is_public: false
-    NoteHighlightBudi:
-      summary: Note attached to highlight 10 (visibility follows the highlight)
-      value:
-        id: 20
-        book_id: 1
-        highlight_id: 10
-        page: 12
-        body: Bandingkan dengan bab 5.
-        is_public: true
-        created_at: '2026-12-20T13:06:00Z'
-        updated_at: '2026-12-20T13:06:00Z'
     NotePageBudi:
       summary: Budi's private page note (page 15)
       value:
@@ -6479,6 +6530,17 @@ components:
         is_public: false
         created_at: '2026-12-20T13:10:00Z'
         updated_at: '2026-12-20T13:10:00Z'
+    NoteHighlightBudi:
+      summary: Note attached to highlight 10 (visibility follows the highlight)
+      value:
+        id: 20
+        book_id: 1
+        highlight_id: 10
+        page: 12
+        body: Bandingkan dengan bab 5.
+        is_public: true
+        created_at: '2026-12-20T13:06:00Z'
+        updated_at: '2026-12-20T13:06:00Z'
     ErrorNoteDuplicate:
       summary: Highlight already has a note
       value:
@@ -6907,6 +6969,28 @@ components:
         type: string
         format: uuid
       example: 0b9f6c1e-3c2a-4d7e-9a51-2f7c8e4b1a90
+    IdempotencyKey:
+      name: Idempotency-Key
+      in: header
+      required: false
+      description: |
+        Names this creation, so that sending it again creates nothing, also when the first request
+        arrives long after the others. Unique per user: the client makes a new random key for every
+        annotation, stores it before sending and never uses it for another one. Kept forever, also
+        after the annotation was deleted.
+
+        * Key not used yet, or no key: a normal creation. Only a creation that succeeds uses the key.
+        * Known, and the annotation is still there: `200` with the annotation **as it is now**. Nothing
+          is changed, even if the body of the request differs.
+        * Known, but the annotation was deleted: `410`, nothing is created.
+
+        A book that does not exist for the user yields `404` first, whatever the key.
+        A malformed key, or one that was used for another kind of annotation, yields
+        `422 validation_failed`. Servers without this feature ignore the header.
+      schema:
+        type: string
+        pattern: ^[A-Za-z0-9_-]{8,64}$
+      example: 5f1c0e9ab37d4c62a8e04b1f7d9c3e21
     BookmarkId:
       name: bookmarkId
       in: path

@@ -1,4 +1,4 @@
-import type { Page } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 import { ignoreOffline } from '../support/guard.ts'
 import { json } from '../support/library.ts'
 import type { Reader } from '../support/reader.ts'
@@ -242,4 +242,118 @@ test('a highlight made without a connection is saved on the next visit, once', a
   await page.reload()
   await reader.expectMarkOn(1, 2, 5)
   expect(await stored()).toHaveLength(1)
+})
+
+interface Stored {
+  highlights: { id: number; is_public: boolean; note: { body: string } | null }[]
+  page_notes: object[]
+  bookmarks: { id: number; label: string }[]
+}
+
+/** The requests to this address get lost, and arrive when `arrive` is called: nobody hears the answer. */
+async function loseRequests(page: Page, api: APIRequestContext, address: string, times?: number) {
+  const lost: (() => Promise<number>)[] = []
+  await page.route(
+    address,
+    (route) => {
+      const request = route.request()
+      const key = request.headers()['idempotency-key']
+      lost.push(async () => {
+        const data = request.postDataJSON() as object
+        const headers = { 'Idempotency-Key': key }
+        return (await api.post(new URL(request.url()).pathname, { data, headers })).status()
+      })
+      return route.abort('internetdisconnected')
+    },
+    { times },
+  )
+  return { arrive: () => Promise.all(lost.map((send) => send())) }
+}
+
+test('a bookmark that could not be saved does not delete the one of another device', async ({
+  openAs,
+  newUser,
+  newBook,
+  read,
+  problems,
+}) => {
+  ignoreOffline(problems)
+  const book = await newBook()
+  const { api, ...user } = await newUser()
+  const phone = await openAs({ api, ...user })
+  const reader = await read(phone, book)
+  await reader.expectAt(1)
+  const { arrive } = await loseRequests(phone, api, '**/api/bookmarks', 1)
+  await reader.showControls()
+  await phone.getByRole('button', { name: 'Bookmark halaman ini' }).click()
+  await expect(phone.getByText(/Bookmark gagal disimpan/)).toBeVisible()
+  await phone.context().setOffline(true)
+
+  const data = { book_id: book.id, page: 1, label: 'dari laptop' }
+  const { id } = await json<{ id: number }>(await api.post('/api/bookmarks', { data }))
+  await phone.close()
+  await phone.context().setOffline(false)
+  const again = await phone.context().newPage()
+  const withdrawn = again.waitForResponse(
+    (response) => response.request().method() === 'DELETE' && response.status() === 204,
+  )
+  await again.goto('/')
+  await withdrawn
+  const annotations = async () => json<Stored>(await api.get(`/api/books/${book.id}/annotations`))
+  const kept = { bookmarks: [{ id, label: 'dari laptop' }], page_notes: [] }
+  expect(await annotations()).toMatchObject(kept)
+  expect(await arrive()).toEqual([422])
+  expect(await annotations()).toMatchObject(kept)
+})
+
+test('a note that was thrown away before it was saved is never seen by others', async ({
+  openAs,
+  newUser,
+  newBook,
+  read,
+  problems,
+}) => {
+  ignoreOffline(problems)
+  const [book, user, other] = [await newBook(), await newUser(), await newUser()]
+  const page = await openAs(user)
+  const reader = await read(page, book)
+  await reader.expectAt(1)
+  await highlight(reader, 1, 2, 5)
+  const annotations = async ({ api }: typeof user, more = '') =>
+    json<Stored>(await api.get(`/api/books/${book.id}/annotations${more}`))
+  const [{ id }] = (await annotations(user)).highlights
+  expect((await user.api.patch(`/api/highlights/${id}`, { data: { is_public: true } })).ok()).toBe(true)
+  const seen = async () => (await annotations(other, '/public')).highlights.map(({ note }) => note)
+  expect(await seen()).toEqual([null])
+
+  const { arrive } = await loseRequests(page, user.api, '**/api/notes', 1)
+  const texts: string[] = []
+  page.context().on('request', (request) => texts.push(request.postData() ?? ''))
+  const card = await reader.openMark(reader.quote(1, 2, 5))
+  await card.getByRole('button', { name: /catatan/i }).first().click()
+  const field = page.getByRole('textbox', { name: 'Isi catatan' })
+  await field.fill('rahasia saya')
+  await page.getByRole('button', { name: 'Simpan', exact: true }).click()
+  await expect(page.getByRole('alert').first()).toBeVisible()
+  // It is thrown away, but the connection breaks again on the way.
+  texts.length = 0
+  await page.route('**/api/notes/*', (route) => route.abort('internetdisconnected'))
+  const broken = page.waitForEvent('requestfailed', (request) => request.method() === 'DELETE')
+  await field.fill('')
+  await broken
+  expect(await seen()).toEqual([null])
+
+  await page.close()
+  const again = await page.context().newPage()
+  const withdrawn = again.waitForResponse(
+    (response) => response.request().method() === 'DELETE' && response.status() === 204,
+  )
+  await again.goto('/')
+  await withdrawn
+  expect(await arrive()).toEqual([410])
+  expect(await seen()).toEqual([null])
+  expect(texts.join()).not.toContain('rahasia')
+  const { highlights, page_notes } = await annotations(user)
+  expect(highlights).toMatchObject([{ id, is_public: true, note: null }])
+  expect(page_notes).toEqual([])
 })

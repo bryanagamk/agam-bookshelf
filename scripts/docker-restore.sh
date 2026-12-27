@@ -16,8 +16,8 @@ id=ab-012-restore-$$
 sqlite_image=python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
 
 cat >"$tmp/data.py" <<'PY'
-"""data.py write N: add N books, highlights and notes. data.py check: verify the
-database and print a fingerprint of everything in it."""
+"""data.py write N: add N books, highlights and notes, with their keys. data.py
+check: verify the database and print a fingerprint of everything in it."""
 import hashlib, sqlite3, sys
 
 # mode=rw: never create a database that the restore should have created.
@@ -37,6 +37,8 @@ if sys.argv[1] == "write":
                   (i, i, f"kutipan {i}"))
         c.execute("INSERT INTO notes (id, user_id, book_id, highlight_id, page, body) VALUES (?, 1, ?, ?, 1, ?)",
                   (i, i, i, f"catatan {i}"))
+        for kind in ("highlight", "note"):
+            c.execute("INSERT INTO annotation_keys (user_id, key, kind, item_id) VALUES (1, ?, ?, ?)", (f"{kind}-{i}", kind, i))
         for t, cols in FTS.items():
             c.execute(f"INSERT INTO {t}_fts (rowid, {cols}) SELECT id, {cols} FROM {t} WHERE id = ?", (i,))
         c.execute("COMMIT")
@@ -48,13 +50,16 @@ else:
         # rank 1 compares the index with the text in the table.
         c.execute(f"INSERT INTO {t}_fts ({t}_fts, rank) VALUES ('integrity-check', 1)")
         assert one(f"SELECT count(*) FROM {t}_fts WHERE {t}_fts MATCH ?", word) == n, f"search in {t}"
+    assert one("SELECT count(*) FROM annotation_keys") == 2 * n, "annotation_keys"
     h = hashlib.sha256()
-    for (t,) in c.execute("SELECT name FROM sqlite_schema WHERE type = 'table' ORDER BY name").fetchall():
+    for t, columns, without_rowid in c.execute("SELECT s.name, l.ncol, l.wr FROM sqlite_schema s, pragma_table_list(s.name) l"
+                                               " WHERE s.type = 'table' AND l.schema = 'main' ORDER BY s.name").fetchall():
         # The index is checked above. Litestream writes to its own tables at each start.
         if "_fts" in t or t.startswith("_litestream_"):
             continue
         h.update(t.encode())
-        for row in c.execute(f'SELECT * FROM "{t}" ORDER BY rowid'):
+        order = ", ".join(map(str, range(1, columns + 1))) if without_rowid else "rowid"
+        for row in c.execute(f'SELECT * FROM "{t}" ORDER BY {order}'):
             h.update(repr(row).encode())
     print(f"{n} books, {h.hexdigest()}")
 PY

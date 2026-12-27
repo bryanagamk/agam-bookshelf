@@ -194,7 +194,10 @@ describe('without a connection', () => {
     expect(backend.requests).toHaveLength(sent)
   })
 
-  it.each(EDITS)('%s: once, although the answer got lost and the app was closed', async (_, edit, expected) => {
+  const BOTH = ['this server', 'an older server']
+  const ON_BOTH = BOTH.flatMap((name) => EDITS.map((edit) => [name, ...edit] as const))
+  it.each(ON_BOTH)('%s, %s: once, although the answer got lost and the app was closed', async (name, _, edit, expected) => {
+    if (name === BOTH[1]) backend.ignoreKeys()
     const tab = await start()
     lose()
     await edit(tab)
@@ -627,13 +630,15 @@ describe('in any order', () => {
     return summary(highlights, page_notes, bookmarks)
   }
 
-  async function doSomething({ store, view }: Tab, roll: (sides: number) => number) {
+  /** `mayRepeat`: a page may get the same text twice, which only keys can tell apart. */
+  async function doSomething({ store, view }: Tab, roll: (sides: number) => number, mayRepeat: boolean) {
     const { highlights, pageNotes, bookmarks } = view()
     const one = <T>(all: T[]): T | undefined => all[roll(Math.max(1, all.length))]
     const text = `teks ${roll(3)}`
     const page = 4 + roll(2)
     // Twice the same text on one page may become one note, which loses nothing.
     const isTaken = (where: number) =>
+      !mayRepeat &&
       pageNotes.some((note) => note.page === where && note.body === text)
     const action = roll(12)
     if (action < 3) {
@@ -679,14 +684,24 @@ describe('in any order', () => {
     lose()
   }
 
-  it.each(Array.from({ length: 60 }, (_, index) => index + 1))(
-    'the server ends up with what was shown (%i)',
-    async (seed) => {
+  // And some that have found something.
+  const FOUND = [106, 301, 354, 399, 560, 1099, 1885, 2330, 2483]
+  const SEEDS = [...Array.from({ length: 60 }, (_, index) => index + 1), ...FOUND]
+  it.each([
+    ...SEEDS.map((seed) => ['an older server', seed] as const),
+    ...SEEDS.map((seed) => ['requests that arrive late', seed] as const),
+  ])(
+    'the server ends up with what was shown: %s (%i)',
+    async (kind, seed) => {
       const roll = dice(seed)
+      const isLate = kind === 'requests that arrive late'
+      if (!isLate) backend.ignoreKeys()
       let tab: Tab = await start()
+      if (isLate) backend.delayWhen(() => roll(3) === 0)
       lose()
       for (let step = 0; step < 14; step++) {
-        if (roll(4)) await doSomething(tab, roll)
+        if (isLate && roll(4) === 0) backend.arriveAll()
+        if (roll(4)) await doSomething(tab, roll, isLate)
         else await connectBriefly(tab, roll)
         if (roll(5)) continue
         // Closed, and opened again with what the server has.
@@ -696,11 +711,492 @@ describe('in any order', () => {
       }
       const shown = shownIn(tab)
       reconnect()
+      backend.delayWhen(null)
       await tab.store.retryUnsaved(true)
       await tab.store.retryUnsaved(true)
+      expect(stored()).toEqual(shown)
+      // Everything that is still on its way.
+      backend.arriveAll()
       expect(stored()).toEqual(shown)
       expect(shownIn(tab)).toEqual(shown)
       expect(waiting()).toEqual([])
     },
   )
+})
+
+/**
+ * The connection breaks while the first request is on its way. The app is opened again, asks the
+ * server, is told that there is nothing, and sends it once more. Then the first one arrives.
+ */
+describe('a request that arrives after the server was asked about it', () => {
+  type Tab = Awaited<ReturnType<typeof open>>
+  /** `edit` offline, a first attempt that stays on its way, `between`, and a second one. */
+  async function sendTwice(path: string, edit: (tab: Tab) => unknown, between?: (tab: Tab) => unknown) {
+    const tab = await open()
+    lose()
+    await edit(tab)
+    reconnect()
+    const arrive = backend.delayNext(path)
+    await tab.store.retryUnsaved(true)
+    const next = await open()
+    await between?.(next)
+    await next.store.retryUnsaved(true)
+    await settle()
+    expect(waiting()).toEqual([])
+    return { ...next, arrive }
+  }
+  const mark = ({ store }: Tab) => store.addHighlights([words(1)], 'yellow')
+  const write = ({ store }: Tab) => store.saveNote(store.newPageNote(4), 'halaman', false)
+  const stored = () => ({
+    highlights: backend.data.highlights.map(({ quote, note }) => [quote, note?.body]),
+    pageNotes: backend.data.page_notes.map(({ body }) => body),
+    bookmarks: backend.data.bookmarks.map(({ page, label }) => [page, label]),
+  })
+  const nothing = { highlights: [], pageNotes: [], bookmarks: [] }
+
+  it('a note of a highlight is there once', async () => {
+    const { arrive } = await sendTwice('/api/notes', async (tab) => {
+      const [key] = mark(tab)
+      await tab.store.saveNote({ kind: 'highlight', key }, 'catatan', false)
+    })
+    arrive()
+    expect(stored()).toEqual({ ...nothing, highlights: [['kutipan 1', 'catatan']] })
+  })
+
+  it('a bookmark is there once', async () => {
+    const { arrive } = await sendTwice('/api/bookmarks', ({ store }) => store.addBookmark(5))
+    arrive()
+    expect(stored()).toEqual({ ...nothing, bookmarks: [[5, '']] })
+  })
+
+  it('a highlight is there once', async () => {
+    const { arrive } = await sendTwice('/api/highlights', mark)
+    arrive()
+    expect(stored()).toEqual({ ...nothing, highlights: [['kutipan 1', undefined]] })
+  })
+
+  it('a page note is there once', async () => {
+    const { arrive } = await sendTwice('/api/notes', write)
+    arrive()
+    expect(stored()).toEqual({ ...nothing, pageNotes: ['halaman'] })
+  })
+
+  it('a page note that was changed in between is there once', async () => {
+    const { arrive } = await sendTwice('/api/notes', write, ({ store, view }) =>
+      store.saveNote(view().pageNotes[0].target!, 'diubah', false),
+    )
+    arrive()
+    expect(stored()).toEqual({ ...nothing, pageNotes: ['diubah'] })
+  })
+
+  it('a bookmark keeps its newer label', async () => {
+    const { arrive } = await sendTwice(
+      '/api/bookmarks',
+      ({ store }) => store.addBookmark(5),
+      ({ store }) => store.setBookmarkLabel(5, 'baru'),
+    )
+    expect(stored().bookmarks).toEqual([[5, 'baru']])
+    arrive()
+    expect(stored()).toEqual({ ...nothing, bookmarks: [[5, 'baru']] })
+  })
+
+  it.each<[string, string, (tab: Tab) => unknown, (tab: Tab) => unknown]>([
+    ['highlight', 'highlights', mark, ({ store, view }) => store.removeHighlight(view().highlights[0].key)],
+    ['page note', 'notes', write, ({ store, view }) => store.removePageNote(view().pageNotes[0].id)],
+    ['bookmark', 'bookmarks', ({ store }) => store.addBookmark(5), ({ store }) => store.removeBookmark(5)],
+  ])('a %s that was deleted meanwhile does not come back', async (_, path, edit, remove) => {
+    const tab = await sendTwice(`/api/${path}`, edit)
+    await remove(tab)
+    await settle()
+    expect(stored()).toEqual(nothing)
+    tab.arrive()
+    expect(stored()).toEqual(nothing)
+  })
+
+  it('a highlight that was deleted before the server confirmed it does not come back', async () => {
+    const { arrive } = await sendTwice('/api/highlights', mark, ({ store, view }) =>
+      store.removeHighlight(view().highlights[0].key),
+    )
+    expect(stored()).toEqual(nothing)
+    arrive()
+    expect(stored()).toEqual(nothing)
+  })
+  const onHighlight = async (tab: Tab) => {
+    const [key] = mark(tab)
+    await tab.store.saveNote({ kind: 'highlight', key }, 'catatan', false)
+  }
+  /** Path, what is made, how it is deleted, and what stays. */
+  const REMOVALS: [string, string, (tab: Tab) => unknown, (tab: Tab) => unknown, object][] = [
+    ['highlight', 'highlights', mark, ({ store, view }) => store.removeHighlight(view().highlights[0].key), nothing],
+    ['page note', 'notes', write, ({ store, view }) => store.removeWaitingNote(view().pageNotes[0].target!), nothing],
+    [
+      'note of a highlight',
+      'notes',
+      onHighlight,
+      ({ store, view }) => store.removeHighlightNote(view().highlights[0].key),
+      { ...nothing, highlights: [['kutipan 1', undefined]] },
+    ],
+    ['bookmark', 'bookmarks', ({ store }) => store.addBookmark(5, 'lama'), ({ store }) => store.removeBookmark(5), nothing],
+  ]
+  it.each(REMOVALS.flatMap((removal) => [[true, ...removal] as const, [false, ...removal] as const]))(
+    'offline: %s, a %s that was deleted before the server confirmed it does not come back',
+    async (isOffline, _, path, edit, remove, left) => {
+      const { arrive, view } = await sendTwice(`/api/${path}`, edit, async (tab) => {
+        if (isOffline) lose()
+        await remove(tab)
+        await settle()
+        reconnect()
+      })
+      expect(stored()).toEqual(left)
+      arrive()
+      expect(stored()).toEqual(left)
+      expect(view().pageNotes).toEqual([])
+    },
+  )
+
+  it.each(REMOVALS)('a %s that is restored after that is there once, with another key', async (_, path, edit, remove) => {
+    const { arrive } = await sendTwice(`/api/${path}`, edit, async (tab) => {
+      await remove(tab)
+      await settle()
+      undo()
+      await settle()
+    })
+    const once = stored()
+    expect(JSON.stringify(once)).toMatch(/kutipan 1|halaman|lama/)
+    if (path === 'notes') expect(JSON.stringify(once)).toMatch(/halaman|catatan/)
+    arrive()
+    expect(stored()).toEqual(once)
+    expect(once.highlights.length + once.pageNotes.length + once.bookmarks.length).toBe(1)
+  })
+
+  it.each([false, true])('a book that is hidden for a while loses nothing (sent before: %s)', async (wasSent) => {
+    const before = await open()
+    const [old] = before.store.addHighlights([words(9)], 'yellow')
+    await settle()
+    lose()
+    before.store.removeHighlight(old)
+    const [key] = before.store.addHighlights([words(1)], 'red')
+    before.store.addHighlights([words(2)], 'red')
+    await before.store.saveNote({ kind: 'highlight', key }, 'catatan', false)
+    await before.store.saveNote(before.store.newPageNote(4), 'halaman', true)
+    before.store.addBookmark(5, 'penting')
+    onlineManager.setOnline(true)
+    if (wasSent) {
+      backend.failWhen(null)
+      backend.delayWhen(() => true)
+      await before.store.retryUnsaved(true)
+      backend.delayWhen(null)
+    }
+    const data = structuredClone(backend.data)
+    const keys = () =>
+      new Set(waiting().flatMap((name) => localStorage.getItem(name)!.match(/"idem":"\w+"/g) ?? []))
+    const known = keys()
+    // The note gets its key when it is sent, the others at once.
+    expect(known.size).toBe(wasSent ? 4 : 3)
+    // Twice, because it may be hidden before or while things are sent.
+    for (const isLate of [false, true]) {
+      backend.failWhen(null)
+      let isFirst = isLate
+      backend.failWhen(() => {
+        if (!isFirst) backend.hide(true)
+        isFirst = false
+        return false
+      })
+      await before.store.retryUnsaved(true)
+      if (!isLate) expect(backend.data).toEqual(data)
+      backend.failWhen(null)
+      backend.hide(false)
+    }
+    known.forEach((idem) => expect([...keys()].join()).toContain(idem))
+    const next = await open()
+    await next.store.retryUnsaved(true)
+    backend.arriveAll()
+    expect(stored()).toEqual({
+      highlights: [['kutipan 1', 'catatan'], ['kutipan 2', undefined]],
+      pageNotes: ['halaman'],
+      bookmarks: [[5, 'penting']],
+    })
+    expect(waiting()).toEqual([])
+  })
+
+  it('a highlight that is made while the book is hidden waits for it', async () => {
+    const { store } = await open()
+    backend.hide(true)
+    const [key] = store.addHighlights([words(1)], 'red')
+    await settle()
+    // The text stays in the open sheet.
+    const note = store.saveNote({ kind: 'highlight', key }, 'catatan', false)
+    await expect(note).rejects.toMatchObject({ status: 404 })
+    backend.hide(false)
+    const next = await open()
+    await next.store.retryUnsaved(false)
+    expect(stored().highlights.map(([quote]) => quote)).toEqual(['kutipan 1'])
+  })
+
+  it('a draft that was thrown away does not come back as a note', async () => {
+    const { store, view } = await open()
+    const target = store.newPageNote(4)
+    const arrive = backend.delayNext('/api/notes')
+    await expect(store.saveNote(target, 'dibuang', false)).rejects.toMatchObject({ status: 0 })
+    store.dropDraft(target)
+    await settle()
+    arrive()
+    await store.refresh()
+    expect(stored()).toEqual(nothing)
+    expect(view().pageNotes).toEqual([])
+    expect(waiting()).toEqual([])
+  })
+
+  it('a bookmark that could not be saved stays away, and can be tried again', async () => {
+    const { store, view } = await open()
+    const arrive = backend.delayNext('/api/bookmarks')
+    store.addBookmark(5, 'lama')
+    await settle()
+    expect(view().bookmarks).toEqual([])
+    const [failure] = notices
+    expect(failure).toMatchObject({ tone: 'error', action: { label: 'Coba lagi' } })
+    failure.action!.run()
+    await settle()
+    store.setBookmarkLabel(5, 'baru')
+    await settle()
+    arrive()
+    expect(stored()).toEqual({ ...nothing, bookmarks: [[5, 'baru']] })
+    expect(waiting()).toEqual([])
+  })
+
+  it('two page notes with the same text stay two, also when one is deleted', async () => {
+    const twice = async (tab: Tab) => {
+      await write(tab)
+      await write(tab)
+    }
+    const { arrive, store, view } = await sendTwice('/api/notes', twice)
+    expect(stored().pageNotes).toEqual(['halaman', 'halaman'])
+    arrive()
+    expect(stored().pageNotes).toEqual(['halaman', 'halaman'])
+    store.removePageNote(view().pageNotes[0].id)
+    await settle()
+    expect(stored().pageNotes).toEqual(['halaman'])
+  })
+
+  it('one of two such notes can be deleted while neither is confirmed', async () => {
+    const tab = await open()
+    lose()
+    await write(tab)
+    await write(tab)
+    reconnect()
+    backend.loseAnswers(true)
+    await tab.store.retryUnsaved(true)
+    backend.loseAnswers(false)
+    const next = await open()
+    expect(next.view().pageNotes).toHaveLength(2)
+    const [{ id, target }] = next.view().pageNotes
+    if (target) next.store.removeWaitingNote(target)
+    else next.store.removePageNote(id)
+    await settle()
+    await next.store.retryUnsaved(true)
+    expect(stored().pageNotes).toEqual(['halaman'])
+    expect(waiting()).toEqual([])
+  })
+})
+
+describe('the key', () => {
+  type Tab = Awaited<ReturnType<typeof open>>
+  /** Everything is sent, but no answer arrives; then the app is opened again. */
+  async function loseAnswers(edit: (tab: Tab) => unknown, meanwhile: () => void = () => {}) {
+    const tab = await open()
+    lose()
+    await edit(tab)
+    reconnect()
+    backend.loseAnswers(true)
+    await tab.store.retryUnsaved(true)
+    expect(waiting()).not.toEqual([])
+    meanwhile()
+    backend.loseAnswers(false)
+    notices = []
+    const next = await open()
+    await next.store.retryUnsaved(true)
+    await settle()
+    return next
+  }
+
+  it('is on the disk before it is sent, stays the same, and is a valid one', async () => {
+    const tab = await open()
+    lose()
+    const [key] = tab.store.addHighlights([words(1)], 'yellow')
+    await tab.store.saveNote({ kind: 'highlight', key }, 'catatan', false)
+    await tab.store.saveNote(tab.store.newPageNote(4), 'halaman', false)
+    tab.store.addBookmark(5)
+    onlineManager.setOnline(true)
+    const seen: Record<string, string[]> = {}
+    backend.failWhen((request) => {
+      if (request.method !== 'POST') return false
+      const idem = request.headers.get('Idempotency-Key')!
+      expect(idem).toMatch(/^[\w-]{8,64}$/)
+      expect(waiting().map((name) => localStorage.getItem(name)).join()).toContain(idem)
+      const path = new URL(request.url).pathname
+      seen[path] = [...(seen[path] ?? []), idem]
+      return seen[path].length < 3
+    })
+    for (let i = 0; i < 8; i++) await (await open()).store.retryUnsaved(true)
+    expect(waiting()).toEqual([])
+    // Both notes are at the same path.
+    expect(new Set(seen['/api/highlights']).size).toBe(1)
+    expect(new Set(seen['/api/bookmarks']).size).toBe(1)
+    expect(new Set(seen['/api/notes']).size).toBe(2)
+    expect(new Set(Object.values(seen).flat()).size).toBe(4)
+  })
+
+  it('is another one for what is made anew, and for another account', async () => {
+    const { store, view } = await open()
+    const makeAndDelete = async () => {
+      const [key] = store.addHighlights([words(1)], 'yellow')
+      await settle()
+      store.removeHighlight(key)
+      store.addBookmark(5)
+      await settle()
+      store.removeBookmark(5)
+      await store.saveNote({ kind: 'page', page: 4 }, 'halaman', false)
+      store.removePageNote(view().pageNotes[0].id)
+      await settle()
+      undo()
+      await settle()
+      store.removePageNote(view().pageNotes[0].id)
+      await settle()
+    }
+    await makeAndDelete()
+    await makeAndDelete()
+    const other = await open(undefined, 2)
+    other.store.addHighlights([words(1)], 'yellow')
+    await settle()
+    expect(backend.sentKeys).toHaveLength(9)
+    expect(new Set(backend.sentKeys).size).toBe(9)
+  })
+
+  it('what was changed here after it was sent still goes there', async () => {
+    const { store, view } = await open()
+    lose()
+    const [key] = store.addHighlights([words(1)], 'yellow')
+    const target = store.newPageNote(4)
+    await store.saveNote(target, 'halaman', false)
+    onlineManager.setOnline(true)
+    // The server gets it only between the question whether it is there and the second request.
+    let isSecond = false
+    backend.failWhen(({ method }) => {
+      if (isSecond && method === 'POST') backend.arriveAll()
+      return false
+    })
+    backend.delayWhen(() => !isSecond)
+    await store.retryUnsaved(true)
+    backend.delayWhen(null)
+    isSecond = true
+    store.setColor(key, 'red')
+    store.setHighlightPublic(key, true)
+    await store.saveNote(target, 'diubah', true)
+    await store.retryUnsaved(true)
+    await settle()
+    const wanted = { highlights: [{ color: 'red', is_public: true }], page_notes: [{ body: 'diubah', is_public: true }] }
+    expect(backend.data).toMatchObject(wanted)
+    expect(backend.data.highlights).toHaveLength(1)
+    expect(backend.data.page_notes).toHaveLength(1)
+    expect(view().highlights).toMatchObject(wanted.highlights)
+    expect(waiting()).toEqual([])
+  })
+
+  it('what another device has changed since stays, also that it is private', async () => {
+    await loseAnswers(
+      async ({ store }) => {
+        const [key] = store.addHighlights([words(1)], 'yellow')
+        store.setHighlightPublic(key, true)
+        await store.saveNote(store.newPageNote(4), 'halaman', true)
+      },
+      () => {
+        expect(backend.data).toMatchObject({ highlights: [{ is_public: true }], page_notes: [{ is_public: true }] })
+        Object.assign(backend.data.highlights[0], { color: 'green', is_public: false })
+        Object.assign(backend.data.page_notes[0], { body: 'dari laptop', is_public: false })
+      },
+    )
+    expect(backend.data).toMatchObject({
+      highlights: [{ color: 'green', is_public: false }],
+      page_notes: [{ body: 'dari laptop', is_public: false }],
+    })
+    expect(backend.data.highlights).toHaveLength(1)
+    expect(waiting()).toEqual([])
+  })
+
+  it('both texts stay when a note was changed on both devices', async () => {
+    let target: ReturnType<Tab['store']['newPageNote']>
+    await loseAnswers(
+      ({ store }) => store.saveNote((target = store.newPageNote(4)), 'halaman', false),
+      () => {
+        backend.data.page_notes[0].body = 'dari laptop'
+        const kept = `agam.reader.notes.${USER.id}.${BOOK}`
+        const drafts = JSON.parse(localStorage.getItem(kept)!) as Record<string, { body: string }>
+        expect(target.kind).toBe('page')
+        Object.values(drafts)[0].body = 'diubah'
+        localStorage.setItem(kept, JSON.stringify(drafts))
+      },
+    )
+    expect(backend.data.page_notes.map(({ body }) => body)).toEqual(['dari laptop\n\ndiubah'])
+    expect(waiting()).toEqual([])
+  })
+
+  it('no text is lost when another device has deleted it since', async () => {
+    const next = await loseAnswers(
+      async ({ store }) => {
+        const [key] = store.addHighlights([words(1)], 'red')
+        await store.saveNote({ kind: 'highlight', key }, 'catatan', false)
+        await store.saveNote(store.newPageNote(4), 'halaman', false)
+        store.addBookmark(5, 'penting')
+      },
+      () => Object.assign(backend.data, { highlights: [], page_notes: [], bookmarks: [] }),
+    )
+    const wanted = {
+      highlights: [{ quote: 'kutipan 1', color: 'red', note: { body: 'catatan' } }],
+      page_notes: [{ body: 'halaman' }],
+      bookmarks: [{ page: 5, label: 'penting' }],
+    }
+    expect(backend.data).toMatchObject(wanted)
+    expect(next.view().pageNotes).toHaveLength(1)
+    expect(waiting()).toEqual([])
+    expect(notices.filter(({ tone }) => tone === 'error')).toEqual([])
+  })
+
+  it('without a text it stays deleted, and that is said', async () => {
+    const next = await loseAnswers(
+      ({ store }) => {
+        store.addHighlights([words(1)], 'red')
+        store.addBookmark(5)
+      },
+      () => Object.assign(backend.data, { highlights: [], bookmarks: [] }),
+    )
+    expect(backend.data).toMatchObject({ highlights: [], bookmarks: [] })
+    expect(next.view()).toMatchObject({ highlights: [], bookmarks: [] })
+    expect(waiting()).toEqual([])
+    expect(notices.map(({ text }) => text).join()).toMatch(/Bookmark halaman 5.*dihapus.*Highlight.*dihapus/s)
+  })
+
+  it('what an older version has sent without one is looked for first', async () => {
+    const kept = (kind: string, entries: object) =>
+      localStorage.setItem(`agam.reader.${kind}.${USER.id}.${BOOK}`, JSON.stringify(entries))
+    const entry = { ...words(1), color: 'red', is_public: false, tried: true, failed: false }
+    const page = { kind: 'page', page: 4, draft: 'p' }
+    const attempt = { body: 'halaman', known: [] }
+    const draft = { target: page, body: 'halaman', is_public: false, page: 4, auto: true, attempt }
+    const other = { ...entry, ...words(2) }
+    for (const hasArrived of [true, false]) {
+      backend.reset()
+      if (hasArrived) {
+        backend.data.highlights.push({ ...words(1), id: 90, book_id: BOOK, color: 'red', is_public: false, note: null } as never)
+        backend.addNote(null, 'halaman', 4)
+      }
+      kept('highlights', { a: entry, b: { ...other, tried: false } })
+      kept('notes', { p: draft })
+      kept('changes', { 'discard.c': { kind: 'discard', entry: { ...entry, ...words(3) } } })
+      const { store } = await open()
+      await store.retryUnsaved(true)
+      expect(backend.data.highlights.map(({ quote }) => quote).sort()).toEqual(['kutipan 1', 'kutipan 2'])
+      expect(backend.data.page_notes.map(({ body }) => body)).toEqual(['halaman'])
+      expect(waiting()).toEqual([])
+    }
+  })
 })

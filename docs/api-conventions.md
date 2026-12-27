@@ -62,6 +62,7 @@ Every non-2xx/3xx response from `/api` uses one envelope:
 | 409 | `duplicate` | Unique constraint: user email, shelf name per owner, second note on a highlight. | `{field, existing_note_id?}` |
 | 409 | `last_admin` | Deleting/demoting the last admin. | — |
 | 409 | `upload_incomplete` | `completeUpload` before the PDF object exists in R2, or the PDF was uploaded again while it was being processed. Retryable: call `completeUpload` again. | — |
+| 410 | `not_found` | `createHighlight`, `createNote`, `createBookmark`: the annotation of this `Idempotency-Key` was deleted; nothing was created (§7). | — |
 | 413 | `payload_too_large` | Upload > `MAX_UPLOAD_MB`, cover > 2 MB, import > 5 MB, JSON body > limit. | `{max_bytes}` |
 | 415 | `unsupported_media_type` | Wrong `Content-Type` (JSON bodies need `application/json`). `replaceBookCover`: also content that is not an intact JPEG or has more than 1.5 million pixels. | — |
 | 422 | `validation_failed` | Schema/semantic validation (ranges, enums, lengths, `page > page_count`, rect off-page, unsafe note content, wrong current password). | `{fields: {<field>: <message>}, reason_code?}` — `reason_code` (`invalid_rects`, `unsafe_content`) reuses the import vocabulary where applicable |
@@ -176,6 +177,7 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | Note body link rule: Markdown link/image destinations must start with `http:`, `https:`, `mailto:` or `#` — schemeless/relative links and other schemes (`javascript:`, `data:` …) → `422 validation_failed`, `details.reason_code: unsafe_content`. Raw `<` text is allowed in API notes (the exporter escapes it); the raw-HTML check is import-only. Guarantees every creatable note can be exported and re-imported. | `NoteBody` |
 | Annotation search `type` filter: `highlight`, `note` (= any note: page notes + highlights with a note), `page_note`; result items are `highlight` or `page_note` | `AnnotationTypeFilter` |
 | Bookmarks: one per (user, book, page); `createBookmark` is an idempotent upsert (`201` new / `200` existing); toggle = create/delete; always private | `createBookmark` |
+| Optional header `Idempotency-Key` on the creation of highlights, notes and bookmarks: see below | `IdempotencyKey` |
 | `display_name` 1–50 chars after trim; default = email local part truncated to 50 chars; editable by the user (`updateMe`) and admins (`updateUser`) | `DisplayName` |
 | Upload duplicates (same SHA-256) → `200 status: skipped_duplicate` + `existing_book_id`, nothing created | `UploadResult` |
 | User-password PDFs → `422 password_protected`; too many objects or pages, or 3 attempts out of time or memory → `422 pdf_too_complex` | `completeUpload` |
@@ -189,6 +191,36 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | Reviews: one per (user, book); `rating` 1–5, `comment` optional plain text ≤ 2000 chars. `reader` and `contributor` write them, `admin` → `403 forbidden`; every logged-in user reads them. `saveMyReview` replaces the whole review (`201` new / `200` existing) | `saveMyReview`, `listBookReviews` |
 | Catalog filters: `language`, `tag`, `author` and `publisher` may be repeated, up to 20 values each: OR within a filter, AND between filters. `min_rating` compares with the average rounded to one decimal; books without reviews never match | `listBooks`, `listShelfBooks` |
 | Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
+
+### Sending a creation again (PRD D53)
+
+A request whose connection broke can arrive long after the client has asked what the server has. So the
+creations of annotations take the header `Idempotency-Key`: 8–64 characters `A-Z a-z 0-9 _ -`, unique per user,
+kept forever in `annotation_keys` in the same transaction as the annotation.
+
+| Key | Answer |
+| :--- | :--- |
+| None | As always |
+| Not used yet, or only by creations that failed | As always; a success (also the `200` of the bookmark upsert) uses it |
+| Known, annotation is there | `200` with the annotation as it is now. The body of the request is validated, but changes nothing |
+| Known, annotation was deleted | `410` `not_found`, nothing is created |
+| Malformed, repeated header, or used for another kind | `422 validation_failed` with `details.fields["Idempotency-Key"]` |
+
+* The book of the request is checked first: one that the user cannot see (§8, private books) answers `404`
+  whatever the key. When it is visible again, the key still counts.
+* It is a header, not a field, because servers without it ignore unknown headers but reject unknown fields. All
+  invalid fields are reported together, so an invalid creation (`page: 0`) with an invalid key tells whether the
+  server knows keys, and creates nothing. The web client relies on that.
+* A client makes a random key per annotation, stores it before the first request, and never uses it for anything
+  else, not even for the same annotation made again after a deletion. After `200` it still has to send what was
+  changed since. After `410` it must not discard text that the user still wants: that gets a new key.
+* To delete something that was sent but never confirmed, the client must not send its text again: others could see
+  it. It uses the key for something empty and private, a highlight for a highlight and a note on page 1 for the
+  rest, and deletes that. After that a late request gets `410`, or `422` if it is a bookmark. If the first request
+  did arrive, the answer is `200` with the real annotation, or `422` for a bookmark, and that is deleted.
+* The `200` of the bookmark upsert does not say whose bookmark it is: it may be one of another device. So the
+  client sets a bookmark without `label` and changes the label afterwards, and after a failure that the user was
+  told about it deletes nothing.
 
 ## 8. Files, covers & caching
 

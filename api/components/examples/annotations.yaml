@@ -491,6 +491,13 @@ ErrorNoteDuplicate:
         field: highlight_id
         existing_note_id: 20
 
+ErrorAnnotationGone:
+  summary: Created before with this Idempotency-Key, and deleted since
+  value:
+    error:
+      code: not_found
+      message: Anotasi ini sudah dihapus.
+
 ErrorNoteUnsafe:
   summary: 'Note body with a javascript: link ([klik](javascript:alert(1)))'
   value:

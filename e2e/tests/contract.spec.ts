@@ -68,6 +68,15 @@ async function add(user: User, path: string, data: object): Promise<number> {
   return (await json<{ id: number }>(await user.api.post(`/api/${path}`, { data }))).id
 }
 
+/** A key to send a creation with, and one of which the annotation is deleted already. */
+async function keys({ api }: User, path: string, data: object) {
+  const headers = () => ({ 'Idempotency-Key': randomUUID() })
+  const [again, deleted] = [headers(), headers()]
+  const { id } = await json<{ id: number }>(await api.post(`/api/${path}`, { data, headers: deleted }))
+  expect((await api.delete(`/api/${path}/${id}`)).status()).toBe(204)
+  return { again, deleted }
+}
+
 /** Writes a review and returns its id. */
 async function review(user: User, book: Book): Promise<number> {
   const data = { rating: 4, comment: 'Untuk uji kontrak.' }
@@ -414,11 +423,15 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
       },
     }
   },
-  createBookmark: async ({ book }) => {
+  createBookmark: async ({ book, reader }) => {
     const body = { book_id: book.id, page: 5, label: 'Lagi' }
+    const { again, deleted } = await keys(reader, 'bookmarks', body)
     return {
-      success: [{ body }, { body }], // the second time it is there already
-      errors: { 404: { body: { ...body, book_id: MISSING } } },
+      success: [{ body }, { body }, { body, headers: again, times: 2 }], // the second time it is there already
+      errors: {
+        404: { body: { ...body, book_id: MISSING } },
+        410: { body, headers: deleted },
+      },
     }
   },
   getBookmark: async ({ bookmark }) => ({ success: { path: { bookmarkId: bookmark } } }),
@@ -428,9 +441,13 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
   deleteBookmark: async ({ add, reader, book }) => ({
     success: { path: { bookmarkId: await add(reader, 'bookmarks', { book_id: book.id, page: 6 }) } },
   }),
-  createHighlight: async ({ book }) => {
+  createHighlight: async ({ book, reader }) => {
     const body = { book_id: book.id, page: 1, quote: 'pagi buku', rects: RECTS, color: 'green' }
-    return { success: { body }, errors: { 404: { body: { ...body, book_id: MISSING } } } }
+    const { again, deleted } = await keys(reader, 'highlights', body)
+    return {
+      success: [{ body }, { body, headers: again, times: 2 }],
+      errors: { 404: { body: { ...body, book_id: MISSING } }, 410: { body, headers: deleted } },
+    }
   },
   getHighlight: async ({ highlight, notedHighlight }) => ({
     success: [{ path: { highlightId: highlight } }, { path: { highlightId: notedHighlight } }],
@@ -445,14 +462,18 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
   createNote: async ({ add, reader, book, notedHighlight }) => {
     const mark = { book_id: book.id, page: 1, quote: 'dicatat', rects: RECTS }
     const [highlight_id, body] = [await add(reader, 'highlights', mark), 'Catatan']
+    const pageNote = { book_id: book.id, page: 4, body }
+    const { again, deleted } = await keys(reader, 'notes', pageNote)
     return {
       success: [
-        { body: { book_id: book.id, page: 4, body } },
+        { body: pageNote },
+        { body: pageNote, headers: again, times: 2 },
         { body: { book_id: book.id, highlight_id, body } },
       ],
       errors: {
         404: { body: { book_id: book.id, highlight_id: MISSING, body } },
         409: { body: { book_id: book.id, highlight_id: notedHighlight, body } },
+        410: { body: pageNote, headers: deleted },
       },
     }
   },

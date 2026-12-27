@@ -377,6 +377,11 @@ Rollback **tidak** mengembalikan database. Server lama tetap bisa start dengan d
 > **semua** buku privat terlihat dan bisa dibuka oleh semua pembaca. Bila ada buku privat, jangan kembali ke versi
 > itu; perbaiki dengan versi baru, atau hentikan dulu servernya.
 
+> **Perhatian, anotasi:** versi sebelum AB-061 mengabaikan `Idempotency-Key`. Rollback ke sana tidak menghilangkan
+> anotasi, tetapi selama versi itu berjalan, highlight, catatan, atau bookmark yang dikirim lewat koneksi yang putus
+> bisa tersimpan dua kali atau muncul lagi setelah dihapus. Kuncinya juga tidak dicatat, jadi catatan halaman yang
+> terkirim tepat sebelum kembali ke versi baru, tanpa jawaban yang sampai, bisa menjadi dua. Hapus saja salah satunya.
+
 ### Berhenti memakai
 
 Hapus deployment yang aktif (**Remove**). Volume dan kedua bucket tetap ada, dan volume tetap ditagih. Untuk hidup lagi,
