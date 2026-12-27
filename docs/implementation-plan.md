@@ -551,7 +551,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-051 · Simpan buku untuk offline
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-050 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** L · **Depends on** AB-050 · **Status** `In Progress` |
 | **Deskripsi** | Tombol "Simpan untuk offline", halaman buku offline, reader yang membaca dari perangkat, serta sinkronisasi progres dan anotasi (PRD §3.G, D44). |
 | **DoD** | • Dua buku tersimpan bisa dibuka bergantian tanpa internet, dari awal aplikasi dibuka, dan semua halamannya terbaca (test browser).<br>• Progres, highlight, note, dan bookmark yang dibuat, diubah, atau dihapus offline sampai di server tepat sekali, juga setelah aplikasi ditutup (test).<br>• Simpan yang terputus, memori penuh, buku yang dihapus di server, dan sesi habis tidak merusak atau menghilangkan data tanpa pemberitahuan (test).<br>• Keluar akun menghapus buku offline, setelah memperingatkan bila ada yang belum terkirim (test).<br>• PDF besar (±100 MB) tidak membuat aplikasi kehabisan memori.<br>• Diuji pemilik di iPhone dalam mode pesawat. |
 
@@ -629,7 +629,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-048 | Filter rating di katalog | BE-2 + FE-1 | 3 | S | 046, 047 | Done |
 | AB-049 | Aktivitas pengguna untuk admin | BE-1 + FE-1 | 3 | M | 019, 020, 023, 029 | Done |
 | AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | In Review |
-| AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | To Do |
+| AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
