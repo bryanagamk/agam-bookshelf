@@ -246,9 +246,10 @@ var (
 	copyright = regexp.MustCompile(`(?i)(?:©|\(c\)|\bcopyright\b|\bhak cipta\b)[\s:]*(\d{4})\b`)
 	// otherDate matches texts of which the year may be another one: a range with a
 	// short or open end, a full date, and what shops and libraries add to a copy.
-	otherDate = regexp.MustCompile(`(?i)\d{4}\s*(?:\p{Pd}|/|s\.\s?d\.|sampai|hingga|to\b)\s*(?:\d|present|now|sekarang|kini)` +
+	otherDate = regexp.MustCompile(`(?i)\d{4}\s*(?:[\p{Pd}−/,]|s\s?[./]\s?d\b\.?|sampai|hingga|to\b|until\b)\s*(?:\d|present|now|sekarang|kini)` +
 		`|\d[-/.]\d{1,2}[-/.]\d|\b\d{1,2}\s+\pL+\.?,?\s+\d{4}\b|\b\pL+\.?\s+\d{1,2},?\s+\d{4}\b` +
-		`|\blicen[sc]ed\b|\bdownloaded\b|\bdiunduh\b|\bdilisensikan\b`)
+		`|\blicen[sc]ed\b|\blicen[sc]e\s*(?:to\b|:)|\bdownloaded\b|\bpurchased\b|\bbelongs to\b` +
+		`|\bdiunduh\b|\bunduhan\b|\bdilisensikan\b|\blisensi\s*(?:untuk\b|kepada\b|:)|\bdibeli\b`)
 	fourDigits = regexp.MustCompile(`\d{4,}`)
 )
 
@@ -275,34 +276,41 @@ func copyrightYear(rights []string) (year int) {
 
 // chooseLanguage returns a BCP 47 tag without a region, or "". Regions come from
 // the settings of programs, and "id-ID" would be another language than "id" in the
-// catalog. Several languages are none, as for a bilingual book.
+// catalog. Several languages are none, as for a bilingual book. /Lang is used if
+// dc:language is missing or names no language.
 //
 // "en" is what programs write if nobody chose a language. It is not used if it comes
 // from Typst or is only in /Lang.
 func chooseLanguage(xmp, info texts, lang string) string {
-	list := xmp.languages
+	found := languageTags(xmp.languages)
 	english := !slices.ContainsFunc(slices.Concat(xmp.tools, info.tools), func(s string) bool {
 		return strings.HasPrefix(strings.TrimSpace(s), "Typst")
 	})
-	if len(list) == 0 {
-		list, english = []string{lang}, false
+	if len(found) == 0 {
+		found, english = languageTags([]string{lang}), false
 	}
-	found := ""
-	for _, s := range list {
-		tag := languageTag(s)
-		if tag == "" || tag == found {
-			continue
-		}
-		if found != "" {
-			return ""
-		}
-		found = tag
-	}
-	if found == "en" && !english {
+	if len(found) != 1 || found[0] == "en" && !english {
 		return ""
 	}
-	return found
+	return found[0]
 }
+
+// languageTags returns the different languages in the list.
+func languageTags(list []string) (tags []string) {
+	for _, s := range list {
+		if tag := languageTag(s); tag != "" && !slices.Contains(tags, tag) {
+			tags = append(tags, tag)
+		}
+	}
+	return tags
+}
+
+// collectiveLanguages are the codes of ISO 639-2 for groups of languages, as in
+// internal/enrich.
+var collectiveLanguages = strings.Fields(`
+	afa alg apa art ath aus bad bai bat ber bh bih bnt btk cai cau cel cmc cpe cpf cpp crp cus day dra fiu gem
+	inc ine ira iro kar khi kro map mkh mno mun myn nah nai nic oto paa phi pra roa sai sal sem sgn sio sit sla
+	smi son ssa tai tup tut wak wen ypk znd`)
 
 func languageTag(s string) string {
 	if s = strings.TrimSpace(s); len(s) > 35 {
@@ -313,15 +321,17 @@ func languageTag(s string) string {
 		return ""
 	}
 	base, script, _ := tag.Raw()
-	switch code := base.String(); {
-	case code == "und" || code == "mul" || code == "zxx" || code == "mis",
-		len(code) == 3 && code >= "qaa" && code <= "qtz": // private use
+	code := base.String()
+	if code == "und" || code == "mul" || code == "zxx" || code == "mis" ||
+		len(code) == 3 && code >= "qaa" && code <= "qtz" || // private use
+		slices.Contains(collectiveLanguages, code) {
 		return ""
-	case script.String() == "Zzzz": // none
-		return code
-	default:
-		return code + "-" + script.String()
 	}
+	// "id-Latn" is just "id". No script is "Zzzz".
+	if usual, _ := language.Make(code).Script(); script == usual || script.String() == "Zzzz" {
+		return code
+	}
+	return code + "-" + script.String()
 }
 
 type date struct {

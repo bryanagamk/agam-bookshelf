@@ -54,6 +54,13 @@ export const usualSort = ({ q, series }: CatalogParams): BookSort =>
 export const withSort = (params: CatalogParams): CatalogParams =>
   params.series ? { ...params, sort: params.sort ?? usualSort(params) } : params
 
+/** Seri yang baru dibuka mulai dari nomornya, apa pun urutan sebelumnya. Urutan bawaan tidak ditulis di URL. */
+export function changeParams(old: CatalogParams, change: Partial<CatalogParams>): CatalogParams {
+  const opened = change.series && change.series !== old.series
+  const params = { ...old, ...(opened && { sort: undefined }), ...change }
+  return params.sort === usualSort(params) ? { ...params, sort: undefined } : params
+}
+
 /** Nilai aktif satu filter; kosong bila tidak dipakai. */
 export const valuesOf = (params: CatalogParams, name: FilterName): string[] =>
   [params[name] ?? []].flat().map(String)

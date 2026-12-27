@@ -586,16 +586,37 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-056 · Rak Offline saat penyimpanan gagal dibaca
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-052 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-052 · **Status** `In Review` |
 | **Deskripsi** | Temuan ringan dari review AB-052: rak Offline tidak boleh menyatakan kosong, atau hilang, hanya karena penyimpanan perangkat sesekali gagal dibaca. |
 | **DoD** | • Bila IndexedDB gagal atau tidak menjawab, daftar buku offline tidak dihapus, dan pengguna melihat pesan yang benar dengan "Coba lagi" (test).<br>• Buku tersimpan yang ternyata sudah dihapus di server hilang dari rak begitu dibuka (test).<br>• "Lanjutkan membaca" tidak melebar keluar layar pada 320 px dan huruf besar (test browser). |
 
 #### AB-057 · Baca ulang info PDF untuk buku lama
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-054 · **Status** `In Review` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-054 · **Status** `Done` |
 | **Deskripsi** | Buku yang diunggah sebelum AB-054 dibaca ulang satu kali di latar belakang setelah deploy, dan hanya kolom yang kosong yang diisi (D49). |
 | **DoD** | • Setelah deploy, penerbit, tahun, nama seri, dan nomor seri buku lama terisi dari PDF-nya tanpa tindakan siapa pun (test dari berkas sampai database).<br>• Nilai yang sudah ada tidak pernah berubah, juga bila diubah pengguna saat pembacaan berjalan (test).<br>• Setiap buku dibaca paling banyak sekali sampai berhasil; restart melanjutkan sisanya, dan berkas yang rusak, hilang, atau terlalu rumit tidak menghentikan buku lain atau diulang tanpa henti (test).<br>• Aplikasi langsung bisa dipakai saat deploy, upload tidak tertahan lama, dan memori tetap dalam batas yang sama dengan upload. |
+
+#### AB-058 · Filter seri yang mudah ditemukan
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-053, AB-055, AB-056, AB-057 · **Status** `To Do` |
+| **Deskripsi** | Filter seri sudah ada, tetapi tersembunyi: di desktop hanya di menu opsi, di ponsel di tab terakhir. Letakkan di tempat yang langsung terlihat (D50). |
+| **DoD** | • Di desktop, "Seri" ada di panel filter di samping katalog; di ponsel, seri bisa dipilih tanpa membuka menu lebih dulu (test browser).<br>• Memilih seri langsung menampilkan bukunya menurut nomor.<br>• Tanpa buku berseri, tidak ada bagian kosong.<br>• Seri dari buku privat orang lain tidak muncul.<br>• Tampilan disetujui pemilik sebelum merge. |
+
+#### AB-059 · Halaman Beranda
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 + BE-2 · **Estimasi** L · **Depends on** AB-058 · **Status** `To Do` |
+| **Deskripsi** | Halaman pertama setelah masuk, supaya Katalog hanya untuk mencari dan menelusuri (D51). Isi dan navigasinya menunggu persetujuan pemilik; perubahan kontrak API dirinci dulu bila perlu. |
+| **DoD** | • Beranda menjadi halaman pertama, dan "Lanjutkan membaca" pindah ke sana.<br>• Tautan katalog lama, termasuk yang memuat pencarian dan filter, tetap membuka hasil yang sama (test).<br>• Saat offline, Beranda menampilkan buku yang tersimpan di perangkat.<br>• Setiap bagian bisa ditindaklanjuti; bagian tanpa isi tidak ditampilkan.<br>• Rancangan disetujui pemilik sebelum dibangun, dan tampilan akhirnya sebelum merge. |
+
+#### AB-060 · Pencapaian membaca
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-059 · **Status** `To Do` |
+| **Deskripsi** | Runtutan hari membaca, target harian, dan lencana di Beranda, supaya pengguna terdorong terus membaca (D52). Database baru menyimpan posisi terakhir per buku, jadi catatan membaca per hari harus dibuat dulu. Perubahan kontrak API dirinci dan disetujui pemilik sebelum dibangun. |
+| **DoD** | • Hari membaca dihitung menurut zona waktu pengguna, termasuk yang dibaca offline, tanpa terhitung dua kali (test).<br>• Melompat halaman atau membuka buku tanpa membaca tidak menambah pencapaian (test).<br>• Pencapaian tidak hilang atau berkurang bila buku dihapus atau menjadi privat.<br>• Rancangan disetujui pemilik sebelum dibangun, dan tampilan akhirnya sebelum merge. |
 
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
@@ -676,8 +697,11 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | Done |
 | AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | Done |
 | AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Review |
-| AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Progress |
-| AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | In Review |
+| AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Review |
+| AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | Done |
+| AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | To Do |
+| AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
+| AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | To Do |
 
 ### Beban per Track (1 agent per track)
 
@@ -872,4 +896,6 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-040 (dari review AB-051) | Posisi baca (`web/src/features/reader/progress/deliver.ts`): (1) jam perangkat yang maju lebih dari semenit dan buku dibuka offline bisa membuat posisi perangkat lain tertimpa; (2) di jaringan lambat, halaman terakhir yang dibalik tepat sebelum tab ditutup baru terkirim saat aplikasi dibuka lagi: catat di `web/README.md`; (3) posisi perangkat lain yang tiba di antara GET dan PUT, atau kurang dari 10 detik setelah jawaban terakhir, masih bisa tertimpa: menutupnya butuh PUT bersyarat (`contract-change`). |
 | Semua tiket web (dari AB-051) | Sisa ruang bundel awal hanya ±1 KB dari batas 200 KB: fitur baru wajib dimuat malas. Batas Safari yang nyata sekitar 17.0 (`URL.canParse` di `web/src/app/session.ts`). |
 | AB-040 (dari AB-050, AB-051) | Uji pemilik di iPhone belum dilakukan saat merge, padahal termasuk DoD AB-051: dua buku dibaca bergantian dalam mode pesawat, simpan buku besar sambil layar terkunci, tulisan offline sampai tepat sekali, dan peringatan saat keluar akun. Lakukan di Railway dengan R2 asli. |
+| Belum ada tiket (dari review AB-057) | (1) `internal/book/reread.go`: disk penuh atau gagal tulis database dihitung sebagai kegagalan buku; daftar ulang ada di runbook §10. (2) `changesOf` di `web/src/features/book/edit/book-form.ts` hanya mengirim kolom yang berubah: mengganti seri di formulir yang dibuka sebelum nomornya terisi membuat nomor lama menempel ke seri baru. (3) `internal/enrich` mempertahankan wilayah bahasa (`pt-BR`), `pdfmeta` membuangnya (`pt`), jadi filter bahasa bisa memuat keduanya. |
+| AB-058 (dari review PR #53) | (1) `web/src/features/catalog/use-catalog-params.ts:15`: dua perubahan yang hampir bersamaan saling menimpa, mis. mengetik di kolom cari lalu ±300 ms kemudian memilih atau melepas seri; salah satunya hilang. Pakai parameter terbaru, bukan dari render terakhir, dan uji. (2) `catalog-params.ts:61`: `sort=relevance` tertinggal di URL setelah pencarian dihapus (kosmetik). |
 | AB-037–AB-040 (2026-12-27) | Ditandai Done oleh pemilik. Yang belum ada buktinya di repo saat itu: nilai securityheaders.com, uji Safari/iOS, Android asli, dan Firefox, uji restore Litestream dan RAM idle di production, checklist UAT, changelog, dan tag `v1.0.0`. Catatan terbuka untuk tiket-tiket ini di tabel ini tetap berlaku dan perlu tiket baru bila dikerjakan. |

@@ -44,6 +44,7 @@ type flakyStorage struct {
 	putErr, deleteErr error
 	afterPut          func()
 	beforeCopy        func() error
+	beforeOpen        func(ctx context.Context, key string) error
 }
 
 func (s *flakyStorage) Delete(ctx context.Context, key string) error {
