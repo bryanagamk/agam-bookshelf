@@ -1,10 +1,14 @@
 package catalog
 
 import (
+	"cmp"
+	"database/sql"
 	"fmt"
 	"slices"
+	"strings"
 	"testing"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/db"
 	"github.com/bryanagamk/agam-bookshelf/internal/db/dbtest"
 )
 
@@ -32,6 +36,67 @@ func TestPagesWithPrivateBooks(t *testing.T) {
 		}
 	}
 	dbtest.CheckFTS(t, d)
+}
+
+// The order of a user's own books must not tell which words are in the private books
+// of others, nor how long these are. The two decoys are how it did, when it depended on
+// how rare a word is: "acuan acuan kunci" came before "acuan kunci kunci", or not.
+func TestOrderDoesNotDependOnPrivateBooks(t *testing.T) {
+	fill := []func(*testBook, string){
+		func(b *testBook, s string) { b.Title = s },
+		func(b *testBook, s string) { b.Description = s },
+		func(b *testBook, s string) { b.Authors = []string{s} },
+		func(b *testBook, s string) { b.Tags = []string{s} },
+		func(b *testBook, s string) { b.Series = s },
+	}
+	columns := []string{"title", "description", "authors", "tags", "series"}
+	for i, decoys := range columns {
+		t.Run(decoys, func(t *testing.T) {
+			d := dbtest.New(t)
+			h := newHandler(d)
+			books := make([]testBook, 20)
+			for n := range books {
+				books[n] = testBook{Title: fmt.Sprintf("Buku nomor %d", n), Description: strings.Repeat("isi ", n)}
+			}
+			for n, text := range []string{"acuan acuan kunci sela", "acuan kunci kunci", "acuan kunci sela sela sela sela", "kunci acuan acuan acuan"} {
+				books[4*n].Title = "Umpan"
+				fill[i](&books[4*n], text)
+			}
+			addBooks(t, d, books...)
+			orders := func() (all [][]int64) {
+				for _, q := range []string{"acuan kunci", "kunci acuan", "a k", "acuan", "kunci", "buku isi"} {
+					whole := search(t, h, "q", q, "limit", "100")
+					if len(whole) < 4 {
+						t.Fatalf("q=%s finds only %v", q, whole)
+					}
+					all = append(all, whole, ids(pages(t, h, "/books?"+query("q", q), 2)))
+				}
+				return all
+			}
+			before := orders()
+			for j, column := range columns {
+				for _, text := range []string{"kunci", "acuan", "kunci " + strings.Repeat("panjang ", 300), strings.Repeat("kunci ", 50)} {
+					secret := testBook{Title: "Rahasia"}
+					fill[j](&secret, text)
+					hidden := addBooks(t, d, slices.Repeat([]testBook{secret}, 5)...)
+					exec(t, d, "UPDATE books SET is_private = 1, uploaded_by = NULL WHERE id >= ?", hidden[0])
+					if after := orders(); !slices.EqualFunc(after, before, slices.Equal) {
+						t.Errorf("with %.12q in the %s of private books: %v, without %v", text, column, after, before)
+					}
+					err := d.Write(t.Context(), func(tx *sql.Tx) (err error) {
+						for _, id := range hidden {
+							err = cmp.Or(err, db.DeleteBook(t.Context(), tx, id))
+						}
+						return err
+					})
+					if err != nil {
+						t.Fatal(err)
+					}
+				}
+			}
+			dbtest.CheckFTS(t, d)
+		})
+	}
 }
 
 // A cursor by relevance names books. A forged one must not tell whether a private

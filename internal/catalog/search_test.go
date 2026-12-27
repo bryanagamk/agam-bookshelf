@@ -82,6 +82,30 @@ func TestSearch(t *testing.T) {
 	dbtest.CheckFTS(t, d)
 }
 
+func TestRelevance(t *testing.T) {
+	d := dbtest.New(t)
+	h := newHandler(d)
+	long := strings.Repeat("kata ", 130)
+	want := addBooks(t, d,
+		testBook{Title: "Laut Biru", Authors: []string{"Laut Biru"}},
+		testBook{Title: "Biru Laut"},
+		testBook{Title: "Laut yang Biru"},
+		testBook{Title: "Laut dan Langit yang Sangat Biru"},
+		testBook{Title: long + "laut biru"},
+		testBook{Title: "Laut Lepas", Series: "Biru"},
+		testBook{Title: "Hujan", Authors: []string{"Biru Laut"}},
+		testBook{Title: "Gunung", Tags: []string{"laut", "biru"}},
+		testBook{Title: "Laut", Description: "biru"},
+		testBook{Title: "Hutan", Tags: []string{"laut"}, Description: "biru"},
+		testBook{Title: "Ombak", Description: strings.Repeat("laut biru ", 20)},
+	)
+	// Of equals, the newer one comes first.
+	want[6], want[7], want[8] = want[8], want[7], want[6]
+	wantIDs(t, "laut biru", search(t, h, "q", "laut biru"), want...)
+	wantIDs(t, "in pages", ids(pages(t, h, "/books?q=laut+biru", 1)), want...)
+	dbtest.CheckFTS(t, d)
+}
+
 // hostile are inputs that mean something to FTS5, SQL or a tokenizer.
 var hostile = []string{
 	`"`, `""`, `"""`, `*`, `-`, `:`, `(`, `)`, `^`, `+`, `{`, `}`, `,`, `'`, `;`, `\`, `%`, `_`, "a*", "*a", "-a", "a-", "a:", ":a", "a:b", "^a", "a^b",

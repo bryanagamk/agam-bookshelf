@@ -207,8 +207,7 @@ network: one client usually has a whole /64 and could otherwise use a new addres
   operation answers as for an id that does not exist, and counts, lists, searches and shelves leave them out. The
   one rule for this is in `internal/access`; `TestPrivateBooksPerOperation` in `internal/server` fails for an
   operation that has no check. Making a book private works at once, except that a presigned URL already handed out
-  works until it expires (15 min) and a cover already in a browser cache can be shown for up to 10 min. A search
-  by relevance never lists or counts private books, but the word statistics that it ranks by include them.
+  works until it expires (15 min) and a cover already in a browser cache can be shown for up to 10 min.
 * Upload: `createUpload` returns presigned PUT URLs; the client must send exactly the returned
   `headers` (e.g. `Content-Type: application/pdf`).
 

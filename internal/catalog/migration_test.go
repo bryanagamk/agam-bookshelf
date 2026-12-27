@@ -55,7 +55,7 @@ func TestPrefixIndexMigration(t *testing.T) {
 				err := rows.Scan(&h.id, &h.score)
 				all[q] = append(all[q], h)
 				return err
-			}, "SELECT rowid, "+bm25+" AS score FROM books_fts WHERE books_fts MATCH ? ORDER BY score, rowid", matchQuery(q))
+			}, "SELECT rowid, bm25(books_fts, 10, 1, 5, 5, 5) AS score FROM books_fts WHERE books_fts MATCH ? ORDER BY score, rowid", matchQuery(q))
 			if err != nil {
 				t.Fatal(err)
 			}
