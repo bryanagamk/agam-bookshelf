@@ -261,6 +261,75 @@ describe('what another device has made', () => {
   })
 })
 
+describe('what a key turns out to stand for', () => {
+  it('a bookmark of the laptop stays, although ours that failed had become the same one', async () => {
+    const { store } = await open()
+    const arrive = backend.delayNext('/api/bookmarks')
+    store.addBookmark(5)
+    await settle()
+    expect(notices).toMatchObject([{ text: expect.stringMatching(/^Bookmark gagal/) as string }])
+    const id = laptop.bookmark(5, '')
+    arrive()
+    const next = await open()
+    await next.store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ id }])
+    expect(next.view().bookmarks).toMatchObject([{ id }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('a labelled bookmark of the laptop stays when ours is deleted by someone who has not seen it', async () => {
+    const { store } = await open()
+    lose()
+    store.addBookmark(5)
+    onlineManager.setOnline(true)
+    backend.failWhen(null)
+    const arrive = backend.delayNext('/api/bookmarks')
+    await store.retryUnsaved(true)
+    lose()
+    const id = laptop.bookmark(5, 'dari laptop')
+    arrive()
+    store.removeBookmark(5)
+    reconnect()
+    await store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ id, label: 'dari laptop' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('a page note that the laptop has changed since stays when ours is thrown away', async () => {
+    const { store } = await open()
+    const target = store.newPageNote(4)
+    store.putDraft({ target, body: 'dari ponsel', is_public: false, page: 4 })
+    const arrive = backend.delayNext('/api/notes')
+    await expect(store.saveNote(target, 'dari ponsel', false)).rejects.toMatchObject({ status: 0 })
+    arrive()
+    backend.data.page_notes[0].body = 'diubah di laptop'
+    store.dropDraft(target)
+    await settle()
+    expect(backend.data.page_notes).toMatchObject([{ body: 'diubah di laptop' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('a note that was saved again with the same text stays', async () => {
+    const { store, view, reload } = await open()
+    const [key] = store.addHighlights([words(1)], 'yellow')
+    await settle()
+    const target = { kind: 'highlight', key } as const
+    const write = (body: string) => store.putDraft({ target, body, is_public: false, page: 1 })
+    write('catatan')
+    const arrive = backend.delayNext('/api/notes')
+    await expect(store.saveNote(target, 'catatan', false)).rejects.toMatchObject({ status: 0 })
+    arrive()
+    write('catatan, dan lagi')
+    await reload()
+    write('catatan')
+    await store.saveNote(target, 'catatan', false)
+    await settle()
+    expect(backend.data.highlights).toMatchObject([{ note: { body: 'catatan' } }])
+    expect(view().highlights).toMatchObject([{ note: { body: 'catatan' } }])
+    expect(waiting()).toEqual([])
+  })
+})
+
 describe('a text that was thrown away', () => {
   /** Public, on the server. */
   async function publicHighlight() {
@@ -429,8 +498,13 @@ function dice(seed: number) {
   }
 }
 
-const SEEDS = Array.from({ length: 80 }, (_, index) => index + 1)
-it.each(SEEDS)('two devices and a reader, in any order (%i)', async (seed) => {
+const RUNS = [
+  ...Array.from({ length: 80 }, (_, index) => [index + 1, 16] as const),
+  ...Array.from({ length: 20 }, (_, index) => [index + 1001, 44] as const),
+  // Has found something.
+  [30203, 44] as const,
+]
+it.each(RUNS)('two devices and a reader, in any order (%i, %i steps)', async (seed, steps) => {
   const roll = dice(seed * 7919)
   const one = <T>(all: readonly T[]): T | undefined => all[roll(Math.max(all.length, 1))]
   let tab = await open()
@@ -439,7 +513,14 @@ it.each(SEEDS)('two devices and a reader, in any order (%i)', async (seed) => {
   /** Texts and quotes of the phone that must be there in the end, and those that must not. */
   const wanted = new Set<string>()
   const thrown = new Set<string>()
+  /** Texts for a note that was there already. Such a change has no key. */
+  const patched = new Set<string>()
+  /** Of those, what was dropped without knowing whether it had arrived. */
   const edits = new Set<string>()
+  backend.onRequest = ({ method }, body) => {
+    if (body) sent.push(JSON.stringify(body))
+    if (method === 'PATCH' && typeof body?.body === 'string') patched.add(body.body)
+  }
   /** Of the laptop, until the user of the phone deletes or changes exactly that. */
   const theirs = new Map<
     number,
@@ -457,6 +538,18 @@ it.each(SEEDS)('two devices and a reader, in any order (%i)', async (seed) => {
     replace(text)
     thrown.add(text)
     sent = []
+  }
+  /** Notes that the user has deleted. One is still shown while it is not certain that it is gone. */
+  const removed = new Set<number>()
+  /** The same text may be shown twice, as a note of its own each time. Then only one is thrown away. */
+  const throwAwayNote = (note: { id: number; body: string }) => {
+    const { highlights, pageNotes } = tab.view()
+    const all = [...pageNotes, ...highlights.flatMap((item) => item.note ?? [])]
+    const same = all.filter(({ body }) => body === note.body).length - 1
+    const uncertain = all.filter(({ id, body }) => body === note.body && id !== note.id && removed.has(id))
+    if (note.id > 0) removed.add(note.id)
+    if (same === 0) throwAway(note.body)
+    else if (same === uncertain.length) replace(note.body)
   }
   /** The user has seen this highlight of the laptop, and deletes or changes its note. */
   const touches = (quote: string) => {
@@ -505,7 +598,8 @@ it.each(SEEDS)('two devices and a reader, in any order (%i)', async (seed) => {
       const n = 1 + roll(3)
       store.addHighlights([words(n)], roll(2) ? 'red' : 'green')
       thrown.delete(`kutipan ${n}`)
-      wanted.add(`kutipan ${n}`)
+      // If it is shown already, this is only another colour. It may be gone, as the user was told.
+      if (!highlights.some(({ quote }) => quote === words(n).quote)) wanted.add(`kutipan ${n}`)
       return `mark ${n}`
     }
     if (action === 2) {
@@ -543,7 +637,7 @@ it.each(SEEDS)('two devices and a reader, in any order (%i)', async (seed) => {
       // What is still waiting here is our own, whatever looks like it.
       if (!store.outbox.get(item.key))
         for (const [id, other] of theirs) if (other.quote === item.quote) theirs.delete(id)
-      if (item.note) throwAway(item.note.body)
+      if (item.note) throwAwayNote(item.note)
       const draft = store.draftOf({ kind: 'highlight', key: item.key })
       if (draft) replace(draft.body)
       wanted.delete(item.quote)
@@ -554,7 +648,7 @@ it.each(SEEDS)('two devices and a reader, in any order (%i)', async (seed) => {
       const item = one(highlights.filter(({ note }) => note))
       if (!item) return '-'
       touches(item.quote)
-      throwAway(item.note!.body)
+      throwAwayNote(item.note!)
       store.removeHighlightNote(item.key)
       return `remove the note ${item.note!.body}`
     }
@@ -562,8 +656,7 @@ it.each(SEEDS)('two devices and a reader, in any order (%i)', async (seed) => {
       const item = one(pageNotes)
       if (!item) return '-'
       if (!item.target) theirs.delete(item.id)
-      // Another one with the same text is a note of its own, and may still have to be sent.
-      if (!pageNotes.some((same) => same !== item && same.body === item.body)) throwAway(item.body)
+      throwAwayNote(item)
       if (item.target) store.removeWaitingNote(item.target)
       else store.removePageNote(item.id)
       return `remove ${item.body}`
@@ -578,8 +671,9 @@ it.each(SEEDS)('two devices and a reader, in any order (%i)', async (seed) => {
       store.dropDraft(draft.target)
       if (note?.body === draft.body) return '-'
       throwAway(draft.body)
-      // A change of a note that is there has no key. It may have arrived, but is not sent again.
-      if ((note || draft.target.kind === 'note') && !draft.attempt) edits.add(draft.body)
+      // It may have arrived, but is not sent again. After opening the app again only the request
+      // tells what it was: the highlight has another key then.
+      if (patched.has(draft.body) && !draft.attempt) edits.add(draft.body)
       return `drop ${draft.body}`
     }
     const page = 5 + roll(2)
@@ -641,7 +735,7 @@ it.each(SEEDS)('two devices and a reader, in any order (%i)', async (seed) => {
     return `laptop: note ${body}`
   }
 
-  for (let step = 0; step < 16; step++) {
+  for (let step = 0; step < steps; step++) {
     const isOffline = roll(3) === 0
     onlineManager.setOnline(!isOffline)
     const breaks = roll(3)
@@ -692,7 +786,11 @@ it.each(SEEDS)('two devices and a reader, in any order (%i)', async (seed) => {
   const kept = everything() + JSON.stringify(tab.store.drafts.snapshot())
   for (const text of wanted) expect(kept, `lost ${text}: ${said}`).toContain(text)
   for (const text of thrown) {
-    if (!onLaptop.includes(text) && !edits.has(text))
+    const isBack = everything().includes(`"${text}"`)
+    // Then it is the note that the user sees, and can delete.
+    if (edits.has(text)) {
+      if (isBack) expect(JSON.stringify(tab.view()), `${text} is hidden: ${said}`).toContain(`"${text}"`)
+    } else if (!onLaptop.includes(text))
       expect(everything(), `${text} is back: ${said}`).not.toContain(`"${text}"`)
   }
   // Each device may have marked the same words, before it knew of the other.
