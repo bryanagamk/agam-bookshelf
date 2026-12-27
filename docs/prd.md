@@ -123,6 +123,7 @@
 * **Simpan untuk offline:** tombol di detail buku untuk semua user. Buku yang disimpan bisa dibuka dan dibaca penuh tanpa internet, dan user bisa berpindah antar buku yang tersimpan.
 * **Sinkronisasi:** progres, highlight, note, dan bookmark yang dibuat saat offline tersimpan di perangkat dan dikirim saat online lagi.
 * **Buku offline:** daftar buku yang tersimpan beserta ukurannya, dan bisa dihapus dari perangkat. Data di server tidak terpengaruh.
+* **Mudah dikenali (D45):** di setiap daftar buku, buku yang tersimpan ditandai dengan tulisan, bukan ikon saja. Katalog punya pilihan untuk menampilkan hanya buku yang tersimpan, juga saat online.
 * **Butuh internet:** pencarian katalog, rak, unggah, edit, dan halaman admin.
 
 ### F. Konektivitas E-Reader (OPDS): dibatalkan (D37)
@@ -441,3 +442,4 @@ Aturan:
 | D42 | Filter katalog | Permintaan pemilik 2026-12-24: cari buku menurut bahasa, tag, penulis, dan penerbit. Letaknya kartu di kanan katalog, bukan sidebar: sidebar berisi navigasi semua halaman, bisa diciutkan, dan tidak ada di ponsel. Di layar yang lebih sempit isinya ada di lembar filter. Beberapa nilai dalam satu filter berarti ATAU; antarfilter DAN. Ditambah filter rating (permintaan pemilik di hari yang sama): pilih satu batas, misalnya "4 ke atas", dibandingkan dengan rata-rata ulasan; buku tanpa ulasan tidak ikut. |
 | D43 | Aktivitas pengguna | Keputusan pemilik 2026-12-26: di Kelola → Pengguna, admin melihat buku bacaan, progres, rak, dan anotasi tiap user, **termasuk yang privat** (rak, highlight, catatan, bookmark). Hanya melihat, tidak mengubah. Tulisan "Hanya Anda" di aplikasi tidak diubah, karena saat ini penggunanya hanya pemilik; tinjau lagi sebelum mengundang orang lain. `contributor` dan `reader` tidak mendapat hak ini. |
 | D44 | Mode offline (PWA) | Keputusan pemilik 2026-12-26: aplikasi dijadikan PWA. Semua user bisa memilih sendiri buku yang disimpan untuk offline; tidak ada penyimpanan otomatis. Buku tersimpan di dalam aplikasi, bukan sebagai berkas unduhan, sehingga tidak bergantung pada izin unduhan (D40). Keluar akun menghapus buku offline dari perangkat. Ini bukan proteksi salinan. |
+| D45 | Buku offline mudah dikenali | Masukan pemilik 2026-12-27 setelah memakai versi pertama: ikon kecil di sampul tidak cukup untuk mengetahui buku mana yang sudah tersimpan. |

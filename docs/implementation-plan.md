@@ -555,6 +555,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Tombol "Simpan untuk offline", halaman buku offline, reader yang membaca dari perangkat, serta sinkronisasi progres dan anotasi (PRD §3.G, D44). |
 | **DoD** | • Dua buku tersimpan bisa dibuka bergantian tanpa internet, dari awal aplikasi dibuka, dan semua halamannya terbaca (test browser).<br>• Progres, highlight, note, dan bookmark yang dibuat, diubah, atau dihapus offline sampai di server tepat sekali, juga setelah aplikasi ditutup (test).<br>• Simpan yang terputus, memori penuh, buku yang dihapus di server, dan sesi habis tidak merusak atau menghilangkan data tanpa pemberitahuan (test).<br>• Keluar akun menghapus buku offline, setelah memperingatkan bila ada yang belum terkirim (test).<br>• PDF besar (±100 MB) tidak membuat aplikasi kehabisan memori.<br>• Diuji pemilik di iPhone dalam mode pesawat. |
 
+#### AB-052 · Buku offline mudah dikenali
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-051 · **Status** `In Progress` |
+| **Deskripsi** | Tanda bertulisan untuk buku yang tersimpan offline di semua daftar buku, dan pilihan "Offline" di Katalog untuk menampilkan hanya buku yang tersimpan (PRD §3.G, D45). |
+| **DoD** | • Di Katalog (grid dan daftar), "Lanjutkan membaca", dan rak, buku yang tersimpan dikenali dari tulisan, tanpa perlu menyentuhnya.<br>• Saat online, satu ketukan di Katalog menampilkan hanya buku yang tersimpan; pilihan itu bertahan setelah kembali dari detail buku (test browser).<br>• Tanda dan jumlahnya langsung berubah setelah buku selesai disimpan atau dihapus dari perangkat, juga dari tab lain (test).<br>• Pengguna tanpa buku offline tidak melihat kontrol tambahan.<br>• Bundel awal tetap di bawah 200 KB. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -630,6 +637,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-049 | Aktivitas pengguna untuk admin | BE-1 + FE-1 | 3 | M | 019, 020, 023, 029 | Done |
 | AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | Done |
 | AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | Done |
+| AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
