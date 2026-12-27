@@ -373,6 +373,10 @@ Rollback **tidak** mengembalikan database. Server lama tetap bisa start dengan d
 `database has a migration this build does not know`. Untuk mengembalikan **data**, misalnya buku yang terhapus, ikuti
 [runbook §4.2](runbook.md#42-mengganti-database-production). PDF yang sudah dihapus dari R2 tidak ikut kembali.
 
+> **Perhatian, buku privat:** versi sebelum AB-055 tidak mengenal buku privat. Selama versi seperti itu berjalan,
+> **semua** buku privat terlihat dan bisa dibuka oleh semua pembaca. Bila ada buku privat, jangan kembali ke versi
+> itu; perbaiki dengan versi baru, atau hentikan dulu servernya.
+
 ### Berhenti memakai
 
 Hapus deployment yang aktif (**Remove**). Volume dan kedua bucket tetap ada, dan volume tetap ditagih. Untuk hidup lagi,
