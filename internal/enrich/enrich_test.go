@@ -467,12 +467,25 @@ func TestGoogleBooks(t *testing.T) {
 		got, _ := json.MarshalIndent(res.Candidates, "", " ")
 		t.Errorf("got %s", got)
 	}
-	r := gb.byQuery()[1]
-	if r.URL.Path != "/books/v1/volumes" || r.URL.Query().Get("q") != "isbn:9780134494326" {
-		t.Errorf("request %s", r.URL)
+	// The plain query is cancelled once this one has an answer, perhaps before it
+	// is sent.
+	byISBN := 0
+	for _, r := range gb.requests() {
+		switch q := r.URL.Query().Get("q"); {
+		case q == "isbn:9780134494326":
+			byISBN++
+		case q != "9780134494326":
+			t.Errorf("query %q", q)
+		}
+		if r.URL.Path != "/books/v1/volumes" {
+			t.Errorf("request %s", r.URL)
+		}
+		if r.Header.Get("X-Goog-Api-Key") != "secret-key" || strings.Contains(r.URL.String(), "secret") {
+			t.Error("API key not only in the header")
+		}
 	}
-	if r.Header.Get("X-Goog-Api-Key") != "secret-key" || strings.Contains(r.URL.String(), "secret") {
-		t.Error("API key not only in the header")
+	if byISBN != 1 {
+		t.Errorf("%d requests with isbn:, want 1", byISBN)
 	}
 
 	res, err = c.Search(context.Background(), Query{Title: "Clean", Author: "Martin"})
