@@ -167,6 +167,31 @@ Mesinnya di `src/features/annotations/engine`; coba di `/dev/highlight` (hanya d
   ulang sendiri saat online.
 - Mematikannya dari server: `docs/runbook.md` §9.
 
+### Buku offline
+
+Kodenya di `src/features/offline`. Buku disimpan hanya bila diminta, untuk semua peran, di IndexedDB `agam-offline`
+per akun: potongan 1 MB, sampul, detail, dan anotasi terakhir dari server.
+
+- Tiap potongan ditulis dalam satu transaksi dengan catatan kemajuannya, jadi yang terputus selalu bisa dilanjutkan.
+  Jangan pernah memegang seluruh berkas di memori; `openFile` memberi reader satu potongan setiap kali.
+- IndexedDB, bukan OPFS: menulis OPFS dari halaman baru ada di Safari 26, dan OPFS tidak punya transaksi. Isinya
+  `ArrayBuffer`, bukan `Blob`.
+- Yang diperiksa saat menyimpan: ukuran total dari `Content-Range`, panjang tiap potongan, dan `file_sha256` di detail
+  buku sebagai nomor versi berkasnya. Isinya sendiri **tidak** dicocokkan dengan sidik itu: `crypto.subtle.digest`
+  hanya menerima berkas utuh di memori.
+- Perubahan yang belum terkirim **tidak** di sana, tetapi di `localStorage` per akun (`src/lib/pending.ts` menghitungnya).
+  Hanya konfirmasi server, atau pengguna sendiri, yang boleh menghapusnya. Sesi habis tidak menghapus apa pun,
+  kecuali pengguna sudah meminta keluar dan jawabannya hilang (`agam.leaving`, `features/auth/leaving.ts`); yang ia
+  tulis sesudah itu tetap ada.
+- Posisi baca: aturannya di `features/reader/progress/deliver.ts`, dan `positions.test.ts` memeriksanya dalam urutan
+  acak. Posisi perangkat lain yang belum pernah ditampilkan di sini tidak pernah ditimpa, juga bila yang di sini lebih
+  baru: reader pindah ke sana dan menawarkan "Kembali ke hlm. N". Yang ditulis perangkat ini sendiri tidak
+  memindahkan reader. Karena itu server ditanya sebelum mengirim, kecuali ia baru saja menjawab.
+- Yang dihapus dikirim sebelum yang baru: highlight atau catatan yang dibuat ulang tampak sama dengan yang dihapus.
+- `sync.ts` mengirimnya saat online, satu tab setiap kali. Buku yang sedang dibuka dikirim oleh reader-nya sendiri.
+- Buku yang sudah dihapus di server: salinannya dibuang, tulisan yang belum terkirim tetap bisa disalin di Profil.
+- Keluar akun lewat `useLogout`: mengirim dulu, bertanya bila ada yang akan hilang, lalu menghapus semuanya dari perangkat.
+
 ## Pratinjau desain
 
 Hanya ada di dev server, dengan data contoh dan tanpa API: `/_desain/katalog` (juga

@@ -18,7 +18,7 @@ export interface HighlightItem {
   rects: Rect[]
   /** Also true while the server may still show it to others. */
   is_public: boolean
-  /** It is not known yet that others cannot see it. */
+  /** Others can see it, or that is not known: made private here, but not on the server yet. */
   unsure: boolean
   note: Note | null
   /** Saving failed; it is only on this device. */
@@ -30,6 +30,8 @@ export interface HighlightItem {
 export interface PageNoteItem {
   key: string
   id: number
+  /** Written without a connection: it has no id of its own yet, only its draft. */
+  target?: NoteTarget
   page: number
   body: string
   is_public: boolean
@@ -74,6 +76,36 @@ export interface OutboxEntry {
   /** The highlight whose deletion this undoes. If it is still there, nothing is created. */
   replaces?: number
   failed: boolean
+  /** Made without a connection. Another device may have marked the same words meanwhile. */
+  away?: boolean
+}
+
+/**
+ * A change to something the server has, made without a connection. `was` is what the server had
+ * then. `sent`: values that may have arrived without us knowing; if the server has yet another one,
+ * it is of another device and newer.
+ */
+export type Change = { tried?: boolean } & (
+  | { kind: 'color'; id: number; value: HighlightColor; was: HighlightColor; sent?: HighlightColor[] }
+  | { kind: 'public'; of: 'h' | 'n'; id: number; value: boolean; was: boolean; sent?: boolean[] }
+  | { kind: 'delete'; of: 'h' | 'n'; id: number }
+  | {
+      kind: 'bookmark'
+      page: number
+      id?: number
+      value: BookmarkState
+      was: BookmarkState
+      sent?: string[]
+      /** Its deletion was sent, so that it is gone need not be the work of another device. */
+      removed?: boolean
+    }
+  /** Deleted before the server had confirmed it. */
+  | { kind: 'discard'; entry: OutboxEntry }
+  | { kind: 'discard-note'; draft: NoteDraft }
+)
+export interface BookmarkState {
+  present: boolean
+  label: string
 }
 
 /** Text of a note that was typed but not saved. */
@@ -90,8 +122,17 @@ export interface NoteDraft {
   note_id?: number
   /** Sent, but no answer came: the server may have it. `known` were there before. */
   attempt?: { body: string; known: number[] }
-  /** To be saved without asking again: it was there, and deleting it is being undone. */
+  /** Changes to an existing note that may have arrived without us knowing. */
+  sent?: Pick<NoteDraft, 'body' | 'is_public'>[]
+  /**
+   * To be saved without asking again: written without a connection, or it was there and deleting it
+   * is being undone. Shown like a note.
+   */
   auto?: boolean
+  /** What was typed on top of an `auto` text, and not saved. */
+  edit?: { body: string; is_public: boolean }
+  /** The note as the server had it when this was written: another device may change it meanwhile. */
+  base?: { body: string; is_public: boolean }
 }
 
 /** One line at the bottom of the reader: what happened, and what can be done about it. */

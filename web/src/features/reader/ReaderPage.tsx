@@ -14,8 +14,7 @@ import { bookPath } from '@/features/book/book'
 import { cameFromApp, originOf } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import type { PdfReaderHandle } from './DocumentView'
-import type { Progress } from './progress/progressSync'
-import { useProgressSync, useStoredProgress } from './progress/useProgressSync'
+import { useOpening, useProgressSync, type Opening } from './progress/useProgressSync'
 import { ReaderAction } from './ReaderAction'
 
 /** Reads the book's file, from the page where the user was on any device. */
@@ -34,8 +33,8 @@ export function Component() {
 }
 
 function Book({ userId, bookId }: { userId: number; bookId: number }) {
-  const { data: progress, error, isFetching, refetch } = useStoredProgress(userId, bookId)
-  if (progress) return <Reader userId={userId} bookId={bookId} progress={progress} />
+  const { data: opening, error, isFetching, refetch } = useOpening(userId, bookId)
+  if (opening) return <Reader userId={userId} bookId={bookId} opening={opening} />
   if (error instanceof ApiError && error.status === 404) return <BookNotFound />
   if (error) {
     // Opening at page 1 instead would overwrite the position that could not be loaded.
@@ -67,7 +66,8 @@ function backLabel(origin: string, bookId: number): string {
   return /^\/annotations(?=[/?]|$)/.test(origin) ? 'Kembali ke anotasi' : 'Kembali'
 }
 
-function Reader({ userId, bookId, progress }: { userId: number; bookId: number; progress: Progress }) {
+function Reader({ userId, bookId, opening }: { userId: number; bookId: number; opening: Opening }) {
+  const { progress, askedAt, late, left, local } = opening
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { state, search } = useLocation()
@@ -86,14 +86,19 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
     queryFn: ({ signal }) =>
       unwrap(api.GET('/api/books/{bookId}', { params: { path: { bookId } }, signal })),
   })
-  const title = book?.title ?? 'Baca buku'
+  const knownTitle = book?.title ?? opening.title
+  const title = knownTitle ?? 'Baca buku'
   usePageTitle(title)
+  /** Another device had read on. The document opens where this one was, for the way back there. */
+  const isLeft = left !== undefined && left !== progress.page && !link
   /** Where another device was, learned before the document was open. */
-  const target = useRef<number | null>(null)
+  const target = useRef<number | null>(isLeft ? progress.page : null)
   const sync = useProgressSync({
     userId,
     bookId,
     initial: progress,
+    askedAt,
+    late,
     onMovedElsewhere: (page) => {
       // The page that was asked for wins.
       if (visiting.current) {
@@ -112,13 +117,15 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
         userId={userId}
         bookId={bookId}
         src={`/api/books/${bookId}/file`}
-        title={book?.title}
-        initialPage={progress.page}
+        local={local}
+        title={knownTitle}
+        initialPage={isLeft ? left : progress.page}
         link={link}
         onLoad={(info) => {
           openedAt.current = info.page
           if (!link) sync.onLoad(info)
-          if (target.current !== null) reader.current?.goToPage(target.current)
+          if (target.current !== null)
+            reader.current?.goToPage(target.current, { offerReturn: true })
           target.current = null
         }}
         onLinkLeft={() => {

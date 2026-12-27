@@ -3,7 +3,7 @@ import { closeSync, fstatSync, openSync, readSync, statSync } from 'node:fs'
 import { type APIRequestContext, expect, type Page, test as base } from '@playwright/test'
 import { stage } from '../harness/env.ts'
 import { readableLog } from '../harness/log.ts'
-import { watch } from './guard.ts'
+import { unexplained, watch } from './guard.ts'
 import {
   type Book,
   createUser,
@@ -49,12 +49,12 @@ export const test = base.extend<TestFixtures, WorkerFixtures>({
       const start = statSync(serverLog).size
       const problems: string[] = []
       await use(problems)
-      if (problems.length > 0 || testInfo.status !== testInfo.expectedStatus) {
+      if (unexplained(problems).length > 0 || testInfo.status !== testInfo.expectedStatus) {
         // Tests run side by side, so this may hold requests of others too.
         const body = readableLog(readFrom(serverLog, start))
         await testInfo.attach('server-log', { body, contentType: 'text/plain' })
       }
-      expect(problems, 'nothing may go wrong unnoticed').toEqual([])
+      expect(unexplained(problems), 'nothing may go wrong unnoticed').toEqual([])
     },
     { auto: true },
   ],

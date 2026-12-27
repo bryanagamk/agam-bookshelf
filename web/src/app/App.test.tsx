@@ -3,6 +3,8 @@ import userEvent from '@testing-library/user-event'
 import { delay, http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '@/api/client'
+import type { BookDetail } from '@/features/book/queries'
+import { beginBook, booksOf, removeUser, writeChunk } from '@/features/offline/library'
 import { resetMockState } from '@/mocks/handlers'
 import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
@@ -164,6 +166,77 @@ describe('session in <App />', () => {
       ),
     )
     expect(here()).toBe('/shelves')
+  })
+
+  describe('without the answer to "Keluar"', () => {
+    const POSITIONS = 'agam.reader.progress.2'
+    const book = { ...example('getBook', 200), id: 42, file_size_bytes: 8 } as unknown as BookDetail
+    const read = (page: number) => ({
+      42: { page, percentage: 1, client_updated_at: '2026-12-01T00:00:00Z' },
+    })
+    let isSignedIn: boolean
+    beforeEach(async () => {
+      isSignedIn = true
+      const refused = () =>
+        HttpResponse.json({ error: { code: 'unauthorized', message: 'Masuk dulu.' } }, { status: 401 })
+      server.use(
+        http.get('*/api/auth/me', () =>
+          isSignedIn ? HttpResponse.json(example('getMe', 200, 'budi')) : refused(),
+        ),
+        // So that something stays in the queue.
+        http.all('*/api/books/:id/progress', () => new HttpResponse(null, { status: 503 })),
+      )
+      await writeChunk(await beginBook(2, book), new ArrayBuffer(8))
+      localStorage.setItem(POSITIONS, JSON.stringify(read(5)))
+    })
+    afterEach(() => removeUser(2))
+
+    async function leave(endsSession: boolean) {
+      server.use(
+        http.post('*/api/auth/logout', () => {
+          isSignedIn = !endsSession
+          return HttpResponse.error()
+        }),
+      )
+      await renderApp('/shelves')
+      await userEvent.click(await screen.findByRole('button', { name: /Akun Budi/ }))
+      await userEvent.click(await screen.findByRole('menuitem', { name: 'Keluar' }))
+      await userEvent.click(await screen.findByRole('button', { name: 'Tetap keluar' }))
+      await waitFor(() => expect(screen.getAllByText(/Belum keluar/).length).toBeGreaterThan(0))
+    }
+    const lookAgain = () =>
+      act(async () => void document.dispatchEvent(new Event('visibilitychange', { bubbles: true })))
+
+    it('removes the books and the queue once the session turns out to have ended', async () => {
+      await leave(true)
+      expect(await booksOf(2)).toHaveLength(1)
+      await lookAgain()
+      await heading('Masuk')
+      await waitFor(async () => expect(await booksOf(2)).toEqual([]))
+      expect(localStorage.getItem(POSITIONS)).toBeNull()
+      expect(localStorage.getItem('agam.leaving')).toBeNull()
+    })
+
+    it('but keeps what was added since, which nobody agreed to lose', async () => {
+      await leave(true)
+      localStorage.setItem(POSITIONS, JSON.stringify(read(6)))
+      await lookAgain()
+      await heading('Masuk')
+      await waitFor(async () => expect(await booksOf(2)).toEqual([]))
+      expect(localStorage.getItem(POSITIONS)).toContain('"page":6')
+    })
+
+    it('keeps all of it when the session goes on, also when that expires later', async () => {
+      await leave(false)
+      await lookAgain()
+      await waitFor(() => expect(localStorage.getItem('agam.leaving')).toBeNull())
+      isSignedIn = false
+      await lookAgain()
+      await heading('Masuk')
+      await act(() => delay(100))
+      expect(await booksOf(2)).toHaveLength(1)
+      expect(localStorage.getItem(POSITIONS)).toContain('"page":5')
+    })
   })
 })
 

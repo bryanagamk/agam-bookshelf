@@ -32,14 +32,16 @@ const RELOADS_KEY = 'agam.reloads'
 
 /**
  * Batas untuk memuat ulang tanpa diminta: sekali per `reason` di tab ini, supaya penyebab yang tidak
- * hilang tidak berputar. Tanpa sessionStorage tidak ada yang mengingatnya, jadi tidak pernah.
+ * hilang tidak berputar. `everyMs`: boleh lagi setelah selama itu. Tanpa sessionStorage tidak ada
+ * yang mengingatnya, jadi tidak pernah.
  */
-export function mayReloadOnce(reason: string): boolean {
+export function mayReloadOnce(reason: string, everyMs = Infinity): boolean {
   try {
-    const stored: unknown = JSON.parse(sessionStorage.getItem(RELOADS_KEY) ?? '[]')
-    const reasons = Array.isArray(stored) ? stored : []
-    if (reasons.includes(reason)) return false
-    sessionStorage.setItem(RELOADS_KEY, JSON.stringify([...reasons, reason]))
+    const reloads = JSON.parse(sessionStorage.getItem(RELOADS_KEY) ?? '{}') as Record<string, number>
+    const at = reloads[reason]
+    // Jam yang mundur tidak memberi jatah baru.
+    if (at !== undefined && Date.now() - at < everyMs) return false
+    sessionStorage.setItem(RELOADS_KEY, JSON.stringify({ ...reloads, [reason]: Date.now() }))
     return true
   } catch {
     return false

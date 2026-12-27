@@ -119,6 +119,41 @@ it('does not go back and forth between two servers with different versions', asy
   }
 })
 
+it('takes a version that was withdrawn and deployed again, but only after a while', async () => {
+  const visit = async (own: string, other: string) => {
+    document.head.innerHTML = page(own)
+    deployed = other
+    const { router, reload } = start()
+    await learn()
+    await router.navigate('/shelves')
+    cleanUp.splice(0).forEach((stop) => stop())
+    return reload.mock.calls.length
+  }
+  const now = vi.spyOn(Date, 'now')
+  const at = (minutes: number) => now.mockReturnValue(1_800_000_000_000 + minutes * 60_000)
+  at(0)
+  expect(await visit('v1', 'v2')).toBe(1)
+  at(2)
+  expect(await visit('v2', 'v1')).toBe(1)
+  at(4)
+  expect(await visit('v1', 'v2')).toBe(0)
+  at(9)
+  expect(await visit('v1', 'v2')).toBe(0)
+  at(11)
+  expect(await visit('v1', 'v2')).toBe(1)
+  // Servers that take turns for an hour: never more than once in ten minutes for each.
+  let reloads = 0
+  let [own, other] = ['v2', 'v1']
+  for (let minute = 12; minute < 72; minute += 0.5) {
+    at(minute)
+    if (!(await visit(own, other))) continue
+    reloads++
+    ;[own, other] = [other, own]
+  }
+  expect(reloads).toBeLessThanOrEqual(12)
+  now.mockRestore()
+})
+
 it('takes the new version at once when a page of the old one is gone', async () => {
   const { router, reload } = start()
   await router.navigate('/broken')

@@ -6,6 +6,9 @@ import { createMemoryRouter, RouterProvider } from 'react-router'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { TooltipProvider } from '@/components/ui/tooltip'
+import { beginBook, removeUser, writeChunk } from '@/features/offline/library'
+import { savedIds } from '@/features/offline/saved'
+import type { BookDetail } from '@/features/book/queries'
 import { currentUserQuery, startSession, type User } from '@/features/auth/current-user'
 import { writeSessionMarker } from '@/features/auth/session-marker'
 import { openedFrom } from '@/lib/came-from-app'
@@ -14,6 +17,7 @@ import { server } from '@/mocks/node'
 import type { PdfReaderHandle } from './DocumentView'
 import type { PdfReaderProps } from './PdfReader'
 import { progressQueue } from './progress/queue'
+import { sendQueued } from './progress/send'
 import { readServerClock } from './progress/serverClock'
 import { Component as ReaderPage } from './ReaderPage'
 
@@ -101,6 +105,155 @@ it('opens the book at the stored page, with its title', async () => {
   const { title } = example('getBook')
   await waitFor(() => expect(document.title).toBe(`${String(title)} · Agam Bookshelf`))
   expect(props().src).toBe('/api/books/42/file')
+})
+
+describe('a book on this device, and a server that takes 6 seconds to answer', () => {
+  const HERE = '2026-01-05T10:00:00Z'
+  let answer: () => void
+  beforeEach(async () => {
+    const at = { ...example('getProgress'), book_id: 42, page: 87, client_updated_at: HERE }
+    const book = { ...example('getBook'), id: 42, file_size_bytes: 8, progress: at }
+    await writeChunk(await beginBook(user.id, book as unknown as BookDetail), new ArrayBuffer(8))
+    localStorage.setItem(`agam.offline.${user.id}`, '[42]')
+    expect(savedIds(user.id).has(42)).toBe(true)
+    // Another device has read on.
+    stored = { ...stored, page: 5, client_updated_at: '2026-01-05T11:00:00Z' }
+    const answered = new Promise<void>((resolve) => (answer = resolve))
+    server.use(
+      http.get('*/api/books/:id/progress', async () => {
+        requests.push('GET')
+        await answered
+        return HttpResponse.json(stored)
+      }),
+    )
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'], shouldAdvanceTime: true })
+  })
+  afterEach(async () => {
+    vi.useRealTimers()
+    await removeUser(user.id)
+  })
+  async function openLate() {
+    const view = renderPage()
+    await waitFor(() => expect(requests).toEqual(['GET']))
+    await act(() => vi.advanceTimersByTimeAsync(4000))
+    await screen.findByText('Halaman awal 87')
+    act(() => props().onLoad?.({ page: 87, pageCount: 320 }))
+    return view
+  }
+  const turnTo = (page: number) => act(() => props().onPageChange!(page, 320))
+  const answerNow = () =>
+    act(async () => {
+      await vi.advanceTimersByTimeAsync(2000)
+      answer()
+      await vi.advanceTimersByTimeAsync(100)
+    })
+  const puts = () => requests.filter((request) => request.startsWith('PUT'))
+
+  it('goes to where the other device is', async () => {
+    await openLate()
+    await answerNow()
+    await waitFor(() => expect(reader.goToPage).toHaveBeenCalledWith(5, { offerReturn: true }))
+    turnTo(5)
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(puts()).toEqual([])
+  })
+
+  it('also when a page was turned before, which can be gone back to', async () => {
+    await openLate()
+    turnTo(88)
+    await answerNow()
+    await waitFor(() => expect(reader.goToPage).toHaveBeenCalledWith(5, { offerReturn: true }))
+    turnTo(5)
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(puts()).toEqual([])
+    expect(progressQueue(user.id).books()).toEqual([])
+    turnTo(88)
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    expect(puts()).toEqual(['PUT 42 88'])
+  })
+
+  it('does not replace that position when the app is closed before the answer', async () => {
+    const { router } = await openLate()
+    turnTo(88)
+    await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    expect(beacon).not.toHaveBeenCalled()
+    expect(progressQueue(user.id).get(42)?.page).toBe(88)
+    answer()
+    // The next time.
+    const client = createQueryClient()
+    startSession(client, user)
+    await expect(sendQueued(client, user.id, 42)).resolves.toMatchObject({ page: 5 })
+    expect(puts()).toEqual([])
+    expect(progressQueue(user.id).books()).toEqual([])
+    await act(() => router.navigate('/'))
+    await answerNow()
+    expect(puts()).toEqual([])
+  })
+
+  it('nor when the reader is left before the answer', async () => {
+    const { router } = await openLate()
+    turnTo(88)
+    await act(() => router.navigate('/'))
+    await answerNow()
+    await waitFor(() => expect(progressQueue(user.id).books()).toEqual([]))
+    expect(puts()).toEqual([])
+  })
+
+  it('saves what was read here when nobody has read on elsewhere', async () => {
+    stored = { ...stored, page: 87, client_updated_at: HERE }
+    await openLate()
+    turnTo(88)
+    await act(() => vi.advanceTimersByTimeAsync(1000))
+    expect(puts()).toEqual([])
+    await answerNow()
+    await waitFor(() => expect(puts()).toEqual(['PUT 42 88']))
+    expect(reader.goToPage).not.toHaveBeenCalled()
+  })
+
+  it.each([
+    ['is lost', () => HttpResponse.error()],
+    ['is a failure', () => new HttpResponse(null, { status: 502 })],
+  ])('sends nothing when the answer %s, until the server has said where it is', async (_, fail) => {
+    let isWell = false
+    server.use(
+      http.get('*/api/books/:id/progress', async () => {
+        requests.push('GET')
+        if (isWell) return HttpResponse.json(stored)
+        await new Promise<void>((resolve) => (answer = resolve))
+        return fail()
+      }),
+    )
+    await openLate()
+    turnTo(88)
+    await answerNow()
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+    expect(puts()).toEqual([])
+    expect(progressQueue(user.id).get(42)?.page).toBe(88)
+
+    isWell = true
+    await act(() => vi.advanceTimersByTimeAsync(60_000))
+    await waitFor(() => expect(reader.goToPage).toHaveBeenCalledWith(5, { offerReturn: true }))
+    expect(puts()).toEqual([])
+  })
+
+  it('is not taken for another device by what this one had left to send', async () => {
+    stored = { ...stored, page: 87, client_updated_at: HERE }
+    const seen = { page: 87, time: Date.parse(HERE) }
+    const position = { percentage: 27.5, client_updated_at: '2026-01-05T10:30:00Z', seen }
+    progressQueue(user.id).put(42, { ...position, page: 88 })
+    const view = renderPage()
+    await waitFor(() => expect(requests).toEqual(['GET']))
+    await act(() => vi.advanceTimersByTimeAsync(4000))
+    await screen.findByText('Halaman awal 88')
+    act(() => props().onLoad?.({ page: 88, pageCount: 320 }))
+    turnTo(90)
+    await answerNow()
+    await act(() => vi.advanceTimersByTimeAsync(10_000))
+    await waitFor(() => expect(stored.page).toBe(90))
+    expect(reader.goToPage).not.toHaveBeenCalled()
+    expect(progressQueue(user.id).books()).toEqual([])
+    await act(() => view.router.navigate('/'))
+  })
 })
 
 describe('a link to a page', () => {
@@ -224,7 +377,32 @@ it('sends positions left from last time first, also of other books', async () =>
   renderPage()
   await screen.findByText('Halaman awal 160')
   await waitFor(() => expect(queue.books()).toEqual([]))
-  expect(requests).toEqual(['PUT 42 160', 'PUT 43 9'])
+  // Each time after asking whether another device has read on.
+  expect(requests).toEqual(['GET', 'PUT 42 160', 'GET', 'PUT 43 9'])
+})
+
+it('opens where another device has read on, with the way back to what was read here offline', async () => {
+  const queue = progressQueue(user.id)
+  const seen = { page: 80, time: Date.parse('2026-01-04T10:00:00Z') }
+  // Later than the other device, which this one never knew.
+  queue.put(42, { page: 160, percentage: 50, client_updated_at: '2026-01-06T10:00:00Z', seen })
+  const { router } = renderPage()
+  await screen.findByText('Halaman awal 160')
+  act(() => props().onLoad?.({ page: 160, pageCount: 320 }))
+  expect(reader.goToPage).toHaveBeenCalledExactlyOnceWith(87, { offerReturn: true })
+  act(() => props().onPageChange?.(87, 320))
+  await act(() => router.navigate('/'))
+  expect(requests).toEqual(['GET'])
+  expect(queue.books()).toEqual([])
+
+  // Until the user reads on here.
+  await act(() => router.navigate('/read/42'))
+  await screen.findByText('Halaman awal 160')
+  act(() => props().onPageChange?.(88, 320))
+  await act(() => router.navigate('/'))
+  await waitFor(() => expect(requests.at(-1)).toBe('PUT 42 88'))
+  await act(() => router.navigate('/read/42'))
+  await screen.findByText('Halaman awal 88')
 })
 
 it('hands the position over when the tab closes', async () => {
@@ -274,7 +452,7 @@ it('keeps the page of another device until the document is open, and does not ov
   act(() => client.setQueryData(['books', 42], (old: object) => ({ ...old, title: 'Siap' })))
   await waitFor(() => expect(document.title).toMatch('Siap'))
   act(() => props().onLoad?.({ page: 87, pageCount: 320 }))
-  expect(reader.goToPage).toHaveBeenCalledExactlyOnceWith(120)
+  expect(reader.goToPage).toHaveBeenCalledExactlyOnceWith(120, { offerReturn: true })
   await act(async () => void window.dispatchEvent(new Event('pagehide')))
   expect(beacon).not.toHaveBeenCalled()
   expect(requests).toEqual(['GET', 'GET'])

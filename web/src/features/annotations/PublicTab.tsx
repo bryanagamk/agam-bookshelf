@@ -1,6 +1,7 @@
 import { useId, useMemo } from 'react'
 import { errorMessage } from '@/api/errors'
 import { Button } from '@/components/ui/button'
+import { useOffline } from '@/features/auth/use-offline'
 import { Switch } from '@/components/ui/switch'
 import { HighlightRow, Hint, NoteRow } from './AnnotationRows'
 import type { HighlightItem, PageNoteItem } from './data/types'
@@ -56,6 +57,8 @@ export function PublicTab({ layer, onOpenHighlight, onOpenNote }: PublicTabProps
 }
 
 function Loading({ layer }: { layer: PublicLayer }) {
+  const isOffline = useOffline()
+  if (isOffline) return <Hint>Anotasi publik tidak tersedia offline.</Hint>
   if (!layer.error || layer.isFetching) {
     return (
       <p role="status" className="px-6 py-10 text-center text-muted-foreground">

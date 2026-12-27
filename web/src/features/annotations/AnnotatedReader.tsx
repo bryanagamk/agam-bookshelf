@@ -12,6 +12,7 @@ import { errorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { useOffline } from '@/features/auth/use-offline'
 import {
   PdfReader,
   ReaderAction,
@@ -22,6 +23,7 @@ import {
   type PdfReaderHandle,
   type PdfReaderProps,
 } from '@/features/reader'
+import { usePendingChanges } from '@/lib/pending'
 import { HighlightCard, PageNoteCard } from './AnnotationCard'
 import { AnnotationPanel } from './AnnotationPanel'
 import { BookmarkSheet } from './BookmarkSheet'
@@ -53,7 +55,7 @@ import { SelectionBar } from './SelectionBar'
 
 interface AnnotatedReaderProps extends Pick<
   PdfReaderProps,
-  'title' | 'src' | 'onLoad' | 'onPageChange' | 'onError' | 'toolbarStart'
+  'title' | 'src' | 'local' | 'onLoad' | 'onPageChange' | 'onError' | 'toolbarStart'
 > {
   userId: number
   bookId: number
@@ -83,6 +85,8 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
   const [page, setPage] = useState(props.initialPage)
   const [color, setColor] = useState(loadLastColor)
   const publicLayer = usePublicLayer(userId, bookId)
+  const isOffline = useOffline()
+  const waiting = usePendingChanges(userId, bookId)
   const isAdmin = useCurrentUser().data?.role === 'admin'
   /** Whose card is open. */
   const [opened, setOpened] = useState<Opened | null>(null)
@@ -219,10 +223,10 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
     const selected = take()
     if (selected.length === 0) return null
     const usedKeyboard = document.activeElement?.closest('[data-reader-bar]')
+    setNotice(null) // before the store has something to say
     const [key] = store.addHighlights(selected, color)
     clear()
     setOpened(null)
-    setNotice(null)
     setSpoken('Teks ditandai.')
     // On to what was just made, instead of losing the place.
     if (usedKeyboard) {
@@ -366,9 +370,10 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
         >
           <AnnotationPanel
             annotations={annotations}
-            drafts={Object.values(drafts)}
+            drafts={drafts}
             error={isFetching ? null : error}
             publicLayer={publicLayer}
+            waiting={isOffline || store.isDetached ? waiting : 0}
             onReload={() => void store.refresh()}
             page={page}
             onOpenHighlight={openHighlight}
@@ -442,12 +447,20 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
             note={activeNote}
             position={position}
             onNote={() => {
-              const { id, page } = activeNote
-              write({ target: { kind: 'note', id }, page })
+              const { id, page, target } = activeNote
+              write({ target: target ?? { kind: 'note', id }, page })
             }}
             onCopy={() => copy(activeNote.body)}
-            onPublic={(isPublic) => store.setPageNotePublic(activeNote.id, isPublic)}
-            onDelete={() => store.removePageNote(activeNote.id)}
+            onPublic={(isPublic) => {
+              const { id, target } = activeNote
+              if (target) store.setWaitingNotePublic(target, isPublic)
+              else store.setPageNotePublic(id, isPublic)
+            }}
+            onDelete={() => {
+              const { id, target } = activeNote
+              if (target) store.removeWaitingNote(target)
+              else store.removePageNote(id)
+            }}
             onFocusLost={focusDocument}
           />
         )}
@@ -503,8 +516,10 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
           highlight={highlights?.find(
             ({ key }) => writing?.target.kind === 'highlight' && key === writing.target.key,
           )}
-          pageNote={pageNotes?.find(
-            ({ id }) => writing?.target.kind === 'note' && id === writing.target.id,
+          pageNote={pageNotes?.find(({ id, target }) =>
+            writing?.target.kind === 'note'
+              ? id === writing.target.id
+              : target && JSON.stringify(target) === JSON.stringify(writing?.target),
           )}
           onClose={() => setWriting(null)}
           onResume={write}

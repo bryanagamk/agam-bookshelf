@@ -1,13 +1,35 @@
-import { ApiError } from '@/api/errors'
-import type { components } from '@/api/schema'
-import type { Position, ProgressQueue } from './queue'
-
-export type Progress = components['schemas']['ReadingProgress']
+import {
+  deliver,
+  isRefused,
+  isUpToDate,
+  judge,
+  leave,
+  remember,
+  seenBy,
+  take,
+  turnOf,
+  type Verdict,
+} from './deliver'
+import {
+  asStored,
+  timeOf,
+  type Position,
+  type Progress,
+  type ProgressQueue,
+  type QueuedPosition,
+  type Stored,
+} from './queue'
 
 /** At most one request in this time (PRD §3.C), apart from the one when the reader is left. */
 export const SEND_INTERVAL = 5000
 /** After a failure without a sign that the connection is back. */
 export const RETRY_DELAY = 30_000
+
+/**
+ * How long an answer counts as what the server has. Long enough to send without asking while pages
+ * are turned one after the other, and to hand over the last one while the page is being closed.
+ */
+export const SURE_FOR = 2 * SEND_INTERVAL
 
 const SECOND = 1000
 
@@ -15,6 +37,10 @@ interface ProgressSyncOptions {
   bookId: number
   /** What the server had when the book was opened. */
   initial: Progress
+  /** When the server was asked for `initial`. */
+  askedAt?: number
+  /** `initial` is only what this device knew: the answer of the server is still to come. */
+  late?: Promise<Progress>
   queue: ProgressQueue
   save: (position: Position) => Promise<Progress>
   load: () => Promise<Progress>
@@ -22,72 +48,110 @@ interface ProgressSyncOptions {
   beacon: (position: Position) => void
   /** Whether the browser is still signed in as the user whose position this is. */
   isSameUser: () => Promise<boolean>
+  /** Another device was found to have read on while a position was being sent. */
+  onElsewhere?: (page: number) => void
   /** The time of the server: the clock of a device can be hours off. */
   now?: () => number
 }
 
-/** The server will answer the same next time. */
-export function isRefused(error: unknown): boolean {
-  if (!(error instanceof ApiError)) return false
-  return error.status >= 400 && error.status < 500 && ![401, 403, 408, 429].includes(error.status)
-}
-
 /**
  * Saves the reading position of one open book. The newest `client_updated_at` wins on the server,
- * which keeps whole seconds and ignores a write that is not newer than the stored one.
+ * which keeps whole seconds and ignores a write that is not newer than the stored one. What may be
+ * sent, and when the reader has to move, is decided in `deliver.ts`.
  */
 export class ProgressSync {
   readonly #options: ProgressSyncOptions
   /** Newest position without confirmation; the queue holds the same one. */
-  #unsaved: Position | null = null
-  /** The page the server has. */
-  #savedPage: number | null = null
-  /** Newest time the server has seen, from this device or another. */
-  #lastTime = 0
-  /** How often the user has moved to another page. */
-  #turned = 0
+  #unsaved: QueuedPosition | null = null
+  /** Where the reader is. Null as long as the book was never opened anywhere. */
+  #page: number | null
+  /** The newest of the server that this reader took into account. */
+  #seen: Stored
+  /** When the last question was asked that the server answered. */
+  #heardAt: number
   #sentAt = -Infinity
   #failed = false
-  #sending: Promise<Progress | null> | null = null
+  #sending: Promise<void> | null = null
   #handedOver: Position | null = null
   #timer: ReturnType<typeof setTimeout> | undefined
   #stopped = false
 
   constructor(options: ProgressSyncOptions) {
     this.#options = options
-    this.#adopt(options.initial)
+    const { initial, late, queue, bookId } = options
+    // Read without a connection, and opened there again.
+    const queued = queue.get(bookId)
+    this.#unsaved = queued ?? null
+    this.#page = initial.client_updated_at ? initial.page : null
+    const isQueued = late && queued && timeOf(queued) === timeOf(initial)
+    this.#seen = isQueued ? seenBy(queued) : asStored(initial)
+    this.#heardAt = late ? -Infinity : (options.askedAt ?? Date.now())
+  }
+
+  /**
+   * The answer that came after the book had opened. Gives the page of another device that read on,
+   * also when pages were turned here meanwhile: that was done without knowing.
+   */
+  async opened(): Promise<number | null> {
+    const { late, isSameUser } = this.#options
+    const state = await late?.catch(() => null)
+    if (!state || !(await isSameUser().catch(() => false)) || this.#stopped) return null
+    await this.#noted(state)
+    return this.#stopped ? null : this.#hear(state)
   }
 
   /** The document is open. Only the first time a book is opened counts as reading on. */
   open(page: number, pageCount: number): void {
-    if (this.#savedPage === null) this.record(page, pageCount)
+    if (this.#page === null) this.record(page, pageCount)
   }
 
   /** The user moved to this page. */
   record(page: number, pageCount: number): void {
-    if (this.#stopped || page === (this.#unsaved?.page ?? this.#savedPage)) return
-    this.#turned++
-    const now = (this.#options.now ?? Date.now)()
-    const time = Math.max(Math.floor(now / SECOND) * SECOND, this.#lastTime + SECOND)
+    if (this.#stopped || page === this.#page) return
+    this.#page = page
+    const { now = Date.now, queue, bookId } = this.#options
+    const { newest, sent, ...known } = queue.known(bookId)
+    const turn = known.turn + 1
+    // Later than anything this device has written or seen, in any tab.
+    const last = Math.max(
+      this.#seen.time,
+      newest.time,
+      timeOf(this.#unsaved),
+      timeOf(queue.get(bookId)),
+      ...sent.map(({ time }) => time),
+    )
+    const time = Math.max(Math.floor(now() / SECOND) * SECOND, last + SECOND)
     this.#unsaved = {
       page,
       percentage: Math.round((page / pageCount) * 10_000) / 100,
       client_updated_at: new Date(time).toISOString(),
+      seen: this.#seen,
+      turn,
     }
-    this.#options.queue.put(this.#options.bookId, this.#unsaved)
-    this.#schedule(this.#sentAt + SEND_INTERVAL - Date.now())
+    queue.put(bookId, this.#unsaved)
+    queue.setKnown(bookId, { turn, left: undefined })
+    this.retry()
   }
 
   /** The page is being hidden or closed: no time to wait for an answer. */
   handOver(): void {
-    if (!this.#unsaved || this.#unsaved === this.#handedOver) return
-    this.#handedOver = this.#unsaved
-    this.#lastTime = Math.max(this.#lastTime, Date.parse(this.#unsaved.client_updated_at))
-    this.#options.beacon(this.#unsaved)
+    const position = this.#unsaved
+    if (!position || position === this.#handedOver) return
+    // Often the page lives on. If not, the position is sent the next time.
+    const { queue, bookId, beacon } = this.#options
+    if (!this.#isSure() || !isUpToDate(queue, bookId, position)) return void this.#send()
+    this.#handedOver = position
+    remember(queue, bookId, position)
+    const { page, percentage, client_updated_at } = position
+    beacon({ page, percentage, client_updated_at })
   }
 
   /** The connection is back. */
   retry(): void {
+    const { queue, bookId } = this.#options
+    // Another tab may have left it there.
+    const queued = queue.get(bookId)
+    if (queued && (!this.#unsaved || turnOf(queued) > turnOf(this.#unsaved))) this.#unsaved = queued
     if (this.#unsaved) this.#schedule(this.#sentAt + SEND_INTERVAL - Date.now())
   }
 
@@ -98,38 +162,19 @@ export class ProgressSync {
    */
   async resume(): Promise<number | null> {
     const { load, isSameUser } = this.#options
-    const turned = this.#turned
-    const waiting = this.#unsaved
-    const shown = waiting?.page ?? this.#savedPage
-    const known = Math.max(this.#lastTime, Date.parse(waiting?.client_updated_at ?? '') || 0)
     if (!(await isSameUser()) || this.#stopped) return null
+    const askedAt = Date.now()
     const state = await load().catch(() => null)
     if (!(await isSameUser()) || this.#stopped) return null
-    // Read on here while waiting for the answer: then this is the last device again.
-    if (!state?.client_updated_at || this.#turned !== turned) {
-      this.retry()
-      return null
-    }
-    const elsewhere = Date.parse(state.client_updated_at) > known
-    // From before what this device has written since.
-    if (Date.parse(state.client_updated_at) < this.#lastTime) {
-      this.retry()
-      return null
-    }
-    // The same page: `handOver` has arrived.
-    if (waiting && (elsewhere || state.page === waiting.page)) {
-      this.#options.queue.remove(this.#options.bookId, waiting)
-      this.#unsaved = null
-    }
-    if (this.#unsaved) {
-      this.retry()
-      return null
-    }
-    this.#adopt(state)
-    return elsewhere && state.page !== shown ? state.page : null
+    if (state) await this.#noted(state)
+    if (this.#stopped) return null
+    const page = state && this.#hear(state, askedAt)
+    if (!state) this.#heardAt = -Infinity
+    this.retry()
+    return page
   }
 
-  /** The reader closes, the app stays. Resolves once the last position was sent. */
+  /** The reader closes, the app stays. Resolves once the last position was sent, or could not be. */
   async stop(): Promise<void> {
     this.#stopped = true
     clearTimeout(this.#timer)
@@ -137,9 +182,53 @@ export class ProgressSync {
     await this.#send()
   }
 
-  #adopt(state: Progress): void {
-    this.#savedPage = state.client_updated_at ? state.page : null
-    this.#lastTime = Math.max(this.#lastTime, Date.parse(state.client_updated_at ?? '') || 0)
+  /** What is being sent has its own answer, but must not go by an older one. */
+  async #noted(state: Progress): Promise<void> {
+    take(this.#options.queue, this.#options.bookId, state)
+    await this.#sending
+  }
+
+  #isSure = () => Date.now() - this.#heardAt < SURE_FOR
+
+  #hear(state: Progress, askedAt = -Infinity): number | null {
+    const { queue, bookId } = this.#options
+    const position = this.#unsaved
+    const seen = position ? seenBy(position) : this.#seen
+    return this.#follow(state, judge(queue, bookId, state, position, seen), position, askedAt)
+  }
+
+  /** Gives the page the reader has to go to, if any. */
+  #follow(
+    state: Progress,
+    verdict: Verdict,
+    position: QueuedPosition | null | undefined,
+    askedAt: number,
+  ): number | null {
+    if (verdict.is === 'stale') return null
+    const { queue, bookId, initial } = this.#options
+    this.#seen = asStored(state)
+    this.#heardAt = Math.max(this.#heardAt, askedAt)
+    // Opened here for the first time, but not anywhere.
+    if (state.client_updated_at) this.#page ??= initial.page
+    if (verdict.is === 'settled' && position) this.#drop(position)
+    if (verdict.is !== 'elsewhere') return null
+    const shown = this.#page
+    // What was read here meanwhile did not know about it either.
+    if (this.#unsaved) this.#drop(this.#unsaved)
+    if (this.#stopped) {
+      if (position) leave(queue, bookId, position, state)
+      return null
+    }
+    // The way back leads to the page of this tab, not to one that another tab had left.
+    if (position && position.page !== shown) leave(queue, bookId, position, state)
+    else if (queue.known(bookId).left?.page === shown) queue.setKnown(bookId, { left: undefined })
+    this.#page = state.page
+    return state.page === shown ? null : state.page
+  }
+
+  #drop(position: QueuedPosition): void {
+    this.#options.queue.remove(this.#options.bookId, position)
+    if (this.#unsaved === position) this.#unsaved = null
   }
 
   #schedule(delay: number): void {
@@ -148,8 +237,7 @@ export class ProgressSync {
     this.#timer = setTimeout(() => void this.#send(), Math.max(0, delay))
   }
 
-  /** The stored state after the write, or null when it did not succeed. */
-  #send(): Promise<Progress | null> {
+  #send(): Promise<void> {
     this.#sending ??= this.#attempt().finally(() => {
       this.#sending = null
       const wait = this.#failed ? RETRY_DELAY : SEND_INTERVAL
@@ -158,29 +246,37 @@ export class ProgressSync {
     return this.#sending
   }
 
-  async #attempt(): Promise<Progress | null> {
+  async #attempt(): Promise<void> {
     const position = this.#unsaved
-    if (!position) return null
-    const { bookId, queue, save } = this.#options
+    if (!position) return
     clearTimeout(this.#timer)
-    this.#sentAt = Date.now()
-    const sentTime = Date.parse(position.client_updated_at)
-    this.#lastTime = Math.max(this.#lastTime, sentTime)
+    const askedAt = Date.now()
+    this.#sentAt = askedAt
     this.#failed = false
-    let state: Progress | null = null
+    const { queue, bookId, save, onElsewhere } = this.#options
     try {
-      state = await save(position)
-      const storedTime = Date.parse(state.client_updated_at ?? '')
-      // It was ahead of the server, which then keeps its own time instead.
-      if (state.page === position.page && storedTime < sentTime) this.#lastTime = storedTime
-      this.#adopt(state)
+      const { state, verdict, ...about } = await deliver({
+        queue,
+        bookId,
+        current: () => this.#unsaved,
+        isSure: this.#isSure(),
+        load: this.#ask,
+        save,
+      })
+      const page = this.#follow(state, verdict, about.position, askedAt)
+      if (page !== null) onElsewhere?.(page)
     } catch (error) {
+      this.#heardAt = -Infinity
       this.#failed = !isRefused(error)
+      if (!this.#failed) this.#drop(position)
     }
-    if (!this.#failed) {
-      queue.remove(bookId, position)
-      if (this.#unsaved === position) this.#unsaved = null
-    }
+  }
+
+  #ask = async (): Promise<Progress> => {
+    const { load, isSameUser } = this.#options
+    const state = await load()
+    // Then it is about somebody else's position.
+    if (!(await isSameUser())) throw new Error('The account has changed.')
     return state
   }
 }

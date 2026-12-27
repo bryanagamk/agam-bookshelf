@@ -5,12 +5,9 @@ import { BottomSheet } from '@/components/BottomSheet'
 import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { Textarea } from '@/components/ui/textarea'
-import type { AnnotationStore } from './data/store'
+import { KEPT, MAX_NOTE_LENGTH as MAX_LENGTH, type AnnotationStore } from './data/store'
 import type { HighlightItem, Notice, NoteTarget, PageNoteItem } from './data/types'
 import { useKeyboardInset } from './useKeyboardInset'
-
-/** In characters, not in UTF-16 units: the way the server counts. */
-const MAX_LENGTH = 10_000
 
 /** What the note that is being written belongs to. */
 export interface NoteSubject {
@@ -101,7 +98,7 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
     return () => {
       current.closed = true
       // Closing never throws text away; this says where it is.
-      if (!current.saving && store.draftOf(target))
+      if (!current.saving && store.hasTyped(target))
         onNotice(
           store.drafts.isPersistent
             ? {
@@ -130,7 +127,7 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
     setError(null)
     remember(body, isPublic)
     try {
-      await store.saveNote(
+      const result = await store.saveNote(
         conflict === 'gone' ? store.asPageNote(target, page) : target,
         body,
         isPublic,
@@ -141,7 +138,7 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
         setPartlySaved(true)
         return
       }
-      onNotice({ tone: 'info', text: 'Catatan disimpan.' })
+      onNotice({ tone: 'info', text: result === 'kept' ? KEPT : 'Catatan disimpan.' })
       if (!now.closed) onClose()
     } catch (cause) {
       setBusy(false)
@@ -282,6 +279,7 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
               store.dropDraft(target)
               if (target.kind === 'highlight') store.removeHighlightNote(target.key)
               else if (target.kind === 'note') store.removePageNote(target.id)
+              else store.removeWaitingNote(target)
               onClose()
             }}
           >

@@ -1,10 +1,12 @@
-import { Check, Ellipsis } from 'lucide-react'
+import { Check, CloudCheck, Ellipsis } from 'lucide-react'
 import { Link } from 'react-router'
 import { BookCover } from '@/components/BookCover'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useCurrentUser } from '@/features/auth/current-user'
 import { bookPath, shownPercent, type Book } from '@/features/book/book'
+import { useSavedIds } from '@/features/offline/saved'
 import type { Shelf } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
 import { fromApp } from '@/lib/came-from-app'
@@ -22,13 +24,17 @@ export function BookItems({
   view,
   shelf,
   linkState = fromApp,
+  offline = false,
 }: {
   books: Book[]
   view: CatalogView
   shelf?: Shelf
   /** `state` tautan ke buku; menentukan tulisan tombol kembali di sana. */
   linkState?: object
+  /** Semuanya tersimpan di perangkat, dan raknya butuh internet. */
+  offline?: boolean
 }) {
+  const saved = useSavedIds(useCurrentUser().data?.id)
   const Item = view === 'list' ? Row : Card
   return (
     <div className="@container">
@@ -40,6 +46,8 @@ export function BookItems({
             eager={index < EAGER}
             shelf={shelf}
             linkState={linkState}
+            saved={!offline && saved.has(book.id)}
+            menu={!offline}
           />
         ))}
       </ul>
@@ -52,9 +60,12 @@ interface ItemProps {
   eager: boolean
   shelf?: Shelf
   linkState: object
+  /** Tersimpan di perangkat ini. */
+  saved: boolean
+  menu: boolean
 }
 
-function Card({ book, eager, shelf, linkState }: ItemProps) {
+function Card({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
   const isReading = book.progress?.status === 'reading'
   return (
     <li className="group/item @container relative min-w-0">
@@ -72,6 +83,7 @@ function Card({ book, eager, shelf, linkState }: ItemProps) {
           {book.progress?.status === 'finished' && (
             <Finished className="absolute right-2 bottom-2 z-1 shadow-sm" />
           )}
+          {saved && <Saved className="absolute bottom-2 left-2 z-1 shadow-sm" />}
         </span>
         {book.progress?.status === 'reading' && (
           <Progress
@@ -88,19 +100,21 @@ function Card({ book, eager, shelf, linkState }: ItemProps) {
         </span>
       </Link>
       {/* Sejajar judul: di bawah sampul (2:3) dan garis progresnya. */}
-      <div
-        className={cn(
-          'absolute -right-2',
-          isReading ? 'top-[calc(150cqw+0.75rem)]' : 'top-[calc(150cqw-0.125rem)]',
-        )}
-      >
-        <CardMenu book={book} shelf={shelf} />
-      </div>
+      {menu && (
+        <div
+          className={cn(
+            'absolute -right-2',
+            isReading ? 'top-[calc(150cqw+0.75rem)]' : 'top-[calc(150cqw-0.125rem)]',
+          )}
+        >
+          <CardMenu book={book} shelf={shelf} />
+        </div>
+      )}
     </li>
   )
 }
 
-function Row({ book, eager, shelf, linkState }: ItemProps) {
+function Row({ book, eager, shelf, linkState, saved, menu }: ItemProps) {
   const details = [
     book.series && [book.series, book.series_index].filter((part) => part !== null).join(' #'),
     book.published_year,
@@ -125,6 +139,7 @@ function Row({ book, eager, shelf, linkState }: ItemProps) {
             {details.join(' · ')}
           </span>
         </span>
+        {saved && <Saved />}
         {book.progress?.status === 'finished' && <Finished />}
         {book.progress?.status === 'reading' && (
           <span className="flex shrink-0 items-center gap-3 text-sm font-medium tabular-nums">
@@ -137,7 +152,7 @@ function Row({ book, eager, shelf, linkState }: ItemProps) {
           </span>
         )}
       </Link>
-      <CardMenu book={book} shelf={shelf} />
+      {menu && <CardMenu book={book} shelf={shelf} />}
     </li>
   )
 }
@@ -155,6 +170,20 @@ const CardMenu = ({ book, shelf }: { book: Book; shelf?: Shelf }) => (
     </Button>
   </ShelfMenu>
 )
+
+function Saved({ className }: { className?: string }) {
+  return (
+    <span
+      className={cn(
+        'grid size-6 shrink-0 place-items-center rounded-full bg-secondary text-secondary-foreground',
+        className,
+      )}
+    >
+      <CloudCheck aria-hidden className="size-4" />
+      <span className="sr-only">Tersimpan offline</span>
+    </span>
+  )
+}
 
 function Finished({ className }: { className?: string }) {
   return (

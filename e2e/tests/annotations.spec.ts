@@ -226,7 +226,7 @@ test('a highlight made without a connection is saved on the next visit, once', a
   await page.context().setOffline(true)
   await reader.select(1, 2, 5)
   await reader.selectionBar.getByRole('button', { name: 'Tandai' }).click()
-  await expect(page.getByText('Highlight belum tersimpan', { exact: false })).toBeVisible()
+  await expect(page.getByText('Tersimpan di perangkat ini', { exact: false })).toBeVisible()
   ignoreOffline(problems)
 
   await page.context().setOffline(false)

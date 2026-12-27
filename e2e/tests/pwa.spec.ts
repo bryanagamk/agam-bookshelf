@@ -5,6 +5,7 @@ import { stage } from '../harness/env.ts'
 import { Deployment } from '../support/deployment.ts'
 import { ignoreOffline } from '../support/guard.ts'
 import { sample, upload } from '../support/library.ts'
+import { badge, menu, stored, versionOf } from '../support/pwa.ts'
 import { Reader } from '../support/reader.ts'
 import { expect, test as base } from '../support/test.ts'
 
@@ -13,37 +14,18 @@ const test = base.extend<{ deployment: Deployment }>({
     const deployment = await Deployment.start(playwright, testInfo.parallelIndex, testInfo.outputDir)
     await use(deployment)
     // What Chromium says about requests while the server is being replaced.
-    const others = problems.filter((problem) => !/net::ERR_CONNECTION_(REFUSED|RESET)/.test(problem))
+    const cutOff = /net::ERR_(CONNECTION_(REFUSED|RESET)|EMPTY_RESPONSE)/
+    const others = problems.filter((problem) => !cutOff.test(problem))
     problems.splice(0, problems.length, ...others)
     await deployment.dispose()
   },
 })
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true })
-const badge = (page: Page) => page.getByRole('status').filter({ hasText: 'Offline' })
 const needsInternet = (page: Page) => page.getByText('Butuh internet', { exact: true })
 /** Within the app: no page is loaded, unless the app itself wants to. */
 const go = (page: Page, name: string) =>
   page.getByRole('navigation').getByRole('link', { name, exact: true }).filter({ visible: true }).click()
-
-const versionOf = (page: Page) =>
-  page.evaluate(() => document.querySelector<HTMLMetaElement>('meta[name="agam-build"]')!.content)
-
-/** Until all of this version is on the device and its service worker answers for the page. */
-async function stored(page: Page, version?: string): Promise<string> {
-  const build = version ?? (await versionOf(page))
-  await expect
-    .poll(() =>
-      page.evaluate(
-        async (cacheName) =>
-          Boolean(navigator.serviceWorker.controller) &&
-          Boolean(await caches.match('/', { cacheName })),
-        `agam-app-${build}`,
-      ),
-    )
-    .toBe(true)
-  return build
-}
 
 /** Every address that any cache of the app holds. */
 const cached = (page: Page) =>
@@ -53,9 +35,6 @@ const cached = (page: Page) =>
       for (const { url } of await (await caches.open(name)).keys()) urls.push(url)
     return urls
   })
-
-const menu = (page: Page, name: string, isMobile: boolean) =>
-  page.getByRole('button', { name: isMobile ? 'Akun dan tema' : `Akun ${name}` }).click()
 
 test('opens without internet at any address, says so, and recovers by itself', async ({
   openAs,
@@ -75,7 +54,9 @@ test('opens without internet at any address, says so, and recovers by itself', a
   for (const address of ['/', '/shelves', '/annotations', `/books/${book.id}`, `/read/${book.id}`]) {
     const page = await context.newPage()
     await page.goto(address)
-    await expect(needsInternet(page), address).toBeVisible()
+    // The catalog has the books on this device instead.
+    const message = address === '/' ? page.getByText('Belum ada buku offline') : needsInternet(page)
+    await expect(message, address).toBeVisible()
     await expect(page.getByRole('button', { name: 'Coba lagi' }), address).toHaveCount(0)
     if (!address.startsWith('/read')) await expect(badge(page), address).toBeVisible()
     await page.close()

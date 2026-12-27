@@ -29,7 +29,8 @@ pinned MinIO with `go install` into `~/.cache/agam-bookshelf-e2e`, which takes a
   and `read`. Every test makes its own users and books, because all of them run side by side against
   one server.
 - `support/deployment.ts` starts a server for one test alone (ports 8140–8149), which that test can stop
-  or replace by the next version. `tests/pwa.spec.ts` uses it for what a deploy does to open pages.
+  or replace by the next version. `tests/pwa.spec.ts` uses it for what a deploy does to open pages, and
+  `tests/offline.spec.ts` for what it does to the books on the device.
 - `support/guard.ts` watches **every** test: a violation of the Content-Security-Policy, an uncaught
   error, an error in the console or an answer of 500 or more makes it fail. `tests/guard.spec.ts`
   proves that it sees them.
@@ -45,6 +46,7 @@ pinned MinIO with `go install` into `~/.cache/agam-bookshelf-e2e`, which takes a
   in there. Open further browsers with `openAs`.
 - Find things by role and visible text. Wait for what must appear, never for an amount of time.
 - No retries: a test that fails sometimes has to be repaired.
+- `route` does not see requests after a redirect: intercept `/api/books/:id/file`, not the storage.
 - Requests that change something need the `Origin` header of the app; `user.api` sends it, `page.request`
   does not.
 - The project `mobile` runs the same tests on a phone of 360 × 740; differences of the layout belong

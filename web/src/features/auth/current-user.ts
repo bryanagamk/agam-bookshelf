@@ -4,6 +4,7 @@ import { ApiError, networkError } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { toast } from '@/components/toast'
 import { forgetWork } from '@/lib/unsaved-work'
+import { readLeaving, settleLeaving } from './leaving'
 import { readAccount, readSessionMarker, storeAccount, writeSessionMarker } from './session-marker'
 
 /** Isian yang tidak disimpan di perangkat. */
@@ -72,11 +73,14 @@ async function askTwice(signal: AbortSignal): Promise<User> {
 async function askWhoIsSignedIn(signal: AbortSignal): Promise<User> {
   let marker: string | null
   let user: User
+  // Jawaban atas pertanyaan dari sebelum pengguna meminta keluar tidak berarti ia masih masuk.
+  const wasLeaving = readLeaving() !== null
   do {
     marker = readSessionMarker()
     user = await unwrap(api.GET('/api/auth/me', { signal }))
     // Tab lain berganti akun selagi menunggu: jawabannya mungkin milik akun lama.
   } while (readSessionMarker() !== marker)
+  if (wasLeaving) settleLeaving(user.id)
   return user
 }
 
@@ -125,6 +129,7 @@ export function startSession(client: QueryClient, user: User): void {
   forgetWork(user.id)
   client.clear()
   client.setQueryData(queryKey, user)
+  settleLeaving(user.id)
   remember(user)
 }
 

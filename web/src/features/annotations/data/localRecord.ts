@@ -1,3 +1,4 @@
+import { pendingChanged } from '@/lib/pending'
 import { onAccountLeft, setUnsavedWork } from '@/lib/unsaved-work'
 
 /** Records with entries that are only in memory. */
@@ -73,7 +74,10 @@ export class LocalRecord<T extends object> {
     this.#write(Object.fromEntries(Object.entries(this.#entries).filter(([key]) => key !== name)))
   }
 
-  /** Its user has left: nobody else may see them, or be kept waiting for them. */
+  /**
+   * Its user has left: nobody else may see them, or be kept waiting for them. Only for what could
+   * not be stored, which the user was told; everything else waits in the storage for its user.
+   */
   forget(): void {
     this.#entries = {}
     this.#raw = null
@@ -127,5 +131,6 @@ export class LocalRecord<T extends object> {
     if (isUnstored) unstored.add(this)
     else unstored.delete(this)
     this.#listeners.forEach((notify) => notify())
+    pendingChanged()
   }
 }

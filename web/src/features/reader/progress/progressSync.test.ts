@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from '@/api/errors'
-import { ProgressSync, RETRY_DELAY, SEND_INTERVAL, type Progress } from './progressSync'
-import { progressQueue, type Position } from './queue'
+import { ProgressSync, RETRY_DELAY, SEND_INTERVAL, SURE_FOR } from './progressSync'
+import { progressQueue, type Position, type Progress } from './queue'
 import { readServerClock, serverNow } from './serverClock'
 
 const START = Date.parse('2026-01-05T10:00:00.700Z')
@@ -28,15 +28,24 @@ function fakeServer(serverClock = () => Date.now()) {
     }
     return stored
   }
-  return { write, page: () => stored.page, state: () => stored }
+  const mark = (status: Progress['status'], time: string) => {
+    stored = { ...stored, status, client_updated_at: time }
+  }
+  const reset = () => void (stored = NEVER_OPENED)
+  return { write, mark, reset, page: () => stored.page, state: () => stored }
 }
 
-function setup(server = fakeServer(), now = () => Date.now()) {
+function setup(
+  server = fakeServer(),
+  now = () => Date.now(),
+  opening: { initial?: Progress; late?: Promise<Progress> } = {},
+) {
   const save = vi.fn(async (position: Position) => server.write(position))
   const load = vi.fn(async () => server.state())
   const beacon = vi.fn((position: Position) => void server.write(position))
   const queue = progressQueue(1)
   const isSameUser = vi.fn(async () => true)
+  const onElsewhere = vi.fn()
   const sync = new ProgressSync({
     bookId: BOOK,
     initial: server.state(),
@@ -45,9 +54,11 @@ function setup(server = fakeServer(), now = () => Date.now()) {
     load,
     beacon,
     isSameUser,
+    onElsewhere,
     now,
+    ...opening,
   })
-  return { sync, save, load, beacon, queue, server, isSameUser }
+  return { sync, save, load, beacon, queue, server, isSameUser, onElsewhere }
 }
 
 beforeEach(() => {
@@ -152,6 +163,18 @@ describe('ProgressSync', () => {
     await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
     expect(save).toHaveBeenCalledTimes(2)
     expect(server.page()).toBe(2)
+  })
+
+  it('goes on when the clock is put right after a position that was ahead', async () => {
+    let off = 3_600_000
+    const { sync, server, queue } = setup(fakeServer(), () => Date.now() + off)
+    sync.record(1, 100)
+    await vi.advanceTimersByTimeAsync(SURE_FOR)
+    off = 0
+    sync.record(2, 100)
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
+    expect(server.page()).toBe(2)
+    expect(queue.books()).toEqual([])
   })
 
   it('keeps the position while offline and sends the newest when back online', async () => {
@@ -269,15 +292,73 @@ describe('ProgressSync', () => {
       expect(queue.get(BOOK)?.page).toBe(4)
     })
 
-    it('does not move the reader when the user turned the page meanwhile', async () => {
+    it('moves the reader also when the user turned the page meanwhile', async () => {
       const { sync, server } = setup()
       sync.record(1, 100)
       await vi.advanceTimersByTimeAsync(0)
       server.write({ page: 30, percentage: 30, client_updated_at: iso(START + 20_000) })
       const resumed = sync.resume()
       sync.record(2, 100)
-      expect(await resumed).toBeNull()
+      expect(await resumed).toBe(30)
+      await vi.advanceTimersByTimeAsync(SEND_INTERVAL * 2)
+      expect(server.page()).toBe(30)
     })
+  })
+
+  it('asks again before it sends, when the first question is never answered', async () => {
+    const server = fakeServer()
+    server.write({ page: 87, percentage: 87, client_updated_at: iso(START - 60_000) })
+    const initial = server.state()
+    server.write({ page: 5, percentage: 5, client_updated_at: iso(START - 30_000) })
+    const late = new Promise<never>(() => {})
+    const { sync, save, queue, onElsewhere } = setup(server, undefined, { initial, late })
+    sync.record(88, 100)
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL * 2)
+    expect(onElsewhere).toHaveBeenCalledExactlyOnceWith(5)
+    expect(save).not.toHaveBeenCalled()
+    expect(queue.books()).toEqual([])
+    sync.record(6, 100)
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
+    expect(server.page()).toBe(6)
+  })
+
+  it('asks before it sends once the last answer is old, and only then', async () => {
+    const { sync, load, onElsewhere, server } = setup()
+    for (let page = 1; page <= 10; page++) {
+      sync.record(page, 100)
+      await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
+    }
+    expect(load).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(SURE_FOR)
+    server.write({ page: 30, percentage: 30, client_updated_at: iso(Date.now()) })
+    sync.record(11, 100)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(onElsewhere).toHaveBeenCalledExactlyOnceWith(30)
+    expect(server.page()).toBe(30)
+  })
+
+  it('does not go back because the book was marked as finished', async () => {
+    const { sync, onElsewhere, server } = setup()
+    sync.record(4, 100)
+    await vi.advanceTimersByTimeAsync(SURE_FOR)
+    // The server takes the time of that as well.
+    server.mark('finished', iso(Date.now() + 5000))
+    sync.record(5, 100)
+    await vi.advanceTimersByTimeAsync(SEND_INTERVAL)
+    expect(server.page()).toBe(5)
+    expect(onElsewhere).not.toHaveBeenCalled()
+  })
+
+  it('sends again after the server was restored from an older backup', async () => {
+    const { sync, server, queue } = setup()
+    sync.record(4, 100)
+    await vi.advanceTimersByTimeAsync(0)
+    server.reset()
+    await vi.advanceTimersByTimeAsync(SURE_FOR)
+    sync.record(5, 100)
+    await vi.advanceTimersByTimeAsync(0)
+    expect(server.page()).toBe(5)
+    expect(queue.books()).toEqual([])
   })
 })
 
