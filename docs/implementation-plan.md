@@ -572,7 +572,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-054 · Penerbit, tahun, dan seri dari PDF
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-006, AB-016 · **Status** `In Progress` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-006, AB-016 · **Status** `In Review` |
 | **Deskripsi** | `internal/pdfmeta` membaca penerbit, tahun terbit, nama seri, dan nomor seri dari Info/XMP, dan upload menyimpannya (D47). |
 | **DoD** | • Buku yang diunggah terisi penerbit, tahun, nama seri, dan nomor seri bila PDF-nya memuatnya (test dari berkas sampai database).<br>• Tanggal pembuatan berkas tidak dipakai sebagai tahun terbit.<br>• Nilai rusak atau terlalu panjang tidak menggagalkan upload.<br>• Info dari Google Books, Open Library, atau Crossref tidak menghapus seri dari PDF, dan yang kosong di sana tetap terisi dari PDF. |
 
@@ -667,7 +667,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | Done |
 | AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | In Review |
 | AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | In Progress |
-| AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | In Progress |
+| AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | In Review |
 | AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Progress |
 | AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Progress |
 
