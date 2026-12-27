@@ -125,6 +125,7 @@ func seedLibrary(t testing.TB, d *db.DB, n int) {
 		}
 		if i%4 == 0 {
 			b.Series = "Seri " + vocabulary[r.IntN(500)]
+			b.SeriesIndex = float64(i%31) / 2
 		}
 		if i%1000 == 0 {
 			b.Language = "jv"
