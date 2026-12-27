@@ -324,7 +324,7 @@ func decodeSeriesPosition(key string) (p seriesPosition, err error) {
 	p.number = math.Float64frombits(binary.BigEndian.Uint64([]byte(rest[1:9])))
 	names := rest[9:]
 	size, n := binary.Uvarint([]byte(names))
-	if n <= 0 || size > uint64(len(names)-n) || math.IsNaN(p.number) {
+	if n <= 0 || size > uint64(len(names)-n) || math.IsNaN(p.number) { //nolint:gosec // G115: n is at most the length
 		return p, ErrCursor
 	}
 	names = names[n:]
