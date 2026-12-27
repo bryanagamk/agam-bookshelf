@@ -1,24 +1,60 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { onlineManager, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { api, unwrap } from '@/api/client'
-import { ApiError, errorMessage } from '@/api/errors'
+import { ApiError, errorMessage, networkError } from '@/api/errors'
 import { LOGIN_PATH } from '@/app/session'
 import { toast } from '@/components/toast'
 import { mayLogOut } from '@/lib/logout-guard'
-import { endSession } from './current-user'
+import { dropAccount, pendingTotal } from '@/lib/pending'
+import { currentUserQuery, endSession } from './current-user'
 
+/** Yang hilang dari perangkat ini bila akunnya keluar. */
+export interface Losses {
+  changes: number
+  drafts: number
+  books: number
+}
+
+/** Pemanggilnya menampilkan `losses` sebagai pertanyaan, dan menjawabnya dengan `answer`. */
 export function useLogout() {
+  const [losses, setLosses] = useState<Losses | null>(null)
+  const answerRef = useRef<(leave: boolean) => void>(() => {})
+  const ask = (next: Losses) =>
+    new Promise<boolean>((resolve) => {
+      answerRef.current = (leave) => {
+        setLosses(null)
+        resolve(leave)
+      }
+      setLosses(next)
+    })
   const navigate = useNavigate()
   const queryClient = useQueryClient()
-  return useMutation({
+  const { mutate, isPending } = useMutation({
     mutationFn: async () => {
-      if (!(await mayLogOut())) return false
+      if (!(await mayLogOut())) return null
+      if (!onlineManager.isOnline()) throw networkError()
+      const user = queryClient.getQueryData(currentUserQuery.queryKey)?.id
+      // Bila kodenya tidak bisa dimuat, buku offline dihapus saat akun lain masuk.
+      const offline = await import('@/features/offline/leave').catch(() => null)
+      if (user !== undefined) {
+        const lost = (await offline?.beforeLeaving(queryClient, user)) ?? {
+          ...pendingTotal(user),
+          books: 0,
+        }
+        if (lost.changes + lost.drafts + lost.books > 0 && !(await ask(lost))) return null
+      }
       await unwrap(api.POST('/api/auth/logout'))
-      return true
+      return () => {
+        if (user === undefined) return
+        if (offline) void offline.wipe(user).catch(() => {})
+        else dropAccount(user)
+      }
     },
-    onSuccess: async (isLoggedOut) => {
-      if (!isLoggedOut) return
+    onSuccess: async (wipe) => {
+      if (!wipe) return
       endSession()
+      wipe()
       // Cache dibuang setelah pindah, supaya halaman lama tidak sempat memuat ulang datanya.
       await navigate(LOGIN_PATH)
       queryClient.clear()
@@ -35,4 +71,5 @@ export function useLogout() {
       toast.error(`Belum keluar. ${errorMessage(error)}`)
     },
   })
+  return { mutate, isPending, losses, answer: (leave: boolean) => answerRef.current(leave) }
 }

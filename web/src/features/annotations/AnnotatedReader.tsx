@@ -12,6 +12,7 @@ import { errorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { Button } from '@/components/ui/button'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { useOffline } from '@/features/auth/use-offline'
 import {
   PdfReader,
   ReaderAction,
@@ -22,6 +23,7 @@ import {
   type PdfReaderHandle,
   type PdfReaderProps,
 } from '@/features/reader'
+import { usePendingChanges } from '@/lib/pending'
 import { HighlightCard, PageNoteCard } from './AnnotationCard'
 import { AnnotationPanel } from './AnnotationPanel'
 import { BookmarkSheet } from './BookmarkSheet'
@@ -53,7 +55,7 @@ import { SelectionBar } from './SelectionBar'
 
 interface AnnotatedReaderProps extends Pick<
   PdfReaderProps,
-  'title' | 'src' | 'onLoad' | 'onPageChange' | 'onError' | 'toolbarStart'
+  'title' | 'src' | 'local' | 'onLoad' | 'onPageChange' | 'onError' | 'toolbarStart'
 > {
   userId: number
   bookId: number
@@ -83,6 +85,8 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
   const [page, setPage] = useState(props.initialPage)
   const [color, setColor] = useState(loadLastColor)
   const publicLayer = usePublicLayer(userId, bookId)
+  const isOffline = useOffline()
+  const waiting = usePendingChanges(userId, bookId)
   const isAdmin = useCurrentUser().data?.role === 'admin'
   /** Whose card is open. */
   const [opened, setOpened] = useState<Opened | null>(null)
@@ -369,6 +373,7 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
             drafts={drafts}
             error={isFetching ? null : error}
             publicLayer={publicLayer}
+            waiting={isOffline || store.isDetached ? waiting : 0}
             onReload={() => void store.refresh()}
             page={page}
             onOpenHighlight={openHighlight}

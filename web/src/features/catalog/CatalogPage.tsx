@@ -2,9 +2,12 @@ import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { BookOpen, Upload } from 'lucide-react'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Link, useNavigationType } from 'react-router'
+import { networkError } from '@/api/errors'
+import { LoadFailed } from '@/components/LoadFailed'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { useOffline } from '@/features/auth/use-offline'
 import { canUpload } from '@/features/auth/roles'
 import type { Book } from '@/features/book/book'
 import { useMediaQuery } from '@/lib/use-media-query'
@@ -28,8 +31,39 @@ const FilterPanel = lazy(() =>
   import('./FilterPanel').catch(() => ({ default: FilterPanelFailure })),
 )
 
+const OfflineCatalog = lazy(() =>
+  import('@/features/offline/OfflineCatalog').then(
+    ({ OfflineCatalog }) => ({ default: OfflineCatalog }),
+    () => ({ default: NoOfflineCatalog }),
+  ),
+)
+
 export function Component() {
   usePageTitle('Katalog')
+  const isOffline = useOffline()
+  const [view] = useCatalogView()
+  if (!isOffline) return <OnlineCatalog />
+  return (
+    <>
+      <h1 className="sr-only">Katalog</h1>
+      <Suspense fallback={<BookItemsSkeleton view={view} count={3} />}>
+        <OfflineCatalog view={view} />
+      </Suspense>
+    </>
+  )
+}
+
+/** Aplikasinya sendiri belum tersimpan di perangkat ini. */
+const NoOfflineCatalog = () => (
+  <LoadFailed
+    title="Katalog gagal dimuat"
+    error={networkError()}
+    isFetching={false}
+    onRetry={() => window.location.reload()}
+  />
+)
+
+function OnlineCatalog() {
   // Setelah user mulai memakai kontrolnya, jangan pernah menggantinya dengan kerangka memuat.
   const [touched, setTouched] = useState(false)
   const [params, change] = useCatalogParams(() => setTouched(true))

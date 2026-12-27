@@ -19,6 +19,8 @@ interface AnnotationPanelProps {
   annotations: Annotations | null
   drafts: readonly NoteDraft[]
   publicLayer: PublicLayer
+  /** Changes that wait for the connection. */
+  waiting: number
   /** Why the annotations are not there. */
   error: unknown
   onReload: () => void
@@ -56,6 +58,11 @@ export function AnnotationPanel(props: AnnotationPanelProps) {
   const unsaved = annotations.highlights.filter((highlight) => highlight.unsaved).length
   return (
     <Tabs defaultValue="highlight" className="min-h-0 flex-1 gap-2">
+      {props.waiting > 0 && (
+        <p role="status" className="px-5 pb-1 text-sm text-muted-foreground">
+          {props.waiting} perubahan dikirim begitu tersambung.
+        </p>
+      )}
       <TabsList className="mx-5 w-auto shrink-0 dense:mx-2.5 dense:*:px-1.5 dense:*:text-[0.8125rem]">
         <TabsTrigger value="highlight">Highlight & Catatan</TabsTrigger>
         <TabsTrigger value="bookmark">Bookmark</TabsTrigger>

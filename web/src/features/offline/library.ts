@@ -152,25 +152,36 @@ export async function writeChunk(book: OfflineBook, data: ArrayBuffer): Promise<
       done(changed)
     }
   })
-  if (shown?.user === user)
-    show(
-      user,
-      shown.books.map((other) => (other.id === id ? next : other)),
-    )
+  showChanged(next)
   channel?.postMessage(null)
   return next
 }
 
+function showChanged(book: OfflineBook): void {
+  if (shown?.user !== book.user) return
+  show(
+    book.user,
+    shown.books.map((other) => (other.id === book.id ? book : other)),
+  )
+}
+
 /** Tidak melakukan apa pun bila bukunya tidak tersimpan. */
-const change = (user: number, id: number, edit: (book: OfflineBook) => OfflineBook) =>
-  transact<boolean>(['books'], 'readwrite', (stores, done) => {
+async function change(
+  user: number,
+  id: number,
+  edit: (book: OfflineBook) => OfflineBook,
+): Promise<void> {
+  const changed = await transact<OfflineBook | undefined>(['books'], 'readwrite', (stores, done) => {
     const request = stores.books.get([user, id])
     request.onsuccess = () => {
-      const old = request.result as OfflineBook | undefined
-      if (old) stores.books.put(edit(old))
-      done(old !== undefined)
+      if (!request.result) return
+      const book = edit(request.result as OfflineBook)
+      stores.books.put(book)
+      done(book)
     }
   })
+  if (changed) showChanged(changed)
+}
 
 export async function removeBook(user: number, id: number): Promise<void> {
   await transact<void>(['books', 'covers', 'annotations', 'chunks'], 'readwrite', (stores) => {
@@ -192,7 +203,7 @@ function dropCovers(prefix: string): void {
 }
 
 /** Buku semua akun kecuali `keep`. Antrean yang belum terkirim tidak ada di sini. */
-export async function removeOthers(keep: number | null): Promise<void> {
+export async function removeOthers(keep: number): Promise<void> {
   const users = await transact<Set<number>>(['books'], 'readonly', (stores, done) => {
     const request = stores.books.getAllKeys()
     request.onsuccess = () => done(new Set((request.result as [number, number][]).map(([u]) => u)))

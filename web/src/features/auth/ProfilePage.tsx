@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { useRef, useState, type SubmitEvent } from 'react'
+import { lazy, Suspense, useRef, useState, type SubmitEvent } from 'react'
 import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import { FormError } from '@/components/FormError'
@@ -14,6 +14,13 @@ import { InstallSection } from './InstallSection'
 import { Section } from './ProfileSection'
 import { formatCountdown, formatUntil, useCountdown } from './use-countdown'
 import { useSetUser } from './use-set-user'
+
+const OfflineSection = lazy(() =>
+  import('@/features/offline/OfflineSection').then(
+    ({ OfflineSection }) => ({ default: OfflineSection }),
+    () => ({ default: () => null }),
+  ),
+)
 
 export function Component() {
   const { data: user } = useCurrentUser()
@@ -40,6 +47,9 @@ export function Component() {
         >
           <PasswordForm user={user} />
         </Section>
+        <Suspense>
+          <OfflineSection user={user.id} />
+        </Suspense>
         <InstallSection />
       </div>
     </>

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { BookX, Ellipsis, FolderPlus } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { lazy, Suspense, useState, type ReactNode } from 'react'
 import { Link, useLocation, useParams } from 'react-router'
 import { ApiError } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
@@ -16,7 +16,10 @@ import { BookAnnotations } from '@/features/annotations-page/BookAnnotations'
 import { bookAnnotationsPath } from '@/features/annotations-page/params'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { canUpload } from '@/features/auth/roles'
+import { useOffline } from '@/features/auth/use-offline'
 import type { FilterName } from '@/features/catalog/catalog-params'
+import { asBook, isComplete, useOfflineBooks } from '@/features/offline/library'
+import { savedIds } from '@/features/offline/saved'
 import { BookReviews } from '@/features/reviews/BookReviews'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
@@ -34,6 +37,14 @@ const AdminMenu = deferMenu(async () => (await import('./AdminMenu')).AdminMenu,
   align: 'end',
 })
 
+/** Tanpa ini bukunya tetap bisa dibaca. */
+const OfflineButton = lazy(() =>
+  import('@/features/offline/OfflineButton').then(
+    ({ OfflineButton }) => ({ default: OfflineButton }),
+    () => ({ default: () => null }),
+  ),
+)
+
 const LAYOUT =
   'grid gap-x-12 gap-y-7 md:grid-cols-[14rem_minmax(0,1fr)] lg:grid-cols-[17rem_minmax(0,1fr)]'
 const COVER = 'mx-auto w-48 rounded-lg md:w-full'
@@ -45,7 +56,12 @@ export function Component() {
 }
 
 function Book({ id }: { id: number }) {
+  const isOffline = useOffline()
+  const user = useCurrentUser().data?.id
+  const isSaved = savedIds(user).has(id)
   const { data: book, error, isFetching, refetch } = useQuery(bookQuery(id))
+  const isUnreachable = error instanceof ApiError && (error.status === 0 || error.status >= 500)
+  if (isSaved && (isOffline || (!book && isUnreachable))) return <OfflineDetail id={id} user={user} />
   // Juga bila bukunya dihapus selagi halaman ini terbuka.
   if (error instanceof ApiError && error.status === 404) return <NotFound />
   if (book) return <Detail book={book} />
@@ -65,7 +81,15 @@ function Book({ id }: { id: number }) {
   return <Loading id={id} />
 }
 
-function Detail({ book }: { book: BookDetail }) {
+function OfflineDetail({ id, user }: { id: number; user: number | undefined }) {
+  const books = useOfflineBooks(user)
+  const book = books?.find((other) => other.id === id && isComplete(other))
+  if (book) return <Detail book={asBook(book)} offline />
+  return books ? <NotFound /> : <Loading id={id} />
+}
+
+/** `offline`: dari salinan di perangkat, tanpa semua yang butuh internet. */
+function Detail({ book, offline = false }: { book: BookDetail; offline?: boolean }) {
   usePageTitle(book.title)
   return (
     <article>
@@ -88,57 +112,76 @@ function Detail({ book }: { book: BookDetail }) {
             >
               {book.authors.map((author) => (
                 <li key={author} className="min-w-0">
-                  <Link
-                    to={catalogPath('author', author)}
-                    className={cn(LINK, 'inline-flex min-h-11 items-center break-words')}
-                  >
-                    {author}
-                  </Link>
+                  {offline ? (
+                    <span className="inline-flex min-h-11 items-center break-words">{author}</span>
+                  ) : (
+                    <Link
+                      to={catalogPath('author', author)}
+                      className={cn(LINK, 'inline-flex min-h-11 items-center break-words')}
+                    >
+                      {author}
+                    </Link>
+                  )}
                 </li>
               ))}
             </ul>
           )}
           <div className="mx-auto mt-6 grid max-w-sm gap-4 md:mx-0">
-            <StatusControl book={book} />
+            {!offline && <StatusControl book={book} />}
             {/* Tombol kecilnya pindah bersama ke baris berikut bila tulisan tombol utama tidak muat. */}
             <div className="flex flex-wrap justify-center gap-2">
               <ReadButton book={book} />
-              <div className="flex gap-2">
-                <ShelfMenu book={book}>
-                  <Button
-                    variant="secondary"
-                    size="icon"
-                    className="size-12 rounded-full dense:size-11"
-                    aria-label="Simpan ke rak"
-                    title="Simpan ke rak"
-                  >
-                    <FolderPlus aria-hidden className="size-5" />
-                  </Button>
-                </ShelfMenu>
-                <DownloadButton book={book} />
-                {book.can_edit && (
-                  <AdminMenu book={book}>
+              {!offline && (
+                <div className="flex gap-2">
+                  <ShelfMenu book={book}>
                     <Button
                       variant="secondary"
                       size="icon"
                       className="size-12 rounded-full dense:size-11"
-                      aria-label="Kelola buku"
+                      aria-label="Simpan ke rak"
+                      title="Simpan ke rak"
                     >
-                      <Ellipsis aria-hidden className="size-5" />
+                      <FolderPlus aria-hidden className="size-5" />
                     </Button>
-                  </AdminMenu>
-                )}
-              </div>
+                  </ShelfMenu>
+                  <DownloadButton book={book} />
+                  {book.can_edit && (
+                    <AdminMenu book={book}>
+                      <Button
+                        variant="secondary"
+                        size="icon"
+                        className="size-12 rounded-full dense:size-11"
+                        aria-label="Kelola buku"
+                      >
+                        <Ellipsis aria-hidden className="size-5" />
+                      </Button>
+                    </AdminMenu>
+                  )}
+                </div>
+              )}
             </div>
-            <RestartButton book={book} />
+            {!offline && <RestartButton book={book} />}
+            <div className="min-h-11 dense:min-h-9">
+              <Suspense>
+                <OfflineButton book={book} />
+              </Suspense>
+            </div>
           </div>
           <Description text={book.description.trim()} />
-          <Facts book={book} />
-          <Tags tags={book.tags} />
-          <BookAnnotations book={book} />
+          {offline ? (
+            <p className="mt-8 text-sm text-muted-foreground">
+              Rincian, rak, dan ulasan buku ini butuh internet.
+            </p>
+          ) : (
+            <>
+              <Facts book={book} />
+              <Tags tags={book.tags} />
+              <BookAnnotations book={book} />
+            </>
+          )}
         </div>
       </div>
-      <BookReviews bookId={book.id} className={LAYOUT} />
+      {!offline && <BookReviews bookId={book.id} className={LAYOUT} />}
     </article>
   )
 }

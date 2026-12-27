@@ -179,7 +179,7 @@ async function begin(client: QueryClient, user: number, id: number, signal: Abor
 }
 
 /** Sampulnya hiasan: tanpa itu bukunya tetap bisa dibaca. */
-async function loadCover({ cover_url }: BookDetail, signal: AbortSignal) {
+export async function loadCover({ cover_url }: BookDetail, signal: AbortSignal) {
   if (!cover_url) return null
   try {
     // Salinan dari `<img>` di cache HTTP tidak membawa header CORS.

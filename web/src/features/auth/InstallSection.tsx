@@ -17,7 +17,11 @@ export function InstallSection() {
     <Section
       id="pasang"
       title="Pasang di layar utama"
-      description="Dibuka seperti aplikasi lain, tanpa bilah alamat browser."
+      description={
+        install
+          ? 'Dibuka seperti aplikasi lain, juga tanpa internet untuk buku yang Anda simpan.'
+          : 'Dibuka seperti aplikasi lain, juga tanpa internet untuk buku yang Anda simpan. Simpan buku offline dari sana: Safari biasa bisa menghapusnya bila lama tidak dibuka.'
+      }
     >
       {install ? (
         <Button

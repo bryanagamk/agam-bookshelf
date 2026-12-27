@@ -14,8 +14,7 @@ import { bookPath } from '@/features/book/book'
 import { cameFromApp, originOf } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import type { PdfReaderHandle } from './DocumentView'
-import type { Progress } from './progress/progressSync'
-import { useProgressSync, useStoredProgress } from './progress/useProgressSync'
+import { useOpening, useProgressSync, type Opening } from './progress/useProgressSync'
 import { ReaderAction } from './ReaderAction'
 
 /** Reads the book's file, from the page where the user was on any device. */
@@ -34,8 +33,8 @@ export function Component() {
 }
 
 function Book({ userId, bookId }: { userId: number; bookId: number }) {
-  const { data: progress, error, isFetching, refetch } = useStoredProgress(userId, bookId)
-  if (progress) return <Reader userId={userId} bookId={bookId} progress={progress} />
+  const { data: opening, error, isFetching, refetch } = useOpening(userId, bookId)
+  if (opening) return <Reader userId={userId} bookId={bookId} opening={opening} />
   if (error instanceof ApiError && error.status === 404) return <BookNotFound />
   if (error) {
     // Opening at page 1 instead would overwrite the position that could not be loaded.
@@ -67,7 +66,8 @@ function backLabel(origin: string, bookId: number): string {
   return /^\/annotations(?=[/?]|$)/.test(origin) ? 'Kembali ke anotasi' : 'Kembali'
 }
 
-function Reader({ userId, bookId, progress }: { userId: number; bookId: number; progress: Progress }) {
+function Reader({ userId, bookId, opening }: { userId: number; bookId: number; opening: Opening }) {
+  const { progress, local } = opening
   const queryClient = useQueryClient()
   const navigate = useNavigate()
   const { state, search } = useLocation()
@@ -86,7 +86,8 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
     queryFn: ({ signal }) =>
       unwrap(api.GET('/api/books/{bookId}', { params: { path: { bookId } }, signal })),
   })
-  const title = book?.title ?? 'Baca buku'
+  const knownTitle = book?.title ?? opening.title
+  const title = knownTitle ?? 'Baca buku'
   usePageTitle(title)
   /** Where another device was, learned before the document was open. */
   const target = useRef<number | null>(null)
@@ -112,7 +113,8 @@ function Reader({ userId, bookId, progress }: { userId: number; bookId: number; 
         userId={userId}
         bookId={bookId}
         src={`/api/books/${bookId}/file`}
-        title={book?.title}
+        local={local}
+        title={knownTitle}
         initialPage={progress.page}
         link={link}
         onLoad={(info) => {

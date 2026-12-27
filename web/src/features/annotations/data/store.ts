@@ -224,6 +224,11 @@ export class AnnotationStore {
     return this.#isDetached
   }
 
+  /** Something is on its way: the cache may hold what the server never gets. */
+  get isBusy(): boolean {
+    return this.#running > 0
+  }
+
   /** For the query: waits for changes on their way, which the answer might not contain yet. */
   async load(signal?: AbortSignal): Promise<BookAnnotations> {
     for (;;) {

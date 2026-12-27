@@ -19,18 +19,30 @@ watchConnection(async () => {
   const signal = AbortSignal.timeout(10_000)
   return (await fetch('/healthz', { method: 'HEAD', cache: 'no-store', signal })).status
 })
-if (import.meta.env.PROD) {
-  // Setelah halaman pertama tampil: mode offline tidak boleh memperlambatnya.
-  const start = () =>
-    void import('@/pwa/updates').then(
-      ({ followUpdates, registerServiceWorker }) => {
-        followUpdates(router, queryClient)
-        registerServiceWorker()
-      },
-      () => {}, // dicoba lagi saat aplikasi dibuka lagi
-    )
+const whenLoaded = (start: () => void) => {
   if (document.readyState === 'complete') start()
   else window.addEventListener('load', start, { once: true })
+}
+if (import.meta.env.MODE !== 'test')
+  whenLoaded(
+    () =>
+      void import('@/features/offline/sync').then(
+        ({ startSync }) => startSync(queryClient),
+        () => {}, // dicoba lagi saat aplikasi dibuka lagi
+      ),
+  )
+if (import.meta.env.PROD) {
+  // Setelah halaman pertama tampil: mode offline tidak boleh memperlambatnya.
+  whenLoaded(
+    () =>
+      void import('@/pwa/updates').then(
+        ({ followUpdates, registerServiceWorker }) => {
+          followUpdates(router, queryClient)
+          registerServiceWorker()
+        },
+        () => {}, // dicoba lagi saat aplikasi dibuka lagi
+      ),
+  )
 }
 
 export default function App() {

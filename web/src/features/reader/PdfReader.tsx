@@ -147,9 +147,9 @@ interface DocumentSessionProps extends Omit<PdfReaderProps, 'initialPage'> {
 
 /** One opened document. Keyed by `src`, so all document state resets when the source changes. */
 function DocumentSession(props: DocumentSessionProps) {
-  const { src, local: _, onLoad, onError, ...view } = props
+  const { src, local: given, onLoad, onError, ...view } = props
   const [initialPage] = useState(props.initialPage)
-  const [local] = useState(props.local)
+  const [local] = useState(given)
   const [state, setState] = useState<SessionState>({
     status: 'loading',
     percent: null,
