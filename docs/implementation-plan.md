@@ -562,6 +562,20 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Tanda bertulisan untuk buku yang tersimpan offline di semua daftar buku, dan rak otomatis "Offline" di halaman Rak (PRD §3.G, D45). |
 | **DoD** | • Di Katalog (grid dan daftar), "Lanjutkan membaca", dan rak, buku yang tersimpan dikenali dari tulisan, tanpa perlu menyentuhnya.<br>• Rak "Offline" muncul sendiri di urutan pertama halaman Rak setelah buku pertama tersimpan, dan hilang bila kosong. Isinya semua buku yang tersimpan di perangkat itu, dan bisa dibuka online maupun offline (test browser).<br>• Tanda dan jumlahnya langsung berubah setelah buku selesai disimpan atau dihapus dari perangkat, juga dari tab lain (test).<br>• Pengguna tanpa buku offline tidak melihat rak atau tanda tambahan.<br>• Bundel awal tetap di bawah 200 KB. |
 
+#### AB-053 · Urutan nomor seri di katalog
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-017, AB-047 · **Status** `In Progress` |
+| **Deskripsi** | Urutan `series` di `listBooks` dan pilihan "Nomor seri" di katalog, aktif otomatis saat satu seri dibuka (D46). `contract-change`, disetujui pemilik. |
+| **DoD** | • Membuka satu seri menampilkan bukunya menurut nomor (#1, #2, #10; 1.5 di antara 1 dan 2) tanpa mengatur apa pun (test browser).<br>• Buku tanpa nomor di akhir, menurut judul; nomor yang sama diurutkan menurut judul.<br>• Paginasi cursor tidak melewatkan atau menggandakan buku (test).<br>• Pengguna tetap bisa memilih urutan lain, dan pilihannya bertahan di URL. |
+
+#### AB-054 · Penerbit, tahun, dan seri dari PDF
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-006, AB-016 · **Status** `In Progress` |
+| **Deskripsi** | `internal/pdfmeta` membaca penerbit, tahun terbit, nama seri, dan nomor seri dari Info/XMP, dan upload menyimpannya (D47). |
+| **DoD** | • Buku yang diunggah terisi penerbit, tahun, nama seri, dan nomor seri bila PDF-nya memuatnya (test dari berkas sampai database).<br>• Tanggal pembuatan berkas tidak dipakai sebagai tahun terbit.<br>• Nilai rusak atau terlalu panjang tidak menggagalkan upload.<br>• Info dari Google Books, Open Library, atau Crossref tidak menghapus seri dari PDF, dan yang kosong di sana tetap terisi dari PDF. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -638,6 +652,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-050 | PWA: aplikasi terbuka tanpa internet | FE-2 + BE-1 | 3 | M | 037, 038 | Done |
 | AB-051 | Simpan buku untuk offline | FE-2 | 3 | L | 050 | Done |
 | AB-052 | Buku offline mudah dikenali | FE-2 | 3 | S | 051 | In Review |
+| AB-053 | Urutan nomor seri di katalog | BE-2 + FE-1 | 3 | S | 017, 047 | In Progress |
+| AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | In Progress |
 
 ### Beban per Track (1 agent per track)
 

@@ -61,6 +61,7 @@
 * **PDF berpassword:** PDF yang membutuhkan *user password* untuk dibuka **ditolak saat upload** dengan pesan jelas. PDF yang hanya memiliki *owner password* (batasan print/copy) tetap diterima.
 * **Metadata Otomatis:**
   * Judul, penulis, subjek/kata kunci dari **PDF Info dictionary / XMP** jika tersedia; *fallback* ke nama file yang dibersihkan.
+  * Penerbit, tahun terbit, nama seri, dan nomor seri juga dibaca dari PDF bila tercantum di sana (D47).
   * **Jumlah halaman** dan **SHA-256** file dihitung server saat `complete`.
   * **Cover:** dirender di **browser** (halaman 1 via pdf.js → JPEG, maks. lebar 600px) lalu diunggah ke R2.
 * **Deteksi Duplikat:** Jika SHA-256 sudah ada di koleksi, file **dilewati otomatis** dan UI menampilkan status "sudah ada" beserta link ke buku tersebut. File lain dalam batch yang sama tetap diproses.
@@ -113,7 +114,7 @@
   * Batas ukuran file import **5 MB**; isi divalidasi ketat (tidak ada HTML/script yang dieksekusi).
 
 ### E. Katalog, Pencarian & Organisasi
-* **Tampilan Katalog:** Grid *cover* (tampilan awal) dan *list view*, *sorting* (terbaru, judul A–Z, terakhir dibaca), filter rating/bahasa/tag/penulis/penerbit/seri (D42), badge progres di cover, serta bagian "Lanjutkan membaca".
+* **Tampilan Katalog:** Grid *cover* (tampilan awal) dan *list view*, *sorting* (terbaru, judul A–Z, terakhir dibaca, nomor seri; saat satu seri dibuka, nomor seri menjadi urutan bawaan, D46), filter rating/bahasa/tag/penulis/penerbit/seri (D42), badge progres di cover, serta bagian "Lanjutkan membaca".
 * **Pencarian Cepat:** Query FTS5 (*prefix match*, ranking `bm25`) berdasarkan judul, deskripsi, penulis, seri, dan tag.
 * **Rak Buku Virtual (Shelves):** User membuat *custom shelves*; shelf dapat dijadikan publik (*read-only* bagi user lain).
 * **Ulasan:** Rating 1–5 dan komentar di halaman detail buku, ditulis user selain admin dan terbaca semua user yang login (D41).
@@ -443,3 +444,5 @@ Aturan:
 | D43 | Aktivitas pengguna | Keputusan pemilik 2026-12-26: di Kelola → Pengguna, admin melihat buku bacaan, progres, rak, dan anotasi tiap user, **termasuk yang privat** (rak, highlight, catatan, bookmark). Hanya melihat, tidak mengubah. Tulisan "Hanya Anda" di aplikasi tidak diubah, karena saat ini penggunanya hanya pemilik; tinjau lagi sebelum mengundang orang lain. `contributor` dan `reader` tidak mendapat hak ini. |
 | D44 | Mode offline (PWA) | Keputusan pemilik 2026-12-26: aplikasi dijadikan PWA. Semua user bisa memilih sendiri buku yang disimpan untuk offline; tidak ada penyimpanan otomatis. Buku tersimpan di dalam aplikasi, bukan sebagai berkas unduhan, sehingga tidak bergantung pada izin unduhan (D40). Keluar akun menghapus buku offline dari perangkat. Ini bukan proteksi salinan. |
 | D45 | Buku offline mudah dikenali | Masukan pemilik 2026-12-27 setelah memakai versi pertama: ikon kecil di sampul tidak cukup untuk mengetahui buku mana yang sudah tersimpan. Pemilik meminta rak otomatis untuk buku offline. |
+| D46 | Urutan nomor seri | Permintaan pemilik 2026-12-27: buku dalam satu seri tidak bisa diurutkan. Urutan baru `series` ditambahkan ke kontrak API (disetujui pemilik) dan aktif otomatis saat satu seri dibuka. Buku tanpa nomor berada di akhir. |
+| D47 | Penerbit, tahun, dan seri dari PDF | Permintaan pemilik 2026-12-27. Dibaca dari Info/XMP saat upload. Nilai yang meragukan dibiarkan kosong, bukan ditebak; tanggal pembuatan berkas bukan tahun terbit. |
