@@ -593,7 +593,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-057 · Baca ulang info PDF untuk buku lama
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-054 · **Status** `In Review` |
+| **Track** | BE-2 · **Estimasi** M · **Depends on** AB-054 · **Status** `Done` |
 | **Deskripsi** | Buku yang diunggah sebelum AB-054 dibaca ulang satu kali di latar belakang setelah deploy, dan hanya kolom yang kosong yang diisi (D49). |
 | **DoD** | • Setelah deploy, penerbit, tahun, nama seri, dan nomor seri buku lama terisi dari PDF-nya tanpa tindakan siapa pun (test dari berkas sampai database).<br>• Nilai yang sudah ada tidak pernah berubah, juga bila diubah pengguna saat pembacaan berjalan (test).<br>• Setiap buku dibaca paling banyak sekali sampai berhasil; restart melanjutkan sisanya, dan berkas yang rusak, hilang, atau terlalu rumit tidak menghentikan buku lain atau diulang tanpa henti (test).<br>• Aplikasi langsung bisa dipakai saat deploy, upload tidak tertahan lama, dan memori tetap dalam batas yang sama dengan upload. |
 
@@ -691,7 +691,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-054 | Penerbit, tahun, dan seri dari PDF | BE-2 | 3 | M | 006, 016 | Done |
 | AB-055 | Buku privat | BE-2 + FE-1 | 3 | L | 045, 049, 051 | In Review |
 | AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | In Progress |
-| AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | In Review |
+| AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | Done |
 | AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | To Do |
 | AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | To Do |
 
