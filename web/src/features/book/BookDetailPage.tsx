@@ -7,6 +7,7 @@ import { BackLink } from '@/components/BackLink'
 import { BookCover } from '@/components/BookCover'
 import { deferMenu } from '@/components/deferred'
 import { LoadFailed } from '@/components/LoadFailed'
+import { PrivateMark } from '@/components/PrivateMark'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
@@ -134,6 +135,7 @@ function Detail({ book, offline = false }: { book: BookDetail; offline?: boolean
               ))}
             </ul>
           )}
+          {book.is_private && <Access />}
           <div className="mx-auto mt-6 grid max-w-sm gap-4 md:mx-0">
             {!offline && <StatusControl book={book} />}
             {/* Tombol kecilnya pindah bersama ke baris berikut bila tulisan tombol utama tidak muat. */}
@@ -191,6 +193,17 @@ function Detail({ book, offline = false }: { book: BookDetail; offline?: boolean
       </div>
       {!offline && <BookReviews bookId={book.id} className={LAYOUT} />}
     </article>
+  )
+}
+
+/** Pembaca yang bukan admin hanya bisa melihat buku privat unggahannya sendiri. */
+function Access() {
+  const isAdmin = useCurrentUser().data?.role === 'admin'
+  return (
+    <p className="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-sm text-muted-foreground max-md:justify-center">
+      <PrivateMark />
+      Hanya terlihat oleh {isAdmin ? 'pengunggahnya' : 'Anda'} dan admin
+    </p>
   )
 }
 
@@ -375,7 +388,7 @@ function NotFound() {
     <StatusMessage
       icon={BookX}
       title="Buku tidak ditemukan"
-      description="Buku ini mungkin sudah dihapus."
+      description="Buku ini mungkin sudah dihapus atau tidak lagi dibagikan."
     >
       <ToCatalog />
     </StatusMessage>

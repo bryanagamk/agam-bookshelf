@@ -17,7 +17,9 @@ import { Field, FieldError, FieldLabel } from '@/components/ui/field'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { serverFieldErrors } from '@/features/auth/account-fields'
+import { useCurrentUser } from '@/features/auth/current-user'
 import { cameFromApp } from '@/lib/came-from-app'
+import { AccessField } from './AccessField'
 import { bookPath } from './book'
 import {
   addName,
@@ -97,6 +99,7 @@ interface NewCover {
 function EditForm({ book }: { book: BookDetail }) {
   const navigate = useNavigate()
   const { state } = useLocation()
+  const isAdmin = useCurrentUser().data?.role === 'admin'
   // Dibandingkan dengan isi saat dibuka: data yang dimuat ulang tidak boleh mengganti ketikan.
   const [before, setBefore] = useState(() => toValues(book))
   const [values, setValues] = useState(before)
@@ -298,6 +301,17 @@ function EditForm({ book }: { book: BookDetail }) {
             error={errors.description}
             onChange={(description) => set('description', description)}
           />
+          <AccessField
+            isPrivate={values.is_private}
+            onChange={(isPrivate) => set('is_private', isPrivate)}
+            only={isAdmin ? 'Hanya pengunggah dan admin' : undefined}
+            disabled={save.isPending}
+          >
+            {values.is_private !== before.is_private &&
+              (values.is_private
+                ? 'Setelah disimpan, buku ini langsung hilang dari katalog, pencarian, dan rak orang lain. Salinan offline mereka terhapus begitu tersambung ke internet. Progres baca, anotasi, dan ulasan mereka tidak dihapus: semuanya kembali bila buku ini dibuka lagi untuk semua pembaca.'
+                : 'Setelah disimpan, semua pembaca langsung bisa menemukan dan membaca buku ini, juga ulasan dan anotasi publik di dalamnya.')}
+          </AccessField>
           <FormError>
             {save.isError && Object.keys(errors).length === 0 && errorMessage(save.error)}
           </FormError>
@@ -490,7 +504,7 @@ const NotFound = () => (
   <StatusMessage
     icon={BookX}
     title="Buku tidak ditemukan"
-    description="Buku ini mungkin sudah dihapus."
+    description="Buku ini mungkin sudah dihapus atau tidak lagi dibagikan."
   >
     <Button asChild className="rounded-full">
       <Link to="/">Kembali ke katalog</Link>

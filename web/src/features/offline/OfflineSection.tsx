@@ -101,7 +101,7 @@ function SavedBook({ book, onRemove }: { book: ListedBook; onRemove: () => void 
   )
 }
 
-/** Dihapus dari perpustakaan sebelum tulisan pengguna tentangnya terkirim. */
+/** Dihapus dari perpustakaan, atau dibuat privat, sebelum tulisan pengguna tentangnya terkirim. */
 function GoneBook({
   user,
   id,
@@ -115,7 +115,7 @@ function GoneBook({
     <li className="py-3">
       <p className="leading-snug font-medium break-words">{title}</p>
       <p className="mt-0.5 text-sm text-muted-foreground">
-        Sudah dihapus dari perpustakaan, jadi {changes + drafts} perubahan Anda tidak bisa dikirim.
+        Tidak lagi tersedia di perpustakaan, jadi {changes + drafts} perubahan Anda tidak bisa dikirim.
         {text && ' Salin tulisannya bila masih dibutuhkan.'}
       </p>
       <div className="mt-2 flex gap-2">

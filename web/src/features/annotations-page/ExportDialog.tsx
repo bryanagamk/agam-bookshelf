@@ -95,7 +95,7 @@ function ExportBook({
       <>
         <DialogBody>
           <p role="alert" className="text-sm">
-            Buku ini sudah dihapus, begitu juga anotasinya.
+            Buku ini tidak lagi tersedia, begitu juga anotasinya.
           </p>
         </DialogBody>
         <DialogFooter>

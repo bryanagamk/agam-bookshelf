@@ -32,6 +32,7 @@ const book = (id: number, title: string): Book => ({
   published_year: 2020,
   page_count: 200,
   download_allowed: false,
+  is_private: false,
   cover_url: `/api/books/${id}/cover?v=1`,
   progress: null,
   created_at: '2026-12-01T00:00:00Z',

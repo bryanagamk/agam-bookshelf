@@ -402,6 +402,46 @@ describe('when the server can be reached', () => {
     expect(goneBooks(BUDI).size + pendingTotal(BUDI).changes).toBe(0)
   })
 
+  it('sends what was kept when a private book is visible again', async () => {
+    const notes: unknown[] = []
+    server.use(
+      http.post('*/api/notes', async ({ request }) => {
+        const body = (await request.json()) as object
+        notes.push(body)
+        return HttpResponse.json({ id: 5, ...body }, { status: 201 })
+      }),
+    )
+    const error = vi.spyOn(toast, 'error')
+    await save()
+    queueNote(BUDI, BOOK, 'Jangan hilang')
+    const book = books.get(BOOK)!
+    books.delete(BOOK)
+    sync()
+    await vi.waitFor(() => expect(goneBooks(BUDI).size).toBe(1))
+    // Masih privat: tetap menunggu, tanpa mengatakannya lagi.
+    window.dispatchEvent(new Event('online'))
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    expect(goneBooks(BUDI).size).toBe(1)
+    expect(error).toHaveBeenCalledTimes(1)
+    books.set(BOOK, book)
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(pendingTotal(BUDI).changes).toBe(0))
+    expect(goneBooks(BUDI).size).toBe(0)
+    expect(notes).toMatchObject([{ book_id: BOOK, page: 3, body: 'Jangan hilang' }])
+  })
+
+  it('removes the copy of a book that became private as soon as the connection is back', async () => {
+    await save()
+    sync()
+    // Baru saja dicocokkan dengan server.
+    await vi.waitFor(async () => expect(await keptAnnotations(BUDI, BOOK)).toBeTruthy())
+    await new Promise((resolve) => setTimeout(resolve, 100))
+    books.delete(BOOK)
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(async () => expect(await booksOf(BUDI)).toEqual([]))
+    expect(savedIds(BUDI).size).toBe(0)
+  })
+
   it('gives up a book that was deleted before all of it was here', async () => {
     const info = vi.spyOn(toast, 'info')
     await beginBook(BUDI, detail())

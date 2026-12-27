@@ -43,6 +43,13 @@ function writeGone(userId: number, books: Map<number, string>): void {
 export const markGone = (userId: number, book: number, title: string) =>
   writeGone(userId, goneBooks(userId).set(book, title))
 
+/** Bukunya terlihat lagi; yang belum terkirim tetap menunggu. */
+export function unmarkGone(userId: number, book: number): void {
+  const gone = goneBooks(userId)
+  gone.delete(book)
+  writeGone(userId, gone)
+}
+
 /** Membuang semua yang belum terkirim untuk buku itu. */
 export function dropPending(userId: number, book: number): void {
   removeKeys(
@@ -51,9 +58,7 @@ export function dropPending(userId: number, book: number): void {
       return Number(user) === userId && Number(id) === book
     },
   )
-  const gone = goneBooks(userId)
-  gone.delete(book)
-  writeGone(userId, gone)
+  unmarkGone(userId, book)
 }
 
 /** Semua yang belum terkirim milik akun itu, setelah ia keluar. */

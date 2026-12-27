@@ -9,7 +9,7 @@ import type { BookDetail } from '@/features/book/queries'
 import { progressQueue } from '@/features/reader/progress/queue'
 import { isReading, sendQueued } from '@/features/reader/progress/send'
 import { goneBooks, pendingBooks } from '@/lib/pending'
-import { markGone } from './gone'
+import { markGone, unmarkGone } from './gone'
 import {
   booksOf,
   findBook,
@@ -53,22 +53,25 @@ const checkedAt = new Map<string, number>()
  */
 export async function sendAll(client: QueryClient, user: number): Promise<void> {
   for (const [id, { changes }] of pendingBooks(user)) {
-    if (changes === 0 || goneBooks(user).has(id)) continue
+    const wasGone = goneBooks(user).has(id)
+    if (changes === 0 && !wasGone) continue
     if (signedIn(client) !== user) return
     try {
       await getDetail(id)
+      // Tadinya privat: yang menunggu untuknya bisa dikirim lagi.
+      if (wasGone) unmarkGone(user, id)
       // Buku yang sedang terbuka mengirim posisinya sendiri.
       if (!isReading(id)) await sendQueued(client, user, id)
       await annotationStore(client, user, id).retryUnsaved(true)
       checkedAt.delete(`${user}/${id}`)
     } catch (error) {
       if (isUnreachable(error)) return
-      if (error instanceof ApiError && error.status === 404) await bookIsGone(user, id)
+      if (!wasGone && error instanceof ApiError && error.status === 404) await bookIsGone(user, id)
     }
   }
 }
 
-/** Dihapus di server. Salinannya ikut dihapus, tetapi tulisan yang belum terkirim tidak. */
+/** Dihapus di server, atau dibuat privat. Salinannya ikut dihapus, tetapi tulisan yang belum terkirim tidak. */
 async function bookIsGone(user: number, id: number): Promise<void> {
   const book = await findBook(user, id).catch(() => undefined)
   const title = book?.detail.title ?? `Buku ${id}`
@@ -80,7 +83,7 @@ async function bookIsGone(user: number, id: number): Promise<void> {
   if (changes + drafts > 0) markGone(user, id, title)
   // Penyimpanan yang diblokir tidak menghalangi buku berikutnya.
   await forgetBook(user, id).catch(() => {})
-  const text = `“${title}” sudah dihapus dari perpustakaan`
+  const text = `“${title}” tidak lagi tersedia di perpustakaan`
   if (changes + drafts > 0) toast.error(`${text}. Yang belum terkirim dari Anda ada di Profil.`)
   else if (book) toast.info(`${text}, jadi salinan offline-nya juga dihapus.`)
 }
@@ -182,7 +185,11 @@ export function startSync(client: QueryClient): () => void {
     else if (scope === 'books' && event.query.queryKey.length === 2 && savedIds(user).has(Number(first)))
       void keepDetail(user, Number(first), event.query.state.data as BookDetail).catch(() => {})
   })
-  const onOnline = () => void run()
+  const onOnline = () => {
+    // Selagi terputus, bukunya bisa saja dihapus atau dibuat privat.
+    checkedAt.clear()
+    void run()
+  }
   const onVisible = () => {
     if (document.visibilityState === 'visible') void run()
   }

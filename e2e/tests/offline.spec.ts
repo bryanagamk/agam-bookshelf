@@ -711,7 +711,7 @@ test('a book that was deleted meanwhile is gone, but not what was written about 
 
   await page.context().grantPermissions(['clipboard-read', 'clipboard-write'])
   await page.context().setOffline(false)
-  await expect(page.getByText(/sudah dihapus dari perpustakaan/).first()).toBeAttached()
+  await expect(page.getByText(/tidak lagi tersedia di perpustakaan/).first()).toBeAttached()
   await page.goto('/profile')
   await expect(offlineBooks(page)).toContainText(book.title)
   await offlineBooks(page).getByRole('button', { name: 'Salin tulisan' }).click()

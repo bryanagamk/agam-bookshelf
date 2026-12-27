@@ -121,6 +121,45 @@ function held(name: string) {
 }
 const refuse = () => failure(400, 'bad_request')
 
+it('asks who may see the books before they are uploaded', async () => {
+  const sent: Json[] = []
+  server.use(
+    http.post('*/api/uploads', async ({ request }) => {
+      sent.push((await request.clone().json()) as Json)
+      return undefined
+    }),
+  )
+  const answer = (name: string, is_private: boolean, more: Json = {}) => {
+    const book = { ...(examples.created!.book as Json), title: name, is_private }
+    answers[`${name}.pdf`] = () => HttpResponse.json({ ...examples.created, ...more, book })
+  }
+  answer('satu', false)
+  answer('dua', true)
+  answer('tiga', false, { status: 'skipped_duplicate' })
+  const { unmount } = open()
+  const everybody = () => screen.getByRole<HTMLInputElement>('radio', { name: /Semua pembaca/ })
+  const only = () => screen.getByRole<HTMLInputElement>('radio', { name: /Hanya saya dan admin/ })
+  expect(everybody().checked).toBe(true)
+  await choose(pdf('satu.pdf'))
+  await userEvent.click(only())
+  await choose(pdf('dua.pdf'), pdf('tiga.pdf'))
+  const rows = within(await list())
+  const link = (name: RegExp) => rows.findByRole('link', { name })
+  expect((await link(/satu/)).textContent).not.toContain('Privat')
+  expect((await link(/dua/)).textContent).toContain('Privat')
+  // Sudah ada sejak dulu, untuk semua orang.
+  expect((await link(/tiga/)).textContent).toContain('terlihat oleh semua pembaca')
+  expect(sent.map(({ filename, is_private }) => [filename, is_private])).toEqual([
+    ['satu.pdf', false],
+    ['dua.pdf', true],
+    ['tiga.pdf', true],
+  ])
+  // Kembali ke halaman ini: sisa berkasnya tidak diam-diam terunggah untuk semua orang.
+  unmount()
+  open()
+  expect(only().checked).toBe(true)
+})
+
 it('says where the info of a book came from', async () => {
   answers['b.pdf'] = () => HttpResponse.json({ ...examples.created, info_source: null })
   open()

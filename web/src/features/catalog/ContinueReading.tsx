@@ -1,5 +1,6 @@
 import { Link } from 'react-router'
 import { BookCover } from '@/components/BookCover'
+import { PrivateMark } from '@/components/PrivateMark'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
 import { readerPath, shownPercent, type Book } from '@/features/book/book'
@@ -27,6 +28,7 @@ export function ContinueReading({ books }: { books: Book[] }) {
             <span className="mt-1 line-clamp-1 break-all text-muted-foreground">
               {current.authors.join(', ')}
             </span>
+            {current.is_private && <PrivateMark className="mt-2" />}
             <ReadingProgress book={current} className="mt-5" />
             {current.progress && (
               <span className="mt-1.5 block text-sm text-muted-foreground">
@@ -46,6 +48,7 @@ export function ContinueReading({ books }: { books: Book[] }) {
                   <BookCover book={book} eager className="w-12 shrink-0 rounded-sm" />
                   <span className="min-w-0 flex-1">
                     <span className="line-clamp-1 font-medium break-all group-hover:underline">
+                      {book.is_private && <PrivateMark className="mr-2 align-middle" />}
                       {book.title}
                     </span>
                     <ReadingProgress book={book} className="mt-2" />

@@ -83,9 +83,9 @@ export const usePendingChanges = (userId: number | undefined, book?: number) =>
     return count
   })
 
-// ---- Buku yang sudah dihapus di server ----------------------------------------------------------
+// ---- Buku yang tidak ada lagi di server, atau dibuat privat -------------------------------------
 
-/** Yang belum terkirim untuk buku itu tidak akan pernah sampai; lihat features/offline/gone.ts. */
+/** Yang belum terkirim untuk buku itu menunggu sampai bukunya terlihat lagi; lihat features/offline/gone.ts. */
 export const goneKey = (userId: number) => `agam.gone.${userId}`
 
 /** Judulnya per buku. */

@@ -170,7 +170,7 @@ function BookNotFound() {
     <StatusMessage
       icon={BookX}
       title="Buku tidak ditemukan"
-      description="Buku ini mungkin sudah dihapus."
+      description="Buku ini mungkin sudah dihapus atau tidak lagi dibagikan."
     >
       <Button asChild className="rounded-full">
         <Link to="/">Kembali ke katalog</Link>

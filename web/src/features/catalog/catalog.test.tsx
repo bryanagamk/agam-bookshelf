@@ -25,6 +25,7 @@ function book(id: number, change: Partial<Book> = {}): Book {
     published_year: 2020,
     page_count: 200,
     download_allowed: false,
+    is_private: false,
     cover_url: `/api/books/${id}/cover?v=1`,
     progress: null,
     created_at: '2026-12-01T00:00:00Z',
@@ -569,6 +570,25 @@ describe('progress', () => {
     const list = await books()
     expect(list.getByText('Selesai dibaca')).toBeTruthy()
     expect(list.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('30')
+  })
+
+  it('marks private books, as covers, as a list, and in "Lanjutkan membaca"', async () => {
+    const mine = [book(1, { is_private: true, progress: progress(30) }), book(2)]
+    serve(() => page(mine))
+    server.use(
+      http.get('*/api/books/continue-reading', () =>
+        HttpResponse.json({ items: [mine[0], book(3, { is_private: true, progress: progress(5) })] }),
+      ),
+    )
+    renderCatalog()
+    const marked = async () =>
+      (await books()).getAllByRole('listitem').map((item) => /Privat/.test(item.textContent))
+    expect(await marked()).toEqual([true, false])
+    const section = within(await screen.findByRole('region', { name: 'Lanjutkan membaca' }))
+    expect(section.getAllByText('Privat')).toHaveLength(2)
+    await userEvent.click(screen.getByRole('button', { name: 'Tampilan dan filter' }))
+    await userEvent.click(await screen.findByRole('radio', { name: 'Daftar' }))
+    expect(await marked()).toEqual([true, false])
   })
 
   it.each([

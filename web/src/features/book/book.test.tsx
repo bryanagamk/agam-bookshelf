@@ -103,6 +103,22 @@ it('asks for the internet, and does not call a book deleted that is not on this 
   expect(screen.queryByText(/dihapus/)).toBeNull()
 })
 
+it.each([
+  ['reader', 'Hanya terlihat oleh Anda dan admin'],
+  ['admin', 'Hanya terlihat oleh pengunggahnya dan admin'],
+] as const)('tells a %s who can see a private book', async (role, text) => {
+  book.is_private = true
+  open('/books/1', role)
+  await title()
+  expect(screen.getByText('Privat').parentElement!.textContent).toBe(`Privat${text}`)
+})
+
+it('says nothing about who can see any other book', async () => {
+  open()
+  await title()
+  expect(screen.queryByText(/Privat|Hanya terlihat/)).toBeNull()
+})
+
 describe('reading', () => {
   it('starts a new book without writing progress', async () => {
     const { router } = open()

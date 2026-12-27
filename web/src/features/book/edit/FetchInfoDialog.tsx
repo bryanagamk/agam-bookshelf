@@ -273,7 +273,7 @@ function Compare({
 }) {
   const id = useId()
   const offered = usable(candidate, values)
-  const rows = (Object.keys(offered) as FieldName[])
+  const rows = (Object.keys(offered) as Exclude<FieldName, 'is_private'>[])
     .map((name) => ({ name, now: text(name, values[name]), next: text(name, offered[name]!) }))
     .filter(({ now, next }) => next !== '' && now !== next)
   // Yang masih kosong langsung dicentang; yang akan menimpa harus dipilih sendiri.
