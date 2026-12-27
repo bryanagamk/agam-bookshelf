@@ -58,6 +58,57 @@ func TestUploadUsesInfoOfProvider(t *testing.T) {
 	}
 }
 
+// The series is only known from the PDF, and what a provider lacks stays.
+func TestUploadInfoKeepsImprintOfThePDF(t *testing.T) {
+	const (
+		info = "/Title (Agam Sample Book) /Author (Rina Pustaka) /Publisher (Dari PDF) /Year 1999 /Series (Dwilogi) /SeriesIndex 2"
+		xmp  = `<rdf:RDF xmlns:rdf="http://www.w3.org/1999/02/22-rdf-syntax-ns#"><rdf:Description xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:language>en</dc:language></rdf:Description></rdf:RDF>`
+
+		noVolume = `{"totalItems":0}`
+		noDocs   = `{"docs":[]}`
+		doc      = `{"docs":[{"key":"/works/OL1W","title":"Agam Sample Book","author_name":["Rina Pustaka"]`
+		edition  = `,"editions":{"docs":[{"key":"/books/OL1M","title":"Agam Sample Book","publisher":["Balai"],"publish_date":["2020"],"language":["ind"]}]}`
+		work     = `{"message":{"type":"book","title":["Agam Sample Book"],"author":[{"given":"Rina","family":"Pustaka"}]`
+	)
+	volumeWithGaps := strings.NewReplacer(`"language":"id",`, "", `"publisher":"Balai",`, "", `"publishedDate":"2020",`, "").Replace(sampleVolume)
+	for name, tt := range map[string]struct {
+		filename               string
+		google, open, crossref string
+		source                 enrich.Source
+		want                   string
+	}{
+		"Google Books":           {"a.pdf", sampleVolume, noDocs, "", enrich.GoogleBooks, "Balai|2020|Dwilogi|2|id"},
+		"Google Books with gaps": {"a.pdf", volumeWithGaps, noDocs, "", enrich.GoogleBooks, "Dari PDF|1999|Dwilogi|2|en"},
+		"Open Library":           {"a.pdf", noVolume, doc + edition + "}]}", "", enrich.OpenLibrary, "Balai|2020|Dwilogi|2|id"},
+		"Open Library with gaps": {"a.pdf", noVolume, doc + "}]}", "", enrich.OpenLibrary, "Dari PDF|1999|Dwilogi|2|en"},
+		"Crossref":               {"10.1234_abc.pdf", noVolume, noDocs, work + `,"publisher":"Balai","issued":{"date-parts":[[2020]]},"language":"id"}}`, enrich.Crossref, "Balai|2020|Dwilogi|2|id"},
+		"Crossref with gaps":     {"10.1234_abc.pdf", noVolume, noDocs, work + "}}", enrich.Crossref, "Dari PDF|1999|Dwilogi|2|en"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			serve := func(body string) string {
+				s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if strings.HasPrefix(r.URL.Path, "/works/OL") { // the description in Open Library
+						answer("{}")(w, r)
+						return
+					}
+					answer(body)(w, r)
+				}))
+				t.Cleanup(s.Close)
+				return s.URL
+			}
+			e := newEnv(t, &enrich.Client{GoogleBooksURL: serve(tt.google), OpenLibraryURL: serve(tt.open), CrossrefURL: serve(tt.crossref), GoogleAPIKey: testKey})
+			res := decode[uploadResult](e, e.complete(e.upload(tt.filename, pdfWith(info, xmp), "")))
+			b := e.get(1, res.Book.ID)
+			if got := imprintOf(b) + "|" + b.Language; res.InfoSource == nil || *res.InfoSource != tt.source || got != tt.want {
+				t.Errorf("got %q from %v, want %q; log: %s", got, res.InfoSource, tt.want, e.log)
+			}
+			if res.Book.Series == nil || *res.Book.Series != "Dwilogi" || !slices.Equal(e.search("Dwilogi"), []int64{b.ID}) {
+				t.Errorf("answer %+v, search %v", res.Book, e.search("Dwilogi"))
+			}
+		})
+	}
+}
+
 func TestUploadFindsISBNInFileName(t *testing.T) {
 	e := newAutofillEnv(t, func(w http.ResponseWriter, r *http.Request) {
 		if q := r.URL.Query().Get("q"); q != "isbn:9780134494166" && q != "9780134494166" {

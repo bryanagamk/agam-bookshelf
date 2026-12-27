@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math"
 	"net/http"
 	"os"
 	"slices"
@@ -434,6 +435,9 @@ func (h *handlers) uploadedCover(ctx context.Context, u upload) (data []byte, st
 	return data, coverOK, nil
 }
 
+// defaultLanguage is that of the column books.language.
+const defaultLanguage = "id"
+
 // insertBook adds the book described by the PDF. Its keywords become tags.
 func insertBook(ctx context.Context, tx *sql.Tx, up upload, meta pdfmeta.Metadata, pdfKey, coverKey string) (id int64, err error) {
 	// Nobody sees an error about these: save what can be saved.
@@ -449,13 +453,34 @@ func insertBook(ctx context.Context, tx *sql.Tx, up upload, meta pdfmeta.Metadat
 	if textline.Clean(&meta.Title, 1, maxTitle) != "" {
 		meta.Title = pdfmeta.FallbackTitle
 	}
-	u := update{Title: &meta.Title, Description: &meta.Subject, Authors: &meta.Authors, Tags: &meta.Keywords}
+	u := update{Title: &meta.Title, Description: &meta.Subject, Authors: &meta.Authors, Tags: &meta.Keywords, Publisher: &meta.Publisher}
+	line := func(s string) string {
+		if s = textline.Repair(s); textline.Clean(&s, 0, maxName) != "" {
+			return ""
+		}
+		return s
+	}
+	meta.Publisher, meta.Series = line(meta.Publisher), line(meta.Series)
+	if year := int64(meta.PublishedYear); year > 0 && year <= maxYear {
+		u.PublishedYear.value = &year
+	}
+	// As in update.apply, only a book in a series has a number.
+	if n := meta.SeriesIndex; meta.Series != "" && n != nil && *n >= 0 && !math.IsInf(*n, 0) {
+		u.SeriesIndex.value = n
+	}
+	u.Series.value = &meta.Series
+	if !languagePattern.MatchString(meta.Language) {
+		meta.Language = defaultLanguage
+	}
+	u.Language = &meta.Language
 	if invalid := u.clean(); len(invalid) > 0 {
 		return 0, fmt.Errorf("unusable metadata: %v", map[string]string(invalid))
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO books (title, description, storage_key, file_size_bytes, file_sha256, page_count, cover_key, authors_text, tags_text, uploaded_by, is_private)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		*u.Title, *u.Description, pdfKey, meta.Size, meta.SHA256, meta.PageCount, coverKey, strings.Join(*u.Authors, ", "), strings.Join(*u.Tags, ", "), up.userID, up.private)
+	res, err := tx.ExecContext(ctx, `INSERT INTO books (title, description, storage_key, file_size_bytes, file_sha256, page_count, cover_key, authors_text, tags_text, uploaded_by, is_private,
+			publisher, published_year, series, series_index, language)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		*u.Title, *u.Description, pdfKey, meta.Size, meta.SHA256, meta.PageCount, coverKey, strings.Join(*u.Authors, ", "), strings.Join(*u.Tags, ", "), up.userID, up.private,
+		*u.Publisher, u.PublishedYear.value, *u.Series.value, u.SeriesIndex.value, *u.Language)
 	if err != nil {
 		return 0, err
 	}

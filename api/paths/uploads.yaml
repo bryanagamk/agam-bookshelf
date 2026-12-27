@@ -135,13 +135,17 @@ upload-complete:
       5. validates the cover object, if any (≤ 2 MB, intact JPEG, ≤ 1.5 million pixels). A missing or invalid
          cover **never fails the upload**: the book is created with `cover_url: null` and
          `cover_status: missing | invalid`;
-      6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count, moves objects
+      6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count. Publisher, year of
+         publication, series and its number are empty unless the PDF clearly has them; the date on which
+         the file was created is not a year of publication, unless the copyright in the metadata is of the
+         same year. The language is `id` unless the PDF has another one. Moves objects
          to `books/{uuid}.pdf` / `covers/{uuid}.jpg`, creates the book + FTS row → `200 status: created`.
       7. asks Crossref if there is a DOI in the file name, the metadata or `first_page_text` (there, title and
          author must be on the page too); otherwise, or if Crossref does not know it, Google Books (if the
          server has a key), then Open Library if Google Books does not have the book, and **replaces** the metadata of the PDF by what the provider knows: title, authors,
          description, ISBN, publisher, year, language; tags are added to those of the PDF (from
-         Crossref: the name of the journal). With the latter two this only happens if the ISBN (in the file name or the metadata) is the same, or if title and author
+         Crossref: the name of the journal), and what the provider does not know, such as the series, stays as
+         in step 6. With the latter two this only happens if the ISBN (in the file name or the metadata) is the same, or if title and author
          match; `info_source` says so. Otherwise, or if the providers fail, the book stays as in step 6.
          It takes at most 15 s and **never fails the upload**.
 

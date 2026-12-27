@@ -566,13 +566,115 @@ test('saving can be cancelled, and a book be removed from the device', async ({
 
   await saveOffline(page, book)
   await page.goto('/')
-  await expect(page.getByRole('link', { name: book.title }).getByText('Tersimpan offline')).toBeAttached()
+  await expect(page.getByRole('link', { name: book.title }).getByText('Offline', { exact: true })).toBeVisible()
   await page.goto('/profile#buku-offline')
   await expect(offlineBooks(page)).toContainText('1 buku')
   await offlineBooks(page).getByRole('button', { name: `Hapus “${book.title}” dari perangkat` }).click()
   await page.getByRole('alertdialog').getByRole('button', { name: 'Hapus' }).click()
   await expect(offlineBooks(page)).toHaveCount(0)
   expect((await left(page)).books).toBe(0)
+})
+
+/** The words on a book that say it is on the device. */
+const markOn = (page: Page, book: Book) =>
+  page.getByRole('main').getByRole('link', { name: book.title }).getByText('Offline', { exact: true })
+const deviceShelf = (page: Page) => page.getByRole('region', { name: 'Di perangkat ini' })
+
+test('books on the device are named in every list, and have a shelf of their own', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  const user = await newUser()
+  const long = 'Sejarah panjang jalur rempah dan pelabuhan tua di kepulauan Nusantara'
+  const [one, two, three] = [await newBook(sample(`${long} ${Date.now()}`)), await newBook(), await newBook()]
+  for (const [index, book] of [three, two, one].entries()) {
+    const client_updated_at = new Date(Date.now() - 60_000 * (3 - index)).toISOString()
+    const data = { page: 2, percentage: 30, client_updated_at }
+    await json(await user.api.put(`/api/books/${book.id}/progress`, { data }))
+  }
+  // One of the user's own with the same name.
+  const own = await json<{ id: number }>(await user.api.post('/api/shelves', { data: { name: 'Offline' } }))
+  for (const { id } of [one, three]) await user.api.post(`/api/shelves/${own.id}/books/${id}`)
+
+  const page = await openAs(user)
+  await page.goto('/shelves')
+  await expect(page.getByRole('region', { name: 'Rak saya' })).toBeVisible()
+  await expect(deviceShelf(page)).toHaveCount(0)
+
+  // Another tab follows without being loaded again.
+  const other = await page.context().newPage()
+  await saveOffline(other, one)
+  await expect(deviceShelf(page)).toContainText('1 buku')
+  await saveOffline(other, two)
+  await expect(deviceShelf(page)).toContainText('2 buku')
+
+  // "Lanjutkan membaca": the large one, a small one, and one that is not on the device.
+  await page.goto('/')
+  const recent = page.getByRole('region', { name: 'Lanjutkan membaca' })
+  const markIn = (book: Book) =>
+    recent.getByRole('link', { name: book.title }).getByText('Offline', { exact: true })
+  await expect(markIn(one)).toBeVisible()
+  await expect(markIn(two)).toBeVisible()
+  await expect(markIn(three)).toHaveCount(0)
+  for (const book of [one, two]) await expect(markIn(book)).toBeInViewport({ ratio: 1 })
+
+  // The catalog as covers and as a list.
+  for (const view of ['grid', 'list']) {
+    await page.evaluate((name) => localStorage.setItem('agam.catalog-view', name), view)
+    await page.goto(`/?q=${encodeURIComponent(two.title)}`)
+    await expect(markOn(page, two)).toBeVisible()
+  }
+  // A shelf from the server.
+  await page.goto(`/shelves/${own.id}`)
+  await expect(markOn(page, one)).toBeVisible()
+  await expect(page.getByRole('main').getByRole('link', { name: three.title })).toBeVisible()
+  await expect(markOn(page, three)).toHaveCount(0)
+
+  // The one of the device: into a book, back, and loaded again.
+  await page.goto('/shelves')
+  await deviceShelf(page).getByRole('link', { name: 'Offline' }).click()
+  await expect(page).toHaveURL(/\/shelves\/offline$/)
+  const items = page.getByRole('list', { name: 'Buku', exact: true }).getByRole('listitem')
+  await expect(items).toHaveCount(2)
+  await expect(items.first()).toContainText(one.title)
+  await page.getByRole('link', { name: two.title }).click()
+  await expect(page.getByRole('heading', { name: two.title })).toBeVisible()
+  await page.reload()
+  await page.getByRole('link', { name: 'Rak Offline' }).click()
+  await expect(items).toHaveCount(2)
+  await page.reload()
+  await expect(items).toHaveCount(2)
+  await stored(page)
+
+  // Without internet: from the list of shelves to a page that can be read.
+  await other.close()
+  const offline = await openOffline(page.context())
+  await offline.getByRole('navigation').getByRole('link', { name: 'Rak', exact: true }).filter({ visible: true }).click()
+  await expect(offline.getByText('Rak lain butuh internet', { exact: false })).toBeVisible()
+  await deviceShelf(offline).getByRole('link', { name: 'Offline' }).click()
+  await offline.getByRole('main').getByRole('link', { name: two.title }).click()
+  await offline.getByRole('link', { name: /^(Mulai membaca|Lanjutkan|Buka buku)/ }).click()
+  await new Reader(offline, two, isMobile).expectAt(2)
+
+  // The last ones are removed in another tab while the shelf is open.
+  await offline.context().setOffline(false)
+  await offline.goto('/shelves/offline')
+  const remover = await offline.context().newPage()
+  for (const book of [one, two]) {
+    await remover.goto(`/books/${book.id}`)
+    await remover.getByRole('button', { name: 'Hapus dari perangkat' }).click()
+    await remover.getByRole('alertdialog').getByRole('button', { name: 'Hapus' }).click()
+    await expect(saveButton(remover)).toBeVisible()
+    await expect(offline.getByRole('main').getByRole('link', { name: book.title })).toHaveCount(0)
+  }
+  await expect(offline.getByText('Belum ada buku offline')).toBeVisible()
+  await offline.getByRole('link', { name: 'Rak', exact: true }).filter({ visible: true }).first().click()
+  await expect(offline.getByRole('region', { name: 'Rak saya' })).toBeVisible()
+  await expect(deviceShelf(offline)).toHaveCount(0)
+  ignoreOffline(problems)
 })
 
 test('logging out sends what it can, warns about the rest, and removes everything', async ({

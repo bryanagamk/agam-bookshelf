@@ -3,11 +3,15 @@ import { BookCover } from '@/components/BookCover'
 import { PrivateMark } from '@/components/PrivateMark'
 import { Progress } from '@/components/ui/progress'
 import { Skeleton } from '@/components/ui/skeleton'
+import { useCurrentUser } from '@/features/auth/current-user'
 import { readerPath, shownPercent, type Book } from '@/features/book/book'
+import { OfflineMark } from '@/features/offline/OfflineMark'
+import { useSavedIds } from '@/features/offline/saved'
 import { cn } from '@/lib/utils'
 
 /** Buku terakhir yang menonjol, lalu paling banyak dua lagi. Semuanya langsung membuka reader. */
 export function ContinueReading({ books }: { books: Book[] }) {
+  const saved = useSavedIds(useCurrentUser().data?.id)
   const [current, ...others] = books
   if (!current) return null
   return (
@@ -20,7 +24,13 @@ export function ContinueReading({ books }: { books: Book[] }) {
           to={readerPath(current.id)}
           className="group flex items-center gap-5 rounded-lg outline-offset-8"
         >
-          <BookCover book={current} eager className="w-28 shrink-0 md:w-36" />
+          <span
+            className="group/cover relative shrink-0"
+            data-marked={saved.has(current.id) ? '' : undefined}
+          >
+            <BookCover book={current} eager className="w-28 md:w-36" />
+            {saved.has(current.id) && <OfflineMark className="absolute bottom-2 left-2 z-1" />}
+          </span>
           <span className="min-w-0 flex-1">
             <span className="line-clamp-3 text-lg leading-snug font-semibold break-words group-hover:underline md:text-2xl">
               {current.title}
@@ -52,7 +62,10 @@ export function ContinueReading({ books }: { books: Book[] }) {
                       {book.is_private && <PrivateMark className="mr-1 align-middle" />}{' '}
                       {book.title}
                     </span>
-                    <ReadingProgress book={book} className="mt-2" />
+                    <span className="mt-2 flex items-center gap-3">
+                      <ReadingProgress book={book} className="min-w-0 flex-1" />
+                      {saved.has(book.id) && <OfflineMark />}
+                    </span>
                   </span>
                 </Link>
               </li>

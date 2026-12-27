@@ -21,6 +21,7 @@ import { useOffline } from '@/features/auth/use-offline'
 import type { FilterName } from '@/features/catalog/catalog-params'
 import { asBook, isComplete, useOfflineBooks } from '@/features/offline/library'
 import { savedIds } from '@/features/offline/saved'
+import { OFFLINE_SHELF } from '@/features/offline/shelf'
 import { BookReviews } from '@/features/reviews/BookReviews'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
@@ -221,8 +222,10 @@ function Back({ id }: { id: number }) {
           ? 'Koleksi'
           : from && isUserPath(from) && user?.role === 'admin'
             ? 'Aktivitas pengguna'
-            : undefined
-  const isShelf = from?.startsWith('/shelves/') ?? false
+            : from === OFFLINE_SHELF
+              ? 'Rak Offline'
+              : undefined
+  const isShelf = !page && (from?.startsWith('/shelves/') ?? false)
   const { data, isPending } = useQuery({ ...shelvesQuery, enabled: isShelf })
   // Sebelum daftar raknya ada, belum diketahui ke mana tombol ini menuju.
   const isUnknown = isShelf && isPending
