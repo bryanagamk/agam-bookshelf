@@ -23,6 +23,7 @@ const make = (id: number, title: string, download_allowed = false): Book => ({
   published_year: null,
   page_count: 100,
   download_allowed,
+  is_private: false,
   cover_url: null,
   progress: null,
   created_at: '2026-12-02T09:15:00Z',

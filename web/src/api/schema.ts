@@ -849,7 +849,8 @@ export interface paths {
          *     4. computes SHA-256; if a book with that hash exists → `200 status: skipped_duplicate` +
          *        `existing_book_id`, and the uploaded objects are deleted. A concurrent upload of the same file
          *        that loses the race on the `UNIQUE(file_sha256)` constraint is also reported as
-         *        `skipped_duplicate` (never a 5xx);
+         *        `skipped_duplicate` (never a 5xx). If that book is private and the caller may not see it →
+         *        `422 duplicate_hidden`, which does not tell which book it is;
          *     5. validates the cover object, if any (≤ 2 MB, intact JPEG, ≤ 1.5 million pixels). A missing or invalid
          *        cover **never fails the upload**: the book is created with `cover_url: null` and
          *        `cover_status: missing | invalid`;
@@ -874,7 +875,7 @@ export interface paths {
          *     | :--- | :--- | :--- | :--- |
          *     | `200` created / skipped_duplicate | consumed | moved / deleted | — (done) |
          *     | `409 upload_incomplete` | kept | kept | re-PUT the PDF if needed, then call `completeUpload` again |
-         *     | `413`, `422` (`invalid_pdf`, `password_protected`, `pdf_too_complex`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
+         *     | `413`, `422` (`invalid_pdf`, `password_protected`, `pdf_too_complex`, `duplicate_hidden`) | consumed | deleted | not retryable as-is (file is bad); a new attempt must start over with `createUpload` |
          *     | `5xx` / network error | kept | kept | call `completeUpload` again (until `expires_at`) |
          *     | `404` (unknown, consumed or expired session) | — | — | start over with `createUpload` |
          *     | `429` | kept | kept | wait `Retry-After`, then call `completeUpload` again |
@@ -1514,7 +1515,7 @@ export interface components {
          *     See `docs/api-conventions.md` §Error codes for the HTTP status and `details` shape of each.
          * @enum {string}
          */
-        ErrorCode: "bad_request" | "validation_failed" | "unauthorized" | "invalid_credentials" | "forbidden" | "origin_mismatch" | "not_found" | "duplicate" | "last_admin" | "upload_incomplete" | "payload_too_large" | "unsupported_media_type" | "password_protected" | "invalid_pdf" | "pdf_too_complex" | "sha_mismatch" | "unsupported_format_version" | "invalid_format" | "rate_limited" | "missing_query" | "upstream_error" | "server_busy" | "internal_error";
+        ErrorCode: "bad_request" | "validation_failed" | "unauthorized" | "invalid_credentials" | "forbidden" | "origin_mismatch" | "not_found" | "duplicate" | "last_admin" | "upload_incomplete" | "payload_too_large" | "unsupported_media_type" | "password_protected" | "invalid_pdf" | "pdf_too_complex" | "duplicate_hidden" | "sha_mismatch" | "unsupported_format_version" | "invalid_format" | "rate_limited" | "missing_query" | "upstream_error" | "server_busy" | "internal_error";
         /** @description Error envelope returned by every non-2xx/3xx JSON response. */
         Error: {
             error: {
@@ -1797,6 +1798,11 @@ export interface components {
              */
             download_allowed: boolean;
             /**
+             * @description Whether only the uploader and admins see the book (PRD D48); `false` = all users. For everybody else every
+             *     operation answers as if the book did not exist.
+             */
+            is_private: boolean;
+            /**
              * @description Same-origin URL of `getBookCover` with a cache-busting `v` query (changes when the cover
              *     changes), or `null` when the book has no cover (UI shows a placeholder).
              */
@@ -1887,6 +1893,11 @@ export interface components {
             language?: string;
             /** @description Only for admins; `403 forbidden` for contributors, also for their own uploads. */
             download_allowed?: boolean;
+            /**
+             * @description `true` hides the book from everybody but its uploader and admins at once. What others have on it (progress,
+             *     annotations, reviews, places on shelves) is kept and comes back with `false`.
+             */
+            is_private?: boolean;
         };
         /** @description What `deleteBook` will permanently remove (AB-015, AB-028 dialog). */
         DeleteImpact: {
@@ -2007,6 +2018,12 @@ export interface components {
                 /** @description Cover JPEG size, ≤ 2 MB. */
                 size_bytes: number;
             };
+            /**
+             * @description `true` creates the book as private (`Book.is_private`), so that nobody else ever sees it. Ignored if the file
+             *     turns out to be a duplicate.
+             * @default false
+             */
+            is_private?: boolean;
         };
         /**
          * @description Presigned R2 URL. The client must `PUT` the raw bytes to `url` sending **exactly** the
@@ -4508,7 +4525,7 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
-            /** @description Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`). Session consumed, objects deleted. Only an unacceptable request body (`validation_failed`) keeps the session. */
+            /** @description Not a PDF (`invalid_pdf`), requires a user password (`password_protected`) or has too many objects or pages, or ran into the time or memory limit 3 times (`pdf_too_complex`), or is the file of a private book that the caller may not see (`duplicate_hidden`). Session consumed, objects deleted. Only an unacceptable request body (`validation_failed`) keeps the session. */
             422: {
                 headers: {
                     [name: string]: unknown;

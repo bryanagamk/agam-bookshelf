@@ -20,6 +20,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/catalog"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
@@ -54,14 +55,14 @@ type BookRef struct {
 	PageCount int64   `json:"page_count"`
 }
 
-// queryBooks loads books b; see queryBookmarks for rest.
-func queryBooks(ctx context.Context, q db.Queryer, rest string, args ...any) ([]BookRef, error) {
+// queryBooks loads books b that the viewer may see; see queryBookmarks for rest.
+func queryBooks(ctx context.Context, q db.Queryer, viewer access.Viewer, rest string, args ...any) ([]BookRef, error) {
 	return query(ctx, q, func(rows *sql.Rows) (b BookRef, err error) {
 		var coverKey string
 		err = rows.Scan(&b.ID, &b.Title, &b.PageCount, &coverKey)
 		b.CoverURL = catalog.CoverURL(b.ID, coverKey)
 		return b, err
-	}, "SELECT b.id, b.title, b.page_count, coalesce(b.cover_key, '') FROM books b "+rest, args)
+	}, "SELECT b.id, b.title, b.page_count, coalesce(b.cover_key, '') FROM books b WHERE "+access.Visible(viewer, "b.id")+" AND "+rest, args)
 }
 
 // searchItem is the AnnotationSearchItem schema of the API.
@@ -142,7 +143,7 @@ func (s search) run(ctx context.Context, q db.Queryer) (searchPage, error) {
 		next := found[s.limit-1].encode(s.fingerprint(searching, match))
 		page.NextCursor = &next
 	}
-	page.Items, err = loadItems(ctx, q, found)
+	page.Items, err = loadItems(ctx, q, access.Viewer(s.userID), found)
 	return page, err
 }
 
@@ -162,7 +163,7 @@ func (f *filter) add(cond string, args ...any) {
 
 // highlights returns the conditions for highlights h.
 func (s search) highlights() (f filter) {
-	f.add("h.user_id = ?", s.userID)
+	f.add("h.user_id = ? AND "+access.Visible(access.Viewer(s.userID), "h.book_id"), s.userID)
 	if s.bookID != 0 {
 		f.add("h.book_id = ?", s.bookID)
 	}
@@ -197,7 +198,7 @@ func (s search) newest(ctx context.Context, q db.Queryer, after *position) ([]po
 	}
 	if s.kind != typeHighlight && s.color == "" {
 		var f filter
-		f.add("n.user_id = ? AND n.highlight_id IS NULL", s.userID)
+		f.add("n.user_id = ? AND n.highlight_id IS NULL AND "+access.Visible(access.Viewer(s.userID), "n.book_id"), s.userID)
 		if s.bookID != 0 {
 			f.add("n.book_id = ?", s.bookID)
 		}
@@ -269,7 +270,7 @@ func (s search) relevant(ctx context.Context, q db.Queryer, match string) ([]pos
 		}
 	}
 	var f filter
-	f.add("n.user_id = ?", s.userID)
+	f.add("n.user_id = ? AND "+access.Visible(access.Viewer(s.userID), "n.book_id"), s.userID)
 	if s.bookID != 0 {
 		f.add("n.book_id = ?", s.bookID)
 	}
@@ -297,7 +298,7 @@ func (s search) relevant(ctx context.Context, q db.Queryer, match string) ([]pos
 }
 
 // loadItems returns the items at these positions, in this order.
-func loadItems(ctx context.Context, q db.Queryer, positions []position) ([]searchItem, error) {
+func loadItems(ctx context.Context, q db.Queryer, viewer access.Viewer, positions []position) ([]searchItem, error) {
 	items := make([]searchItem, len(positions))
 	if len(items) == 0 {
 		return items, nil
@@ -310,11 +311,11 @@ func loadItems(ctx context.Context, q db.Queryer, positions []position) ([]searc
 			highlightIDs = append(highlightIDs, p.id)
 		}
 	}
-	highlights, err := queryHighlights(ctx, q, "WHERE h.id IN (SELECT value FROM json_each(?))", jsonList(highlightIDs))
+	highlights, err := queryHighlights(ctx, q, viewer, "h.id IN (SELECT value FROM json_each(?))", jsonList(highlightIDs))
 	if err != nil {
 		return nil, err
 	}
-	notes, err := queryNotes(ctx, q, "WHERE n.id IN (SELECT value FROM json_each(?))", jsonList(noteIDs))
+	notes, err := queryNotes(ctx, q, viewer, "n.id IN (SELECT value FROM json_each(?))", jsonList(noteIDs))
 	if err != nil {
 		return nil, err
 	}
@@ -329,7 +330,7 @@ func loadItems(ctx context.Context, q db.Queryer, positions []position) ([]searc
 		bookIDs = append(bookIDs, n.BookID)
 		found[position{note: true, id: n.ID}] = searchItem{Type: typePageNote, Book: BookRef{ID: n.BookID}, Note: n}
 	}
-	list, err := queryBooks(ctx, q, "WHERE b.id IN (SELECT value FROM json_each(?))", jsonList(bookIDs))
+	list, err := queryBooks(ctx, q, viewer, "b.id IN (SELECT value FROM json_each(?))", jsonList(bookIDs))
 	if err != nil {
 		return nil, err
 	}

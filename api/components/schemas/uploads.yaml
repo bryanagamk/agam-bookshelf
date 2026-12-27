@@ -31,6 +31,12 @@ UploadCreate:
           minimum: 1
           maximum: 2097152
           description: Cover JPEG size, ≤ 2 MB.
+    is_private:
+      type: boolean
+      default: false
+      description: |
+        `true` creates the book as private (`Book.is_private`), so that nobody else ever sees it. Ignored if the file
+        turns out to be a duplicate.
 
 UploadComplete:
   type: object

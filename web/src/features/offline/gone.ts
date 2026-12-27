@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { progressQueue } from '@/features/reader/progress/queue'
 import {
   goneBooks,
   goneKey,
@@ -17,14 +18,14 @@ let lastGone: { state: string; books: ({ id: number; title: string } & Pending)[
   books: [],
 }
 
-/** Beserta jumlah yang belum terkirim untuk masing-masing. */
+/** Hanya yang masih punya perubahan yang belum terkirim, beserta jumlahnya. */
 export const useGoneBooks = (userId: number) =>
   useSyncExternalStore(subscribePending, () => {
     const pending = pendingBooks(userId)
-    const books = [...goneBooks(userId)].map(([id, title]) => ({
-      ...{ id, title, changes: 0, drafts: 0 },
-      ...pending.get(id),
-    }))
+    const books = [...goneBooks(userId)].flatMap(([id, title]) => {
+      const waiting = pending.get(id)
+      return waiting ? [{ id, title, ...waiting }] : []
+    })
     const state = JSON.stringify(books)
     if (state !== lastGone.state) lastGone = { state, books }
     return lastGone.books
@@ -43,7 +44,14 @@ function writeGone(userId: number, books: Map<number, string>): void {
 export const markGone = (userId: number, book: number, title: string) =>
   writeGone(userId, goneBooks(userId).set(book, title))
 
-/** Membuang semua yang belum terkirim untuk buku itu. */
+/** Bukunya terlihat lagi; yang belum terkirim tetap menunggu. */
+export function unmarkGone(userId: number, book: number): void {
+  const gone = goneBooks(userId)
+  gone.delete(book)
+  writeGone(userId, gone)
+}
+
+/** Membuang semua yang belum terkirim untuk buku itu, juga posisi bacanya. */
 export function dropPending(userId: number, book: number): void {
   removeKeys(
     (key) => {
@@ -51,9 +59,10 @@ export function dropPending(userId: number, book: number): void {
       return Number(user) === userId && Number(id) === book
     },
   )
-  const gone = goneBooks(userId)
-  gone.delete(book)
-  writeGone(userId, gone)
+  const queue = progressQueue(userId)
+  const position = queue.get(book)
+  if (position) queue.remove(book, position)
+  unmarkGone(userId, book)
 }
 
 /** Semua yang belum terkirim milik akun itu, setelah ia keluar. */

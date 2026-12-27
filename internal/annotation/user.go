@@ -3,6 +3,7 @@ package annotation
 import (
 	"net/http"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
@@ -12,20 +13,22 @@ import (
 // from admins like from everybody else.
 
 func (h handlers) annotatedBooksOfUser(w http.ResponseWriter, r *http.Request) {
+	adminID := userID(r)
 	var page annotatedBookList
 	err := h.viewUser(r, func(q db.Queryer, userID int64) (err error) {
-		page.Items, err = loadAnnotatedBooks(r.Context(), q, userID)
+		page.Items, err = loadAnnotatedBooks(r.Context(), q, access.Viewer(adminID), userID)
 		return err
 	})
 	h.respond(w, r, http.StatusOK, page, err)
 }
 
 func (h handlers) bookAnnotationsOfUser(w http.ResponseWriter, r *http.Request) {
+	adminID := userID(r)
 	bookID, err := pathID(r, "bookId")
 	var a bookAnnotations
 	if err == nil {
 		err = h.viewUser(r, func(q db.Queryer, userID int64) (err error) {
-			a, err = loadBook(r.Context(), q, userID, bookID)
+			a, err = loadBook(r.Context(), q, access.Viewer(adminID), userID, bookID)
 			return err
 		})
 	}

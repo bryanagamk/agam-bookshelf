@@ -12,6 +12,7 @@ import (
 
 	"golang.org/x/text/unicode/norm"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
 
@@ -29,25 +30,35 @@ type NamePage struct {
 	NextCursor *string `json:"next_cursor"`
 }
 
-// The queries for names, all of which have at least one book.
-const (
-	authorNames = "SELECT a.id, a.name, count(*) FROM book_authors ba JOIN authors a ON a.id = ba.author_id GROUP BY a.id"
-	tagNames    = "SELECT t.id, t.name, count(*) FROM book_tags bt JOIN tags t ON t.id = bt.tag_id GROUP BY t.id"
-	seriesNames = "SELECT 0, series, count(*) FROM books WHERE series <> '' GROUP BY series"
+// nameQuery is the query for one kind of names, all of which have at least one
+// book. {visible:id} stands for the condition on the books to count.
+type nameQuery string
 
-	publisherNames = "SELECT 0, publisher, count(*) FROM books WHERE publisher <> '' GROUP BY publisher"
-	languageNames  = "SELECT 0, language, count(*) FROM books WHERE language <> '' GROUP BY language"
+const (
+	authorNames nameQuery = "SELECT a.id, a.name, count(*) FROM book_authors ba JOIN authors a ON a.id = ba.author_id WHERE {visible:ba.book_id} GROUP BY a.id"
+	tagNames    nameQuery = "SELECT t.id, t.name, count(*) FROM book_tags bt JOIN tags t ON t.id = bt.tag_id WHERE {visible:bt.book_id} GROUP BY t.id"
+	seriesNames nameQuery = "SELECT 0, series, count(*) FROM books WHERE series <> '' AND {visible:id} GROUP BY series"
+
+	publisherNames nameQuery = "SELECT 0, publisher, count(*) FROM books WHERE publisher <> '' AND {visible:id} GROUP BY publisher"
+	languageNames  nameQuery = "SELECT 0, language, count(*) FROM books WHERE language <> '' AND {visible:id} GROUP BY language"
 )
 
-// listNames returns the names that begin with prefix, sorted by name. Both
+// sql returns the query for the names of the books that the viewer sees.
+func (q nameQuery) sql(viewer access.Viewer) string {
+	before, rest, _ := strings.Cut(string(q), "{visible:")
+	bookID, after, _ := strings.Cut(rest, "}")
+	return before + access.Visible(viewer, bookID) + after
+}
+
+// listNames returns the names of the viewer's books that begin with prefix, sorted by name. Both
 // ignore case. With mostUsed, names with more books come first; then a name
 // whose number of books changes between two pages can be missed or listed twice.
 //
 // It reads all names, a few thousand short rows at most, because SQLite can
 // ignore case only for ASCII letters.
-func listNames(ctx context.Context, tx db.Queryer, query, prefix string, mostUsed bool, cur string, limit int) (NamePage, error) {
+func listNames(ctx context.Context, tx db.Queryer, viewer access.Viewer, query nameQuery, prefix string, mostUsed bool, cur string, limit int) (NamePage, error) {
 	prefix = fold(strings.TrimSpace(prefix))
-	fp := fingerprint(query, prefix, strconv.FormatBool(mostUsed))
+	fp := fingerprint(string(query), prefix, strconv.FormatBool(mostUsed))
 	after, err := decodeCursor(cur, fp)
 	if err != nil {
 		return NamePage{}, err
@@ -78,7 +89,7 @@ func listNames(ctx context.Context, tx db.Queryer, query, prefix string, mostUse
 			list = append(list, e)
 		}
 		return nil
-	}, query)
+	}, query.sql(viewer))
 	if err != nil {
 		return NamePage{}, err
 	}

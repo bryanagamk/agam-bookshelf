@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
 
@@ -61,17 +62,18 @@ type Note struct {
 	UpdatedAt   time.Time `json:"updated_at"`
 }
 
-// The queries below take the rest of the statement after FROM: WHERE, ORDER BY.
-// It must be a constant; pass values as args.
+// The queries below return only annotations in books that the viewer may see.
+// They take the rest of the statement after WHERE: a condition and ORDER BY. It
+// must be a constant; pass values as args.
 
-func queryBookmarks(ctx context.Context, q db.Queryer, rest string, args ...any) ([]Bookmark, error) {
+func queryBookmarks(ctx context.Context, q db.Queryer, viewer access.Viewer, rest string, args ...any) ([]Bookmark, error) {
 	return query(ctx, q, func(rows *sql.Rows) (b Bookmark, err error) {
 		return b, rows.Scan(&b.ID, &b.BookID, &b.Page, &b.Label, &b.CreatedAt)
-	}, `SELECT b.id, b.book_id, b.page, b.label, b.created_at FROM bookmarks b `+rest, args)
+	}, `SELECT b.id, b.book_id, b.page, b.label, b.created_at FROM bookmarks b WHERE `+access.Visible(viewer, "b.book_id")+` AND `+rest, args)
 }
 
 // queryHighlights loads highlights h with their notes n.
-func queryHighlights(ctx context.Context, q db.Queryer, rest string, args ...any) ([]Highlight, error) {
+func queryHighlights(ctx context.Context, q db.Queryer, viewer access.Viewer, rest string, args ...any) ([]Highlight, error) {
 	return query(ctx, q, func(rows *sql.Rows) (Highlight, error) {
 		var h Highlight
 		var rects string
@@ -90,15 +92,15 @@ func queryHighlights(ctx context.Context, q db.Queryer, rest string, args ...any
 		return h, err
 	}, `SELECT h.id, h.user_id, h.book_id, h.page, h.color, h.quote, h.rects, h.is_public, h.created_at, h.updated_at,
 		n.id, n.user_id, n.body, n.created_at, n.updated_at
-		FROM highlights h LEFT JOIN notes n ON n.highlight_id = h.id `+rest, args)
+		FROM highlights h LEFT JOIN notes n ON n.highlight_id = h.id WHERE `+access.Visible(viewer, "h.book_id")+` AND `+rest, args)
 }
 
 // queryNotes loads notes n, both page notes and notes on a highlight h.
-func queryNotes(ctx context.Context, q db.Queryer, rest string, args ...any) ([]Note, error) {
+func queryNotes(ctx context.Context, q db.Queryer, viewer access.Viewer, rest string, args ...any) ([]Note, error) {
 	return query(ctx, q, func(rows *sql.Rows) (n Note, err error) {
 		return n, rows.Scan(&n.ID, &n.UserID, &n.BookID, &n.HighlightID, &n.Page, &n.Body, &n.IsPublic, &n.CreatedAt, &n.UpdatedAt)
 	}, `SELECT n.id, n.user_id, n.book_id, n.highlight_id, n.page, n.body, COALESCE(h.is_public, n.is_public), n.created_at, n.updated_at
-		FROM notes n LEFT JOIN highlights h ON h.id = n.highlight_id `+rest, args)
+		FROM notes n LEFT JOIN highlights h ON h.id = n.highlight_id WHERE `+access.Visible(viewer, "n.book_id")+` AND `+rest, args)
 }
 
 // query returns an empty slice, never nil, if there are no rows.
@@ -139,28 +141,29 @@ type bookAnnotations struct {
 	PageNotes  []Note      `json:"page_notes"`
 }
 
-// loadBook returns all annotations of a user in a book. Pass a transaction, so
+// loadBook returns all annotations of a user in a book. The viewer is another
+// user if an admin looks. Pass a transaction, so
 // that the parts match. The error is sql.ErrNoRows if there is no such book.
-func loadBook(ctx context.Context, q db.Queryer, userID, bookID int64) (bookAnnotations, error) {
+func loadBook(ctx context.Context, q db.Queryer, viewer access.Viewer, userID, bookID int64) (bookAnnotations, error) {
 	a := bookAnnotations{BookID: bookID}
-	_, err := pageCount(ctx, q, bookID)
+	_, err := pageCount(ctx, q, viewer, bookID)
 	if err != nil {
 		return a, err
 	}
-	if a.Bookmarks, err = queryBookmarks(ctx, q, "WHERE b.user_id = ? AND b.book_id = ? ORDER BY b.page", userID, bookID); err != nil {
+	if a.Bookmarks, err = queryBookmarks(ctx, q, viewer, "b.user_id = ? AND b.book_id = ? ORDER BY b.page", userID, bookID); err != nil {
 		return a, err
 	}
-	if a.Highlights, err = queryHighlights(ctx, q,
-		"WHERE h.user_id = ? AND h.book_id = ? ORDER BY h.page, h.created_at, h.id", userID, bookID); err != nil {
+	if a.Highlights, err = queryHighlights(ctx, q, viewer,
+		"h.user_id = ? AND h.book_id = ? ORDER BY h.page, h.created_at, h.id", userID, bookID); err != nil {
 		return a, err
 	}
-	a.PageNotes, err = queryNotes(ctx, q,
-		"WHERE n.user_id = ? AND n.book_id = ? AND n.highlight_id IS NULL ORDER BY n.page, n.created_at, n.id", userID, bookID)
+	a.PageNotes, err = queryNotes(ctx, q, viewer,
+		"n.user_id = ? AND n.book_id = ? AND n.highlight_id IS NULL ORDER BY n.page, n.created_at, n.id", userID, bookID)
 	return a, err
 }
 
-// pageCount returns sql.ErrNoRows if there is no such book.
-func pageCount(ctx context.Context, q db.Queryer, bookID int64) (n int64, err error) {
-	err = q.QueryRowContext(ctx, "SELECT page_count FROM books WHERE id = ?", bookID).Scan(&n)
+// pageCount returns sql.ErrNoRows if there is no such book for the viewer.
+func pageCount(ctx context.Context, q db.Queryer, viewer access.Viewer, bookID int64) (n int64, err error) {
+	err = q.QueryRowContext(ctx, "SELECT page_count FROM books b WHERE b.id = ? AND "+access.Visible(viewer, "b.id"), bookID).Scan(&n)
 	return n, err
 }

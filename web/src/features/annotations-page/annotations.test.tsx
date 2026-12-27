@@ -559,7 +559,7 @@ describe('export', () => {
     open('/annotations', <BookAnnotations book={{ ...detail, id: 1 }} />)
     server.use(http.get('*/api/books/:id', () => HttpResponse.json({}, { status: 404 })))
     await click('Export')
-    await screen.findByText('Buku ini sudah dihapus, begitu juga anotasinya.')
+    await screen.findByText('Buku ini tidak lagi tersedia, begitu juga anotasinya.')
     expect(screen.queryByRole('button', { name: 'Coba lagi' })).toBeNull()
     await click('Selesai')
   })

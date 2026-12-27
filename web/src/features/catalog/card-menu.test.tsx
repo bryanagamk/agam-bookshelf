@@ -19,6 +19,7 @@ const BOOK: Book = {
   published_year: null,
   page_count: 10,
   download_allowed: false,
+  is_private: false,
   cover_url: null,
   progress: null,
   created_at: '2026-12-01T00:00:00Z',

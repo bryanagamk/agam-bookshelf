@@ -121,9 +121,57 @@ describe('order', () => {
     expect(deps.createUpload.mock.calls[0]![0]).toEqual({
       filename: 'a.pdf',
       size_bytes: 10,
+      is_private: false,
       cover: { size_bytes: 4 },
     })
     expect(deps.put.mock.calls.map(([{ url }]) => url)).toEqual(['a.pdf.jpg', 'a.pdf'])
+  })
+})
+
+describe('who may see the book', () => {
+  const choices = () => deps.createUpload.mock.calls.map(([{ is_private }]) => is_private)
+
+  it('is told with the upload, for the files chosen at that moment', async () => {
+    queue.add([pdf('a.pdf')])
+    queue.add([pdf('b.pdf'), pdf('c.pdf')], true)
+    queue.add([pdf('d.pdf')], false)
+    await seconds(5)
+    expect(choices()).toEqual([false, true, true, false])
+    expect(queue.getSnapshot().items.map(({ isPrivate }) => isPrivate)).toEqual(choices())
+  })
+
+  it('stays when trying again', async () => {
+    deps.createUpload.mockRejectedValueOnce(failure(400, 'bad_request'))
+    queue.add([pdf('a.pdf')], true)
+    await seconds(1)
+    only('failed')
+    queue.retry(1)
+    await seconds(5)
+    only('done')
+    expect(choices()).toEqual([true, true])
+  })
+
+  it('is the last choice when the same file is chosen again after it failed', async () => {
+    // Its PDF was sent already, with the first choice.
+    deps.completeUpload.mockRejectedValue(failure(500, 'internal_error'))
+    queue.add([pdf('a.pdf')])
+    await seconds(60)
+    only('failed')
+    deps.completeUpload.mockImplementation(async (id) => result(id))
+    queue.add([pdf('a.pdf')], true)
+    await seconds(5)
+    only('done')
+    expect(choices()).toEqual([false, true])
+    expect(deps.completeUpload.mock.lastCall![0]).toBe('a.pdf#2')
+    expect(queue.getSnapshot().items[0]!.isPrivate).toBe(true)
+  })
+
+  it('is no reason to try again when the file is the private book of somebody else', async () => {
+    deps.completeUpload.mockRejectedValue(failure(422, 'duplicate_hidden'))
+    queue.add([pdf('a.pdf')])
+    await seconds(60)
+    expect(only('failed')).toMatchObject({ retryable: false, message: 'Pesan duplicate_hidden' })
+    expect(deps.completeUpload).toHaveBeenCalledTimes(1)
   })
 })
 

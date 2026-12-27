@@ -11,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
@@ -35,14 +36,18 @@ type Owner struct {
 
 var errNotOwner = errors.New("the shelf belongs to another user")
 
-// selectShelf selects shelves as user ?1 sees them, but does not check whether
-// they may.
-const selectShelf = `SELECT s.id, s.name, s.is_public, u.id, u.display_name, s.user_id = ?1,
-		(SELECT count(*) FROM shelf_books sb WHERE sb.shelf_id = s.id)
+// selectShelf selects shelves as the viewer, who must also be ?1, sees them. It
+// does not check whether they may.
+func selectShelf(viewer int64) string {
+	return `SELECT s.id, s.name, s.is_public, u.id, u.display_name, s.user_id = ?1,
+		(SELECT count(*) FROM shelf_books sb WHERE sb.shelf_id = s.id AND ` + access.Visible(access.Viewer(viewer), "sb.book_id") + `)
 	FROM shelves s JOIN users u ON u.id = s.user_id`
+}
 
 // visible selects the shelves that user ?1 may see.
-const visible = selectShelf + " WHERE (s.user_id = ?1 OR s.is_public)"
+func visible(userID int64) string {
+	return selectShelf(userID) + " WHERE (s.user_id = ?1 OR s.is_public)"
+}
 
 func scan(row interface{ Scan(...any) error }) (s Shelf, err error) {
 	err = row.Scan(&s.ID, &s.Name, &s.IsPublic, &s.Owner.ID, &s.Owner.DisplayName, &s.IsOwner, &s.BookCount)
@@ -52,7 +57,7 @@ func scan(row interface{ Scan(...any) error }) (s Shelf, err error) {
 // list returns the shelves of the user by name, then the public ones of others
 // by owner and name.
 func list(ctx context.Context, tx *sql.Tx, userID int64) ([]Shelf, error) {
-	return query(ctx, tx, visible+` ORDER BY s.user_id <> ?1, u.display_name COLLATE NOCASE, u.id,
+	return query(ctx, tx, visible(userID)+` ORDER BY s.user_id <> ?1, u.display_name COLLATE NOCASE, u.id,
 		s.name COLLATE NOCASE, s.id`, userID)
 }
 
@@ -79,7 +84,7 @@ func listOf(ctx context.Context, tx *sql.Tx, viewerID, ownerID int64) ([]Shelf, 
 	if err := auth.FindUser(ctx, tx, ownerID); err != nil {
 		return nil, err
 	}
-	return query(ctx, tx, selectShelf+" WHERE s.user_id = ?2 ORDER BY s.name COLLATE NOCASE, s.id", viewerID, ownerID)
+	return query(ctx, tx, selectShelf(viewerID)+" WHERE s.user_id = ?2 ORDER BY s.name COLLATE NOCASE, s.id", viewerID, ownerID)
 }
 
 // checkOwnedBy returns sql.ErrNoRows if ownerID has no such shelf.
@@ -90,7 +95,7 @@ func checkOwnedBy(ctx context.Context, tx *sql.Tx, ownerID, id int64) error {
 
 // get returns sql.ErrNoRows if the user cannot see such a shelf.
 func get(ctx context.Context, tx *sql.Tx, userID, id int64) (Shelf, error) {
-	return scan(tx.QueryRowContext(ctx, visible+" AND s.id = ?2", userID, id))
+	return scan(tx.QueryRowContext(ctx, visible(userID)+" AND s.id = ?2", userID, id))
 }
 
 // checkOwner returns sql.ErrNoRows as get does, or errNotOwner.
@@ -137,20 +142,20 @@ func remove(ctx context.Context, tx *sql.Tx, userID, id int64) error {
 }
 
 // addBook does nothing if the book is on the shelf. The error is sql.ErrNoRows if
-// there is no such shelf or book.
+// there is no such shelf or book for the user.
 func addBook(ctx context.Context, tx *sql.Tx, userID, id, bookID int64) error {
 	if err := checkOwner(ctx, tx, userID, id); err != nil {
 		return err
 	}
-	var exists bool
-	if err := tx.QueryRowContext(ctx, "SELECT 1 FROM books WHERE id = ?", bookID).Scan(&exists); err != nil {
+	if err := access.CheckBook(ctx, tx, access.Viewer(userID), bookID); err != nil {
 		return err
 	}
 	_, err := tx.ExecContext(ctx, "INSERT INTO shelf_books (shelf_id, book_id) VALUES (?, ?) ON CONFLICT DO NOTHING", id, bookID)
 	return err
 }
 
-// removeBook does nothing if the book is not on the shelf, or was deleted.
+// removeBook does nothing if the book is not on the shelf, or was deleted. The
+// answer is the same for a book that the user cannot see.
 func removeBook(ctx context.Context, tx *sql.Tx, userID, id, bookID int64) error {
 	if err := checkOwner(ctx, tx, userID, id); err != nil {
 		return err

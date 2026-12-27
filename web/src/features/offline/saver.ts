@@ -252,7 +252,7 @@ async function saveNext(
     })
     if (response.status === 401) throw new ApiError({ ...SESSION_OVER })
     if (response.status === 404)
-      throw new SaveError('Buku ini sudah dihapus dari perpustakaan.')
+      throw new SaveError('Buku ini tidak lagi tersedia di perpustakaan.')
     if (!response.ok) throw new HttpError(response.status)
     const total = /\/(\d+)$/.exec(response.headers.get('Content-Range') ?? '')?.[1]
     if (total && Number(total) !== book.size)

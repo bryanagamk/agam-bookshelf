@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/db"
 )
 
@@ -33,10 +34,10 @@ func requireOwner(userID, ownerID int64, public bool) error {
 	}
 }
 
-// requirePage returns sql.ErrNoRows if there is no such book, and an
+// requirePage returns sql.ErrNoRows if there is no such book for the user, and an
 // *invalidError if it has fewer pages.
-func requirePage(ctx context.Context, q db.Queryer, bookID, page int64) error {
-	n, err := pageCount(ctx, q, bookID)
+func requirePage(ctx context.Context, q db.Queryer, userID, bookID, page int64) error {
+	n, err := pageCount(ctx, q, access.Viewer(userID), bookID)
 	if err != nil || page <= n {
 		return err
 	}
@@ -48,20 +49,22 @@ func requirePage(ctx context.Context, q db.Queryer, bookID, page int64) error {
 }
 
 func getBookmark(ctx context.Context, q db.Queryer, userID, id int64) (Bookmark, error) {
-	return one(queryBookmarks(ctx, q, "WHERE b.id = ? AND b.user_id = ?", id, userID))
+	return one(queryBookmarks(ctx, q, access.Viewer(userID), "b.id = ? AND b.user_id = ?", id, userID))
 }
 
-func getHighlight(ctx context.Context, q db.Queryer, id int64) (Highlight, error) {
-	return one(queryHighlights(ctx, q, "WHERE h.id = ?", id))
+// getHighlight also returns those of other users.
+func getHighlight(ctx context.Context, q db.Queryer, userID, id int64) (Highlight, error) {
+	return one(queryHighlights(ctx, q, access.Viewer(userID), "h.id = ?", id))
 }
 
-func getNote(ctx context.Context, q db.Queryer, id int64) (Note, error) {
-	return one(queryNotes(ctx, q, "WHERE n.id = ?", id))
+// getNote also returns those of other users.
+func getNote(ctx context.Context, q db.Queryer, userID, id int64) (Note, error) {
+	return one(queryNotes(ctx, q, access.Viewer(userID), "n.id = ?", id))
 }
 
 // ownHighlight returns a highlight that userID may change.
 func ownHighlight(ctx context.Context, q db.Queryer, userID, id int64) (Highlight, error) {
-	h, err := getHighlight(ctx, q, id)
+	h, err := getHighlight(ctx, q, userID, id)
 	if err == nil {
 		err = requireOwner(userID, h.UserID, h.IsPublic)
 	}
@@ -70,7 +73,7 @@ func ownHighlight(ctx context.Context, q db.Queryer, userID, id int64) (Highligh
 
 // ownNote returns a note that userID may change.
 func ownNote(ctx context.Context, q db.Queryer, userID, id int64) (Note, error) {
-	n, err := getNote(ctx, q, id)
+	n, err := getNote(ctx, q, userID, id)
 	if err == nil {
 		err = requireOwner(userID, n.UserID, n.IsPublic)
 	}
@@ -80,7 +83,7 @@ func ownNote(ctx context.Context, q db.Queryer, userID, id int64) (Note, error) 
 // saveBookmark creates the bookmark, or changes the label of the one that the
 // user already has on this page. A nil label keeps the present one.
 func saveBookmark(ctx context.Context, tx *sql.Tx, userID, bookID, page int64, label *string, now time.Time) (b Bookmark, created bool, err error) {
-	b, err = one(queryBookmarks(ctx, tx, "WHERE b.user_id = ? AND b.book_id = ? AND b.page = ?", userID, bookID, page))
+	b, err = one(queryBookmarks(ctx, tx, access.Viewer(userID), "b.user_id = ? AND b.book_id = ? AND b.page = ?", userID, bookID, page))
 	switch {
 	case err == nil && (label == nil || *label == b.Label):
 		return b, false, nil

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/bryanagamk/agam-bookshelf/internal/access"
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 	"github.com/bryanagamk/agam-bookshelf/internal/textline"
 )
@@ -78,7 +79,7 @@ func ofUser(ctx context.Context, tx *sql.Tx, userID, bookID int64) (Review, erro
 // sql.ErrNoRows if there is no such book, or errCursor.
 func load(ctx context.Context, tx *sql.Tx, userID, bookID int64, cursor string, limit int) (Page, error) {
 	p := Page{Items: []Review{}}
-	if err := checkBook(ctx, tx, bookID); err != nil {
+	if err := access.CheckBook(ctx, tx, access.Viewer(userID), bookID); err != nil {
 		return p, err
 	}
 	before, err := decodeCursor(cursor, bookID)
@@ -138,12 +139,6 @@ func summarize(ctx context.Context, tx *sql.Tx, bookID int64) (s Summary, err er
 	return s, rows.Err()
 }
 
-// checkBook returns sql.ErrNoRows if there is no such book.
-func checkBook(ctx context.Context, tx *sql.Tx, id int64) error {
-	var exists bool
-	return tx.QueryRowContext(ctx, "SELECT 1 FROM books WHERE id = ?", id).Scan(&exists)
-}
-
 // save creates the review of the user, or replaces the one that is there. The
 // error is errForbidden for admins, or sql.ErrNoRows if there is no such book.
 func save(ctx context.Context, tx *sql.Tx, userID, bookID, rating int64, comment string) (r Review, created bool, err error) {
@@ -153,7 +148,7 @@ func save(ctx context.Context, tx *sql.Tx, userID, bookID, rating int64, comment
 	case admin:
 		return r, false, errForbidden
 	}
-	if err := checkBook(ctx, tx, bookID); err != nil {
+	if err := access.CheckBook(ctx, tx, access.Viewer(userID), bookID); err != nil {
 		return r, false, err
 	}
 	_, err = ofUser(ctx, tx, userID, bookID)
@@ -171,10 +166,14 @@ func save(ctx context.Context, tx *sql.Tx, userID, bookID, rating int64, comment
 }
 
 // remove deletes a review of the user, or any if the user is an admin, and
-// returns what it was. Others get errForbidden, because they can see it.
+// returns what it was. Others get errForbidden, because they can see it,
+// or sql.ErrNoRows if they cannot see the book.
 func remove(ctx context.Context, tx *sql.Tx, userID, id int64) (Review, error) {
 	r, err := scan(tx.QueryRowContext(ctx, selectReviews+"WHERE r.id = ?", id))
 	if err != nil {
+		return r, err
+	}
+	if err := access.CheckBook(ctx, tx, access.Viewer(userID), r.BookID); err != nil {
 		return r, err
 	}
 	if r.Owner.ID != userID {

@@ -213,6 +213,15 @@ describe('ProgressSync', () => {
     expect(queue.get(BOOK)).toBeUndefined()
   })
 
+  it('keeps a position when the book is gone, which may be for a while, without asking on', async () => {
+    const { sync, save, queue } = setup()
+    save.mockRejectedValue(new ApiError({ status: 404, code: 'not_found', message: 'x' }))
+    sync.record(4, 100)
+    await vi.advanceTimersByTimeAsync(RETRY_DELAY * 3)
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(queue.get(BOOK)).toMatchObject({ page: 4 })
+  })
+
   it('sends the last position when the reader closes', async () => {
     const { sync, server } = setup()
     sync.record(1, 100)

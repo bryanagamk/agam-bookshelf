@@ -14,6 +14,7 @@ BookPageNewest:
         published_year: 2018
         page_count: 346
         download_allowed: false
+        is_private: false
         cover_url: /api/books/5/cover?v=20261220033000
         progress: null
         created_at: '2026-12-20T03:30:00Z'
@@ -28,6 +29,7 @@ BookPageNewest:
         published_year: 2005
         page_count: 529
         download_allowed: true
+        is_private: false
         cover_url: /api/books/4/cover?v=20261207090000
         progress:
           book_id: 4
@@ -48,6 +50,7 @@ BookPageNewest:
         published_year: 1981
         page_count: 539
         download_allowed: false
+        is_private: false
         cover_url: null
         progress: null
         created_at: '2026-12-06T08:05:00Z'
@@ -62,6 +65,7 @@ BookPageNewest:
         published_year: 1980
         page_count: 535
         download_allowed: false
+        is_private: false
         cover_url: /api/books/2/cover?v=20261206080000
         progress: null
         created_at: '2026-12-06T08:00:00Z'
@@ -76,6 +80,7 @@ BookPageNewest:
         published_year: 2017
         page_count: 432
         download_allowed: true
+        is_private: false
         cover_url: /api/books/1/cover?v=20261205070000
         progress:
           book_id: 1
@@ -102,6 +107,7 @@ BookPageSearch:
         published_year: 2017
         page_count: 432
         download_allowed: true
+        is_private: false
         cover_url: /api/books/1/cover?v=20261205070000
         progress:
           book_id: 1
@@ -128,6 +134,7 @@ BookPageSeries:
         published_year: 1981
         page_count: 539
         download_allowed: false
+        is_private: false
         cover_url: null
         progress: null
         created_at: '2026-12-06T08:05:00Z'
@@ -142,6 +149,7 @@ BookPageSeries:
         published_year: 1980
         page_count: 535
         download_allowed: false
+        is_private: false
         cover_url: /api/books/2/cover?v=20261206080000
         progress: null
         created_at: '2026-12-06T08:00:00Z'
@@ -162,6 +170,7 @@ BookListContinueReading:
         published_year: 2017
         page_count: 432
         download_allowed: true
+        is_private: false
         cover_url: /api/books/1/cover?v=20261205070000
         progress:
           book_id: 1
@@ -186,6 +195,7 @@ BookDetailCleanArchitecture:
     published_year: 2017
     page_count: 432
     download_allowed: true
+    is_private: false
     cover_url: /api/books/1/cover?v=20261205070000
     progress:
       book_id: 1
@@ -221,6 +231,7 @@ BookDetailBumiManusiaUpdated:
     published_year: 1980
     page_count: 535
     download_allowed: false
+    is_private: false
     cover_url: /api/books/2/cover?v=20261222100000
     progress: null
     created_at: '2026-12-06T08:00:00Z'

@@ -23,6 +23,7 @@ Book:
     - published_year
     - page_count
     - download_allowed
+    - is_private
     - cover_url
     - progress
     - created_at
@@ -68,6 +69,11 @@ Book:
       description: |
         Whether readers and contributors may download the PDF (PRD D40); `false` until an admin allows it. Admins
         always may, whatever this says.
+    is_private:
+      type: boolean
+      description: |
+        Whether only the uploader and admins see the book (PRD D48); `false` = all users. For everybody else every
+        operation answers as if the book did not exist.
     cover_url:
       type:
         - string
@@ -227,6 +233,11 @@ BookUpdate:
     download_allowed:
       type: boolean
       description: Only for admins; `403 forbidden` for contributors, also for their own uploads.
+    is_private:
+      type: boolean
+      description: |
+        `true` hides the book from everybody but its uploader and admins at once. What others have on it (progress,
+        annotations, reviews, places on shelves) is kept and comes back with `false`.
 
 BookIds:
   type: array
