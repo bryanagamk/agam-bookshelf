@@ -635,6 +635,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Dengan `SERVICE_WORKER=off`, `sw_off.js` kadang tertahan di `installed` selama worker lama masih aktif, jadi mode offline baru mati saat halaman berikutnya dibuka (diukur di Chromium, sama seringnya sebelum dan sesudah AB-056). Navigasi hanya menggantung bila debugger seperti Playwright menempel ke worker; itu sebabnya `offline.spec.ts:861` sesekali gagal (2 dari 120). Terpisah: e2e memakai port tetap 8140–8149, jadi dua worktree yang menjalankan e2e bersamaan saling menggagalkan. |
 | **DoD** | • Pekerjaan worker lama yang menahan penggantian ditemukan, atau test menguji hasil yang sama tanpa bergantung padanya; bukan dengan jeda atau melonggarkan pemeriksaan.<br>• Lulus 200 ulangan di Chromium CI.<br>• Runbook §9 menyebut kapan `off` berlaku di perangkat, termasuk bila ada tab lain.<br>• Dicoba di iPhone.<br>• Dua e2e bersamaan di dua worktree sama-sama lulus. |
 
+#### AB-063 · Perapian kiriman anotasi
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-061 · **Status** `To Do` |
+| **Deskripsi** | Temuan kecil dari review AB-061 di `web/src/features/annotations/data/`: (1) `store.ts:909`: "Urungkan" penghapusan bookmark berlabel saat koneksi putus bisa menghilangkan labelnya, karena label kini dikirim terpisah; biarkan perubahan label menunggu di antrean. (2) Empat pengaman belum dijaga test: `!change.failed`, `sent.includes(ours.label)`, `!wasSent(attempt, note.body)`, dan `keep`. (3) Catatan penanda "Dihapus sebelum terkirim (…)" bisa tertinggal bila pengguna keluar akun sebelum selesai; hapus saat anotasi dimuat. Penanda itu privat dan tanpa teks pengguna, tetapi tampil di pencarian, ekspor, dan hitungan. (4) `overlay` di `changes.ts`: bookmark laptop tidak tampil sementara di ponsel setelah "Bookmark gagal disimpan". (5) Hitungan "belum terkirim" memuat penarikan yang tidak dikenali pengguna. (6) `store.ts`: satukan penarikan di `discard`, `discard-note`, dan `#sendBookmark`. |
+| **DoD** | • Setiap butir (1)–(5) punya test yang merah tanpa perbaikannya.<br>• Uji acak dua perangkat tetap lulus dan mengenali `PATCH` yang jawabannya hilang sesudah aplikasi dibuka ulang.<br>• Penyederhanaan tidak mengurangi test yang ada. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -721,6 +728,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | To Do |
 | AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Done |
 | AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | To Do |
+| AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | To Do |
 
 ### Beban per Track (1 agent per track)
 
