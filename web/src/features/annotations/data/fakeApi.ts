@@ -11,6 +11,7 @@ export function fakeAnnotationApi(bookId: number) {
   let answersLost = false
   let gate: Promise<void> | null = null
   let isLate = false
+  let delayed: { path: string; arrive: () => void } | null = null
   const requests: string[] = []
   const now = () => new Date().toISOString()
   const empty = (): BookAnnotations => ({
@@ -46,6 +47,18 @@ export function fakeAnnotationApi(bookId: number) {
         release()
       }
     },
+    /**
+     * The next POST to `path` stays on its way: the browser sees a broken connection, and the
+     * server gets it only when the result is called.
+     */
+    delayNext(path: string): () => void {
+      const request = { path, arrive: () => {} }
+      delayed = request
+      return () => {
+        if (delayed === request) throw new Error(`Nothing was sent to ${path}`)
+        request.arrive()
+      }
+    },
     addNote(highlightId: number | null, body: string, page = 1, is_public = false): Note {
       const highlight = api.data.highlights.find(({ id }) => id === highlightId)
       const note: Note = {
@@ -69,6 +82,7 @@ export function fakeAnnotationApi(bookId: number) {
       fails = null
       answersLost = false
       gate = null
+      delayed = null
     },
     handlers: [
       http.all('*/api/*', async ({ request }) => {
@@ -76,6 +90,11 @@ export function fakeAnnotationApi(bookId: number) {
         const path = new URL(request.url).pathname
         requests.push(`${request.method} ${path}`)
         if (fails?.(request, body)) return failure ? error(failure, 'validation_failed') : HttpResponse.error()
+        if (request.method === 'POST' && delayed?.path === path) {
+          delayed.arrive = () => void respond('POST', path, body ?? {})
+          delayed = null
+          return HttpResponse.error()
+        }
         const isChange = request.method !== 'GET'
         if (isChange && gate && isLate) await gate
         const answer = respond(request.method, path, body ?? {})
@@ -100,7 +119,10 @@ export function fakeAnnotationApi(bookId: number) {
     if (method === 'POST') {
       if (kind === 'bookmarks') {
         const old = data.bookmarks.find(({ page }) => page === body.page)
-        if (old) return HttpResponse.json(old)
+        if (old) {
+          if (body.label !== undefined) old.label = body.label as string
+          return HttpResponse.json(old)
+        }
         const bookmark = { ...base, id: nextId++, page: body.page, label: body.label } as Bookmark
         data.bookmarks.push(bookmark)
         return HttpResponse.json(bookmark, { status: 201 })
