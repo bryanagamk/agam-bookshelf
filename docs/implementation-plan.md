@@ -559,8 +559,8 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | Field | Isi |
 | :--- | :--- |
 | **Track** | FE-2 · **Estimasi** S · **Depends on** AB-051 · **Status** `In Progress` |
-| **Deskripsi** | Tanda bertulisan untuk buku yang tersimpan offline di semua daftar buku, dan pilihan "Offline" di Katalog untuk menampilkan hanya buku yang tersimpan (PRD §3.G, D45). |
-| **DoD** | • Di Katalog (grid dan daftar), "Lanjutkan membaca", dan rak, buku yang tersimpan dikenali dari tulisan, tanpa perlu menyentuhnya.<br>• Saat online, satu ketukan di Katalog menampilkan hanya buku yang tersimpan; pilihan itu bertahan setelah kembali dari detail buku (test browser).<br>• Tanda dan jumlahnya langsung berubah setelah buku selesai disimpan atau dihapus dari perangkat, juga dari tab lain (test).<br>• Pengguna tanpa buku offline tidak melihat kontrol tambahan.<br>• Bundel awal tetap di bawah 200 KB. |
+| **Deskripsi** | Tanda bertulisan untuk buku yang tersimpan offline di semua daftar buku, dan rak otomatis "Offline" di halaman Rak (PRD §3.G, D45). |
+| **DoD** | • Di Katalog (grid dan daftar), "Lanjutkan membaca", dan rak, buku yang tersimpan dikenali dari tulisan, tanpa perlu menyentuhnya.<br>• Rak "Offline" muncul sendiri di urutan pertama halaman Rak setelah buku pertama tersimpan, dan hilang bila kosong. Isinya semua buku yang tersimpan di perangkat itu, dan bisa dibuka online maupun offline (test browser).<br>• Tanda dan jumlahnya langsung berubah setelah buku selesai disimpan atau dihapus dari perangkat, juga dari tab lain (test).<br>• Pengguna tanpa buku offline tidak melihat rak atau tanda tambahan.<br>• Bundel awal tetap di bawah 200 KB. |
 
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
