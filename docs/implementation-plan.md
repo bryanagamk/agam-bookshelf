@@ -609,7 +609,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | Field | Isi |
 | :--- | :--- |
 | **Track** | FE-1 + BE-2 · **Estimasi** L · **Depends on** AB-058 · **Status** `In Progress` |
-| **Deskripsi** | Halaman pertama setelah masuk, supaya Katalog hanya untuk mencari dan menelusuri (D51). Perubahan kontrak API dirinci dan disetujui pemilik sebelum dibangun. |
+| **Deskripsi** | Halaman pertama setelah masuk, supaya Katalog hanya untuk mencari dan menelusuri (D51). Kontrak API disetujui pemilik (D54). Tiga PR: bundel awal, API, lalu halamannya. |
 | **Rancangan** | Disetujui pemilik 2026-12-27: branch `ab-059-home-design` (gambar di `docs/rancangan/beranda/`, kode pratinjau di `web/src/app/dev/desain/beranda/`), arah 1 "buku dulu", gambar 01, 02, 05–08, 16, 21. **Belum ada di API:** buku berikutnya per seri dan jumlah selesai; tiga sampul pertama dan jumlah selesai per seri. **Bundel:** menu baru saja menaikkan bundel awal ke 200,6 KB (batas 200 KB), jadi langkah pertama adalah mengurangi kerangka atau `UserMenu` ±0,6 KB; panel dimuat saat dibuka. |
 | **DoD** | • Beranda menjadi halaman pertama, dan "Lanjutkan membaca" pindah ke sana.<br>• Tautan katalog lama, termasuk yang memuat pencarian dan filter, tetap membuka hasil yang sama (test).<br>• Saat offline, Beranda menampilkan buku yang tersimpan di perangkat.<br>• Setiap bagian bisa ditindaklanjuti; bagian tanpa isi tidak ditampilkan.<br>• Hasilnya sesuai rancangan yang disetujui, dan tampilan akhirnya disetujui pemilik sebelum merge. |
 
@@ -617,7 +617,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | Field | Isi |
 | :--- | :--- |
 | **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-059 · **Status** `To Do` |
-| **Deskripsi** | Runtutan hari membaca, target harian, dan lencana di Beranda, supaya pengguna terdorong terus membaca (D52). Database baru menyimpan posisi terakhir per buku, jadi catatan membaca per hari harus dibuat dulu. Perubahan kontrak API dirinci dan disetujui pemilik sebelum dibangun. |
+| **Deskripsi** | Runtutan hari membaca, target harian, dan lencana di Beranda, supaya pengguna terdorong terus membaca (D52). Database baru menyimpan posisi terakhir per buku, jadi catatan membaca per hari harus dibuat dulu. Aturan dan kontrak API disetujui pemilik (D55), rinciannya di [rancangan-pencapaian.md](rancangan-pencapaian.md) beserta pembagian PR-nya. |
 | **Rancangan** | Disetujui pemilik 2026-12-27: branch `ab-059-home-design` (gambar di `docs/rancangan/beranda/`, kode pratinjau di `web/src/app/dev/desain/beranda/`), gambar 09–15 dan 22. Sesuai gambar: satu halaman sehari cukup untuk runtutan, target harian terpisah, target awal 20 halaman (pilihan 5/10/20/30/50). **Belum ada di API:** halaman per hari menurut zona waktu, target tersimpan, runtutan kini dan terpanjang, hari libur terpakai, daftar lencana dan sisanya, penanda sudah dirayakan, tanggal mulai dan selesai buku. Catatan offline harus terkirim tanpa terhitung dua kali. |
 | **DoD** | • Hari membaca dihitung menurut zona waktu pengguna, termasuk yang dibaca offline, tanpa terhitung dua kali (test).<br>• Melompat halaman atau membuka buku tanpa membaca tidak menambah pencapaian (test).<br>• Pencapaian tidak hilang atau berkurang bila buku dihapus atau menjadi privat.<br>• Hasilnya sesuai rancangan yang disetujui, dan tampilan akhirnya disetujui pemilik sebelum merge. |
 
@@ -641,6 +641,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Track** | FE-2 · **Estimasi** M · **Depends on** AB-061 · **Status** `In Progress` |
 | **Deskripsi** | Temuan kecil dari review AB-061 di `web/src/features/annotations/data/`: (1) `store.ts:909`: "Urungkan" penghapusan bookmark berlabel saat koneksi putus bisa menghilangkan labelnya, karena label kini dikirim terpisah; biarkan perubahan label menunggu di antrean. (2) Empat pengaman belum dijaga test: `!change.failed`, `sent.includes(ours.label)`, `!wasSent(attempt, note.body)`, dan `keep`. (3) Catatan penanda "Dihapus sebelum terkirim (…)" bisa tertinggal bila pengguna keluar akun sebelum selesai; hapus saat anotasi dimuat. Penanda itu privat dan tanpa teks pengguna, tetapi tampil di pencarian, ekspor, dan hitungan. (4) `overlay` di `changes.ts`: bookmark laptop tidak tampil sementara di ponsel setelah "Bookmark gagal disimpan". (5) Hitungan "belum terkirim" memuat penarikan yang tidak dikenali pengguna. (6) `store.ts`: satukan penarikan di `discard`, `discard-note`, dan `#sendBookmark`. |
 | **DoD** | • Setiap butir (1)–(5) punya test yang merah tanpa perbaikannya.<br>• Uji acak dua perangkat tetap lulus dan mengenali `PATCH` yang jawabannya hilang sesudah aplikasi dibuka ulang.<br>• Penyederhanaan tidak mengurangi test yang ada. |
+
+#### AB-064 · Test aktivitas pengguna terganggu test lain
+| Field | Isi |
+| :--- | :--- |
+| **Track** | OPS · **Estimasi** XS · **Depends on** AB-049 · **Status** `To Do` |
+| **Deskripsi** | `e2e/tests/user-activity.spec.ts:38` membandingkan daftar rak sebelum dan sesudah, termasuk rak publik milik test lain yang berjalan bersamaan, jadi sesekali gagal saat `book_count` rak itu berubah. |
+| **DoD** | • `stateOf` hanya membandingkan data milik pengguna test itu, tanpa melonggarkan pemeriksaannya.<br>• Gagal bila halaman admin benar-benar mengubah data pengguna itu. |
 
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
@@ -729,6 +736,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Done |
 | AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | In Progress |
 | AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | In Progress |
+| AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | To Do |
 
 ### Beban per Track (1 agent per track)
 
@@ -925,6 +933,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-040 (dari AB-050, AB-051) | Uji pemilik di iPhone belum dilakukan saat merge, padahal termasuk DoD AB-051: dua buku dibaca bergantian dalam mode pesawat, simpan buku besar sambil layar terkunci, tulisan offline sampai tepat sekali, dan peringatan saat keluar akun. Lakukan di Railway dengan R2 asli. |
 | Belum ada tiket (dari review AB-057) | (1) `internal/book/reread.go`: disk penuh atau gagal tulis database dihitung sebagai kegagalan buku; daftar ulang ada di runbook §10. (2) `changesOf` di `web/src/features/book/edit/book-form.ts` hanya mengirim kolom yang berubah: mengganti seri di formulir yang dibuka sebelum nomornya terisi membuat nomor lama menempel ke seri baru. (3) `internal/enrich` mempertahankan wilayah bahasa (`pt-BR`), `pdfmeta` membuangnya (`pt`), jadi filter bahasa bisa memuat keduanya. |
 | AB-058 (dari review PR #53) | (1) `web/src/features/catalog/use-catalog-params.ts:15`: dua perubahan yang hampir bersamaan saling menimpa, mis. mengetik di kolom cari lalu ±300 ms kemudian memilih atau melepas seri; salah satunya hilang. Pakai parameter terbaru, bukan dari render terakhir, dan uji. (2) `catalog-params.ts:61`: `sort=relevance` tertinggal di URL setelah pencarian dihapus (kosmetik). |
+| AB-059 (dari review PR #58) | (1) `web/src/lib/class-groups.test.ts:22`: kelas yang ditulis sebagai kunci objek tanpa kutip, mis. `cn({ italic: a })`, tidak terbaca test; kumpulkan juga nama propertinya. (2) Test itu 3–7 detik dan tumbuh kuadratik, 26 detik di mesin sibuk (batas 30); kurangi pasangannya. (3) Halaman Beranda perlu kelompok kelas untuk `snap-x`, `snap-start`, `scroll-px-4`, `stroke-track`, dan `stroke-primary`. |
 | AB-062 (dari review AB-056) | (1) `web/src/features/offline/db.ts:84`: aplikasi yang beku tepat saat membaca daftar bisa menganggap pembacaan sehat gagal; hitung batasnya dalam langkah pendek. (2) `saver.ts:142,199` dan `library.ts:240`: simpan atau hapus yang sudah berhasil dilaporkan gagal bila daftarnya lambat dibaca ulang. (3) `leave.ts:49`: keluar akun tidak menyebut buku offline bila daftarnya gagal dibaca; pakai `savedIds`. (4) `db.ts:85`: kosongkan `opening` hanya bila masih milik koneksi itu. (5) Test untuk koneksi baru sesudah gagal dan sampul yang macet belum ada. (6) `updates.ts`: pakai pendaftaran dari `register()`, bukan `worker.ready`; dengan tab lain terbuka, `off` bisa meninggalkan pendaftaran tanpa cache. |
 | AB-062 (dari review AB-055) | (1) `web/src/features/offline/sync.ts:55` dan `web/src/features/reader/progress/useProgressSync.ts:192`: posisi baca untuk buku yang dihapus permanen tidak pernah dilepas dan ditanyakan lagi setiap kali tersambung; lepas setelah beberapa bulan atau batasi pemeriksaannya. (2) Komentar `matches` di `internal/catalog/list.go`: sebutkan bahwa toleransi 1e-9 mengandalkan `maxTerms = 8`. |
 | AB-037–AB-040 (2026-12-27) | Ditandai Done oleh pemilik. Yang belum ada buktinya di repo saat itu: nilai securityheaders.com, uji Safari/iOS, Android asli, dan Firefox, uji restore Litestream dan RAM idle di production, checklist UAT, changelog, dan tag `v1.0.0`. Catatan terbuka untuk tiket-tiket ini di tabel ini tetap berlaku dan perlu tiket baru bila dikerjakan. |
