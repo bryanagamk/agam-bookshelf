@@ -5,7 +5,7 @@ versi sebelumnya ada di [panduan deploy ke Railway](deploy-railway.md).
 
 **Status uji.** Semua perintah di blok `sh` di bawah sudah dijalankan dengan image production di Docker, dengan MinIO
 sebagai pengganti R2. Railway dan R2 asli belum tersedia; yang baru bisa diuji di sana ditandai **[AB-039]** dan
-dikumpulkan di [bagian terakhir](#10-belum-diuji-ab-039).
+dikumpulkan di [bagian terakhir](#11-belum-diuji-ab-039).
 
 ## Ringkasan
 
@@ -452,7 +452,24 @@ Selama mati, aplikasi berjalan seperti biasa tetapi hanya dengan internet. Buku 
 tetap ada di perangkat; perubahannya dikirim saat aplikasi dibuka dengan internet. Biarkan mati sampai penyebabnya diperbaiki:
 perangkat yang belum dibuka sejak itu masih menyimpan yang lama. Menyalakannya kembali: hapus variabelnya atau isi `on`.
 
-## 10. Belum diuji [AB-039]
+## 10. Info PDF untuk buku lama
+
+Setelah deploy pertama yang punya migrasi `0107_pdf_rereads.sql`, server sendiri membaca ulang PDF buku yang sudah ada dan
+mengisi penerbit, tahun, nama seri, dan nomor seri yang **kosong** (PRD D49). Satu PDF pada satu waktu, di latar belakang;
+aplikasi tetap bisa dipakai, dan upload didahulukan. Tidak ada yang perlu dijalankan. Restart melanjutkan sisanya.
+
+| Log | Arti |
+| :--- | :--- |
+| `reading the PDFs of old books again` | Mulai; `books` = jumlah yang belum dibaca |
+| `an old book has more info from its PDF` | Buku `book_id` terisi; `fields` = kolomnya |
+| `the PDF of an old book was not read, trying again later` | Storage bermasalah, berkasnya tidak ada, atau PDF-nya terlalu berat. Semua buku menunggu `wait` (1 menit, berlipat sampai 1 jam) |
+| `the PDF of an old book cannot be read, the book stays as it is` | Buku `book_id` dilewati untuk seterusnya: PDF rusak, berpassword, melebihi batas, atau gagal 3 kali. Isi lewat halaman edit |
+| `reading the PDFs of old books ended` | `finished=true`: semua selesai; `false`: server berhenti dan sisanya dilanjutkan saat start berikutnya. `read`, `filled`, `skipped` = jumlah buku yang terbaca, terisi, dan dilewati **sejak start itu** |
+
+Selama storage sama sekali tidak menjawab dengan benar (mati, atau bucket atau kuncinya salah), percobaan tidak dihitung. Yang belum
+dibaca: `SELECT * FROM pdf_rereads` (cara menjalankan SQL: §7).
+
+## 11. Belum diuji [AB-039]
 
 - Semua hal di atas terhadap **R2 asli**, terutama restore ke volume kosong dan lamanya.
 - Padanan Railway di [Persiapan](#persiapan): `railway ssh`, Start Command `sleep infinity`, `apk add --no-cache sqlite`.

@@ -856,7 +856,8 @@ export interface paths {
          *     6. extracts metadata (PDF Info/XMP, fallback: cleaned file name) and page count. Publisher, year of
          *        publication, series and its number are empty unless the PDF clearly has them; the date on which
          *        the file was created is not a year of publication, unless the copyright in the metadata is of the
-         *        same year. The language is `id` unless the PDF has another one. Moves objects
+         *        same year. The language is `id` unless the PDF names exactly one other: a bilingual PDF gets `id`, and so
+         *        does one whose `en` is only the default of a program (in `/Lang`, or written by Typst). Moves objects
          *        to `books/{uuid}.pdf` / `covers/{uuid}.jpg`, creates the book + FTS row → `200 status: created`.
          *     7. asks Crossref if there is a DOI in the file name, the metadata or `first_page_text` (there, title and
          *        author must be on the page too); otherwise, or if Crossref does not know it, Google Books (if the

@@ -54,8 +54,8 @@ func main() {
 
 // run opens everything, serves until ctx is done or a signal arrives, and closes
 // everything again. The deferred calls run on every way out, in this order:
-// storage cleanup, storage, session cleanup, database. openStorage is a parameter
-// so that tests can make it fail.
+// reading old books, storage cleanup, storage, session cleanup, database.
+// openStorage is a parameter so that tests can make it fail.
 func run(ctx context.Context, log *slog.Logger, openStorage storageOpener) (err error) {
 	// After the first signal stop() restores the default behaviour, so a second
 	// one kills the process at once.
@@ -107,6 +107,7 @@ func run(ctx context.Context, log *slog.Logger, openStorage storageOpener) (err 
 	}
 	defer closeStorage()                 // before the database
 	defer book.StartCleanup(ctx, deps)() // before the storage
+	defer book.StartReread(ctx, deps)()  // before the storage
 
 	spa, built := web.FS()
 	if !built {
