@@ -298,10 +298,15 @@ func TestOldBooksAreReadAgain(t *testing.T) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	hanging, done := make(chan struct{}), make(chan error, 1)
-	var closed, closedEarly atomic.Bool
+	var released, closed atomic.Bool
 	go func() {
 		done <- run(ctx, slog.New(slog.DiscardHandler), func(*config.Config, *slog.Logger) (storage.Storage, func(), error) {
-			return hangingStorage{files, keys[1], hanging, &closed, &closedEarly}, func() { closed.Store(true) }, nil
+			return hangingStorage{files, keys[1], hanging, &released}, func() {
+				closed.Store(true)
+				if !released.Load() {
+					t.Error("the storage was closed while a book was read")
+				}
+			}, nil
 		})
 	}()
 	<-hanging // the first book is done, and the storage does not answer for the second one
@@ -338,8 +343,8 @@ func TestOldBooksAreReadAgain(t *testing.T) {
 	if d := time.Since(start); d > 5*time.Second {
 		t.Errorf("the shutdown took %v", d)
 	}
-	if closedEarly.Load() || !closed.Load() {
-		t.Error("the storage was closed while a book was read, or never")
+	if !closed.Load() {
+		t.Error("the storage was not closed")
 	}
 	wantCleanDB(t, path)
 }
@@ -347,9 +352,9 @@ func TestOldBooksAreReadAgain(t *testing.T) {
 // hangingStorage does not answer for one object until the request is cancelled.
 type hangingStorage struct {
 	storage.Storage
-	key                 string
-	hanging             chan struct{}
-	closed, closedEarly *atomic.Bool
+	key      string
+	hanging  chan struct{}
+	released *atomic.Bool
 }
 
 func (s hangingStorage) Open(ctx context.Context, key string, rng storage.Range) (*storage.Object, error) {
@@ -359,7 +364,7 @@ func (s hangingStorage) Open(ctx context.Context, key string, rng storage.Range)
 	close(s.hanging)
 	<-ctx.Done()
 	time.Sleep(50 * time.Millisecond)
-	s.closedEarly.Store(s.closed.Load())
+	s.released.Store(true)
 	return nil, ctx.Err()
 }
 
