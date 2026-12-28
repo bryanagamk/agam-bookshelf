@@ -673,7 +673,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-068 · Catatan yang dibuang saat penyimpanan masih antre tidak terkirim
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-063 · **Status** `To Do` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-063 · **Status** `In Progress` |
 | **Deskripsi** | Cacat privasi yang sudah ada sebelum AB-063: bila Simpan ditekan lalu teks dikosongkan sebelum penyimpanannya mulai berjalan (highlight-nya sendiri masih disimpan, atau tab lain memegang kunci catatan itu), teks itu tetap dikirim dan tidak ditarik. Di highlight publik, catatannya bisa dibaca orang lain. Sebab: `dropDraft` hanya mencatat penarikan bila draf sudah punya `attempt.idem`, sedangkan `#saveDraft` memakai teks yang diambil saat Simpan ditekan. |
 | **DoD** | • Teks yang dibuang sebelum terkirim tidak pernah sampai ke server, atau ditarik bila sudah terkirim.<br>• Pesan formulir sesuai dengan yang tersimpan.<br>• Uji acak dua perangkat mencakup Simpan lalu buang saat penyimpanan masih antre. |
 
@@ -768,7 +768,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | To Do |
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | To Do |
 | AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | To Do |
-| AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | To Do |
+| AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
