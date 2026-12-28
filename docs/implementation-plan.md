@@ -687,7 +687,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-070 · Rak otomatis "Buku Saya" untuk kontributor
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** M · **Depends on** AB-055, AB-069 · **Status** `In Review` |
+| **Track** | BE-2 + FE-1 · **Estimasi** M · **Depends on** AB-055, AB-069 · **Status** `Done` |
 | **Deskripsi** | Permintaan pemilik 2026-12-28 (D57): kontributor yang mengunggah buku otomatis punya rak "Buku Saya" berisi semua buku unggahannya, supaya mudah mengelolanya. Seperti rak "Offline" (D45), raknya otomatis: isinya mengikuti unggahan, tidak bisa diubah nama, dihapus, atau dijadikan publik. `contract-change`: menunggu persetujuan pemilik sebelum merge. |
 | **DoD** | • Muncul di halaman Rak dan sidebar begitu ada buku unggahan, termasuk yang diunggah sebelum fitur ini; tidak muncul bagi yang belum punya.<br>• Berisi semua buku unggahannya, privat maupun tidak, dengan tanda "Privat"; tidak pernah memuat buku orang lain, dan orang lain tidak bisa melihat raknya (test).<br>• Dari rak itu bukunya bisa langsung diedit, dijadikan privat, atau dihapus dengan cara yang sudah ada.<br>• Daftar panjang tetap cepat dan bisa diurutkan.<br>• Tampilan disetujui pemilik. |
 
@@ -784,7 +784,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | To Do |
 | AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | In Progress |
 | AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
-| AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | In Review |
+| AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | Done |
 
 ### Beban per Track (1 agent per track)
 
