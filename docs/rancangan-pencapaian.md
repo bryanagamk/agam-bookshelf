@@ -301,7 +301,7 @@ Selisih jam dari `serverClock.ts` juga disimpan di perangkat, karena sekarang hi
 | Kejadian | Hasil |
 | :--- | :--- |
 | Baca 23.50–00.10 WIB | Terbagi ke dua hari |
-| Baca offline Senin–Rabu, tersambung Sabtu | Masuk ke Senin–Rabu; runtutan dan tanggal lencana dihitung ulang |
+| Baca offline Senin–Rabu, tersambung Sabtu | Masuk ke Senin–Rabu; runtutan dihitung ulang; tanggal lencana hanya untuk yang belum tersimpan (§5.6) |
 | Pindah WIB → WIT | Hari lampau tetap; hari baru mengikuti jam setempat |
 | Terbang ke timur melewati garis tanggal, satu tanggal terlewat | Memakai jatah libur minggu itu |
 | Terbang ke barat, tanggal yang sama dua kali | Satu hari. Bila sudah ada catatan "besok", runtutan dihitung sampai catatan itu |
