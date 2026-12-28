@@ -14,7 +14,7 @@ import { waitingReads } from '@/lib/read-pages'
 import { addRead, forgetReads } from '@/lib/read-queue'
 import { server } from '@/mocks/node'
 import { transact } from './db'
-import { dropPending, unsentText, useGoneBooks } from './gone'
+import { dropPending, markGone, unsentText, useGoneBooks } from './gone'
 import { beforeLeaving, finishLeaving, queueState, wipe } from './leave'
 import {
   beginBook,
@@ -27,6 +27,7 @@ import {
   latestProgress,
   openFile,
   putCover,
+  refresh,
   removeBook,
   removeUser,
   writeChunk,
@@ -393,6 +394,101 @@ it('opens a book where it was read last, sent or not', async () => {
   expect((await kept())?.page).toBe(9)
 })
 
+describe('storage that is slow or fails', () => {
+  const DAMAGED = new Error('rusak')
+  const failList = () =>
+    vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(() => {
+      throw DAMAGED
+    })
+  /** A transaction that never ends, for these stores only. */
+  function stall(name: string) {
+    const { transaction } = IDBDatabase.prototype
+    return vi
+      .spyOn(IDBDatabase.prototype, 'transaction')
+      .mockImplementation(function (this: IDBDatabase, names, mode) {
+        if (![names].flat().includes(name)) return transaction.call(this, names, mode)
+        return { objectStore: () => ({ get: () => ({}), getAll: () => ({}) }) } as never
+      })
+  }
+
+  it('does not count the time in which the app was frozen', async () => {
+    await booksOf(BUDI)
+    const reading = transact<number>(
+      ['books'],
+      'readonly',
+      (stores, done) => {
+        const request = stores.books.count()
+        request.onsuccess = () => done(request.result)
+      },
+      300,
+    )
+    await Promise.resolve()
+    // Nothing runs meanwhile, neither timers nor the answer.
+    for (const end = Date.now() + 2500; Date.now() < end; );
+    expect(await reading).toBe(0)
+  })
+
+  it('has saved a book, although the list cannot be read again', async () => {
+    const failing = failList()
+    await save()
+    await vi.waitFor(() => expect(saveStateOf(BUDI, BOOK)).toBeUndefined())
+    failing.mockRestore()
+    await expectWhole()
+  })
+
+  it('adds the book to a list that was read before', async () => {
+    await save(BUDI, 8)
+    const failing = failList()
+    await save()
+    expect([...savedIds(BUDI)].sort()).toEqual([BOOK, 8])
+    failing.mockRestore()
+  })
+
+  it('has removed a book, although the list cannot be read again', async () => {
+    await save()
+    await save(BUDI, 8)
+    const failing = failList()
+    await forgetBook(BUDI, BOOK)
+    expect([...savedIds(BUDI)]).toEqual([8])
+    failing.mockRestore()
+    expect((await booksOf(BUDI)).map(({ id }) => id)).toEqual([8])
+  })
+
+  it('opens it anew after it did not answer', async () => {
+    await booksOf(BUDI)
+    const stalled = stall('books')
+    await expect(transact(['books'], 'readonly', () => {}, 300)).rejects.toThrow('tidak menjawab')
+    stalled.mockRestore()
+    const open = vi.spyOn(indexedDB, 'open')
+    expect(await booksOf(BUDI)).toEqual([])
+    expect(open).toHaveBeenCalledOnce()
+  })
+
+  it('keeps the new connection when an old one is closed late', async () => {
+    const used: IDBDatabase[] = []
+    const { transaction } = IDBDatabase.prototype
+    vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(function (this: IDBDatabase, ...args) {
+      used.push(this)
+      return transaction.apply(this, args)
+    })
+    await booksOf(BUDI)
+    const old = used.at(-1)!
+    old.close()
+    await booksOf(BUDI)
+    expect(used.at(-1)).not.toBe(old)
+    old.onclose!(new Event('close'))
+    const open = vi.spyOn(indexedDB, 'open')
+    await booksOf(BUDI)
+    expect(open).not.toHaveBeenCalled()
+  })
+
+  it('does not wait forever for a cover', async () => {
+    await beginBook(BUDI, detail(BOOK, { cover_url: '/sampul-macet' }))
+    stall('covers')
+    await expect(refresh(BUDI)).rejects.toThrow('tidak menjawab')
+  }, 10_000)
+})
+
 describe('when the server can be reached', () => {
   it('sends what is waiting for books that nobody has opened, and gets what is new', async () => {
     await save()
@@ -459,7 +555,8 @@ describe('when the server can be reached', () => {
   it('keeps where the user was in a book that became private, without counting it', async () => {
     const error = vi.spyOn(toast, 'error')
     await save()
-    const position = { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' }
+    const yesterday = new Date(Date.now() - 86_400_000).toISOString()
+    const position = { page: 5, percentage: 50, client_updated_at: yesterday }
     progressQueue(BUDI).put(BOOK, position)
     const book = books.get(BOOK)!
     books.delete(BOOK)
@@ -479,6 +576,29 @@ describe('when the server can be reached', () => {
     await vi.waitFor(() => expect(positions).toEqual([{ book: BOOK, page: 5 }]))
     await vi.waitFor(() => expect(progressQueue(BUDI).books()).toEqual([]))
     expect(goneBooks(BUDI).size).toBe(0)
+  })
+
+  it('lets go of a position after half a year without the book, but not of what was written', async () => {
+    const agoDays = (days: number) => new Date(Date.now() - days * 86_400_000).toISOString()
+    const position = (days: number) => ({ page: 5, percentage: 50, client_updated_at: agoDays(days) })
+    books.clear()
+    const asks: number[] = []
+    server.use(
+      http.get('*/api/books/:id', ({ params }) => {
+        asks.push(Number(params.id))
+        return notFound()
+      }),
+    )
+    progressQueue(BUDI).put(BOOK, position(190))
+    progressQueue(BUDI).put(8, position(170))
+    progressQueue(BUDI).put(9, position(190))
+    queueNote(BUDI, 9, 'Masih penting')
+    for (const id of [BOOK, 8, 9]) markGone(BUDI, id, `Buku ${id}`)
+    sync()
+    await vi.waitFor(() => expect(asks.toSorted()).toEqual([8, 9]))
+    expect(progressQueue(BUDI).books()).toEqual([8])
+    expect([...goneBooks(BUDI).keys()]).toEqual([8, 9])
+    expect(unsentText(BUDI, 9)).toContain('Masih penting')
   })
 
   it('counts only what was written, and lets go of the position when the user drops that', async () => {
@@ -687,6 +807,22 @@ describe('pages that were read', () => {
     expect(waitingReads(BUDI)).toHaveLength(1)
   })
 
+  it('of a book that is gone are sent, and do not keep it among the lost ones', async () => {
+    readingStatus = 503
+    books.delete(BOOK)
+    const time = new Date(Date.now() - 190 * 86_400_000).toISOString()
+    progressQueue(BUDI).put(BOOK, { ...position, client_updated_at: time })
+    read(BUDI, BOOK, 4)
+    markGone(BUDI, BOOK, 'Buku 7')
+    sync()
+    await vi.waitFor(() => expect(goneBooks(BUDI).size).toBe(0))
+    expect(waitingReads(BUDI)).toHaveLength(1)
+    readingStatus = 204
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(waitingReads(BUDI)).toEqual([]))
+    expect(goneBooks(BUDI).size).toBe(0)
+  })
+
   it('are sent once a minute while reading, without looking at all books', async () => {
     await save()
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
@@ -742,6 +878,15 @@ describe('leaving', () => {
     books.delete(8)
     expect(await beforeLeaving(signIn(), BUDI)).toEqual({ changes: 1, drafts: 0, books: 1 })
     expect(positions).toEqual([{ book: BOOK, page: 5 }])
+  })
+
+  it('counts the books also when they cannot be read', async () => {
+    await save()
+    const failing = vi.spyOn(IDBObjectStore.prototype, 'getAll').mockImplementation(() => {
+      throw new Error('rusak')
+    })
+    expect(await beforeLeaving(signIn(), BUDI)).toEqual({ changes: 0, drafts: 0, books: 1 })
+    failing.mockRestore()
   })
 
   it('removes all of this account and nothing of another', async () => {

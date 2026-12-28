@@ -4,7 +4,7 @@ import type { BookDetail } from '@/features/book/queries'
 import type { LocalFile } from '@/features/reader/pdf/source'
 import { progressQueue } from '@/features/reader/progress/queue'
 import { OPEN_TIMEOUT_MS, transact, under } from './db'
-import { writeSavedIds } from './saved'
+import { savedIds, writeSavedIds } from './saved'
 
 type Progress = components['schemas']['ReadingProgress']
 type Annotations = components['schemas']['BookAnnotations']
@@ -85,6 +85,23 @@ export async function refresh(user: number, tell = true): Promise<readonly Offli
       listeners.forEach((notify) => notify())
     }
     throw error
+  }
+}
+
+/**
+ * Sesudah `id` ditulis (`book`) atau dihapus. Itu sudah berhasil, juga bila daftarnya lambat dibaca
+ * ulang; maka hanya perubahan itu yang ditampilkan dan dicatat.
+ */
+export async function showWritten(user: number, id: number, book?: OfflineBook): Promise<void> {
+  try {
+    await refresh(user)
+  } catch {
+    if (shown?.user === user && shown.books !== 'unreadable') {
+      const others = shown.books.filter((other) => other.id !== id)
+      return show(user, book ? [...others, book] : others)
+    }
+    const ids = [...savedIds(user)].filter((other) => other !== id)
+    writeSavedIds(user, book && isComplete(book) ? [...ids, id] : ids)
   }
 }
 
@@ -237,7 +254,7 @@ export async function removeBook(user: number, id: number): Promise<void> {
     stores.chunks.delete(under(user, id))
   })
   dropCovers(`${user}/${id}/`)
-  await refresh(user)
+  await showWritten(user, id)
 }
 
 function dropCovers(prefix: string): void {

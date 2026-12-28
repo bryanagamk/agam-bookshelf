@@ -26,16 +26,28 @@ test('runs at the same time have different ports', async () => {
 test('ports that something else uses are not given out', async () => {
   const { ports, release } = await claimPorts()
   await release()
-  const other = createServer()
-  await new Promise<void>((resolve) => other.listen(ports.deployments[3], '127.0.0.1', resolve))
-  const next = await claimPorts()
+  const { server, port } = await listenOnOneOf(ports.deployments)
   try {
-    expect(numbers(next.ports)).not.toContain(ports.deployments[3])
-  } finally {
+    const next = await claimPorts()
     await next.release()
-    await new Promise((resolve) => other.close(resolve))
+    expect(numbers(next.ports)).not.toContain(port)
+  } finally {
+    await new Promise((resolve) => server.close(resolve))
   }
 })
+
+/** Another run that looks for free ports listens on each of them for a moment. */
+async function listenOnOneOf(ports: number[]) {
+  for (const port of ports) {
+    const server = createServer()
+    const isListening = await new Promise<boolean>((resolve) => {
+      server.once('error', () => resolve(false))
+      server.listen(port, '127.0.0.1', () => resolve(true))
+    })
+    if (isListening) return { server, port }
+  }
+  throw new Error(`cannot listen on any of ${ports.join(', ')}`)
+}
 
 /** A run in short: a folder and a server, of which it says where they are. */
 const RUN = `
@@ -52,14 +64,18 @@ for (const signal of ['SIGTERM', 'SIGKILL'] as const) {
     const run = spawn(process.execPath, ['--input-type=module', '-e', RUN], {
       stdio: ['ignore', 'pipe', 'inherit'],
     })
-    const line = await new Promise<string>((resolve, reject) => {
-      run.stdout.once('data', (data) => resolve(String(data)))
-      run.once('exit', (code) => reject(new Error(`the run ended with ${code}`)))
-    })
-    const { path, pid } = JSON.parse(line) as { path: string; pid: number }
-    expect([existsSync(path), isRunning(pid)]).toEqual([true, true])
-    run.kill(signal)
-    await expect.poll(() => [existsSync(path), isRunning(pid)]).toEqual([false, false])
+    try {
+      const line = await new Promise<string>((resolve, reject) => {
+        run.stdout.once('data', (data) => resolve(String(data)))
+        run.once('exit', (code) => reject(new Error(`the run ended with ${code}`)))
+      })
+      const { path, pid } = JSON.parse(line) as { path: string; pid: number }
+      expect([existsSync(path), isRunning(pid)]).toEqual([true, true])
+      run.kill(signal)
+      await expect.poll(() => [existsSync(path), isRunning(pid)]).toEqual([false, false])
+    } finally {
+      run.kill('SIGKILL')
+    }
   })
 }
 
