@@ -73,8 +73,12 @@ export async function sendQueued(client: QueryClient, userId: number, bookId: nu
   })
   if (state) {
     refreshContinueReading(client)
-    // The book may be finished now, which the numbers of its series tell.
-    void client.invalidateQueries({ queryKey: ['books'], predicate: ({ queryKey }) => isSeries(queryKey) })
+    // The book may be finished now, which the numbers of its series and the badges tell.
+    void client.invalidateQueries({
+      queryKey: ['books'],
+      predicate: ({ queryKey }) => isSeries(queryKey),
+    })
+    void client.invalidateQueries({ queryKey: ['achievements'] })
   }
   return state
 }

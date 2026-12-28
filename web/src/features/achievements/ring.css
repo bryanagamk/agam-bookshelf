@@ -1,0 +1,11 @@
+@media (prefers-reduced-motion: no-preference) {
+  .agam-ring {
+    animation: agam-ring 700ms ease-out backwards;
+  }
+}
+
+@keyframes agam-ring {
+  from {
+    stroke-dashoffset: 1;
+  }
+}

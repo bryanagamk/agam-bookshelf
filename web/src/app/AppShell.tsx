@@ -1,5 +1,5 @@
 import { ChevronsUpDown } from 'lucide-react'
-import { Link, NavLink, Outlet, useLocation } from 'react-router'
+import { Link, Outlet, useLocation } from 'react-router'
 import { deferMenu } from '@/components/deferred'
 import { Button } from '@/components/ui/button'
 import {
@@ -128,7 +128,8 @@ function Brand({ className }: { className?: string }) {
 
 function useIsActive() {
   const { pathname } = useLocation()
-  return ({ to, end }: NavItem) => pathname === to || (!end && pathname.startsWith(`${to}/`))
+  return ({ to, end, includes }: NavItem) =>
+    pathname === to || pathname === includes || (!end && pathname.startsWith(`${to}/`))
 }
 
 function SidebarList({ items, label }: { items: NavItem[]; label?: string }) {
@@ -141,10 +142,10 @@ function SidebarList({ items, label }: { items: NavItem[]; label?: string }) {
           {items.map((item) => (
             <SidebarMenuItem key={item.to}>
               <SidebarMenuButton asChild isActive={isActive(item)} tooltip={item.label}>
-                <NavLink to={item.to} end={item.end}>
+                <Link to={item.to} aria-current={isActive(item) ? 'page' : undefined}>
                   <item.icon aria-hidden />
                   <span>{item.label}</span>
-                </NavLink>
+                </Link>
               </SidebarMenuButton>
             </SidebarMenuItem>
           ))}
@@ -155,6 +156,7 @@ function SidebarList({ items, label }: { items: NavItem[]; label?: string }) {
 }
 
 function BottomNav({ items }: { items: NavItem[] }) {
+  const isActive = useIsActive()
   return (
     <nav
       aria-label="Navigasi utama"
@@ -163,16 +165,16 @@ function BottomNav({ items }: { items: NavItem[] }) {
       <ul className="mx-auto flex max-w-lg px-1">
         {items.map((item) => (
           <li key={item.to} className="min-w-0 flex-1">
-            <NavLink
+            <Link
               to={item.to}
-              end={item.end}
+              aria-current={isActive(item) ? 'page' : undefined}
               className="group flex min-h-16 flex-col items-center justify-center gap-1 rounded-lg text-[0.6875rem] font-medium text-muted-foreground -outline-offset-2 aria-[current=page]:font-bold aria-[current=page]:text-primary"
             >
               <span className="grid h-7 w-14 place-items-center rounded-full transition-colors group-aria-[current=page]:bg-primary-soft">
                 <item.icon aria-hidden className="size-5" />
               </span>
               {item.label}
-            </NavLink>
+            </Link>
           </li>
         ))}
       </ul>

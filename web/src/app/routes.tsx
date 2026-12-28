@@ -1,4 +1,5 @@
 import type { RouteObject } from 'react-router'
+import { achievementsRoutes } from '@/features/achievements/routes'
 import { adminRoutes, uploadRoutes } from '@/features/admin/routes'
 import { annotationsPageRoutes } from '@/features/annotations-page/routes'
 import { loginRoutes, profileRoutes } from '@/features/auth/routes'
@@ -45,6 +46,7 @@ export const routes: RouteObject[] = [
                 element: <RequireUser />,
                 children: [
                   ...homeRoutes,
+                  ...achievementsRoutes,
                   ...catalogRoutes,
                   ...bookRoutes,
                   ...shelvesRoutes,

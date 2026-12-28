@@ -10,7 +10,7 @@ import { Progress } from '@/components/ui/progress'
 import { bookPath, READING_STATUS, shownPercent } from '@/features/book/book'
 import { openedFrom } from '@/lib/came-from-app'
 import { useLoadMore } from '@/lib/use-load-more'
-import { formatDate } from '../format-date'
+import { formatDate } from '@/lib/format-date'
 import { Nothing, RowsSkeleton } from './parts'
 import type { UserBook } from './queries'
 

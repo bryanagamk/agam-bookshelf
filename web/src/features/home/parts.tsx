@@ -49,6 +49,30 @@ export function Section({
   )
 }
 
+/** Tanpa judul sendiri: isinya sudah mengatakannya. */
+export const TodaySection = ({ children }: { children: ReactNode }) => (
+  <section aria-label="Pencapaian" tabIndex={-1} className="min-w-0 outline-none">
+    {children}
+  </section>
+)
+
+/** Paling atas: buku, lalu kartu hari ini di bawahnya, atau di sebelahnya di layar lebar. */
+export function Top({ lead, today }: { lead: ReactNode; today: ReactNode }) {
+  if (!lead && !today) return null
+  return (
+    <div
+      className={cn(
+        'grid grid-cols-1 gap-x-10 gap-y-7',
+        lead && today && 'lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start',
+        !lead && 'lg:max-w-88',
+      )}
+    >
+      {lead}
+      {today}
+    </div>
+  )
+}
+
 /** Isi satu bagian yang gagal dimuat; bagian lain tetap tampil. */
 export function SectionFailed({
   text,

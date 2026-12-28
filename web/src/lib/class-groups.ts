@@ -228,7 +228,7 @@ const classGroups = {
   'snap-strictness': [{ snap: ['mandatory', 'proximity'] }],
   ...named(['touch'], ['auto', 'none', 'manipulation']),
   ...named(['select'], ['none', 'text', 'all', 'auto']),
-  ...named(['fill'], COLOR),
+  ...named(['fill', 'stroke'], COLOR),
 }
 
 const PADDING = sides('p')

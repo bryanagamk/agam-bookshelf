@@ -1,5 +1,5 @@
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter } from 'react-router'
@@ -10,8 +10,11 @@ import { currentUserQuery, type User } from '@/features/auth/current-user'
 import type { Book } from '@/features/book/book'
 import type { BookDetail } from '@/features/book/queries'
 import { beginBook, refresh, removeUser, writeChunk } from '@/features/offline/library'
+import { readServerClock } from '@/features/reader/progress/serverClock'
 import { savedKey } from '@/features/offline/saved'
 import { server } from '@/mocks/node'
+import type { Achievements } from '@/features/achievements/streak'
+import { localDay } from '@/features/achievements/queries'
 import { homeRoutes } from './routes'
 
 const ME = 1
@@ -56,6 +59,30 @@ const series = (name: string, finished_count = 0) => ({
   first_books: [book(1), book(2), book(3)],
 })
 
+const achievements = (change: Partial<Achievements> = {}): Achievements => ({
+  today: localDay(),
+  goal: 20,
+  pages_today: 12,
+  goal_celebrated: false,
+  streak: 12,
+  longest_streak: 21,
+  week: ['read', 'read', 'rest', 'read', 'read', 'read', 'none'],
+  badges: [
+    { id: 'first_book', earned_on: '2026-12-04', current: 1, target: 1 },
+    { id: 'streak_7', earned_on: '2026-12-20', current: 7, target: 7 },
+    { id: 'pages_1000', earned_on: '2026-12-24', current: 1000, target: 1000 },
+    { id: 'series', earned_on: null, current: 3, target: 4 },
+    { id: 'streak_30', earned_on: null, current: 12, target: 30 },
+    { id: 'streak_100', earned_on: null, current: 12, target: 100 },
+  ],
+  next_badge: 'series',
+  series: { name: 'Juru Peta', next_book: { id: 4, title: 'Mercu' } },
+  finished: null,
+  ...change,
+})
+const answer = (change?: Partial<Achievements>) =>
+  server.use(http.get('*/api/achievements', () => HttpResponse.json(achievements(change))))
+
 const PATHS = {
   reading: '*/api/books/continue-reading',
   started: '*/api/series/continue',
@@ -97,6 +124,7 @@ beforeEach(() => {
     newest: Array.from({ length: 9 }, (_, index) => book(11 + index)),
   }
   server.use(serve('reading'), serve('started'), serve('series'), serve('newest'))
+  answer()
 })
 afterEach(async () => {
   vi.restoreAllMocks()
@@ -125,7 +153,13 @@ function open(role: User['role'] = 'reader') {
   return { router, client }
 }
 const part = async (name: string) => within(await screen.findByRole('region', { name }))
-const names = () => screen.queryAllByRole('region').map((item) => within(item).getByRole('heading', { level: 2 }).textContent)
+/** Without "Pencapaian", which has tests of its own below. */
+const names = () =>
+  screen
+    .queryAllByRole('region')
+    .filter((item) => item !== card())
+    .map((item) => within(item).getByRole('heading', { level: 2 }).textContent)
+const card = () => screen.queryByRole('region', { name: 'Pencapaian' })
 const all = () => waitFor(() => expect(names()).toContain('Baru ditambahkan'))
 const hrefs = (scope: { getAllByRole: typeof screen.getAllByRole }) =>
   scope.getAllByRole('link').map((link) => link.getAttribute('href'))
@@ -352,10 +386,14 @@ describe('without internet', () => {
     act(goOffline)
     const kept = await part('Buku offline')
     expect(names()).toEqual(['Lanjutkan membaca', 'Buku offline'])
-    expect(screen.getByRole('link', { name: 'Lanjutkan: Laut Biru' }).getAttribute('href')).toBe('/read/2')
-    expect(kept.getAllByRole('listitem').map((item) => within(item).getByRole('link').getAttribute('href'))).toEqual(
-      ['/books/2', '/books/1', '/books/3'],
+    expect(screen.getByRole('link', { name: 'Lanjutkan: Laut Biru' }).getAttribute('href')).toBe(
+      '/read/2',
     )
+    expect(
+      kept
+        .getAllByRole('listitem')
+        .map((item) => within(item).getByRole('link').getAttribute('href')),
+    ).toEqual(['/books/2', '/books/1', '/books/3'])
     expect(kept.queryByRole('button')).toBeNull()
 
     server.use(serve('reading'), serve('started'), serve('series'), serve('newest'))
@@ -363,10 +401,168 @@ describe('without internet', () => {
     await all()
   })
 
+  it('has the last numbers of this account, on the day that it is now', async () => {
+    await save(1, 'Peta Rempah', '2026-12-01T00:00:00Z')
+    open()
+    await all()
+    act(goOffline)
+    await part('Buku offline')
+    const today = within(card()!)
+    expect(today.getByText('12 dari 20 halaman hari ini')).toBeTruthy()
+    expect(today.getByText('8 lagi. Bacaan offline tetap dihitung.')).toBeTruthy()
+    // Opened again without a connection, long after.
+    cleanup()
+    const kept = JSON.parse(localStorage.getItem('agam.achievements')!) as {
+      answer: Achievements
+    }
+    kept.answer.today = '2026-01-01'
+    localStorage.setItem('agam.achievements', JSON.stringify(kept))
+    open()
+    await part('Buku offline')
+    expect(within(card()!).getByText('0 dari 20 halaman hari ini')).toBeTruthy()
+    expect(within(card()!).getByText('Mulai runtutan hari ini')).toBeTruthy()
+    // Of somebody else.
+    cleanup()
+    localStorage.setItem('agam.achievements', JSON.stringify({ ...kept, user: ME + 1 }))
+    open()
+    await part('Buku offline')
+    expect(card()).toBeNull()
+  })
+
   it('says how to get books when there are none', async () => {
     goOffline()
     open()
     await screen.findByText('Belum ada buku offline')
     expect(names()).toEqual([])
+  })
+})
+
+describe('the card of today', () => {
+  const shown = async () => within(await screen.findByRole('region', { name: 'Pencapaian' }))
+  const order = () =>
+    screen.getAllByRole('region').map((item) => (item === card() ? 'Pencapaian' : names()[0]))
+  const isBelow = (first: string) => {
+    const region = screen.getByRole('region', { name: first })
+    return region.compareDocumentPosition(card()!) === Node.DOCUMENT_POSITION_FOLLOWING
+  }
+
+  it('says what to do now, and leads to all of it', async () => {
+    open()
+    await all()
+    const today = await shown()
+    const link = today.getByRole('link', {
+      name: '12 dari 20 halaman hari ini, lihat pencapaian',
+    })
+    expect(link.getAttribute('href')).toBe('/achievements')
+    expect(today.getByText('8 lagi, sampai halaman 92 di Buku 1.')).toBeTruthy()
+    expect(today.getByText('Runtut 12 hari')).toBeTruthy()
+    expect(today.getByText('Satu seri tamat')).toBeTruthy()
+    expect(today.getByText('1 buku lagi')).toBeTruthy()
+    expect(order().slice(0, 2)).toEqual(['Lanjutkan membaca', 'Pencapaian'])
+  })
+
+  it('greets somebody new', async () => {
+    items.reading = []
+    items.started = []
+    const badges = achievements().badges.map((badge) => ({
+      ...badge,
+      earned_on: null,
+      current: 0,
+    }))
+    const week = Array<'none'>(7).fill('none')
+    answer({
+      pages_today: 0,
+      streak: 0,
+      longest_streak: 0,
+      week,
+      badges,
+      next_badge: 'first_book',
+    })
+    open()
+    const today = await shown()
+    expect(today.getByText('Satu halaman saja sudah terhitung.')).toBeTruthy()
+    expect(today.getByText('Mulai runtutan hari ini')).toBeTruthy()
+    expect(today.getByText('Buku pertama')).toBeTruthy()
+    expect(today.getByText('1 buku lagi')).toBeTruthy()
+    expect(isBelow('Mulai membaca')).toBe(true)
+  })
+
+  it.each<[string, Partial<Achievements>, string]>([
+    ['reached', { pages_today: 20 }, '20 halaman sudah Anda baca.'],
+    ['beyond the end of the book', { pages_today: 0, goal: 50 }, '50 lagi.'],
+  ])('when the goal is %s', async (_, change, hint) => {
+    items.reading = [reading(1, { page_count: 100 })]
+    answer(change)
+    open()
+    expect((await shown()).getByText(hint)).toBeTruthy()
+  })
+
+  it('has no next badge when all are earned', async () => {
+    answer({ next_badge: null, series: null })
+    open()
+    expect((await shown()).queryByText('Lencana berikutnya')).toBeNull()
+  })
+
+  it('is next to the series to go on with when no book is being read', async () => {
+    items.reading = []
+    open()
+    await all()
+    expect(names()[0]).toBe('Lanjutkan seri')
+    expect(isBelow('Lanjutkan seri')).toBe(true)
+    expect(screen.getByRole('region', { name: 'Seri buku' }).compareDocumentPosition(card()!)).toBe(
+      Node.DOCUMENT_POSITION_PRECEDING,
+    )
+  })
+
+  it('can be tried again on its own', async () => {
+    server.use(http.get('*/api/achievements', () => new HttpResponse(null, { status: 503 })))
+    open()
+    await all()
+    const today = await shown()
+    expect(today.getByRole('alert').textContent).toContain('Pencapaian gagal dimuat.')
+    expect(names()).toHaveLength(4)
+    answer()
+    await userEvent.click(today.getByRole('button', { name: 'Coba lagi' }))
+    await today.findByText('Runtut 12 hari')
+    expect(document.activeElement).toBe(card())
+  })
+
+  it('is left out with a server that does not know it', async () => {
+    const error = { code: 'not_found', message: 'Tidak ditemukan.' }
+    server.use(http.get('*/api/achievements', () => HttpResponse.json({ error }, { status: 404 })))
+    open()
+    await all()
+    expect(card()).toBeNull()
+  })
+
+  it('asks for the day where the user is, also when the clock of the device is wrong', async () => {
+    // Set back at the end; the difference is learned from the answers.
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 3 * 86_400_000 })
+    const real = () => new Date(Date.now() - 3 * 86_400_000)
+    const asked: string[] = []
+    server.use(
+      http.get('*/api/achievements', ({ request }) => {
+        const today = new URL(request.url).searchParams.get('today')!
+        asked.push(today)
+        const headers = { Date: real().toUTCString() }
+        if (today !== localDay(real().getTime()))
+          return HttpResponse.json(
+            { error: { code: 'validation_failed', message: 'x' } },
+            { status: 422, headers },
+          )
+        return HttpResponse.json(achievements({ today }), { headers })
+      }),
+    )
+    try {
+      open()
+      await (await shown()).findByText('Runtut 12 hari')
+      expect(asked).toEqual([localDay(Date.now()), localDay(real().getTime())])
+    } finally {
+      vi.useRealTimers()
+      readServerClock(
+        new Response(null, { headers: { Date: new Date().toUTCString() } }),
+        Date.now(),
+      )
+    }
   })
 })

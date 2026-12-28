@@ -1,5 +1,6 @@
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Skeleton } from '@/components/ui/skeleton'
+import { Top } from './parts'
 
 /** Berukuran sama dengan isinya, lihat HomePage.tsx. Diumumkan sekali oleh halamannya. */
 export const HeroSkeleton = () => (
@@ -16,6 +17,8 @@ export const HeroSkeleton = () => (
     </div>
   </div>
 )
+
+export const TodaySkeleton = () => <Skeleton className="h-71 rounded-2xl" />
 
 export const RowSkeleton = () => (
   <div className="mt-10 md:mt-14">
@@ -58,7 +61,7 @@ export const GridSkeleton = ({ kind }: { kind: 'series' | 'books' }) => {
 /** Sebelum halamannya sendiri siap. */
 export const HomeSkeleton = () => (
   <SkeletonGroup label="Memuat beranda…">
-    <HeroSkeleton />
+    <Top lead={<HeroSkeleton />} today={<TodaySkeleton />} />
     <GridSkeleton kind="books" />
   </SkeletonGroup>
 )
