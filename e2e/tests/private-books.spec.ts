@@ -123,6 +123,40 @@ test('a book uploaded for "only me and the admins" is never seen by anybody else
   await expect(office.getByRole('row').filter({ hasText: secret.title })).toContainText('Privat')
 })
 
+test('a private book in a series is not counted for others, and its cover is not in the pile', async ({
+  newUser,
+}) => {
+  const [uploader, reader, admin] = [await newUser('contributor'), await newUser('reader'), await newUser('admin')]
+  const series = unique('Seri')
+  const secret = await upload(uploader.api, sample(), COVER, true)
+  const [first, last] = [await upload(uploader.api, sample(), COVER), await upload(uploader.api, sample())]
+  for (const [series_index, { id }] of [first, secret, last].entries())
+    await json(await uploader.api.patch(`/api/books/${id}`, { data: { series, series_index } }))
+
+  interface Pile {
+    name: string
+    book_count: number
+    finished_count: number
+    first_books: { id: number }[]
+  }
+  type Started = Omit<Pile, 'first_books'> & { next_book: { id: number } }
+  for (const [user, inside] of [
+    [reader, [first, last]],
+    [uploader, [first, secret, last]],
+    [admin, [first, secret, last]],
+  ] as const) {
+    const done = { status: 'finished', client_updated_at: new Date().toISOString() }
+    await json(await user.api.put(`/api/books/${first.id}/progress`, { data: done }))
+    const { items: piles } = await json<{ items: Pile[] }>(await user.api.get(`/api/series?q=${series}`))
+    const counts = { name: series, book_count: inside.length, finished_count: 1 }
+    expect(piles).toEqual([expect.objectContaining(counts)])
+    expect(piles[0].first_books.map(({ id }) => id)).toEqual(inside.map(({ id }) => id))
+    const { items: started } = await json<{ items: Started[] }>(await user.api.get('/api/series/continue'))
+    expect(started).toEqual([expect.objectContaining(counts)])
+    expect(started[0].next_book.id).toBe(inside[1].id)
+  }
+})
+
 test('somebody else who uploads the same file learns nothing about the private book', async ({
   openAs,
   newUser,

@@ -616,7 +616,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-060 · Pencapaian membaca
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-059 · **Status** `To Do` |
+| **Track** | BE-2 + FE-1 · **Estimasi** L · **Depends on** AB-059 · **Status** `In Progress` |
 | **Deskripsi** | Runtutan hari membaca, target harian, dan lencana di Beranda, supaya pengguna terdorong terus membaca (D52). Database baru menyimpan posisi terakhir per buku, jadi catatan membaca per hari harus dibuat dulu. Aturan dan kontrak API disetujui pemilik (D55), rinciannya di [rancangan-pencapaian.md](rancangan-pencapaian.md) beserta pembagian PR-nya. |
 | **Rancangan** | Disetujui pemilik 2026-12-27: branch `ab-059-home-design` (gambar di `docs/rancangan/beranda/`, kode pratinjau di `web/src/app/dev/desain/beranda/`), gambar 09–15 dan 22. Sesuai gambar: satu halaman sehari cukup untuk runtutan, target harian terpisah, target awal 20 halaman (pilihan 5/10/20/30/50). **Belum ada di API:** halaman per hari menurut zona waktu, target tersimpan, runtutan kini dan terpanjang, hari libur terpakai, daftar lencana dan sisanya, penanda sudah dirayakan, tanggal mulai dan selesai buku. Catatan offline harus terkirim tanpa terhitung dua kali. |
 | **DoD** | • Hari membaca dihitung menurut zona waktu pengguna, termasuk yang dibaca offline, tanpa terhitung dua kali (test).<br>• Melompat halaman atau membuka buku tanpa membaca tidak menambah pencapaian (test).<br>• Pencapaian tidak hilang atau berkurang bila buku dihapus atau menjadi privat.<br>• Hasilnya sesuai rancangan yang disetujui, dan tampilan akhirnya disetujui pemilik sebelum merge. |
@@ -638,7 +638,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-063 · Perapian kiriman anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-061 · **Status** `In Progress` |
+| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-061 · **Status** `In Review` |
 | **Deskripsi** | Temuan kecil dari review AB-061 di `web/src/features/annotations/data/`: (1) `store.ts:909`: "Urungkan" penghapusan bookmark berlabel saat koneksi putus bisa menghilangkan labelnya, karena label kini dikirim terpisah; biarkan perubahan label menunggu di antrean. (2) Empat pengaman belum dijaga test: `!change.failed`, `sent.includes(ours.label)`, `!wasSent(attempt, note.body)`, dan `keep`. (3) Catatan penanda "Dihapus sebelum terkirim (…)" bisa tertinggal bila pengguna keluar akun sebelum selesai; hapus saat anotasi dimuat. Penanda itu privat dan tanpa teks pengguna, tetapi tampil di pencarian, ekspor, dan hitungan. (4) `overlay` di `changes.ts`: bookmark laptop tidak tampil sementara di ponsel setelah "Bookmark gagal disimpan". (5) Hitungan "belum terkirim" memuat penarikan yang tidak dikenali pengguna. (6) `store.ts`: satukan penarikan di `discard`, `discard-note`, dan `#sendBookmark`. |
 | **DoD** | • Setiap butir (1)–(5) punya test yang merah tanpa perbaikannya.<br>• Uji acak dua perangkat tetap lulus dan mengenali `PATCH` yang jawabannya hilang sesudah aplikasi dibuka ulang.<br>• Penyederhanaan tidak mengurangi test yang ada. |
 
@@ -648,6 +648,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Track** | OPS · **Estimasi** XS · **Depends on** AB-049 · **Status** `To Do` |
 | **Deskripsi** | `e2e/tests/user-activity.spec.ts:38` membandingkan daftar rak sebelum dan sesudah, termasuk rak publik milik test lain yang berjalan bersamaan, jadi sesekali gagal saat `book_count` rak itu berubah. |
 | **DoD** | • `stateOf` hanya membandingkan data milik pengguna test itu, tanpa melonggarkan pemeriksaannya.<br>• Gagal bila halaman admin benar-benar mengubah data pengguna itu. |
+
+#### AB-065 · Label bookmark perangkat lain tertimpa saat offline
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-063 · **Status** `To Do` |
+| **Deskripsi** | Dari review AB-063, sudah ada sejak sebelumnya: ponsel yang offline masih menampilkan bookmark lama, sementara di laptop bookmark itu sudah diganti yang lain di halaman yang sama. Bila labelnya diubah di ponsel, label dari laptop tertimpa tanpa pesan. `#sendBookmark` di `web/src/features/annotations/data/store.ts` tidak membandingkan id bookmark yang tersimpan. |
+| **DoD** | • Label dari laptop tidak tertimpa diam-diam; pengguna diberi tahu.<br>• Uji acak dua perangkat lulus untuk seed 5186 dengan 44 langkah. |
 
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
@@ -732,11 +739,12 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | Done |
 | AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | Done |
 | AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | In Progress |
-| AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | To Do |
+| AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | In Progress |
 | AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Done |
 | AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | In Progress |
-| AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | In Progress |
+| AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | In Review |
 | AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | To Do |
+| AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | To Do |
 
 ### Beban per Track (1 agent per track)
 

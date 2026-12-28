@@ -741,9 +741,34 @@ export interface paths {
         };
         /**
          * List series (filter & autocomplete)
-         * @description Distinct non-empty `books.series` values.
+         * @description Distinct non-empty `books.series` values, each with what the current user has finished and the
+         *     first books. Only books that the user can see count.
          */
         get: operations["listSeries"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/series/continue": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * "Lanjutkan seri" shelf
+         * @description Series of which the current user has finished at least one book but not all, with the next book.
+         *     A series with a book in progress (`reading`) is left out: that book is in `listContinueReading`.
+         *     The series whose book was finished last comes first, by `client_updated_at` of the progress of its
+         *     finished books, then by name; reading in a finished book again counts too. Only books that the user
+         *     can see count. Bounded list, not paginated.
+         */
+        get: operations["listContinueSeries"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1974,14 +1999,42 @@ export interface components {
             items: components["schemas"]["Tag"][];
             next_cursor: components["schemas"]["NextCursor"];
         };
-        /** @description Series are free text on `books.series` (no id). */
+        /** @description What it takes to draw the cover of a book; without a cover the UI shows title and authors. */
+        CoverBook: {
+            id: components["schemas"]["Id"];
+            title: string;
+            authors: string[];
+            /** @description As in `Book`. */
+            cover_url: string | null;
+        };
+        /** @description Series are free text on `books.series` (no id). Only books that the current user sees count. */
         Series: {
             name: string;
             book_count: number;
+            /** @description How many of these books the **current user** has finished. */
+            finished_count: number;
+            /**
+             * @description The first books by number, for a pile of covers; in the order of `sort=series` of `listBooks`
+             *     (books without a number last).
+             */
+            first_books: components["schemas"]["CoverBook"][];
         };
         SeriesPage: {
             items: components["schemas"]["Series"][];
             next_cursor: components["schemas"]["NextCursor"];
+        };
+        /**
+         * @description A series of which the current user has finished some books, but not all. `next_book` is the first
+         *     one by number that is not finished; books without a number come last.
+         */
+        StartedSeries: {
+            name: string;
+            book_count: number;
+            finished_count: number;
+            next_book: components["schemas"]["Book"];
+        };
+        StartedSeriesList: {
+            items: components["schemas"]["StartedSeries"][];
         };
         /** @description Publishers are free text on `books.publisher` (no id). */
         Publisher: {
@@ -4298,6 +4351,32 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SeriesPage"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    listContinueSeries: {
+        parameters: {
+            query?: {
+                /** @description Maximum number of series. */
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Series to go on with. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StartedSeriesList"];
                 };
             };
             400: components["responses"]["BadRequest"];

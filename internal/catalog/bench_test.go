@@ -27,6 +27,9 @@ import (
 func BenchmarkCatalog(b *testing.B) {
 	d := dbtest.NewFile(b)
 	seedLibrary(b, d, 10_000)
+	// A reader of many series: about 500 series, a third of the books in them finished.
+	exec(b, d, `INSERT OR IGNORE INTO reading_progress (user_id, book_id, page, percentage, status, client_updated_at, updated_at)
+		SELECT 1, id, 100, 100, 'finished', created_at, created_at FROM books WHERE series <> '' AND id % 3 = 0`)
 	h := newHandler(d)
 	first := decode[page](b, get(b, h, 1, "/books?q=a&limit=24"))
 	common := commonWords(b, d)
@@ -64,6 +67,10 @@ func BenchmarkCatalog(b *testing.B) {
 		{"publishers", "/publishers"},
 		{"languages", "/languages"},
 		{"continue_reading", "/books/continue-reading"},
+		{"series_names", "/series"},
+		{"series_names_most_used", "/series?sort=book_count&limit=100"}, // when the catalog is opened
+		{"series_names_prefix", "/series?q=seri+k&limit=100"},
+		{"continue_series", "/series/continue?limit=24"},
 	} {
 		for _, clients := range []int{1, 4} {
 			b.Run(bm.name+"/clients="+string(rune('0'+clients)), func(b *testing.B) {

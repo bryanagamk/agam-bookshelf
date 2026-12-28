@@ -43,9 +43,16 @@ func TestNames(t *testing.T) {
 			}
 		}
 	}
-	want := `{"items":[{"name":"100% _","book_count":1},{"name":"Budi","book_count":1},{"name":"Pram","book_count":1},{"name":"pramudya","book_count":1}],"next_cursor":null}`
+	want := `{"items":[` +
+		`{"name":"100% _","book_count":1,"finished_count":0,"first_books":[{"id":4,"title":"x","authors":["100% _"],"cover_url":null}]},` +
+		`{"name":"Budi","book_count":1,"finished_count":0,"first_books":[{"id":2,"title":"x","authors":["Budi","Pram"],"cover_url":null}]},` +
+		`{"name":"Pram","book_count":1,"finished_count":0,"first_books":[{"id":1,"title":"x","authors":["Pram","andrea"],"cover_url":null}]},` +
+		`{"name":"pramudya","book_count":1,"finished_count":0,"first_books":[{"id":3,"title":"x","authors":["pramudya","Élan"],"cover_url":null}]}],"next_cursor":null}`
 	if got := strings.TrimSpace(get(t, h, 1, "/series").Body.String()); got != want {
 		t.Errorf("/series: %s\nwant %s", got, want)
+	}
+	if got := strings.TrimSpace(get(t, h, 1, "/series?q=tidak").Body.String()); got != `{"items":[],"next_cursor":null}` {
+		t.Errorf("no series: %s", got)
 	}
 	dbtest.CheckFTS(t, d)
 }

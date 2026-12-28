@@ -306,6 +306,14 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
   }),
   listTags: async () => ({ success: { query: 'q=kontrak' } }),
   listSeries: async () => ({ success: { query: 'q=seri' } }),
+  listContinueSeries: async ({ admin, reader }) => {
+    const series = unique('Seri')
+    const books = [await upload(admin.api, sample(), COVER), await upload(admin.api, sample())]
+    for (const { id } of books) await json(await admin.api.patch(`/api/books/${id}`, { data: { series } }))
+    const finished = { status: 'finished', client_updated_at: '2026-01-02T03:04:05Z' }
+    await json(await reader.api.put(`/api/books/${books[0].id}/progress`, { data: finished }))
+    return { success: { as: reader.api, query: 'limit=1' }, errors: { 422: { query: 'limit=25' } } }
+  },
   listPublishers: async () => ({ success: [{ query: 'q=penerbit' }, { query: 'sort=book_count' }] }),
   listLanguages: async () => ({ success: [{}, { query: 'sort=book_count' }] }),
 

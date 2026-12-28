@@ -1510,7 +1510,9 @@ paths:
       tags:
         - Books
       summary: List series (filter & autocomplete)
-      description: Distinct non-empty `books.series` values.
+      description: |
+        Distinct non-empty `books.series` values, each with what the current user has finished and the
+        first books. Only books that the user can see count.
       parameters:
         - $ref: '#/components/parameters/NameQ'
         - $ref: '#/components/parameters/NameSort'
@@ -1526,6 +1528,44 @@ paths:
               examples:
                 all:
                   $ref: '#/components/examples/SeriesPageAll'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+  /api/series/continue:
+    get:
+      operationId: listContinueSeries
+      tags:
+        - Books
+      summary: '"Lanjutkan seri" shelf'
+      description: |
+        Series of which the current user has finished at least one book but not all, with the next book.
+        A series with a book in progress (`reading`) is left out: that book is in `listContinueReading`.
+        The series whose book was finished last comes first, by `client_updated_at` of the progress of its
+        finished books, then by name; reading in a finished book again counts too. Only books that the user
+        can see count. Bounded list, not paginated.
+      parameters:
+        - name: limit
+          in: query
+          required: false
+          description: Maximum number of series.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 24
+            default: 12
+      responses:
+        '200':
+          description: Series to go on with.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StartedSeriesList'
+              examples:
+                started:
+                  $ref: '#/components/examples/StartedSeriesListOne'
         '400':
           $ref: '#/components/responses/BadRequest'
         '401':
@@ -4385,18 +4425,54 @@ components:
             $ref: '#/components/schemas/Tag'
         next_cursor:
           $ref: '#/components/schemas/NextCursor'
+    CoverBook:
+      type: object
+      description: What it takes to draw the cover of a book; without a cover the UI shows title and authors.
+      required:
+        - id
+        - title
+        - authors
+        - cover_url
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        title:
+          type: string
+        authors:
+          type: array
+          items:
+            type: string
+        cover_url:
+          type:
+            - string
+            - 'null'
+          description: As in `Book`.
     Series:
       type: object
-      description: Series are free text on `books.series` (no id).
+      description: Series are free text on `books.series` (no id). Only books that the current user sees count.
       required:
         - name
         - book_count
+        - finished_count
+        - first_books
       properties:
         name:
           type: string
         book_count:
           type: integer
           minimum: 0
+        finished_count:
+          type: integer
+          minimum: 0
+          description: How many of these books the **current user** has finished.
+        first_books:
+          type: array
+          maxItems: 3
+          description: |
+            The first books by number, for a pile of covers; in the order of `sort=series` of `listBooks`
+            (books without a number last).
+          items:
+            $ref: '#/components/schemas/CoverBook'
     SeriesPage:
       type: object
       required:
@@ -4409,6 +4485,37 @@ components:
             $ref: '#/components/schemas/Series'
         next_cursor:
           $ref: '#/components/schemas/NextCursor'
+    StartedSeries:
+      type: object
+      description: |
+        A series of which the current user has finished some books, but not all. `next_book` is the first
+        one by number that is not finished; books without a number come last.
+      required:
+        - name
+        - book_count
+        - finished_count
+        - next_book
+      properties:
+        name:
+          type: string
+        book_count:
+          type: integer
+          minimum: 2
+        finished_count:
+          type: integer
+          minimum: 1
+        next_book:
+          $ref: '#/components/schemas/Book'
+    StartedSeriesList:
+      type: object
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          maxItems: 24
+          items:
+            $ref: '#/components/schemas/StartedSeries'
     Publisher:
       type: object
       description: Publishers are free text on `books.publisher` (no id).
@@ -5855,7 +5962,45 @@ components:
         items:
           - name: Tetralogi Buru
             book_count: 2
+            finished_count: 0
+            first_books:
+              - id: 2
+                title: Bumi Manusia
+                authors:
+                  - Pramoedya Ananta Toer
+                cover_url: /api/books/2/cover?v=20261206080000
+              - id: 3
+                title: Anak Semua Bangsa
+                authors:
+                  - Pramoedya Ananta Toer
+                cover_url: null
         next_cursor: null
+    StartedSeriesListOne:
+      summary: After Budi has finished book 2, the first of the series
+      value:
+        items:
+          - name: Tetralogi Buru
+            book_count: 2
+            finished_count: 1
+            next_book:
+              id: 3
+              title: Anak Semua Bangsa
+              authors:
+                - Pramoedya Ananta Toer
+              tags:
+                - sastra
+                - sejarah
+              series: Tetralogi Buru
+              series_index: 2
+              language: id
+              published_year: 1981
+              page_count: 539
+              download_allowed: false
+              is_private: false
+              cover_url: null
+              progress: null
+              created_at: '2026-12-06T08:05:00Z'
+              updated_at: '2026-12-06T08:05:00Z'
     PublisherPageAll:
       summary: All publishers
       value:

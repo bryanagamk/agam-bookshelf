@@ -1,6 +1,6 @@
 import { type ChildProcess, spawn } from 'node:child_process'
 import { closeSync, openSync, readFileSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { afterDeath } from './cleanup.ts'
 import { readableLog } from './log.ts'
 
 const STOP_MS = 10_000 // the server gives running requests 8 seconds
@@ -24,15 +24,18 @@ export class Service {
       stdio: ['ignore', output, output],
     })
     closeSync(output)
+    // The last resort, when Playwright itself ends before the teardown.
+    const callOff = this.child.pid ? afterDeath('kill -9 "$1"', String(this.child.pid)) : undefined
     this.exited = new Promise((resolve) => {
-      this.child.once('exit', () => resolve())
+      this.child.once('exit', () => {
+        callOff?.() // the system may give the number to another process
+        resolve()
+      })
       this.child.once('error', (error) => {
         this.failure = error
         resolve()
       })
     })
-    // The last resort, when Playwright itself is stopped before the teardown.
-    process.once('exit', this.kill)
   }
 
   private readonly kill = () => void this.child.kill('SIGKILL')
@@ -62,27 +65,9 @@ export class Service {
     const timer = setTimeout(this.kill, STOP_MS)
     await this.exited
     clearTimeout(timer)
-    process.off('exit', this.kill)
     if (crashed || this.child.signalCode === 'SIGKILL') {
       const what = crashed ? 'ended during the tests' : 'did not stop after SIGTERM'
       throw new Error(`${this.name} ${what}\n${readableLog(readFileSync(this.log, 'utf8')).slice(-4_000)}`)
     }
   }
-}
-
-/** The first port of the range on which nothing listens. */
-export async function freePort(from: number, to: number): Promise<number> {
-  for (let port = from; port <= to; port++) {
-    // Something may listen on one address only, so both are tried.
-    if ((await canListen(port, '127.0.0.1')) && (await canListen(port, '::'))) return port
-  }
-  throw new Error(`all ports from ${from} to ${to} are in use`)
-}
-
-function canListen(port: number, host: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const server = createServer()
-    server.once('error', (error: NodeJS.ErrnoException) => resolve(error.code === 'EAFNOSUPPORT'))
-    server.listen({ port, host, exclusive: true }, () => server.close(() => resolve(true)))
-  })
 }

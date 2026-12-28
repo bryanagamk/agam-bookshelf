@@ -226,6 +226,9 @@ function cover(item: Book): string {
     .join('')}</svg>`
 }
 
+const isReading = ({ progress }: Book) => progress?.status === 'reading'
+const isFinished = ({ progress }: Book) => progress?.status === 'finished'
+const finishedAt = ({ progress }: Book) => progress?.client_updated_at ?? ''
 const readAt = (item: Book) => item.progress?.updated_at ?? ''
 const byTitle = (a: Book, b: Book) => a.title.localeCompare(b.title, 'id')
 /** Tanpa nomor di akhir serinya, tanpa seri di akhir semuanya. */
@@ -262,7 +265,9 @@ export function catalogHandlers(isAdmin: () => boolean) {
   // Client mencoba ulang 5xx dua kali, jadi tiga kegagalan baru sampai ke user.
   let failures = scenario === 'gagal' ? 3 : 0
 
-  function names(pick: (item: Book) => string[]) {
+  const booksIn = (series: string) => books.filter((item) => item.series === series).sort(bySeries)
+
+  function names(pick: (item: Book) => string[], more?: (name: string) => object) {
     const counts = new Map<string, number>()
     for (const name of books.flatMap(pick)) counts.set(name, (counts.get(name) ?? 0) + 1)
     return ({ request }: { request: Request }) => {
@@ -273,7 +278,10 @@ export function catalogHandlers(isAdmin: () => boolean) {
         .filter(({ name }) => name.toLowerCase().startsWith(q))
         .sort((a, b) => a.name.localeCompare(b.name, 'id'))
       if (search.get('sort') === 'book_count') items.sort((a, b) => b.book_count - a.book_count)
-      return HttpResponse.json({ items, next_cursor: null })
+      return HttpResponse.json({
+        items: items.map((item) => ({ ...item, ...more?.(item.name) })),
+        next_cursor: null,
+      })
     }
   }
 
@@ -485,7 +493,7 @@ export function catalogHandlers(isAdmin: () => boolean) {
     }),
     http.get('*/api/books/continue-reading', ({ request }) => {
       const limit = Number(new URL(request.url).searchParams.get('limit') ?? 12)
-      const items = books.filter((item) => item.progress?.status === 'reading')
+      const items = books.filter(isReading)
       items.sort((a, b) => readAt(b).localeCompare(readAt(a)))
       return HttpResponse.json({ items: items.slice(0, limit) })
     }),
@@ -509,8 +517,39 @@ export function catalogHandlers(isAdmin: () => boolean) {
     ),
     http.get(
       '*/api/series',
-      names((item) => (item.series ? [item.series] : [])),
+      names(
+        (item) => (item.series ? [item.series] : []),
+        (name) => {
+          const inside = booksIn(name)
+          return {
+            finished_count: inside.filter(isFinished).length,
+            first_books: inside
+              .slice(0, 3)
+              .map(({ id, title, authors, cover_url }) => ({ id, title, authors, cover_url })),
+          }
+        },
+      ),
     ),
+    http.get('*/api/series/continue', ({ request }) => {
+      const limit = Number(new URL(request.url).searchParams.get('limit') ?? 12)
+      const items = [...new Set(books.flatMap(({ series }) => series ?? []))].flatMap((name) => {
+        const inside = booksIn(name)
+        const finished = inside.filter(isFinished)
+        const next_book = inside.find((item) => !isFinished(item))
+        const isListed = finished.length > 0 && next_book && !inside.some(isReading)
+        const last = finished.map(finishedAt).sort().at(-1) ?? ''
+        return isListed
+          ? [
+              {
+                last,
+                item: { name, book_count: inside.length, finished_count: finished.length, next_book },
+              },
+            ]
+          : []
+      })
+      items.sort((a, b) => b.last.localeCompare(a.last) || a.item.name.localeCompare(b.item.name))
+      return HttpResponse.json({ items: items.slice(0, limit).map(({ item }) => item) })
+    }),
     http.get(
       '*/api/publishers',
       names((item) => [publisherOf(item)].filter(Boolean)),

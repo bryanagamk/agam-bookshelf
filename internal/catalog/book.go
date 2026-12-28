@@ -94,30 +94,19 @@ func Books(ctx context.Context, tx db.Queryer, viewer access.Viewer, userID int6
 		return nil, err
 	}
 
-	names := func(query string, add func(b *Book, name string)) error {
-		return each(ctx, tx, func(rows *sql.Rows) error {
-			var id int64
-			var name string
-			if err := rows.Scan(&id, &name); err != nil {
-				return err
-			}
-			if b := found[id]; b != nil {
-				add(b, name)
-			}
-			return nil
-		}, query, string(list))
-	}
-	// book_authors has no position column: the order of insertion is the order
-	// in which the names were entered.
-	err = names(`SELECT ba.book_id, a.name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
-		WHERE ba.book_id IN (SELECT value FROM json_each(?)) ORDER BY ba.rowid`,
-		func(b *Book, name string) { b.Authors = append(b.Authors, name) })
+	err = eachName(ctx, tx, authorsOfBooks, string(list), func(id int64, name string) {
+		if b := found[id]; b != nil {
+			b.Authors = append(b.Authors, name)
+		}
+	})
 	if err != nil {
 		return nil, err
 	}
-	err = names(`SELECT bt.book_id, t.name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id
-		WHERE bt.book_id IN (SELECT value FROM json_each(?)) ORDER BY t.name COLLATE NOCASE, t.id`,
-		func(b *Book, name string) { b.Tags = append(b.Tags, name) })
+	err = eachName(ctx, tx, tagsOfBooks, string(list), func(id int64, name string) {
+		if b := found[id]; b != nil {
+			b.Tags = append(b.Tags, name)
+		}
+	})
 	if err != nil {
 		return nil, err
 	}
@@ -129,6 +118,29 @@ func Books(ctx context.Context, tx db.Queryer, viewer access.Viewer, userID int6
 		}
 	}
 	return books, nil
+}
+
+// Queries for eachName.
+const (
+	// book_authors has no position column: the order of insertion is the order
+	// in which the names were entered.
+	authorsOfBooks = `SELECT ba.book_id, a.name FROM book_authors ba JOIN authors a ON a.id = ba.author_id
+		WHERE ba.book_id IN (SELECT value FROM json_each(?)) ORDER BY ba.rowid`
+	tagsOfBooks = `SELECT bt.book_id, t.name FROM book_tags bt JOIN tags t ON t.id = bt.tag_id
+		WHERE bt.book_id IN (SELECT value FROM json_each(?)) ORDER BY t.name COLLATE NOCASE, t.id`
+)
+
+// eachName calls fn with the names of the books whose ids are in a JSON array.
+func eachName(ctx context.Context, tx db.Queryer, query, ids string, fn func(bookID int64, name string)) error {
+	return each(ctx, tx, func(rows *sql.Rows) error {
+		var id int64
+		var name string
+		if err := rows.Scan(&id, &name); err != nil {
+			return err
+		}
+		fn(id, name)
+		return nil
+	}, query, ids)
 }
 
 // ContinueReading returns the books that the user is reading, latest first.
