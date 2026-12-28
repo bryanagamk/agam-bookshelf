@@ -49,14 +49,25 @@ const getDetail = (id: number) =>
 /** Kapan salinannya terakhir dicocokkan dengan server. */
 const checkedAt = new Map<string, number>()
 
+/** Bacaan yang belum terjawab selama ini tidak menahan posisi dan catatan. */
+const READS_TIMEOUT_MS = 4000
+
 /**
  * Mengirim semua yang dibuat saat offline. Halaman yang dibaca lebih dulu, dan tanpa menanyakan
- * bukunya, karena bukunya boleh sudah tidak ada. Isinya: apakah ada bacaan yang terkirim.
+ * bukunya, karena bukunya boleh sudah tidak ada. `reads`: apakah ada bacaan yang terkirim. Itu bisa
+ * baru diketahui sesudah yang lain; kirimannya tidak dihentikan atau diulang.
  */
-export async function sendAll(client: QueryClient, user: number): Promise<boolean> {
-  const isReadSent = signedIn(client) === user && (await sendReads(client, user).catch(() => false))
+export async function sendAll(client: QueryClient, user: number): Promise<{ reads: Promise<boolean> }> {
+  const reads =
+    signedIn(client) === user ? sendReads(client, user).catch(() => false) : Promise.resolve(false)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, READS_TIMEOUT_MS)
+  })
+  await Promise.race([reads, timeout])
+  clearTimeout(timer)
   await sendBooks(client, user)
-  return isReadSent
+  return { reads }
 }
 
 /**
@@ -146,6 +157,10 @@ export function startSync(client: QueryClient): () => void {
   let running = false
   let wanted = false
 
+  const refreshIfSent = (user: number) => (isSent: boolean) => {
+    if (isSent && signedIn(client) === user) refreshAchievements(client)
+  }
+
   async function run() {
     const user = signedIn(client)
     if (user === undefined || !onlineManager.isOnline()) return
@@ -160,7 +175,8 @@ export function startSync(client: QueryClient): () => void {
         await finishWiping().catch(ignore)
         // Buku akun lain. Yang belum ia kirim tetap menunggunya di localStorage.
         await removeOthers(user).catch(ignore)
-        if (await sendAll(client, user).catch(ignore)) refreshAchievements(client)
+        const sent = await sendAll(client, user).catch(ignore)
+        void sent?.reads.then(refreshIfSent(user))
         await refreshBooks(client, user).catch(ignore)
         await refresh(user, false).catch(ignore)
       }
@@ -232,9 +248,7 @@ export function startSync(client: QueryClient): () => void {
     if ([...pendingBooks(user)].some(([id, { changes }]) => changes > 0 && !gone.has(id))) void run()
     // Selama membaca hanya itu yang menunggu: tidak perlu mencocokkan semua buku.
     else if (onlineManager.isOnline() && waitingReads(user).length > 0)
-      void sendReads(client, user).then((isSent) => {
-        if (isSent && signedIn(client) === user) refreshAchievements(client)
-      }, ignore)
+      void sendReads(client, user).then(refreshIfSent(user), ignore)
   }, AGAIN_MS)
   window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisible)

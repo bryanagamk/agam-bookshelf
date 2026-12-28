@@ -768,3 +768,35 @@ func TestBookReadsAgainWithoutRecords(t *testing.T) {
 		}
 	}
 }
+
+// Marking books as finished without reading them gives no badge, also not for a whole series.
+func TestBookReadsAgainOnlyMarked(t *testing.T) {
+	again, err := os.ReadFile("../db/migrations/0109_book_reads_again.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name  string
+		pages []int // where each book of the series is, of 10 pages
+		want  string
+	}{
+		{"one", []int{1}, ""},
+		{"whole series", []int{1, 1, 1}, ""},
+		{"all but the last", []int{1, 1, 10}, "first_book 2026-12-25"},
+		{"just under half", []int{4, 4, 4}, ""},
+		{"exactly half", []int{5, 5, 5}, "first_book 2026-12-25; series 2026-12-25"},
+		{"more than half", []int{6, 10, 9}, "first_book 2026-12-25; series 2026-12-25"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := newAPI(t)
+			ids := a.addBooks("Trilogi", "Satu", "Dua", "Tiga")
+			for i, page := range test.pages {
+				a.exec(fmt.Sprintf(`INSERT INTO reading_progress (user_id, book_id, page, status, client_updated_at) VALUES (1, %d, %d, 'finished', '2026-12-25 10:00:00')`, ids[i], page))
+			}
+			for range 2 {
+				a.exec(string(again))
+				a.wantEarned(test.want)
+			}
+		})
+	}
+}

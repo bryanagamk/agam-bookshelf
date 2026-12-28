@@ -49,7 +49,9 @@ export async function beforeLeaving(
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, SEND_TIMEOUT_MS)
   })
-  await Promise.race([sendAll(client, user).catch(() => {}), timeout])
+  // Juga bacaan yang belum dijawab saat posisi dan catatan sudah terkirim.
+  const sent = sendAll(client, user).then(({ reads }) => reads)
+  await Promise.race([sent.catch(() => {}), timeout])
   clearTimeout(timer)
   const books = await booksOf(user).catch(() => [])
   return { ...pendingTotal(user), books: books.length }

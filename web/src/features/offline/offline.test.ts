@@ -627,6 +627,55 @@ describe('pages that were read', () => {
     expect(waitingReads(BUDI)).toHaveLength(1)
   })
 
+  describe('without an answer', () => {
+    let answer: () => void
+    beforeEach(() => {
+      const answered = new Promise<void>((resolve) => (answer = resolve))
+      server.use(
+        http.post('*/api/reading', async ({ request }) => {
+          const { book_id, pages } = (await request.json()) as { book_id: number; pages: number[] }
+          arrived.push(`pages ${book_id}: ${pages.join()}`)
+          await answered
+          return new HttpResponse(null, { status: 204 })
+        }),
+      )
+      read(BUDI, BOOK, 4)
+      progressQueue(BUDI).put(8, position)
+    })
+    afterEach(() => answer())
+
+    it('hold up the rest for a few seconds only, and are sent once', async () => {
+      sync()
+      await vi.waitFor(() => expect(positions).toEqual([{ book: 8, page: 5 }]), { timeout: 6000 })
+      expect(waitingReads(BUDI)).toHaveLength(1)
+      // Again, while the first request still waits.
+      document.dispatchEvent(new Event('visibilitychange'))
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(arrived).toEqual(['pages 7: 4', 'position 8: 5'])
+      answer()
+      await vi.waitFor(() => expect(arrived).toContain('achievements'))
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      expect(arrived.filter((name) => name.startsWith('pages'))).toEqual(['pages 7: 4'])
+      expect(pendingTotal(BUDI).changes).toBe(0)
+    }, 15_000)
+
+    it('are waited for before leaving when the answer comes after the rest was sent', async () => {
+      const timer = setTimeout(answer, 5500)
+      const leaving = beforeLeaving(signIn(), BUDI)
+      await vi.waitFor(() => expect(positions).toEqual([{ book: 8, page: 5 }]), { timeout: 5000 })
+      expect(waitingReads(BUDI)).toHaveLength(1)
+      expect(await leaving).toMatchObject({ changes: 0 })
+      expect(arrived).toEqual(['pages 7: 4', 'position 8: 5'])
+      clearTimeout(timer)
+    }, 15_000)
+
+    it('are all that is counted as lost before leaving', async () => {
+      expect(await beforeLeaving(signIn(), BUDI)).toMatchObject({ changes: 1 })
+      expect(positions).toEqual([{ book: 8, page: 5 }])
+      expect(waitingReads(BUDI)).toHaveLength(1)
+    }, 15_000)
+  })
+
   it('stay when the book is gone and the user drops what was written about it', async () => {
     readingStatus = 503
     queueNote(BUDI, BOOK, 'Buang')

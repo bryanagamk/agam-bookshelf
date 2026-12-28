@@ -326,6 +326,8 @@ test('a note that was thrown away before it was saved is never seen by others', 
   const seen = async () => (await annotations(other, '/public')).highlights.map(({ note }) => note)
   expect(await seen()).toEqual([null])
 
+  // First: a route that is added just when the only other one expires may not stop anything.
+  await page.route('**/api/notes/*', (route) => route.abort('internetdisconnected'))
   const { arrive } = await loseRequests(page, user.api, '**/api/notes', 1)
   const texts: string[] = []
   page.context().on('request', (request) => texts.push(request.postData() ?? ''))
@@ -334,10 +336,10 @@ test('a note that was thrown away before it was saved is never seen by others', 
   const field = page.getByRole('textbox', { name: 'Isi catatan' })
   await field.fill('rahasia saya')
   await page.getByRole('button', { name: 'Simpan', exact: true }).click()
-  await expect(page.getByRole('alert').first()).toBeVisible()
+  // With its text: there is always an empty one for screen readers.
+  await expect(page.getByRole('alert').filter({ hasText: 'Tidak dapat terhubung' })).toBeVisible()
   // It is thrown away, but the connection breaks again on the way.
   texts.length = 0
-  await page.route('**/api/notes/*', (route) => route.abort('internetdisconnected'))
   const broken = page.waitForEvent('requestfailed', (request) => request.method() === 'DELETE')
   await field.fill('')
   await broken
