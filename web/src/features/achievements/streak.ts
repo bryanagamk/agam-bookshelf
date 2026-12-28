@@ -1,8 +1,12 @@
 import type { components } from '@/api/schema'
 import type { Covered } from '@/lib/read-pages'
 
-/** `covered`: bacaan dari perangkat ini yang pasti termuat di jawabannya. */
-export type Achievements = components['schemas']['Achievements'] & { covered?: Covered }
+export type Achievements = components['schemas']['Achievements'] & {
+  /** Bacaan dari perangkat ini yang pasti termuat di jawabannya. */
+  covered?: Covered
+  /** Kapan ia diminta, menurut jam perangkat: jawaban bisa datang tidak berurutan. */
+  askedAt?: number
+}
 
 const DAY_MS = 86_400_000
 

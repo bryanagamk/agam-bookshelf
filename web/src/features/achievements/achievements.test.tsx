@@ -378,10 +378,10 @@ describe('without internet', () => {
 it('keeps the last answer on the device until the account leaves', async () => {
   open()
   await badges()
-  expect(keptAchievements(ME)).toEqual({ ...stored, covered: {} })
+  expect(keptAchievements(ME)).toEqual({ ...stored, covered: {}, askedAt: expect.any(Number) as number })
   expect(keptAchievements(ME + 1)).toBeNull()
   await wipe(ME + 1)
-  expect(keptAchievements(ME)).toEqual({ ...stored, covered: {} })
+  expect(keptAchievements(ME)).toEqual({ ...stored, covered: {}, askedAt: expect.any(Number) as number })
   await wipe(ME, true)
   expect(keptAchievements(ME)).toBeNull()
 })
@@ -518,6 +518,64 @@ describe('what was read here and is not sent yet', () => {
     elsewhere('agam.achievements', { version: 1, user: ME, answer })
     await pages(16)
     expect(seen.map((text) => parseInt(text))).toEqual([13, 14, 15, 16])
+  })
+
+  describe('in two windows', () => {
+    const at = (pages_today: number, askedAt: number): Achievements => ({
+      ...stored,
+      pages_today,
+      covered: {},
+      askedAt,
+    })
+    const other = (answer: Achievements) =>
+      act(() => {
+        localStorage.setItem('agam.achievements', JSON.stringify({ version: 1, user: ME, answer }))
+        window.dispatchEvent(new StorageEvent('storage', { key: 'agam.achievements' }))
+      })
+    const settle = () => act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+
+    it('an answer that was asked for earlier does not replace the newer one there', async () => {
+      open()
+      await pages(12)
+      other(at(4, Date.now() - 5000))
+      await settle()
+      await pages(12)
+      other(at(13, Date.now()))
+      await pages(13)
+    })
+
+    it('an answer that comes late does not replace the newer one of another window', async () => {
+      let release = () => {}
+      const held = new Promise<void>((resolve) => (release = resolve))
+      let isAsked = false
+      server.use(
+        http.get('*/api/achievements', async () => {
+          isAsked = true
+          await held
+          return HttpResponse.json({ ...stored, pages_today: 1 })
+        }),
+      )
+      open()
+      await waitFor(() => expect(isAsked).toBe(true))
+      await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
+      other(at(14, Date.now()))
+      await pages(14)
+      release()
+      await settle()
+      await pages(14)
+      expect(keptAchievements(ME)?.pages_today).toBe(14)
+    })
+
+    it('a clock that was set back does not hold up new answers', async () => {
+      keepAchievements(ME, at(4, Date.now() + 86_400_000))
+      open()
+      await pages(12)
+      expect(keptAchievements(ME)?.pages_today).toBe(12)
+      other(at(4, Date.now() + 86_400_000))
+      await pages(4)
+      other(at(13, Date.now()))
+      await pages(13)
+    })
   })
 
   it('is sent before the numbers are asked for, so that none is counted twice or missing', async () => {

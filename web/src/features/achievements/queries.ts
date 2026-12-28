@@ -16,7 +16,7 @@ import { localDay, readServerClock } from '@/features/reader/progress/serverCloc
 import { subscribePending } from '@/lib/pending'
 import { waitingReads } from '@/lib/read-pages'
 import { forgetCovered, sentReads, unsentReads } from '@/lib/read-queue'
-import { KEY, keepAchievements } from './kept'
+import { isOlder, KEY, keepAchievements } from './kept'
 import { keptAchievements, withKnownBadges } from './kept-answer'
 import { advance, type Achievements } from './streak'
 
@@ -67,7 +67,11 @@ const achievementsQuery = (today: string) =>
       void call.then(({ response }) => readServerClock(response, startedAt)).catch(() => {})
       // Server versi lama, mis. setelah rollback: pencapaiannya disembunyikan.
       const answer = await unwrap(call)
-        .then((answer): Achievements => ({ ...withKnownBadges(answer), covered }))
+        .then((answer): Achievements => ({
+          ...withKnownBadges(answer),
+          covered,
+          askedAt: startedAt,
+        }))
         .catch((error: unknown) => {
           if (error instanceof ApiError && error.status === 404) return null
           throw error
@@ -76,6 +80,9 @@ const achievementsQuery = (today: string) =>
       if (user !== undefined && isSame && answer) {
         keepAchievements(user, answer)
         forgetCovered(user, covered, today)
+        // Sementara itu jendela lain sudah menerima yang lebih baru.
+        const kept = keptAchievements(user)
+        if (kept?.today === today && isOlder(answer, kept)) return kept
       }
       return answer
     },
@@ -97,7 +104,10 @@ function useNewerAnswer(user: number | undefined, today: string): void {
   useEffect(() => {
     const onStorage = ({ key }: StorageEvent) => {
       const answer = key === KEY ? keptAchievements(user) : null
-      if (answer?.today === today) client.setQueryData(achievementsQuery(today).queryKey, answer)
+      if (answer?.today !== today) return
+      client.setQueryData(achievementsQuery(today).queryKey, (shown) =>
+        isOlder(answer, shown) ? shown : answer,
+      )
     }
     window.addEventListener('storage', onStorage)
     return () => window.removeEventListener('storage', onStorage)
