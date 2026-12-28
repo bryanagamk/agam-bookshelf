@@ -20,7 +20,7 @@ export function startReading(bookId: number): () => void {
 
 const path = (bookId: number) => ({ params: { path: { bookId } } })
 /** Every answer tells the time, also when a book opens by sending what was queued. */
-async function timed<T extends { response: Response }>(call: Promise<T>): Promise<T> {
+export async function timed<T extends { response: Response }>(call: Promise<T>): Promise<T> {
   const startedAt = Date.now()
   const answer = await call
   readServerClock(answer.response, startedAt)

@@ -55,7 +55,15 @@ import { SelectionBar } from './SelectionBar'
 
 interface AnnotatedReaderProps extends Pick<
   PdfReaderProps,
-  'title' | 'src' | 'local' | 'onLoad' | 'onPageChange' | 'onError' | 'toolbarStart'
+  | 'title'
+  | 'src'
+  | 'local'
+  | 'onLoad'
+  | 'onPageChange'
+  | 'onPagesShown'
+  | 'onUserScroll'
+  | 'onError'
+  | 'toolbarStart'
 > {
   userId: number
   bookId: number

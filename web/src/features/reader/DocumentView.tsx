@@ -35,6 +35,7 @@ import {
   pagePointAt,
   pageScale,
   smallestZoom,
+  shownPages,
   stepZoom,
   visiblePages,
   type Anchor,
@@ -92,6 +93,8 @@ interface DocumentViewProps {
   theme: ReaderTheme
   onPreferencesChange: (change: Partial<ReaderPreferences>) => void
   onPageChange?: (page: number, pageCount: number) => void
+  onPagesShown?: (pages: readonly number[]) => void
+  onUserScroll?: () => void
   renderPageOverlay?: RenderPageOverlay
   onPageTap?: (point: PagePoint) => boolean
   toolbarStart?: ReactNode
@@ -120,6 +123,8 @@ export function DocumentView({
   theme,
   onPreferencesChange,
   onPageChange,
+  onPagesShown,
+  onUserScroll,
   renderPageOverlay,
   onPageTap,
   toolbarStart,
@@ -251,6 +256,7 @@ export function DocumentView({
     const top = scroller.scrollTop
     if (ownScrollTop.current !== null && Math.abs(top - ownScrollTop.current) <= 1) return
     ownScrollTop.current = null
+    onUserScroll?.()
     const stays =
       jumpedTo.current !== null && isStillAt(layout, jumpedTo.current, top, container.height)
     if (!stays) jumpedTo.current = null
@@ -322,6 +328,15 @@ export function DocumentView({
     reportedPage.current = page
     reportPage(page)
   }, [page])
+
+  const viewTop = layout && container && scrollTopFor(layout, position.anchor, container.height)
+  // As text, so that scrolling within the same pages reports nothing.
+  const shown = viewTop === null ? '' : shownPages(layout!, viewTop, container!.height).join()
+  const reportShown = useEffectEvent((pages: string) =>
+    onPagesShown?.(pages ? pages.split(',').map(Number) : []),
+  )
+  useEffect(() => reportShown(shown), [shown])
+  useEffect(() => () => reportShown(''), [])
 
   const effectiveZoom = layout ? layout.pages[page - 1].scale / CSS_PX_PER_POINT : 1
 

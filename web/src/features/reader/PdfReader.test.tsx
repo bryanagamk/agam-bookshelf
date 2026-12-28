@@ -543,3 +543,38 @@ describe('PdfReader on phones', () => {
     expect(localStorage.getItem('agam.reader.preferences')).toBeNull()
   })
 })
+
+describe('the pages in view', () => {
+  const scroller = () => screen.getByRole('region', { name: 'Isi dokumen' })
+  const key = (name: string) => fireEvent.keyDown(document.body, { key: name })
+
+  it.each([
+    ['whole pages on a wide screen', false],
+    ['pages as wide as a phone', true],
+  ])('are told once for each change: %s', async (_, compact) => {
+    setCompact(compact)
+    const onPagesShown = vi.fn()
+    const { unmount } = await open({ initialPage: 3, onPagesShown })
+    const shown = () => onPagesShown.mock.calls.map(([pages]) => (pages as number[]).join())
+    await waitFor(() => expect(shown().at(-1)).toBe('3'))
+    onPagesShown.mockClear()
+    key('ArrowRight')
+    key('End')
+    key('Home')
+    expect(shown()).toEqual(['4', '320', '1'])
+    fireEvent.scroll(scroller(), { target: { scrollTop: 20 } })
+    expect(shown()).toHaveLength(3)
+    unmount()
+    expect(shown().at(-1)).toBe('')
+  })
+
+  it('tells when the user scrolls, not when the reader does', async () => {
+    const onUserScroll = vi.fn()
+    await open({ initialPage: 3, onUserScroll })
+    key('ArrowRight')
+    fireEvent.scroll(scroller())
+    expect(onUserScroll).not.toHaveBeenCalled()
+    fireEvent.scroll(scroller(), { target: { scrollTop: scroller().scrollTop + 40 } })
+    expect(onUserScroll).toHaveBeenCalledOnce()
+  })
+})

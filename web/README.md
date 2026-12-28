@@ -134,6 +134,20 @@ highlight: `src/app/dev/desain/ReaderPreview.tsx`.
 - Semua permintaan yang mengubah data, termasuk login dan `sendBeacon`, ditolak (403) bila alamat
   aplikasi berbeda dari `APP_BASE_URL`. Di dev: buka alamat yang sama persis dengan `APP_BASE_URL`.
 
+## Halaman yang dibaca
+
+Untuk pencapaian; aturannya di `docs/rancangan-pencapaian.md` §5. Kodenya di `src/features/reader/reading`.
+
+- Reader memberi tahu halaman mana yang tampil (`onPagesShown`) dan kapan pengguna menggulir (`onUserScroll`).
+  `PageTimer` menjumlahkan waktunya. Ia hanya berdetak selama ada halaman yang ditunggu, jadi hampir selalu diam.
+- Yang sudah dihitung langsung masuk antrean `agam.reader.read.<id>` di `localStorage` (`src/lib/read-pages.ts` dan
+  `read-queue.ts`), sebelum dikirim. Tanpa penyimpanan, antreannya bertahan selama tab terbuka.
+- `sendReads` mengirimnya: tiap menit selama aplikasi tampil (`features/offline/sync.ts`), saat reader ditutup, saat tab
+  disembunyikan, saat tersambung lagi, sebelum pencapaian dimuat, dan sebelum keluar akun. Selalu sebelum posisi baca di
+  antrean, dan tanpa menanyakan bukunya. Mengirim dua kali tidak mengubah apa pun di server.
+- `useAchievements` menambahkan yang belum terkirim, dan yang baru terkirim selama jawaban barunya belum datang.
+- Tanggalnya dari `localDay()`. Selisih jam perangkat dengan server disimpan di `agam.clock`.
+
 ## Highlight
 
 Mesinnya di `src/features/annotations/engine`; coba di `/dev/highlight` (hanya dev, tanpa API).

@@ -17,6 +17,7 @@ import { usePageTitle } from '@/lib/use-page-title'
 import type { PdfReaderHandle } from './DocumentView'
 import { useOpening, useProgressSync, type Opening } from './progress/useProgressSync'
 import { ReaderAction } from './ReaderAction'
+import { useReadingRecord } from './reading/useReadingRecord'
 
 /** Reads the book's file, from the page where the user was on any device. */
 export function Component() {
@@ -110,6 +111,7 @@ function Reader({ userId, bookId, opening }: { userId: number; bookId: number; o
       else target.current = page
     },
   })
+  const record = useReadingRecord(userId, bookId)
   return (
     <>
       <h1 className="sr-only">{title}</h1>
@@ -122,6 +124,7 @@ function Reader({ userId, bookId, opening }: { userId: number; bookId: number; o
         title={knownTitle}
         initialPage={isLeft ? left : progress.page}
         link={link}
+        {...record}
         onLoad={(info) => {
           openedAt.current = info.page
           if (!link) sync.onLoad(info)

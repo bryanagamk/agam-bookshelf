@@ -6,8 +6,11 @@ import { annotationStore } from '@/features/annotations/data/store'
 import type { BookAnnotations } from '@/features/annotations/data/types'
 import { currentUserQuery } from '@/features/auth/current-user'
 import type { BookDetail } from '@/features/book/queries'
+import { refreshAchievements } from '@/features/achievements/queries'
 import { isReading, sendQueued } from '@/features/reader/progress/send'
+import { sendReads } from '@/features/reader/reading/send'
 import { goneBooks, pendingBooks } from '@/lib/pending'
+import { waitingReads } from '@/lib/read-pages'
 import { dropOldPositions, markGone, unmarkGone } from './gone'
 import {
   booksOf,
@@ -46,11 +49,32 @@ const getDetail = (id: number) =>
 /** Kapan salinannya terakhir dicocokkan dengan server. */
 const checkedAt = new Map<string, number>()
 
+/** Bacaan yang belum terjawab selama ini tidak menahan posisi dan catatan. */
+const READS_TIMEOUT_MS = 4000
+
 /**
- * Mengirim semua yang dibuat saat offline, per buku. Berhenti di kegagalan pertama yang bukan
- * penolakan: sisanya juga tidak akan sampai.
+ * Mengirim semua yang dibuat saat offline. Halaman yang dibaca lebih dulu, dan tanpa menanyakan
+ * bukunya, karena bukunya boleh sudah tidak ada. `reads`: apakah ada bacaan yang terkirim. Itu bisa
+ * baru diketahui sesudah yang lain; kirimannya tidak dihentikan atau diulang.
  */
-export async function sendAll(client: QueryClient, user: number): Promise<void> {
+export async function sendAll(client: QueryClient, user: number): Promise<{ reads: Promise<boolean> }> {
+  const reads =
+    signedIn(client) === user ? sendReads(client, user).catch(() => false) : Promise.resolve(false)
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, READS_TIMEOUT_MS)
+  })
+  await Promise.race([reads, timeout])
+  clearTimeout(timer)
+  await sendBooks(client, user)
+  return { reads }
+}
+
+/**
+ * Sisanya, per buku. Berhenti di kegagalan pertama yang bukan penolakan: yang lain juga tidak akan
+ * sampai.
+ */
+async function sendBooks(client: QueryClient, user: number): Promise<void> {
   dropOldPositions(user)
   const waiting = [...pendingBooks(user)].filter(([, { changes }]) => changes > 0).map(([id]) => id)
   for (const id of new Set([...waiting, ...goneBooks(user).keys()])) {
@@ -134,6 +158,10 @@ export function startSync(client: QueryClient): () => void {
   let running = false
   let wanted = false
 
+  const refreshIfSent = (user: number) => (isSent: boolean) => {
+    if (isSent && signedIn(client) === user) refreshAchievements(client)
+  }
+
   async function run() {
     const user = signedIn(client)
     if (user === undefined || !onlineManager.isOnline()) return
@@ -148,7 +176,8 @@ export function startSync(client: QueryClient): () => void {
         await finishWiping().catch(ignore)
         // Buku akun lain. Yang belum ia kirim tetap menunggunya di localStorage.
         await removeOthers(user).catch(ignore)
-        await sendAll(client, user).catch(ignore)
+        const sent = await sendAll(client, user).catch(ignore)
+        void sent?.reads.then(refreshIfSent(user))
         await refreshBooks(client, user).catch(ignore)
         await refresh(user, false).catch(ignore)
       }
@@ -218,6 +247,9 @@ export function startSync(client: QueryClient): () => void {
     if (user === undefined || document.visibilityState !== 'visible') return
     const gone = goneBooks(user)
     if ([...pendingBooks(user)].some(([id, { changes }]) => changes > 0 && !gone.has(id))) void run()
+    // Selama membaca hanya itu yang menunggu: tidak perlu mencocokkan semua buku.
+    else if (onlineManager.isOnline() && waitingReads(user).length > 0)
+      void sendReads(client, user).then(refreshIfSent(user), ignore)
   }, AGAIN_MS)
   window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisible)

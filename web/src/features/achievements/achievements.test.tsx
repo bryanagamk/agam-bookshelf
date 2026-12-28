@@ -14,7 +14,10 @@ import type { BookDetail } from '@/features/book/queries'
 import { beginBook, refresh, writeChunk } from '@/features/offline/library'
 import { keepAchievements } from './kept'
 import { keptAchievements } from './kept-answer'
-import { localDay } from './queries'
+import { localDay } from '@/features/reader/progress/serverClock'
+import { waitingReads } from '@/lib/read-pages'
+import { addRead, forgetReads } from '@/lib/read-queue'
+import { refreshAchievements } from './queries'
 import { achievementsRoutes } from './routes'
 import type { Achievements } from './streak'
 
@@ -434,5 +437,76 @@ describe('what is kept on the device', () => {
   it('is used without the badges that are not known', () => {
     change((answer) => (answer.badges as Raw[]).push({ ...stored.badges[0], id: 'constructor' }))()
     expect(keptAchievements(ME)).toEqual(stored)
+  })
+})
+
+describe('what was read here and is not sent yet', () => {
+  const read = (...pages: number[]) =>
+    addRead(ME, { day: localDay(), book: 6, pages }, localDay())
+  const pages = (count: number) =>
+    screen.findByRole('heading', { name: `${count} dari 20 halaman hari ini` })
+  /** Every number that was on the screen. */
+  function watch() {
+    const seen: string[] = []
+    const observer = new MutationObserver(() => {
+      const [text] = /\d\d dari 20 halaman hari ini/.exec(document.body.textContent) ?? []
+      if (text && text !== seen.at(-1)) seen.push(text)
+    })
+    observer.observe(document.body, { subtree: true, childList: true, characterData: true })
+    return seen
+  }
+  const record = (delay: number, status = 204) =>
+    http.post('*/api/reading', async ({ request }) => {
+      const body = (await request.json()) as { pages: number[] }
+      if (status === 204) stored = { ...stored, pages_today: stored.pages_today + body.pages.length }
+      await new Promise((resolve) => setTimeout(resolve, delay))
+      return new HttpResponse(null, { status })
+    })
+  afterEach(() => forgetReads(ME))
+
+  it('is added without internet', async () => {
+    keepAchievements(ME, stored)
+    onlineManager.setOnline(false)
+    read(1, 2)
+    open()
+    await pages(14)
+    act(() => read(3))
+    await pages(15)
+  })
+
+  it('is sent before the numbers are asked for, so that none is counted twice or missing', async () => {
+    server.use(record(50))
+    keepAchievements(ME, stored)
+    read(1, 2)
+    const seen = watch()
+    open()
+    await pages(14)
+    expect(waitingReads(ME)).toEqual([])
+    await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+    expect(seen).toEqual(['14 dari 20 halaman hari ini'])
+  })
+
+  it('stays the same on the screen while it is sent, and until the new answer is there', async () => {
+    let client!: ReturnType<typeof createQueryClient>
+    open((created) => (client = created))
+    await pages(12)
+    const seen = watch()
+    act(() => read(1, 2, 3))
+    await pages(15)
+    server.use(record(30))
+    const { sendReads } = await import('@/features/reader/reading/send')
+    await act(() => sendReads(client, ME))
+    act(() => refreshAchievements(client))
+    await waitFor(() => expect(client.isFetching()).toBe(0))
+    expect(client.getQueryData<Achievements>(['achievements', localDay()])?.pages_today).toBe(15)
+    expect(seen).toEqual(['15 dari 20 halaman hari ini'])
+  })
+
+  it('is added when it could not be sent', async () => {
+    server.use(record(0, 500))
+    read(1, 2)
+    open()
+    await pages(14)
+    expect(waitingReads(ME)).toHaveLength(1)
   })
 })

@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"math/rand/v2"
 	"net/http/httptest"
+	"os"
 	"reflect"
 	"strings"
 	"sync"
@@ -714,5 +715,88 @@ func TestGetDespiteFailedWrite(t *testing.T) {
 	a.wantEarned("first_book 2026-12-01")
 	if got := a.badgesStored(); got != "first_book 2026-12-01" {
 		t.Errorf("stored %q", got)
+	}
+}
+
+// Migration 0109 on a database with records: it must not finish a book, nor give a badge
+// or count a page that the records do not give.
+func TestBookReadsAgain(t *testing.T) {
+	a := newAPI(t)
+	again, err := os.ReadFile("../db/migrations/0109_book_reads_again.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	position := func(book, page int, status string) {
+		a.exec(fmt.Sprintf(`INSERT OR REPLACE INTO reading_progress (user_id, book_id, page, status, client_updated_at) VALUES (1, %d, %d, '%s', '2026-12-25 10:00:00')`, book, page, status))
+	}
+	// A jump to the end of a book, which finishes it for the position only.
+	a.want(204, reading(open, today, "432"), "")
+	position(open, 432, "finished")
+	// The first half was read before, and all of it was recorded again.
+	a.exec("INSERT INTO book_reads (user_id, book_id, pages_before) VALUES (1, 2, 4)")
+	a.want(204, reading(short, today, "1,2,3,4"), "")
+	position(short, 4, "reading")
+
+	before := a.get(today)
+	a.exec(string(again))
+	after := a.get(today)
+	if !reflect.DeepEqual(before, after) || after.PagesToday != 5 || after.earned() != "" {
+		t.Errorf("before %+v\nafter  %+v", before, after)
+	}
+	// Four different pages of ten are not half of the book, however often they were read; five are.
+	position(short, 10, "finished")
+	a.wantEarned("")
+	a.want(204, reading(short, today, "10"), "")
+	a.wantEarned("first_book " + today)
+}
+
+// What was finished between 0108 and the app that records days does give the badge, once.
+func TestBookReadsAgainWithoutRecords(t *testing.T) {
+	a := newAPI(t)
+	again, err := os.ReadFile("../db/migrations/0109_book_reads_again.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.exec(`INSERT INTO book_reads (user_id, book_id, pages_before) VALUES (1, 1, 100);
+		INSERT INTO reading_progress (user_id, book_id, page, status, client_updated_at) VALUES (1, 1, 432, 'finished', '2026-12-25 10:00:00')`)
+	a.wantEarned("")
+	for range 2 {
+		a.exec(string(again))
+		got := a.get(today)
+		if got.earned() != "first_book 2026-12-25" || got.Finished != nil || got.PagesToday != 0 || got.Streak != 0 {
+			t.Errorf("%+v", got)
+		}
+	}
+}
+
+// Marking books as finished without reading them gives no badge, also not for a whole series.
+func TestBookReadsAgainOnlyMarked(t *testing.T) {
+	again, err := os.ReadFile("../db/migrations/0109_book_reads_again.sql")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, test := range []struct {
+		name  string
+		pages []int // where each book of the series is, of 10 pages
+		want  string
+	}{
+		{"one", []int{1}, ""},
+		{"whole series", []int{1, 1, 1}, ""},
+		{"all but the last", []int{1, 1, 10}, "first_book 2026-12-25"},
+		{"just under half", []int{4, 4, 4}, ""},
+		{"exactly half", []int{5, 5, 5}, "first_book 2026-12-25; series 2026-12-25"},
+		{"more than half", []int{6, 10, 9}, "first_book 2026-12-25; series 2026-12-25"},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			a := newAPI(t)
+			ids := a.addBooks("Trilogi", "Satu", "Dua", "Tiga")
+			for i, page := range test.pages {
+				a.exec(fmt.Sprintf(`INSERT INTO reading_progress (user_id, book_id, page, status, client_updated_at) VALUES (1, %d, %d, 'finished', '2026-12-25 10:00:00')`, ids[i], page))
+			}
+			for range 2 {
+				a.exec(string(again))
+				a.wantEarned(test.want)
+			}
+		})
 	}
 }

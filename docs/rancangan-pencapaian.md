@@ -226,6 +226,16 @@ INSERT INTO book_reads (user_id, book_id, pages_before, finished_day, celebrated
 
 Bila jawaban K1 "tidak", baris `finished` tidak ikut disalin.
 
+**Penyalinan ulang (`0109_book_reads_again.sql`).** Migrasi 0108 di-deploy lebih dulu daripada aplikasi yang mencatat.
+Supaya bacaan di antaranya tidak hilang untuk syarat 50% dan lencana buku, 0109 mengulang penyalinan itu: `pages_before`
+diambil yang terbesar, `finished_day` diisi hanya bila masih kosong, dan yang baru diisi dianggap sudah dirayakan.
+Berbeda dari 0108, buku berstatus selesai hanya diberi `finished_day` bila posisinya, yang sekarang atau yang disalin 0108,
+sudah mencapai setengah buku, sama seperti syarat server. Buku yang hanya ditandai selesai tanpa dibuka jadi tidak memberi
+lencana (K2). **Batasannya:** hanya posisi terakhir yang diketahui, jadi lompatan ke akhir buku sebelum aplikasi pencatat
+terpasang tidak bisa dibedakan dari membaca, dan tetap dihitung selesai. `finished_day` yang sudah diisi 0108 tidak diubah.
+Buku yang sudah punya catatan harian dilewati: posisinya bisa berasal dari lompatan, dan lencana yang salah tidak bisa
+ditarik. `reading_days` dan `badges` tidak disentuh, jadi tidak ada halaman yang terhitung dua kali.
+
 * **Kenapa tiga tabel:** hari, buku, dan lencana punya umur dan kunci yang berbeda. `badges` diperlukan karena lencana
   seri tidak bisa dihitung ulang setelah bukunya dihapus atau serinya berubah. Yang lain ikut disimpan di sana supaya
   janji "tidak pernah hilang" berlaku sama, juga bila aturannya diubah nanti.
@@ -290,7 +300,12 @@ dan ukuran database: `page_count`, 90 hari ke belakang, 500 halaman per kiriman,
 * Setelah `204`, hanya halaman di kiriman itu yang dipindah; yang dibaca sementara itu tetap menunggu.
 * Di `sync.ts`, antrean ini dikirim **sebelum** antrean per buku dan tidak bergantung pada `getDetail`, karena bukunya
   boleh sudah tidak ada. `dropPending` untuk buku yang hilang tidak menyentuhnya.
-* Masuk ke `pendingTotal`, `queueState`, dan `wipe`, supaya keluar akun memperingatkan pengguna dan data tidak terkirim
+* `500` menahan kiriman itu saja; yang lain tetap dikirim, karena penyebabnya bisa satu buku. Kegagalan lain yang bukan
+  penolakan menghentikan putarannya sampai percobaan berikutnya.
+* Pencapaian dimuat setelah antreannya dikirim (ditunggu paling lama 4 detik), supaya angkanya tidak terhitung dua kali.
+* Saat menyamakan data dan sebelum keluar akun, posisi dan catatan juga menunggu antrean ini paling lama 4 detik. Kiriman yang
+  belum terjawab tetap berjalan sendiri dan tidak diulang selama itu.
+* Masuk ke `pendingTotal` (satu per buku), `queueState`, dan `wipe`, supaya keluar akun memperingatkan pengguna dan data tidak terkirim
   untuk akun lain.
 
 ### 5.3 Hari, zona waktu, dan jam yang salah
@@ -433,7 +448,7 @@ reader, halaman Pencapaian dan perayaan dimuat saat dibuka.
 | Keluar akun sebelum terkirim | Ikut di peringatan "belum terkirim" yang sudah ada |
 | Backup database dipulihkan ke keadaan lama | Hari setelah backup hilang, karena perangkat sudah membuang yang terkirim. Diterima |
 | `book_id` buku terhapus tetap tersimpan | Hanya angka, tidak keluar lewat API; hilang bersama akunnya. Dicatat di PRD |
-| Posisi lama didapat dari lompatan | `pages_before` bisa terlalu besar; hanya memengaruhi buku yang sedang dibaca saat rilis |
+| Posisi lama didapat dari lompatan | `pages_before` bisa terlalu besar; hanya memengaruhi buku yang dibuka sebelum aplikasi pencatat terpasang. Lompatan ke akhir buku dalam masa itu dihitung selesai dan bisa memberi lencana |
 
 ### 7.2 Versi yang berbeda dan rollback
 

@@ -1,6 +1,6 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { writeLeaving, type Leaving } from '@/features/auth/leaving'
-import { pendingTotal, progressKey, QUEUE_KEY, type Pending } from '@/lib/pending'
+import { pendingTotal, progressKey, QUEUE_KEY, readKey, type Pending } from '@/lib/pending'
 import { booksOf } from './library'
 import { savedIds } from './saved'
 import { sendAll } from './sync'
@@ -13,7 +13,12 @@ export function queueState(user: number): string {
   let queues = ''
   try {
     queues = Object.keys(localStorage)
-      .filter((key) => Number(QUEUE_KEY.exec(key)?.[2]) === user || key === progressKey(user))
+      .filter(
+        (key) =>
+          Number(QUEUE_KEY.exec(key)?.[2]) === user ||
+          key === progressKey(user) ||
+          key === readKey(user),
+      )
       .sort()
       .map((key) => key + localStorage.getItem(key))
       .join()
@@ -45,7 +50,9 @@ export async function beforeLeaving(
   const timeout = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, SEND_TIMEOUT_MS)
   })
-  await Promise.race([sendAll(client, user).catch(() => {}), timeout])
+  // Juga bacaan yang belum dijawab saat posisi dan catatan sudah terkirim.
+  const sent = sendAll(client, user).then(({ reads }) => reads)
+  await Promise.race([sent.catch(() => {}), timeout])
   clearTimeout(timer)
   const books = await booksOf(user).then(
     ({ length }) => length,

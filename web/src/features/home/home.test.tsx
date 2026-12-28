@@ -14,7 +14,7 @@ import { readServerClock } from '@/features/reader/progress/serverClock'
 import { savedKey } from '@/features/offline/saved'
 import { server } from '@/mocks/node'
 import type { Achievements } from '@/features/achievements/streak'
-import { localDay } from '@/features/achievements/queries'
+import { localDay } from '@/features/reader/progress/serverClock'
 import { homeRoutes } from './routes'
 
 const ME = 1

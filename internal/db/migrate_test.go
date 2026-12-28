@@ -363,7 +363,7 @@ func TestMigrateAchievements(t *testing.T) {
 	}
 	before := fstest.MapFS{}
 	for _, m := range list {
-		if m.name != "0108_achievements.sql" {
+		if !strings.HasPrefix(m.name, "0108_") && !strings.HasPrefix(m.name, "0109_") {
 			before[m.name] = &fstest.MapFile{Data: []byte(m.sql)}
 		}
 	}
@@ -400,5 +400,74 @@ func TestMigrateAchievements(t *testing.T) {
 		if got := names(t, pool, query); got != want {
 			t.Errorf("%s:\n got %q\nwant %q", query, got, want)
 		}
+	}
+}
+
+// 0109 repeats that for what was read before the app recorded days, on databases with and
+// without records.
+func TestMigrateBookReadsAgain(t *testing.T) {
+	pool, ctx := migrationPool(t), context.Background()
+	all, err := fs.Sub(embedded, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := loadMigrations(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := fstest.MapFS{}
+	for _, m := range list {
+		if !strings.HasPrefix(m.name, "0109_") {
+			before[m.name] = &fstest.MapFile{Data: []byte(m.sql)}
+		}
+	}
+	if err := migrate(ctx, pool, before, discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(`INSERT INTO users (id, email, password_hash) VALUES (1, 'a', 'h'), (2, 'b', 'h');
+		INSERT INTO books (id, title, storage_key, file_size_bytes, file_sha256, page_count)
+			WITH RECURSIVE n(id) AS (SELECT 1 UNION ALL SELECT id + 1 FROM n WHERE id < 17) SELECT id, 'Buku', 'k', 1, id, iif(id = 15, 0, 90) FROM n WHERE id <> 9;
+		INSERT INTO reading_progress (user_id, book_id, page, percentage, status, client_updated_at) VALUES
+			(1, 1, 60, 66, 'reading', '2026-12-28 10:00:00'),   -- read on
+			(1, 2, 90, 100, 'finished', '2026-12-28 17:30:00'), -- finished, the next day in Indonesia
+			(1, 3, 5, 5, 'reading', '2026-12-28 10:00:00'),     -- gone back
+			(1, 4, 90, 100, 'finished', '2026-12-28 10:00:00'), -- new
+			(1, 5, 90, 100, 'finished', '2026-12-28 10:00:00'), -- finished before 0108 already
+			(1, 6, 90, 100, 'finished', '2026-12-28 10:00:00'), -- finished and recorded, not celebrated yet
+			(1, 7, 90, 100, 'finished', '2026-12-28 10:00:00'), -- recorded, but only a jump to the end
+			(1, 8, 1, 0, 'unread', '2026-12-28 10:00:00'),
+			(1, 10, 3, 3, 'reading', '2026-12-28 10:00:00'),    -- finished once, now read again
+			(1, 11, 1, 1, 'finished', '2026-12-28 10:00:00'),   -- only marked as finished
+			(1, 12, 44, 48, 'finished', '2026-12-28 10:00:00'), -- just under half
+			(1, 13, 45, 50, 'finished', '2026-12-28 10:00:00'), -- exactly half
+			(1, 14, 1, 1, 'finished', '2026-12-28 10:00:00'),   -- gone back, but was at half
+			(1, 15, 1, 1, 'finished', '2026-12-28 10:00:00'),   -- of unknown length
+			(1, 16, 1, 1, 'finished', '2026-12-28 10:00:00'),   -- only marked, and finished by 0108 already
+			(2, 7, 40, 44, 'reading', '2026-12-28 10:00:00');   -- the records are of somebody else
+		INSERT INTO book_reads (user_id, book_id, pages_before, finished_day, days, celebrated) VALUES
+			(1, 1, 45, NULL, NULL, 0), (1, 2, 80, NULL, NULL, 0), (1, 3, 30, NULL, NULL, 0),
+			(1, 5, 90, '2026-12-01', NULL, 1), (1, 6, 0, '2026-12-27', 3, 0), (1, 7, 10, NULL, NULL, 0),
+			(1, 9, 90, '2026-12-02', NULL, 1), -- its book is deleted
+			(1, 10, 90, '2026-12-03', NULL, 1),
+			(1, 14, 45, NULL, NULL, 0), (1, 16, 1, '2026-12-04', NULL, 1);
+		INSERT INTO reading_days (user_id, day, book_id, pages, page_count) VALUES (1, '2026-12-27', 6, '1-50', 50), (1, '2026-12-28', 7, '90', 1);
+		INSERT INTO badges (user_id, badge, day) VALUES (1, 'first_book', '2026-12-01')`); err != nil {
+		t.Fatal(err)
+	}
+	const others = "SELECT concat_ws('/', user_id, day, book_id, pages, page_count) AS name FROM reading_days UNION ALL SELECT concat_ws('/', user_id, badge, day) FROM badges"
+	rows := names(t, pool, others)
+	for range 2 {
+		if err := migrate(ctx, pool, all, discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if got := names(t, pool, others); got != rows {
+		t.Errorf("records and badges changed: %q", got)
+	}
+	got := names(t, pool, "SELECT concat_ws('/', user_id, book_id, pages_before, coalesce(finished_day, 'null'), coalesce(days, 'null'), celebrated) AS name FROM book_reads ORDER BY user_id, book_id")
+	want := "1/1/60/null/null/0 1/2/90/2026-12-29/null/1 1/3/30/null/null/0 1/4/90/2026-12-28/null/1 1/5/90/2026-12-01/null/1 1/6/0/2026-12-27/3/0 1/7/10/null/null/0 1/9/90/2026-12-02/null/1 1/10/90/2026-12-03/null/1 " +
+		"1/11/1/null/null/0 1/12/44/null/null/0 1/13/45/2026-12-28/null/1 1/14/45/2026-12-28/null/1 1/15/1/null/null/0 1/16/1/2026-12-04/null/1 2/7/40/null/null/0"
+	if got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }

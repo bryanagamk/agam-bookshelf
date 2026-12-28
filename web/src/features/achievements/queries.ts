@@ -4,14 +4,18 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type QueryClient,
 } from '@tanstack/react-query'
-import { useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { api, unwrap } from '@/api/client'
 import { ApiError } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { currentUserQuery, useCurrentUser } from '@/features/auth/current-user'
 import { useOffline } from '@/features/auth/use-offline'
-import { readServerClock, serverNow } from '@/features/reader/progress/serverClock'
+import { localDay, readServerClock } from '@/features/reader/progress/serverClock'
+import { subscribePending } from '@/lib/pending'
+import { waitingReads } from '@/lib/read-pages'
+import { coverReads, unsentReads } from '@/lib/read-queue'
 import { keepAchievements } from './kept'
 import { keptAchievements, withKnownBadges } from './kept-answer'
 import { advance, type Achievements } from './streak'
@@ -19,13 +23,6 @@ import { advance, type Achievements } from './streak'
 export type Goal = components['schemas']['ReadingGoal']
 
 const queryKey = ['achievements'] as const
-
-/** Tanggal di tempat pengguna sekarang, mis. "2026-12-26". */
-export function localDay(time = serverNow()): string {
-  const now = new Date(time)
-  const pad = (value: number, length = 2) => String(value).padStart(length, '0')
-  return `${pad(now.getFullYear(), 4)}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
-}
 
 /** Aplikasi bisa tetap terbuka melewati tengah malam. */
 function onNewDay(notify: () => void): () => void {
@@ -37,10 +34,29 @@ function onNewDay(notify: () => void): () => void {
   }
 }
 
+/** Bacaan yang belum terkirim selama ini tidak menahan kartunya. */
+const SEND_TIMEOUT_MS = 4000
+
+/** Catatan dulu, baru pencapaiannya: jawabannya lalu sudah memuat yang baru saja dibaca. */
+async function sendReadsFirst(client: QueryClient, user: number | undefined): Promise<void> {
+  if (user === undefined || waitingReads(user).length === 0) return
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, SEND_TIMEOUT_MS)
+  })
+  const sent = import('@/features/reader/reading/send').then(({ sendReads }) =>
+    sendReads(client, user),
+  )
+  await Promise.race([sent.catch(() => {}), timeout])
+  clearTimeout(timer)
+}
+
 const achievementsQuery = (today: string) =>
   queryOptions({
     queryKey: [...queryKey, today],
     queryFn: async ({ client, signal }) => {
+      await sendReadsFirst(client, client.getQueryData(currentUserQuery.queryKey)?.id)
+      const covered = coverReads()
       const startedAt = Date.now()
       const call = api.GET('/api/achievements', {
         params: { query: { today } },
@@ -57,6 +73,7 @@ const achievementsQuery = (today: string) =>
         })
       const user = client.getQueryData(currentUserQuery.queryKey)
       if (user && answer) keepAchievements(user.id, answer)
+      covered()
       return answer
     },
     // Setelah tengah malam: jawaban kemarin, dimajukan, sampai yang baru datang.
@@ -65,8 +82,14 @@ const achievementsQuery = (today: string) =>
     staleTime: 0,
   })
 
+/** Setelah bacaan terkirim. Juga bila tidak sedang tampil: jawabannya disimpan untuk saat offline. */
+export function refreshAchievements(client: QueryClient): void {
+  void client.invalidateQueries({ queryKey })
+  void client.prefetchQuery(achievementsQuery(localDay()))
+}
+
 /**
- * Saat offline: jawaban terakhir di perangkat ini, dimajukan sampai hari ini. `data` `null`: server
+ * Ditambah yang dibaca di perangkat ini dan belum terkirim. Saat offline: jawaban terakhir di perangkat ini, dimajukan sampai hari ini. `data` `null`: server
  * tidak mengenal pencapaian.
  */
 export function useAchievements() {
@@ -74,9 +97,11 @@ export function useAchievements() {
   const isOffline = useOffline()
   const today = useSyncExternalStore(onNewDay, () => localDay())
   const query = useQuery({ ...achievementsQuery(today), enabled: !isOffline })
+  const unsent = useSyncExternalStore(subscribePending, () => unsentReads(user))
+  const unsentPerDay = useMemo(() => new Map(JSON.parse(unsent) as [string, number][]), [unsent])
   const last = query.data ?? (isOffline ? keptAchievements(user) : null)
   return {
-    data: last ? advance(last, today) : query.data,
+    data: last ? advance(last, today, unsentPerDay) : query.data,
     isOffline,
     error: query.error,
     isFetching: query.isFetching,

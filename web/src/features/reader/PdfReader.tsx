@@ -33,6 +33,10 @@ export interface PdfReaderProps {
   initialPage?: number
   /** Called when the reader moves to another page, not for the page it opened on. */
   onPageChange?: (page: number, pageCount: number) => void
+  /** Called with the pages that are in view (`shownPages`) whenever others are; none when it closes. */
+  onPagesShown?: (pages: readonly number[]) => void
+  /** Called when the user scrolls, not when the reader does it. */
+  onUserScroll?: () => void
   /** Called once per opened document with the page it opened on. */
   onLoad?: (info: { page: number; pageCount: number }) => void
   /**

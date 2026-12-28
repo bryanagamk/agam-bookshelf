@@ -16,6 +16,7 @@ import {
   isStillAt,
   pageLeft,
   pagePointAt,
+  shownPages,
   type Zoom,
 } from './layout'
 
@@ -65,6 +66,23 @@ describe('virtualization', () => {
   it('takes the topmost page when several are fully visible', () => {
     const small = computeLayout(20, () => letter, 0.25, view)
     expect(currentPageAt(small, small.pages[4].top - PAGE_GAP, view.height)).toBe(5)
+  })
+
+  it('shows the pages of which half is in view, or that fill half of it', () => {
+    const wide = computeLayout(9, () => letter, 'fit-width', view) // higher than the view
+    const top = (page: number) => wide.pages[page - 1].top
+    expect(shownPages(wide, top(3), view.height)).toEqual([3])
+    // In the middle of a page that never fits.
+    expect(shownPages(wide, top(3) + 200, view.height)).toEqual([3])
+    expect(shownPages(wide, top(4) - 0.45 * view.height, view.height)).toEqual([4])
+    expect(shownPages(wide, top(4) - 0.55 * view.height, view.height)).toEqual([3])
+    const whole = computeLayout(9, () => letter, 'fit-page', view)
+    expect(shownPages(whole, whole.pages[2].top - PAGE_GAP, view.height)).toEqual([3])
+    // Enlarged, and moved to the side.
+    const large = computeLayout(9, () => letter, 4, view)
+    expect(shownPages(large, large.pages[2].top + 900, view.height)).toEqual([3])
+    const small = computeLayout(20, () => letter, 0.25, view)
+    expect(shownPages(small, small.pages[4].top - PAGE_GAP, view.height)).toEqual([5, 6, 7])
   })
 
   it('stays at the place of a jump while the view is only adjusted', () => {
