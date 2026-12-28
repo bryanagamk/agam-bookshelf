@@ -128,6 +128,14 @@ interface SurfaceProps {
   onClose: () => void
 }
 
+/** Tanpa menggulir: di layar pendek tombolnya di bawah, sedangkan isinya dibaca dari atas. */
+function focusAction(event: Event) {
+  const action = (event.currentTarget as HTMLElement).querySelector<HTMLElement>('[data-autofocus]')
+  if (!action) return
+  event.preventDefault()
+  action.focus({ preventScroll: true })
+}
+
 /** Sheet bawah di ponsel, dialog di layar lebar. */
 function Surface({
   title,
@@ -143,14 +151,24 @@ function Surface({
 }) {
   if (useIsMobile()) {
     return (
-      <BottomSheet title={title} open={open} onClose={onClose} aria-describedby={describedBy}>
+      <BottomSheet
+        title={title}
+        open={open}
+        onClose={onClose}
+        onOpenAutoFocus={focusAction}
+        aria-describedby={describedBy}
+      >
         <div className="overflow-y-auto px-5 pt-1 pb-6">{children}</div>
       </BottomSheet>
     )
   }
   return (
     <Dialog open={open} onOpenChange={(next) => !next && onClose()}>
-      <DialogContent aria-describedby={describedBy} className="sm:max-w-md">
+      <DialogContent
+        onOpenAutoFocus={focusAction}
+        aria-describedby={describedBy}
+        className="sm:max-w-md"
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
@@ -222,9 +240,10 @@ function BookFinished({
         </p>
       </div>
       {next && (
-        <div className="mt-5 flex items-center gap-4 border-t pt-5">
+        <div className="mt-5 flex flex-wrap items-center gap-4 border-t pt-5">
           <BookCover book={next} eager className="w-14 shrink-0 rounded-sm" />
-          <div className="min-w-0 flex-1">
+          {/* Dengan huruf sangat besar di layar sempit: di bawah sampulnya. */}
+          <div className="min-w-24 flex-1">
             <p className="text-sm text-muted-foreground">Berikutnya di seri ini</p>
             <p className="leading-snug font-semibold wrap-anywhere">{next.title}</p>
             <p className="text-sm wrap-anywhere text-muted-foreground">

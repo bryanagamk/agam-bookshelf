@@ -316,10 +316,22 @@ test('fits a narrow screen, and moves only for those who want that', async ({
   await readTo(user, second, 1)
   const page = await openAs(user)
   await page.setViewportSize({ width: 320, height: 568 })
+  /** How far it is scrolled, and whether it could be. */
+  const scrolled = (dialog: ReturnType<typeof reached>) =>
+    dialog.evaluate((it) => {
+      const parts = [it, ...it.querySelectorAll('div')]
+      return [
+        Math.max(...parts.map((at) => at.scrollTop)),
+        parts.some((at) => at.scrollHeight > at.clientHeight + 1 && getComputedStyle(at).overflowY === 'auto'),
+      ]
+    })
   const check = async (dialog: typeof reached, action: RegExp) => {
     await page.goto('/')
     await expect(dialog(page)).toBeVisible()
-    for (const size of ['100%', '150%']) {
+    // It is read from the top, although the button with the focus is below.
+    await expect(dialog(page).getByRole('link', { name: action })).toBeFocused()
+    expect(await scrolled(dialog(page)), `${action} opens at the top`).toEqual([0, true])
+    for (const size of ['100%', '150%', '200%']) {
       await page.evaluate((size) => (document.documentElement.style.fontSize = size), size)
       const beyond = await dialog(page).evaluate((it) =>
         Math.max(...[it, ...it.querySelectorAll('div')].map((at) => at.scrollWidth - at.clientWidth)),
@@ -327,7 +339,8 @@ test('fits a narrow screen, and moves only for those who want that', async ({
       expect(beyond, `${action} at ${size}`).toBeLessThanOrEqual(0)
       for (const button of await dialog(page).getByRole('link').or(dialog(page).getByRole('button')).all()) {
         await button.scrollIntoViewIfNeeded()
-        await expect(button).toBeInViewport({ ratio: 1 })
+        // Not 1: with large letters it can lie between two pixels.
+        await expect(button).toBeInViewport({ ratio: 0.99 })
       }
     }
     await expect(dialog(page).getByRole('link', { name: action })).toBeVisible()
@@ -345,10 +358,14 @@ test('fits a narrow screen, and moves only for those who want that', async ({
   const context = await browser.newContext({
     storageState: await eager.api.storageState(),
     reducedMotion: 'no-preference',
+    viewport: { width: 1024, height: 360 },
   })
   const lively = await context.newPage()
   await lively.goto('/')
   await expect(reached(lively)).toBeVisible()
+  // Also the dialog of a wide and low screen.
+  await expect(reached(lively).getByRole('button', { name: 'Cukup untuk hari ini' })).toBeFocused()
+  expect(await scrolled(reached(lively))).toEqual([0, true])
   const burst = lively.locator('.agam-burst path').first()
   expect(await burst.evaluate((it) => getComputedStyle(it).animationName)).toBe('agam-burst')
   await context.close()
