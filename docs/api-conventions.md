@@ -194,6 +194,11 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | Series to go on with: at least one book `finished`, not all, and none `reading` (that one is in `listContinueReading`). `next_book` is the first that is not `finished`. Latest `client_updated_at` of a finished book first, then by name; there is no time of finishing, so reading in a finished book again counts too. All counts, next books and covers leave out private books of others (§8) | `listContinueSeries` |
 | Pages read: a **set** of pages per user, day and book, so the same record may arrive any number of times and in any order, without `Idempotency-Key`. `day` is the date where the user was: from 90 days ago (UTC) to the date that it is at UTC+14. 1–500 pages per request, each 1–100,000 and ≤ `page_count` if the user can see the book; at most 2,000 per user and day over all books, else `422` for `pages` and nothing of the request is stored | `recordReading` |
 | `recordReading` never answers `404`: a deleted book, a private one of somebody else (§8) and one that never existed are all accepted alike, and what was read stays when the book goes. A `404` from this address means a server without it, so the client keeps what it wanted to send (PRD D55) | `recordReading` |
+| `today` = the date where the user is; it must be the date that it is now somewhere (UTC−12 to UTC+14). The server stores no time zone | `getAchievements` |
+| Streak: days with at least one page in the longest span of days that ends today and misses at most one day of each week, Monday to Sunday; today is not missed before it is over. The goal has no influence. The cases in `testdata/streaks.json` are the reference for server and client | `Achievements` |
+| Achievements only grow: a record that arrives late never makes a number smaller, a badge once earned keeps its day, and neither changes when a book is deleted or becomes private | `Achievements` |
+| A book is read to the end when its status is `finished` and at least half of its pages were recorded, or if it was `finished` before pages were recorded. So `Achievements.series` can have fewer books than `Series.finished_count` | `BadgeSeries`, `FinishedBook` |
+| Marks of celebrations only go forward: an earlier day than the stored one is ignored, as is a book that is unknown, not visible (§8) or not finished; always `204`. `goal` is 5, 10, 20, 30 or 50 | `updateAchievements` |
 | Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
 
 ### Sending a creation again (PRD D53)
@@ -240,7 +245,7 @@ kept forever in `annotation_keys` in the same transaction as the annotation.
   `Book.cover_url` is a same-origin URL with a version token (`?v=…`) that changes when the cover
   changes; `null` = no cover.
 * Private books (`is_private`, PRD D48) exist only for their uploader and admins. For everybody else every
-  operation answers as for an id that does not exist (`404`, except `recordReading`, which accepts any id), and counts, lists, searches and shelves leave them out. The
+  operation answers as for an id that does not exist (`404`, except `recordReading` and `updateAchievements`, which accept any id), and counts, lists, searches and shelves leave them out. The
   one rule for this is in `internal/access`; `TestPrivateBooksPerOperation` in `internal/server` fails for an
   operation that has no check. Making a book private works at once, except that a presigned URL already handed out
   works until it expires (15 min) and a cover already in a browser cache can be shown for up to 10 min.

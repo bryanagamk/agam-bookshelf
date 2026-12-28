@@ -1385,6 +1385,97 @@ export const mockOperations: MockOperation[] = [
     ]
   },
   {
+    "operationId": "listContinueSeries",
+    "method": "get",
+    "path": "/api/series/continue",
+    "mswPath": "*/api/series/continue",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "started": {
+            "items": [
+              {
+                "name": "Tetralogi Buru",
+                "book_count": 2,
+                "finished_count": 1,
+                "next_book": {
+                  "id": 3,
+                  "title": "Anak Semua Bangsa",
+                  "authors": [
+                    "Pramoedya Ananta Toer"
+                  ],
+                  "tags": [
+                    "sastra",
+                    "sejarah"
+                  ],
+                  "series": "Tetralogi Buru",
+                  "series_index": 2,
+                  "language": "id",
+                  "published_year": 1981,
+                  "page_count": 539,
+                  "download_allowed": false,
+                  "is_private": false,
+                  "cover_url": null,
+                  "progress": null,
+                  "created_at": "2026-12-06T08:05:00Z",
+                  "updated_at": "2026-12-06T08:05:00Z"
+                }
+              }
+            ]
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
     "operationId": "getUser",
     "method": "get",
     "path": "/api/users/{userId}",
@@ -3991,97 +4082,6 @@ export const mockOperations: MockOperation[] = [
               }
             ],
             "next_cursor": null
-          }
-        }
-      },
-      {
-        "status": 400,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "bad_request",
-              "message": "Permintaan tidak valid."
-            }
-          }
-        }
-      },
-      {
-        "status": 401,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "unauthorized",
-              "message": "Silakan login terlebih dahulu."
-            }
-          }
-        }
-      },
-      {
-        "status": 422,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "default": {
-            "error": {
-              "code": "validation_failed",
-              "message": "Beberapa field tidak valid.",
-              "details": {
-                "fields": {
-                  "page": "harus antara 1 dan 432"
-                }
-              }
-            }
-          }
-        }
-      }
-    ]
-  },
-  {
-    "operationId": "listContinueSeries",
-    "method": "get",
-    "path": "/api/series/continue",
-    "mswPath": "*/api/series/continue",
-    "defaultStatus": 200,
-    "responses": [
-      {
-        "status": 200,
-        "contentType": "application/json",
-        "headers": {},
-        "examples": {
-          "started": {
-            "items": [
-              {
-                "name": "Tetralogi Buru",
-                "book_count": 2,
-                "finished_count": 1,
-                "next_book": {
-                  "id": 3,
-                  "title": "Anak Semua Bangsa",
-                  "authors": [
-                    "Pramoedya Ananta Toer"
-                  ],
-                  "tags": [
-                    "sastra",
-                    "sejarah"
-                  ],
-                  "series": "Tetralogi Buru",
-                  "series_index": 2,
-                  "language": "id",
-                  "published_year": 1981,
-                  "page_count": 539,
-                  "download_allowed": false,
-                  "is_private": false,
-                  "cover_url": null,
-                  "progress": null,
-                  "created_at": "2026-12-06T08:05:00Z",
-                  "updated_at": "2026-12-06T08:05:00Z"
-                }
-              }
-            ]
           }
         }
       },
@@ -8476,6 +8476,418 @@ export const mockOperations: MockOperation[] = [
               "details": {
                 "fields": {
                   "pages": "paling banyak 2.000 halaman per hari"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "getAchievements",
+    "method": "get",
+    "path": "/api/achievements",
+    "mswPath": "*/api/achievements",
+    "defaultStatus": 200,
+    "responses": [
+      {
+        "status": 200,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "reading": {
+            "today": "2026-12-26",
+            "goal": 20,
+            "pages_today": 12,
+            "goal_celebrated": false,
+            "streak": 12,
+            "longest_streak": 21,
+            "week": [
+              "read",
+              "read",
+              "rest",
+              "read",
+              "read",
+              "read",
+              "none"
+            ],
+            "badges": [
+              {
+                "id": "first_book",
+                "earned_on": "2026-12-04",
+                "current": 1,
+                "target": 1
+              },
+              {
+                "id": "streak_7",
+                "earned_on": "2026-12-20",
+                "current": 7,
+                "target": 7
+              },
+              {
+                "id": "pages_1000",
+                "earned_on": "2026-12-24",
+                "current": 1000,
+                "target": 1000
+              },
+              {
+                "id": "series",
+                "earned_on": null,
+                "current": 1,
+                "target": 2
+              },
+              {
+                "id": "streak_30",
+                "earned_on": null,
+                "current": 12,
+                "target": 30
+              },
+              {
+                "id": "streak_100",
+                "earned_on": null,
+                "current": 12,
+                "target": 100
+              }
+            ],
+            "next_badge": "series",
+            "series": {
+              "name": "Tetralogi Buru",
+              "next_book": {
+                "id": 3,
+                "title": "Anak Semua Bangsa"
+              }
+            },
+            "finished": null
+          },
+          "bookFinished": {
+            "today": "2026-12-26",
+            "goal": 20,
+            "pages_today": 38,
+            "goal_celebrated": true,
+            "streak": 12,
+            "longest_streak": 21,
+            "week": [
+              "read",
+              "read",
+              "rest",
+              "read",
+              "read",
+              "read",
+              "none"
+            ],
+            "badges": [
+              {
+                "id": "first_book",
+                "earned_on": "2026-12-04",
+                "current": 1,
+                "target": 1
+              },
+              {
+                "id": "streak_7",
+                "earned_on": "2026-12-20",
+                "current": 7,
+                "target": 7
+              },
+              {
+                "id": "pages_1000",
+                "earned_on": "2026-12-24",
+                "current": 1000,
+                "target": 1000
+              },
+              {
+                "id": "series",
+                "earned_on": null,
+                "current": 1,
+                "target": 2
+              },
+              {
+                "id": "streak_30",
+                "earned_on": null,
+                "current": 12,
+                "target": 30
+              },
+              {
+                "id": "streak_100",
+                "earned_on": null,
+                "current": 12,
+                "target": 100
+              }
+            ],
+            "next_badge": "series",
+            "series": {
+              "name": "Tetralogi Buru",
+              "next_book": {
+                "id": 3,
+                "title": "Anak Semua Bangsa"
+              }
+            },
+            "finished": {
+              "book": {
+                "id": 2,
+                "title": "Bumi Manusia",
+                "authors": [
+                  "Pramoedya Ananta Toer"
+                ],
+                "tags": [
+                  "sastra",
+                  "sejarah"
+                ],
+                "series": "Tetralogi Buru",
+                "series_index": 1,
+                "language": "id",
+                "published_year": 1980,
+                "page_count": 535,
+                "download_allowed": false,
+                "is_private": false,
+                "cover_url": "/api/books/2/cover?v=20261206080000",
+                "progress": {
+                  "book_id": 2,
+                  "page": 535,
+                  "percentage": 100,
+                  "status": "finished",
+                  "client_updated_at": "2026-12-26T13:20:00Z",
+                  "updated_at": "2026-12-26T13:20:01Z"
+                },
+                "created_at": "2026-12-06T08:00:00Z",
+                "updated_at": "2026-12-06T08:00:00Z"
+              },
+              "days": 9,
+              "next_in_series": {
+                "id": 3,
+                "title": "Anak Semua Bangsa",
+                "authors": [
+                  "Pramoedya Ananta Toer"
+                ],
+                "tags": [
+                  "sastra",
+                  "sejarah"
+                ],
+                "series": "Tetralogi Buru",
+                "series_index": 2,
+                "language": "id",
+                "published_year": 1981,
+                "page_count": 539,
+                "download_allowed": false,
+                "is_private": false,
+                "cover_url": null,
+                "progress": null,
+                "created_at": "2026-12-06T08:05:00Z",
+                "updated_at": "2026-12-06T08:05:00Z"
+              }
+            }
+          },
+          "newUser": {
+            "today": "2026-12-26",
+            "goal": 20,
+            "pages_today": 0,
+            "goal_celebrated": false,
+            "streak": 0,
+            "longest_streak": 0,
+            "week": [
+              "none",
+              "none",
+              "none",
+              "none",
+              "none",
+              "none",
+              "none"
+            ],
+            "badges": [
+              {
+                "id": "first_book",
+                "earned_on": null,
+                "current": 0,
+                "target": 1
+              },
+              {
+                "id": "streak_7",
+                "earned_on": null,
+                "current": 0,
+                "target": 7
+              },
+              {
+                "id": "pages_1000",
+                "earned_on": null,
+                "current": 0,
+                "target": 1000
+              },
+              {
+                "id": "series",
+                "earned_on": null,
+                "current": 0,
+                "target": 2
+              },
+              {
+                "id": "streak_30",
+                "earned_on": null,
+                "current": 0,
+                "target": 30
+              },
+              {
+                "id": "streak_100",
+                "earned_on": null,
+                "current": 0,
+                "target": 100
+              }
+            ],
+            "next_badge": "first_book",
+            "series": {
+              "name": "Tetralogi Buru",
+              "next_book": {
+                "id": 2,
+                "title": "Bumi Manusia"
+              }
+            },
+            "finished": null
+          }
+        }
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  },
+  {
+    "operationId": "updateAchievements",
+    "method": "patch",
+    "path": "/api/achievements",
+    "mswPath": "*/api/achievements",
+    "defaultStatus": 204,
+    "responses": [
+      {
+        "status": 204,
+        "contentType": null,
+        "headers": {},
+        "examples": {}
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "page": "harus antara 1 dan 432"
                 }
               }
             }

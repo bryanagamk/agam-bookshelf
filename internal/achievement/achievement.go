@@ -1,5 +1,6 @@
 // Package achievement keeps which pages each user has read on which day
-// (/api/reading), for the streak, the daily goal and the badges (PRD D52).
+// (/api/reading), and works out the streak, the daily goal and the badges from that
+// (/api/achievements, PRD D52).
 //
 // The rules and the reasons are in docs/rancangan-pencapaian.md. The server keeps
 // sets of pages, so that the same record can arrive any number of times.
@@ -10,6 +11,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"log/slog"
 	"time"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/access"
@@ -88,9 +90,9 @@ func next(ctx context.Context, q db.Queryer, userID int64, r record) (pages []in
 	return pages, true, nil
 }
 
-// save adds r to what the current user has read. The error is an errPageRange,
+// save adds r to what the current user has read, and stores what that achieves. The error is an errPageRange,
 // errTooManyPages or auth.ErrNoUser.
-func save(ctx context.Context, d *db.DB, userID int64, r record) error {
+func save(ctx context.Context, d *db.DB, log *slog.Logger, userID int64, r record) error {
 	// What is there already, or refused, need not wait for the write lock.
 	if _, changed, err := next(ctx, d.Read(), userID, r); err != nil || !changed {
 		return err
@@ -104,9 +106,12 @@ func save(ctx context.Context, d *db.DB, userID int64, r record) error {
 		if err != nil || !changed {
 			return err
 		}
-		_, err = tx.ExecContext(ctx, `INSERT INTO reading_days (user_id, day, book_id, pages, page_count) VALUES (?, ?, ?, ?, ?)
+		if _, err = tx.ExecContext(ctx, `INSERT INTO reading_days (user_id, day, book_id, pages, page_count) VALUES (?, ?, ?, ?, ?)
 			ON CONFLICT (user_id, day, book_id) DO UPDATE SET pages = excluded.pages, page_count = excluded.page_count`,
-			userID, r.day, r.bookID, formatPages(pages), len(pages))
-		return err
+			userID, r.day, r.bookID, formatPages(pages), len(pages)); err != nil {
+			return err
+		}
+		tryEvaluate(ctx, tx, log, userID, 0)
+		return nil
 	})
 }

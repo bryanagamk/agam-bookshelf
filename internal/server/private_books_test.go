@@ -43,6 +43,29 @@ const startedSeries = `UPDATE books SET series = 'Seri Umum', series_index = CAS
 	INSERT OR REPLACE INTO reading_progress (user_id, book_id, status, client_updated_at) SELECT id, 1, 'finished', '2026-12-10' FROM users;
 	UPDATE reading_progress SET status = 'unread' WHERE book_id = 3`
 
+// readSeries is startedSeries where everybody has read the books 1 and 2 to the end, and
+// the book 2 last.
+const readSeries = startedSeries + `;
+	INSERT INTO book_reads (user_id, book_id, finished_day, days) SELECT u.id, b.id, date('now', (b.id - 4) || ' days'), 3 FROM users u, (SELECT 1 AS id UNION SELECT 2) b;
+	INSERT INTO reading_days SELECT id, date('now', '-2 days'), 2, '1-90', 90 FROM users`
+
+// readBefore is a series in which everybody has just finished the book 1, and the book 2
+// would be next, before the book 3.
+const readBefore = startedSeries + `;
+	UPDATE books SET series_index = id;
+	INSERT INTO book_reads (user_id, book_id, finished_day, days) SELECT id, 1, date('now'), 3 FROM users`
+
+// halfRead is a book 2 that everybody has read and marked as finished, which nobody has
+// evaluated yet.
+const halfRead = `INSERT OR REPLACE INTO reading_progress (user_id, book_id, status, client_updated_at)
+		SELECT u.id, b.id, 'finished', '2026-12-10' FROM users u, books b WHERE b.id = 2;
+	INSERT INTO reading_days SELECT id, date('now'), 2, '1-90', 90 FROM users`
+
+// achievements is the path of getAchievements for today.
+func achievements() string {
+	return "/achievements?today=" + time.Now().UTC().Format(time.DateOnly)
+}
+
 func probeGet(path string, seenBy ...string) privateProbe {
 	return privateProbe{method: http.MethodGet, path: path, seenBy: seenBy}
 }
@@ -93,13 +116,22 @@ var privateProbes = map[string][]privateProbe{
 		{method: "GET", path: "/series/continue", setup: startedSeries}, {method: "GET", path: "/series/continue?limit=1", setup: startedSeries + "; UPDATE reading_progress SET status = 'finished' WHERE book_id = 2"},
 		{method: "GET", path: "/series", setup: startedSeries},
 	},
-	"listPublishers":        {probeGet("/publishers"), probeGet("/publishers?q=pen"), probeGet("/publishers?sort=book_count")},
-	"listLanguages":         {probeGet("/languages"), probeGet("/languages?q=j"), probeGet("/languages?sort=book_count")},
-	"getProgress":           {probeGet("/books/2/progress")},
-	"putProgress":           {probeSend("PUT", "/books/2/progress", progress), probeSend("PUT", "/books/2/progress", `{"page":999,"percentage":3,"client_updated_at":"2026-12-24T10:00:00Z"}`)},
-	"postProgressBeacon":    {{method: "POST", path: "/books/2/progress", contentType: "text/plain", body: progress}},
-	"recordReading":         {probeSend("POST", "/reading", reading(999)), probeSend("POST", "/reading", reading(3), noOne)}, // only who sees it is told its length
-	"listShelves":           {probeGet("/shelves")},                                                                          // the public shelf 1 of the uploader, the shelf 2 of the reader
+	"listPublishers":     {probeGet("/publishers"), probeGet("/publishers?q=pen"), probeGet("/publishers?sort=book_count")},
+	"listLanguages":      {probeGet("/languages"), probeGet("/languages?q=j"), probeGet("/languages?sort=book_count")},
+	"getProgress":        {probeGet("/books/2/progress")},
+	"putProgress":        {probeSend("PUT", "/books/2/progress", progress), probeSend("PUT", "/books/2/progress", `{"page":999,"percentage":3,"client_updated_at":"2026-12-24T10:00:00Z"}`)},
+	"postProgressBeacon": {{method: "POST", path: "/books/2/progress", contentType: "text/plain", body: progress}},
+	"recordReading":      {probeSend("POST", "/reading", reading(999)), probeSend("POST", "/reading", reading(3), noOne)}, // only who sees it is told its length
+	"getAchievements": {
+		{method: "GET", path: achievements(), setup: startedSeries}, {method: "GET", path: achievements(), setup: readSeries}, {method: "GET", path: achievements(), setup: halfRead},
+		{method: "GET", path: achievements(), setup: readBefore},
+		{method: "GET", path: achievements(), setup: readSeries + "; INSERT INTO badges SELECT id, 'series', '2026-12-01' FROM users"},
+	},
+	"updateAchievements": {
+		probeSend("PATCH", "/achievements", `{"celebrated_book_id":2}`, noOne),
+		{method: "PATCH", path: "/achievements", contentType: "application/json", body: `{"celebrated_book_id":2}`, seenBy: []string{noOne}, setup: readSeries},
+	},
+	"listShelves":           {probeGet("/shelves")}, // the public shelf 1 of the uploader, the shelf 2 of the reader
 	"getShelf":              {probeGet("/shelves/1")},
 	"updateShelf":           {probeSend("PATCH", "/shelves/1", `{"name":"Umum"}`, "uploader"), probeSend("PATCH", "/shelves/2", `{"name":"Rakku"}`, noOne)},
 	"listShelfBooks":        {probeGet("/shelves/1/books"), probeGet("/shelves/1/books?q=gelap"), probeGet("/shelves/1/books?limit=1&sort=title"), probeGet("/shelves/1/books?limit=1&sort=series"), probeGet("/shelves/2/books", noOne)},

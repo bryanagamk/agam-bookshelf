@@ -1500,6 +1500,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/achievements": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Streak, goal of today and badges
+         * @description Everything is worked out from the records of `recordReading` and the reading status, so a record
+         *     that arrives late can make numbers larger, for past days too, but never smaller. They also stay when a
+         *     book is deleted or becomes private.
+         *
+         *     A book counts as finished when its status is `finished` **and** at least half of its pages were
+         *     recorded. Books that were `finished` before pages were recorded count as well (PRD D55).
+         *
+         *     Private books of others are neither counted in a series nor named. Never cached
+         *     (`Cache-Control: no-store`).
+         */
+        get: operations["getAchievements"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Change the goal, or mark a celebration as shown
+         * @description At least one field; all or nothing. Marks are never taken back, so they may arrive in any order and
+         *     any number of times, from several devices. A book that does not exist, is private to
+         *     somebody else or is not finished is ignored without telling.
+         */
+        patch: operations["updateAchievements"];
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2443,6 +2477,101 @@ export interface components {
              *     user can see the book.
              */
             pages: number[];
+        };
+        /**
+         * @description Pages per day. New accounts have 20. It is independent of the streak.
+         * @enum {integer}
+         */
+        ReadingGoal: 5 | 10 | 20 | 30 | 50;
+        /**
+         * @description `read`: at least one page. `rest`: missed, but the current streak goes on. `none`: everything
+         *     else, such as days to come, today before the first page, and days before the streak.
+         * @enum {string}
+         */
+        WeekDay: "read" | "rest" | "none";
+        /** @enum {string} */
+        BadgeId: "first_book" | "streak_7" | "pages_1000" | "series" | "streak_30" | "streak_100";
+        Badge: {
+            id: components["schemas"]["BadgeId"];
+            /**
+             * Format: date
+             * @description The day on which its condition was met, by the records at that time; `null` = not earned. Once
+             *     set it never changes, whatever happens to the books.
+             */
+            earned_on: string | null;
+            /** @description Books, days of the current streak or pages so far. The same as `target` once it is earned. */
+            current: number;
+            /**
+             * @description For `series` the number of books in `Achievements.series`; `null` if there is no such series, and
+             *     1 once the badge is earned.
+             */
+            target: number | null;
+        };
+        /**
+         * @description The series that lacks the fewest books for the badge `series`; then the one with the most
+         *     books read, then by name. A book counts here when it was really read, not when it is only marked
+         *     `finished`, so it can differ from `Series.finished_count`.
+         */
+        BadgeSeries: {
+            name: string;
+            /** @description The first book by number that was not read to the end. */
+            next_book: {
+                id: components["schemas"]["Id"];
+                title: string;
+            };
+        };
+        FinishedBook: {
+            book: components["schemas"]["Book"];
+            /**
+             * @description From the first day of reading it to the last, both included; `null` if it was begun before
+             *     days were recorded.
+             */
+            days: number | null;
+            /** @description The first book after it in the series whose status is not `finished`, or `null`. */
+            next_in_series: components["schemas"]["Book"] | null;
+        };
+        Achievements: {
+            /**
+             * Format: date
+             * @description As in the request.
+             */
+            today: string;
+            goal: components["schemas"]["ReadingGoal"];
+            pages_today: number;
+            /** @description Reaching the goal was celebrated today, on any device. */
+            goal_celebrated: boolean;
+            /**
+             * @description Days with at least one page in the longest span of days that ends today and misses at most
+             *     one day of each week, Monday to Sunday. Today is not missed before it is over.
+             */
+            streak: number;
+            longest_streak: number;
+            /** @description The week of `today`, Monday to Sunday. */
+            week: components["schemas"]["WeekDay"][];
+            /** @description Always all six, in the order of `BadgeId`. */
+            badges: components["schemas"]["Badge"][];
+            /**
+             * @description The badge with the largest `current / target` that is not earned; `null` when all are. `series` without a
+             *     `target` comes last.
+             */
+            next_badge: components["schemas"]["BadgeId"] | null;
+            /**
+             * @description For the badge `series`; `null` if that is earned, or the user sees no series of at least two
+             *     books.
+             */
+            series: components["schemas"]["BadgeSeries"] | null;
+            /** @description The book finished last that was not celebrated yet, at most 7 days before `today`, or `null`. */
+            finished: components["schemas"]["FinishedBook"] | null;
+        };
+        AchievementsUpdate: {
+            goal?: components["schemas"]["ReadingGoal"];
+            /**
+             * Format: date
+             * @description The day whose goal was celebrated, within the same limits as `ReadingRecord.day`. A day before the stored
+             *     one is ignored.
+             */
+            goal_celebrated_on?: string;
+            celebrated_book_id?: components["schemas"]["Id"];
         };
     };
     responses: {
@@ -6096,6 +6225,64 @@ export interface operations {
                     "application/json": components["schemas"]["Error"];
                 };
             };
+        };
+    };
+    getAchievements: {
+        parameters: {
+            query: {
+                /**
+                 * @description The date where the user is. It must be the date that it is now somewhere, from UTC-12 to
+                 *     UTC+14.
+                 * @example 2026-12-26
+                 */
+                today: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The achievements of the current user. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Achievements"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            422: components["responses"]["ValidationFailed"];
+        };
+    };
+    updateAchievements: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AchievementsUpdate"];
+            };
+        };
+        responses: {
+            /** @description Stored, or there was nothing to change. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            422: components["responses"]["ValidationFailed"];
         };
     };
 }
