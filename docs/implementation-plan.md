@@ -653,7 +653,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | Field | Isi |
 | :--- | :--- |
 | **Track** | FE-2 · **Estimasi** S · **Depends on** AB-063 · **Status** `To Do` |
-| **Deskripsi** | Dari review AB-063, sudah ada sejak sebelumnya: ponsel yang offline masih menampilkan bookmark lama, sementara di laptop bookmark itu sudah diganti yang lain di halaman yang sama. Bila labelnya diubah di ponsel, label dari laptop tertimpa tanpa pesan. `#sendBookmark` di `web/src/features/annotations/data/store.ts` tidak membandingkan id bookmark yang tersimpan. |
+| **Deskripsi** | Dari review AB-063, sudah ada sejak sebelumnya: ponsel yang offline masih menampilkan bookmark lama, sementara di laptop bookmark itu sudah diganti yang lain di halaman yang sama. Bila labelnya diubah di ponsel, label dari laptop tertimpa tanpa pesan. `#sendBookmark` di `web/src/features/annotations/data/store.ts` tidak membandingkan id bookmark yang tersimpan. Variasinya: laptop menghapus bookmark lalu membuat yang baru berlabel, dan perubahan dari ponsel menimpanya, juga menjadi label kosong (seed 2001509). Uji acak mengecualikan kasus ini pada putaran dengan laptop menghapus; cabut pengecualiannya di tiket ini. |
 | **DoD** | • Label dari laptop tidak tertimpa diam-diam; pengguna diberi tahu.<br>• Uji acak dua perangkat lulus untuk seed 5186 dengan 44 langkah. |
 
 #### AB-066 · Posisi baca tertahan bila satu permintaan menggantung
@@ -662,6 +662,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Track** | FE-2 · **Estimasi** S · **Depends on** AB-056 · **Status** `To Do` |
 | **Deskripsi** | Ditemukan saat menguji AB-063: `offline.spec.ts` "logging out sends what it can" gagal sekali di mobile, lalu lulus 20 kali. Menurut trace, permintaan posisi baca yang dimulai tepat sebelum jaringan berganti tidak pernah dijawab, dan `ProgressSync` terus menunggunya sehingga posisi baru tidak terkirim. Belum dibuktikan apakah ini hanya terjadi di test atau juga di ponsel yang berpindah jaringan. |
 | **DoD** | • Dipastikan apakah pembaca bisa mengalaminya; bila ya, permintaan yang menggantung dibatasi waktunya dan posisi tetap terkirim.<br>• Bila hanya urutan di test, test-nya diperbaiki tanpa dilonggarkan. |
+
+#### AB-067 · Dialog yang gagal dimuat tidak mengganti halaman
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-060 · **Status** `To Do` |
+| **Deskripsi** | Dari review PR #65: bila berkas dialog yang dimuat belakangan gagal diunduh di latar belakang, membukanya mengganti seluruh halaman dengan "Halaman gagal dimuat". Terjadi di halaman Pencapaian (`AchievementsPage.tsx`, "Ubah target harian"), dan `UsersPage.tsx` memakai pola yang sama. "Muat ulang" memulihkannya. |
+| **DoD** | • Kegagalan memuat dialog menampilkan pesan singkat dan halamannya tetap ada, seperti `deferMenu`; menekan lagi mencoba ulang.<br>• Berlaku untuk semua dialog yang dimuat belakangan, dan komentar "dicoba lagi saat dibuka" sesuai kenyataan. |
 
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
@@ -753,6 +760,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | To Do |
 | AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | To Do |
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | To Do |
+| AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | To Do |
 
 ### Beban per Track (1 agent per track)
 
