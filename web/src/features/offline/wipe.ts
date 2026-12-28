@@ -1,3 +1,4 @@
+import { forgetCelebrated } from '@/features/achievements/celebrated'
 import { forgetAchievements } from '@/features/achievements/kept'
 import { removeUser } from './library'
 import { dropAccount } from './gone'
@@ -28,7 +29,11 @@ function write(users: number[]): void {
 export async function wipe(user: number, keepQueue = false): Promise<void> {
   write([...new Set([...waiting(), user])])
   stopSaving(user)
-  if (!keepQueue) dropAccount(user)
+  if (!keepQueue) {
+    dropAccount(user)
+    // Bisa masih menunggu dikirim, seperti antreannya.
+    forgetCelebrated(user)
+  }
   forgetAchievements(user)
   await finishWiping()
 }

@@ -41,6 +41,8 @@ const isAnswer = (answer: unknown): answer is Achievements =>
   answer.week.every((day) => ['read', 'rest', 'none'].includes(day as string)) &&
   Array.isArray(answer.badges) &&
   answer.badges.every(isBadge) &&
+  (answer.covered === undefined ||
+    (isObject(answer.covered) && Object.values(answer.covered).every(isObject))) &&
   (answer.series === null || isSeries(answer.series))
 
 /** Server yang lebih baru bisa mengirim lencana yang belum dikenal aplikasi ini. */

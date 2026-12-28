@@ -294,7 +294,11 @@ dan ukuran database: `page_count`, 90 hari ke belakang, 500 halaman per kiriman,
 ### 5.2 Mengirim
 
 * Antrean di `localStorage`, `agam.reader.read.{userId}`: per hari, per buku, halaman yang `waiting` dan yang `sent`.
-  `sent` hanya disimpan untuk hari ini, supaya angka offline tidak menghitung ulang yang sudah sampai.
+  `sent` hari ini tetap disimpan, supaya yang dibaca ulang tidak dihitung lagi; `sent` dari hari lain sampai jawaban
+  pencapaian memuatnya.
+* Bersama jawaban pencapaian disimpan `covered`: isi `sent` tepat sebelum jawaban itu diminta. Kartu = jawaban + `waiting` +
+  `sent` di luar `covered`. Jadi angkanya tidak turun bila tab lain yang mengirim, atau bila koneksi putus setelah kiriman
+  diterima dan sebelum jawabannya datang. Jawaban yang diterima satu tab langsung dipakai tab lain (event `storage`).
 * Halaman ditulis ke antrean saat dihitung, sebelum dikirim. Dikirim paling sering tiap 60 detik, saat reader ditutup,
   saat tab disembunyikan, saat tersambung lagi, dan sebelum keluar akun (`beforeLeaving`).
 * Setelah `204`, hanya halaman di kiriman itu yang dipindah; yang dibaca sementara itu tetap menunggu.
@@ -403,6 +407,14 @@ Sebelum tersambung, bacaan perangkat lain belum terlihat; angkanya dikoreksi beg
 * Ditampilkan di Beranda, seperti latar gambar 09 dan 11. Bila keduanya menunggu, buku dulu; target pada kunjungan Beranda berikutnya.
 * Ditandai (`PATCH`) saat **ditampilkan**, bukan saat ditutup, dan diingat juga di perangkat. Tanpa koneksi, tandanya
   diantrekan. Dua perangkat bisa sama-sama merayakan hanya bila keduanya membuka Beranda sebelum tandanya sampai.
+* Satu kunjungan = sejak Beranda dibuka, atau sejak aplikasinya tampil lagi. Paling banyak satu perayaan per kunjungan, dan
+  tidak ada bila pengguna sudah mengetuk, menggulir, atau menekan tombol sebelum jawabannya datang: ia menunggu kunjungan berikutnya.
+* Saat tersambung hanya memakai jawaban server dari kunjungan itu, tanpa catatan yang belum terkirim. Offline: hanya target.
+* Tiap tanda dikirim sendiri. Yang gagal dikirim lagi bersama catatan bacaan (saat tersambung, sebelum keluar akun) atau pada kunjungan berikutnya; yang ditolak (`422`) tidak dikirim lagi, dan
+  dihapus bila tanggalnya belum terjadi (jam perangkat sempat maju).
+* Batasan: bila jawaban `POST /api/reading` selalu hilang tetapi `GET` berhasil, halaman yang sudah dihitung server masih
+  dianggap menunggu. Target lalu bisa dirayakan offline padahal belum tercapai.
+* Bila angkanya diturunkan, aplikasi menanyakan dulu halaman hari ini ke server, karena yang tampil bisa lebih lama.
 * Target: hanya untuk hari ini. Buku: paling lama 7 hari setelah selesai, supaya kiriman lama tidak dirayakan terlambat.
 * Dari gambar 11 tidak ada layar untuk buku tanpa buku berikutnya. Bagian "Berikutnya di seri ini" dan tombolnya hilang
   bila `next_in_series` `null`, menyisakan satu tombol tutup. Perlu dilihat pemilik di PR 6.

@@ -1,23 +1,25 @@
 import { pendingChanged, readKey } from './pending'
 import {
   add,
+  asPages,
   load,
   memory,
   union,
-  waitingReads,
   without,
+  type Covered,
   type Days,
   type ReadPages,
 } from './read-pages'
 
-/** Sudah diterima server, tetapi jawaban pencapaian yang tampil belum tentu memuatnya. */
-let confirmed: (ReadPages & { user: number })[] = []
+/** Batas server: hari yang lebih lama tidak pernah diterima. */
+const MAX_AGE_MS = 90 * 86_400_000
 
 function store(user: number, days: Days, today: string): void {
   const kept: Days = {}
   for (const [day, books] of Object.entries(days)) {
+    const isOld = Date.parse(today) - Date.parse(day) > MAX_AGE_MS
     for (const [book, pages] of Object.entries(books)) {
-      const sent = day === today ? without(pages.sent, pages.waiting) : []
+      const sent = isOld ? [] : without(pages.sent, pages.waiting)
       if (pages.waiting.length + sent.length > 0)
         add(kept, day, book, { waiting: pages.waiting, sent })
     }
@@ -29,7 +31,6 @@ function store(user: number, days: Days, today: string): void {
   } catch {
     memory.set(user, kept)
   }
-  pendingChanged()
 }
 
 const CHECK_MS = 250
@@ -44,6 +45,7 @@ export function addRead(user: number, { day, book, pages }: ReadPages, today: st
     if (waiting.length === 0) return
     add(days, day, String(book), { waiting, sent: [] })
     store(user, days, today)
+    pendingChanged()
   }
   put()
   // Tab lain yang menulis pada saat yang sama bisa menimpanya dengan isi yang lebih lama.
@@ -56,7 +58,6 @@ export function addRead(user: number, { day, book, pages }: ReadPages, today: st
 
 /** Hanya halaman di kiriman itu: yang dibaca sementara itu tetap menunggu. */
 export function markSent(user: number, { day, book, pages }: ReadPages, today: string): void {
-  confirmed.push({ user, day, book, pages })
   dropWaiting(user, { day, book, pages }, today, pages)
 }
 
@@ -74,6 +75,7 @@ export function dropWaiting(
     sent: union(old.sent, sent),
   }
   store(user, days, today)
+  pendingChanged()
 }
 
 /** Dicatat dengan jam yang maju: `day` belum terjadi, jadi halamannya dibaca hari ini. */
@@ -85,35 +87,50 @@ export function moveToToday(user: number, day: string, today: string): void {
   }
   delete days[day]
   store(user, days, today)
+  pendingChanged()
+}
+
+/** Panggil sebelum meminta pencapaian, dan simpan bersama jawabannya. */
+export function sentReads(user: number): Covered {
+  const covered: Covered = {}
+  for (const [day, books] of Object.entries(load(user)))
+    for (const [book, { sent }] of Object.entries(books))
+      if (sent.length > 0) (covered[day] ??= {})[book] = sent
+  return covered
+}
+
+/** Setelah jawabannya tersimpan: dari hari lain yang sudah termuat tidak perlu diingat lagi. */
+export function forgetCovered(user: number, covered: Covered, today: string): void {
+  const days = load(user)
+  let isChanged = false
+  for (const [day, books] of Object.entries(covered)) {
+    for (const [book, pages] of Object.entries(books)) {
+      const old = days[day]?.[book]
+      if (day === today || !old) continue
+      old.sent = without(old.sent, pages)
+      isChanged = true
+    }
+  }
+  // Tanpa memberi tahu: jawabannya belum tampil, dan angkanya tidak boleh turun sebelum itu.
+  if (isChanged) store(user, days, today)
 }
 
 /**
- * Banyaknya halaman per hari yang belum termasuk di jawaban pencapaian terakhir, sebagai teks supaya
- * bisa dibandingkan (`useSyncExternalStore`).
+ * Banyaknya halaman per hari yang belum termasuk di jawaban pencapaian dengan `covered` itu, sebagai
+ * teks supaya bisa dibandingkan (`useSyncExternalStore`). Termasuk yang dikirim tab lain, atau sesaat
+ * sebelum koneksinya putus. Tanpa `covered` (jawaban dari versi lama): hanya yang belum terkirim.
  */
-export function unsentReads(user: number | undefined): string {
-  const days: Days = {}
-  if (user !== undefined) {
-    for (const { day, book, pages } of [
-      ...waitingReads(user),
-      ...confirmed.filter((sent) => sent.user === user),
-    ])
-      add(days, day, String(book), { waiting: pages, sent: [] })
+export function unsentReads(user: number | undefined, covered?: Covered): string {
+  const counts: [string, number][] = []
+  for (const [day, books] of Object.entries(user === undefined ? {} : load(user))) {
+    let count = 0
+    for (const [book, { waiting, sent }] of Object.entries(books)) {
+      const isNew = covered ? without(sent, asPages(covered[day]?.[book])) : []
+      count += union(waiting, isNew).length
+    }
+    if (count > 0) counts.push([day, count])
   }
-  return JSON.stringify(
-    Object.entries(days).map(([day, books]) => [
-      day,
-      Object.values(books).reduce((count, { waiting }) => count + waiting.length, 0),
-    ]),
-  )
-}
-
-/** Panggil sebelum meminta pencapaian; hasilnya, setelah dijawab: jawabannya memuat semua itu. */
-export function coverReads(): () => void {
-  const known = new Set(confirmed)
-  return () => {
-    confirmed = confirmed.filter((sent) => !known.has(sent))
-  }
+  return JSON.stringify(counts)
 }
 
 /** Setelah akun itu keluar. */
@@ -124,7 +141,6 @@ export function forgetReads(user: number): void {
     checks.delete(check)
   }
   memory.delete(user)
-  confirmed = confirmed.filter((sent) => sent.user !== user)
   try {
     localStorage.removeItem(readKey(user))
   } catch {

@@ -1,7 +1,7 @@
 import type { Achievements } from './streak'
 
 /** Hanya untuk akun yang terakhir membukanya di perangkat ini. Dibaca oleh kept-answer.ts. */
-const KEY = 'agam.achievements'
+export const KEY = 'agam.achievements'
 
 /** Naikkan bila bentuk `answer` berubah: yang tersimpan sebelumnya lalu tidak dipakai. */
 const VERSION = 1
@@ -22,8 +22,19 @@ export function readKept(): { user?: unknown; answer?: unknown } | null {
   }
 }
 
-/** Jawaban server terakhir, untuk ditampilkan saat offline. */
+/**
+ * Apakah `answer` diminta sebelum `other`, mis. oleh jendela lain. Waktu yang belum terjadi berarti jam
+ * perangkatnya sudah dimundurkan: itu tidak menahan jawaban yang baru.
+ */
+export function isOlder(answer: Achievements, other: unknown): boolean {
+  const at = (other as Partial<Achievements> | null | undefined)?.askedAt
+  return typeof at === 'number' && at <= Date.now() && answer.askedAt !== undefined && answer.askedAt < at
+}
+
+/** Jawaban server terakhir, untuk ditampilkan saat offline. Yang lebih lama tidak menimpanya. */
 export function keepAchievements(user: number, answer: Achievements): void {
+  const kept = readKept()
+  if (kept?.user === user && isOlder(answer, kept.answer)) return
   try {
     localStorage.setItem(KEY, JSON.stringify({ version: VERSION, user, answer } satisfies Kept))
   } catch {

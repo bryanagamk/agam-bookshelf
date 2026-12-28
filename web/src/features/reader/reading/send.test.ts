@@ -5,7 +5,7 @@ import { createQueryClient } from '@/app/query-client'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { pendingTotal, readKey } from '@/lib/pending'
 import { waitingReads } from '@/lib/read-pages'
-import { addRead, coverReads, forgetReads, unsentReads } from '@/lib/read-queue'
+import { addRead, forgetCovered, forgetReads, sentReads, unsentReads } from '@/lib/read-queue'
 import { server } from '@/mocks/node'
 import { localDay, readServerClock, serverNow } from '../progress/serverClock'
 import { sendReads, sendReadsNow } from './send'
@@ -84,7 +84,6 @@ afterEach(() => {
   readServerClock(new Response(null, { headers: { Date: new Date().toUTCString() } }), Date.now())
   forgetReads(BUDI)
   forgetReads(SITI)
-  coverReads()()
   vi.useRealTimers()
   vi.restoreAllMocks()
   localStorage.clear()
@@ -116,7 +115,8 @@ it('puts what was read on several days without a connection on those days', asyn
   expect(kept()).toBe(
     JSON.stringify([`${day(5)}/6: 1,2`, `${day(4)}/6: 2,3`, `${day(3)}/9: 1`]),
   )
-  // Of past days nothing is kept.
+  // Of past days nothing is kept, once an answer about achievements has them.
+  forgetCovered(BUDI, sentReads(BUDI), day(0))
   expect(localStorage.getItem(readKey(BUDI))).toBeNull()
 })
 
@@ -358,15 +358,18 @@ describe('accounts', () => {
 })
 
 it('counts what the last answer about achievements did not have, until the next one', async () => {
-  const count = () => new Map(JSON.parse(unsentReads(BUDI)) as [string, number][])
+  let covered = sentReads(BUDI)
+  const count = () => new Map(JSON.parse(unsentReads(BUDI, covered)) as [string, number][])
   read(6, [1, 2])
   read(7, [1])
   read(6, [1], day(1))
   expect(count()).toEqual(new Map([[day(0), 3], [day(1), 1]]))
-  const covered = coverReads()
-  await send()
-  covered() // asked before they were sent
+  await send() // the last answer was asked for before this
   expect(count()).toEqual(new Map([[day(0), 3], [day(1), 1]]))
-  coverReads()()
+  covered = sentReads(BUDI)
+  expect(count()).toEqual(new Map())
+  // Of other days nothing has to be remembered then; of today, what must not be counted again.
+  forgetCovered(BUDI, covered, day(0))
+  expect(sentReads(BUDI)).toEqual({ [day(0)]: { 6: [1, 2], 7: [1] } })
   expect(count()).toEqual(new Map())
 })

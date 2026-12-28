@@ -2,8 +2,8 @@ import { readKey } from './pending'
 
 /**
  * Halaman yang dibaca per hari di perangkat ini (§5.2 docs/rancangan-pencapaian.md): `waiting` belum
- * sampai di server, `sent` sudah. `sent` hanya disimpan untuk hari ini, supaya yang dibaca ulang hari
- * ini tidak dihitung lagi.
+ * sampai di server, `sent` sudah. `sent` hari ini tetap disimpan, supaya yang dibaca ulang hari ini
+ * tidak dihitung lagi; yang dari hari lain sampai jawaban pencapaian memuatnya.
  */
 export interface Pages {
   waiting: number[]
@@ -11,6 +11,9 @@ export interface Pages {
 }
 /** Per hari ("2026-12-26"), lalu per buku. */
 export type Days = Record<string, Record<string, Pages>>
+
+/** Yang sudah sampai di server sebelum jawaban pencapaian diminta: jawaban itu pasti memuatnya. */
+export type Covered = Record<string, Record<string, number[]>>
 
 /** Satu hari dan satu buku. */
 export interface ReadPages {
@@ -28,7 +31,7 @@ export const without = (a: readonly number[], b: readonly number[]) => a.filter(
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null
-const asPages = (value: unknown) =>
+export const asPages = (value: unknown) =>
   Array.isArray(value) ? value.filter((page): page is number => Number.isInteger(page) && page > 0) : []
 
 export function add(days: Days, day: string, book: string, { waiting, sent }: Pages): void {

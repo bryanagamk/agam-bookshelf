@@ -134,6 +134,74 @@ test('what is read offline on several days arrives on those days', async ({
   ignoreOffline(problems)
 })
 
+test('the card in one window follows what is read in another, and never goes back', async ({
+  openAs,
+  newUser,
+  newBook,
+  read,
+}) => {
+  const [book, user] = [await newBook(), await newUser()]
+  const home = await openAs(user)
+  await goHome(home)
+  await expect(card(home)).toContainText('0 dari 20 halaman hari ini')
+  await home.evaluate(() => {
+    const seen: number[] = ((window as unknown as { seen: number[] }).seen = [0])
+    new MutationObserver(() => {
+      const [, count] = /(\d) dari 20 halaman hari ini/.exec(document.body.textContent) ?? []
+      if (count && Number(count) !== seen.at(-1)) seen.push(Number(count))
+    }).observe(document.body, { subtree: true, childList: true, characterData: true })
+  })
+  const page = await home.context().newPage()
+  await page.clock.install()
+  const reader = await read(page, book)
+  await reader.expectAt(1)
+  for (const number of [1, 2, 3]) {
+    if (number > 1) await page.keyboard.press('ArrowRight')
+    await reader.expectAt(number)
+    await seconds(page, 21)
+    await expect(card(home)).toContainText(`${number} dari 20 halaman hari ini`)
+    // Until it is sent.
+    await seconds(page, 60)
+    await expect.poll(() => pagesToday(user)).toBe(number)
+  }
+  await expect(card(home)).toContainText('3 dari 20 halaman hari ini')
+  await expect(card(home)).toContainText('Runtut 1 hari')
+  expect(await home.evaluate(() => (window as unknown as { seen: number[] }).seen)).toEqual([0, 1, 2, 3])
+})
+
+test('what the server took just before the connection was lost still counts', async ({
+  openAs,
+  newUser,
+  newBook,
+  read,
+  problems,
+}) => {
+  const [book, user] = [await newBook(), await newUser()]
+  let page = await openAs(user)
+  await page.goto(`/books/${book.id}`)
+  await page.getByRole('button', { name: /^Simpan untuk offline/ }).click()
+  await expect(page.getByRole('button', { name: 'Hapus dari perangkat' })).toBeVisible()
+  await goHome(page)
+  await expect(card(page)).toContainText('0 dari 20 halaman hari ini')
+  await stored(page)
+  const context = page.context()
+  await context.route('**/api/achievements?*', (route) => route.abort('internetdisconnected'))
+  await page.clock.install()
+  const reader = await read(page, book)
+  await reader.expectAt(1)
+  await seconds(page, 21)
+  await seconds(page, 60)
+  await expect.poll(() => pagesToday(user)).toBe(1)
+  await context.setOffline(true)
+  await page.close()
+  page = await context.newPage()
+  await goHome(page)
+  await expect(badge(page)).toBeVisible()
+  await expect(card(page)).toContainText('1 dari 20 halaman hari ini')
+  await expect(card(page)).toContainText('Runtut 1 hari')
+  ignoreOffline(problems)
+})
+
 test('logging out warns about pages that could not be sent', async ({
   openAs,
   newUser,
