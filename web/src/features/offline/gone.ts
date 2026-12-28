@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { progressQueue, timeOf } from '@/features/reader/progress/queue'
+import { serverNow } from '@/features/reader/progress/serverClock'
 import { forgetReads } from '@/lib/read-queue'
 import {
   goneBooks,
@@ -77,7 +78,7 @@ export function dropOldPositions(userId: number): void {
   const queue = progressQueue(userId)
   for (const id of goneBooks(userId).keys()) {
     const position = queue.get(id)
-    if (position && Date.now() - timeOf(position) > KEEP_POSITION_MS) queue.remove(id, position)
+    if (position && serverNow() - timeOf(position) > KEEP_POSITION_MS) queue.remove(id, position)
     if (!queue.get(id) && !pendingBooks(userId).has(id)) unmarkGone(userId, id)
   }
 }

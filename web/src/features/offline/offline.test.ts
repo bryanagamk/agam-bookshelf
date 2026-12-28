@@ -8,13 +8,13 @@ import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { bookQuery, type BookDetail } from '@/features/book/queries'
 import { progressQueue } from '@/features/reader/progress/queue'
 import { sendQueued } from '@/features/reader/progress/send'
-import { localDay } from '@/features/reader/progress/serverClock'
+import { localDay, readServerClock, serverNow } from '@/features/reader/progress/serverClock'
 import { goneBooks, pendingTotal, readKey } from '@/lib/pending'
 import { waitingReads } from '@/lib/read-pages'
 import { addRead, forgetReads } from '@/lib/read-queue'
 import { server } from '@/mocks/node'
 import { transact } from './db'
-import { dropPending, markGone, unsentText, useGoneBooks } from './gone'
+import { dropOldPositions, dropPending, markGone, unsentText, useGoneBooks } from './gone'
 import { beforeLeaving, finishLeaving, queueState, wipe } from './leave'
 import {
   beginBook,
@@ -599,6 +599,30 @@ describe('when the server can be reached', () => {
     expect(progressQueue(BUDI).books()).toEqual([8])
     expect([...goneBooks(BUDI).keys()]).toEqual([8, 9])
     expect(unsentText(BUDI, 9)).toContain('Masih penting')
+  })
+
+  it.each([
+    ['ahead', 200, 10, true],
+    ['behind', -200, 190, false],
+  ])('measures that half year with the clock of the server when this one is %s', async (_, ahead, age, isKept) => {
+    const DAY = 86_400_000
+    const clock = (days: number) =>
+      readServerClock(
+        new Response(null, { headers: { Date: new Date(Date.now() - days * DAY).toUTCString() } }),
+        Date.now(),
+      )
+    books.clear()
+    clock(ahead)
+    try {
+      const time = new Date(serverNow() - age * DAY).toISOString()
+      progressQueue(BUDI).put(BOOK, { page: 5, percentage: 50, client_updated_at: time })
+      markGone(BUDI, BOOK, 'Buku 7')
+      dropOldPositions(BUDI)
+      expect(progressQueue(BUDI).books()).toEqual(isKept ? [BOOK] : [])
+      expect(goneBooks(BUDI).has(BOOK)).toBe(isKept)
+    } finally {
+      clock(0)
+    }
   })
 
   it('counts only what was written, and lets go of the position when the user drops that', async () => {
