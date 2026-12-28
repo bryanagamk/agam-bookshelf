@@ -277,17 +277,15 @@ test('a highlight that arrives only after the app was opened again is there once
   let isOpenAgain = () => {}
   const openAgain = new Promise<void>((resolve) => (isOpenAgain = resolve))
   const arrival = new Promise<number>((resolve) => {
-    void context.route(
-      '**/api/highlights',
-      async (route) => {
-        isSent = true
-        await openAgain
-        const answer = await route.fetch()
-        resolve(answer.status())
-        await route.abort().catch(() => {})
-      },
-      { times: 1 },
-    )
+    // Without the option `times`: see `loseRequests` in annotations.spec.ts.
+    void context.route('**/api/highlights', async (route) => {
+      if (isSent) return route.fallback()
+      isSent = true
+      await openAgain
+      const answer = await route.fetch()
+      resolve(answer.status())
+      await route.abort().catch(() => {})
+    })
   })
   await context.setOffline(false)
   await expect.poll(() => isSent).toBe(true)

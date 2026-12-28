@@ -250,23 +250,24 @@ interface Stored {
   bookmarks: { id: number; label: string }[]
 }
 
-/** The requests to this address get lost, and arrive when `arrive` is called: nobody hears the answer. */
-async function loseRequests(page: Page, api: APIRequestContext, address: string, times?: number) {
+/**
+ * The first requests to this address get lost, and arrive when `arrive` is called: nobody hears the
+ * answer. The route stays: with the option `times`, Playwright stops intercepting right after the last
+ * one, and the next request of the page, to whatever address, sometimes never gets an answer.
+ */
+async function loseRequests(page: Page, api: APIRequestContext, address: string, times = Infinity) {
   const lost: (() => Promise<number>)[] = []
-  await page.route(
-    address,
-    (route) => {
-      const request = route.request()
-      const key = request.headers()['idempotency-key']
-      lost.push(async () => {
-        const data = request.postDataJSON() as object
-        const headers = { 'Idempotency-Key': key }
-        return (await api.post(new URL(request.url()).pathname, { data, headers })).status()
-      })
-      return route.abort('internetdisconnected')
-    },
-    { times },
-  )
+  await page.route(address, (route) => {
+    if (lost.length >= times) return route.fallback()
+    const request = route.request()
+    const key = request.headers()['idempotency-key']
+    lost.push(async () => {
+      const data = request.postDataJSON() as object
+      const headers = { 'Idempotency-Key': key }
+      return (await api.post(new URL(request.url()).pathname, { data, headers })).status()
+    })
+    return route.abort('internetdisconnected')
+  })
   return { arrive: () => Promise.all(lost.map((send) => send())) }
 }
 
