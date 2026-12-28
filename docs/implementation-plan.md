@@ -677,6 +677,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Cacat privasi yang sudah ada sebelum AB-063: bila Simpan ditekan lalu teks dikosongkan sebelum penyimpanannya mulai berjalan (highlight-nya sendiri masih disimpan, atau tab lain memegang kunci catatan itu), teks itu tetap dikirim dan tidak ditarik. Di highlight publik, catatannya bisa dibaca orang lain. Sebab: `dropDraft` hanya mencatat penarikan bila draf sudah punya `attempt.idem`, sedangkan `#saveDraft` memakai teks yang diambil saat Simpan ditekan. |
 | **DoD** | • Teks yang dibuang sebelum terkirim tidak pernah sampai ke server, atau ditarik bila sudah terkirim.<br>• Pesan formulir sesuai dengan yang tersimpan.<br>• Uji acak dua perangkat mencakup Simpan lalu buang saat penyimpanan masih antre. |
 
+#### AB-069 · Nama pengunggah di halaman detail buku
+| Field | Isi |
+| :--- | :--- |
+| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-055 · **Status** `In Progress` |
+| **Deskripsi** | Permintaan pemilik 2026-12-28 (D56): halaman detail buku menampilkan nama pengunggahnya, supaya jelas buku mana yang bisa disembunyikan sendiri. Untuk pengunggahnya sendiri tertulis bahwa itu unggahannya. `contract-change`: menunggu persetujuan pemilik sebelum merge. |
+| **DoD** | • Semua yang boleh melihat bukunya melihat nama tampilan pengunggah; bukan email, id, atau perannya (test).<br>• Tanpa keterangan bila pengunggahnya tidak tercatat atau akunnya sudah dihapus.<br>• Tidak ada informasi baru tentang buku privat bagi orang lain (test).<br>• Tampilan disetujui pemilik. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -769,6 +776,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | To Do |
 | AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | To Do |
 | AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | In Progress |
+| AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
