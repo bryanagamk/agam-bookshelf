@@ -93,7 +93,7 @@ var privateProbes = map[string][]privateProbe{
 		probeGet("/books?q=gelap&sort=newest"), probeGet("/books?q=gelap&sort=title"), probeGet("/books?q=gelap&sort=last_read"),
 		probeGet("/books?author=Penulis+Gelap"), probeGet("/books?tag=gelap"), probeGet("/books?series=Seri+Gelap"),
 		probeGet("/books?publisher=Penerbit+Gelap"), probeGet("/books?language=jv"), probeGet("/books?min_rating=5"),
-		probeGet("/books?download_allowed=true"),
+		probeGet("/books?download_allowed=true"), probeGet("/books?uploaded_by_me=true", "uploader"), probeGet("/books?uploaded_by_me=true&q=gelap", "uploader"),
 	},
 	"updateBooks":          {probeSend("PATCH", "/books", `{"ids":[2],"download_allowed":false}`, "admin")},
 	"deleteBooks":          {probeSend("POST", "/books/delete", `{"ids":[2]}`, "admin")},

@@ -415,4 +415,9 @@ func TestSortOrdersUseIndexes(t *testing.T) {
 			t.Errorf("%s\ndoes not use %s:\n%s", q, index, p)
 		}
 	}
+	// Only the uploads of one user are read, and then sorted.
+	q := "SELECT b.id FROM books b WHERE b.uploaded_by = 1 ORDER BY " + createdKey + " DESC, b.id DESC LIMIT 9"
+	if p := plan(q); !strings.Contains(p, "idx_books_uploaded_by") {
+		t.Errorf("%s\ndoes not use idx_books_uploaded_by:\n%s", q, p)
+	}
 }

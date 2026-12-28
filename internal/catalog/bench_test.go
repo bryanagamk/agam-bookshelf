@@ -30,6 +30,7 @@ func BenchmarkCatalog(b *testing.B) {
 	// A reader of many series: about 500 series, a third of the books in them finished.
 	exec(b, d, `INSERT OR IGNORE INTO reading_progress (user_id, book_id, page, percentage, status, client_updated_at, updated_at)
 		SELECT 1, id, 100, 100, 'finished', created_at, created_at FROM books WHERE series <> '' AND id % 3 = 0`)
+	exec(b, d, "UPDATE books SET uploaded_by = 1 WHERE id % 2 = 0") // by far more than anybody uploads
 	h := newHandler(d)
 	first := decode[page](b, get(b, h, 1, "/books?q=a&limit=24"))
 	common := commonWords(b, d)
@@ -61,6 +62,11 @@ func BenchmarkCatalog(b *testing.B) {
 		{"filter_language_rare", "/books?language=jv"},
 		{"filter_languages", "/books?language=id&language=en"},
 		{"filter_publisher", "/books?publisher=" + url.QueryEscape(publisher)},
+		{"uploads", "/books?uploaded_by_me=true"},
+		{"uploads_by_title", "/books?uploaded_by_me=true&sort=title"},
+		{"uploads_by_last_read", "/books?uploaded_by_me=true&sort=last_read"},
+		{"uploads_by_series", "/books?uploaded_by_me=true&sort=series"},
+		{"uploads_search", "/books?uploaded_by_me=true&q=a"},
 		{"filter_all", "/books?language=id&language=en&tag=" + url.QueryEscape(tag) + "&publisher=" + url.QueryEscape(publisher)},
 		{"authors", "/authors?q=a"},
 		{"authors_most_used", "/authors?sort=book_count"},

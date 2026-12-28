@@ -3,6 +3,7 @@ import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import type { components, operations } from '@/api/schema'
 import { toast } from '@/components/toast'
+import { currentUserQuery } from '@/features/auth/current-user'
 
 export type BookDetail = components['schemas']['BookDetail']
 export type ReadingStatus = components['schemas']['ReadingStatus']
@@ -24,12 +25,24 @@ export const bookQuery = (id: number) =>
     refetchOnReconnect: true,
   })
 
+/** Tidak lagi menjadi kontributor atau admin: halaman yang terbuka menyesuaikan diri. */
+function recheckRole(client: QueryClient, error: unknown) {
+  if (error instanceof ApiError && error.status === 403)
+    void client.invalidateQueries({ queryKey: currentUserQuery.queryKey })
+}
+
 /** `attempt`: setiap pembukaan dialog punya jawabannya sendiri. */
 export const deleteImpactQuery = (id: number, attempt: number) =>
   queryOptions({
     queryKey: ['books', id, 'delete-impact', attempt],
-    queryFn: ({ signal }) =>
-      unwrap(api.GET('/api/books/{bookId}/delete-impact', { ...path(id), signal })),
+    queryFn: async ({ client, signal }) => {
+      try {
+        return await unwrap(api.GET('/api/books/{bookId}/delete-impact', { ...path(id), signal }))
+      } catch (error) {
+        recheckRole(client, error)
+        throw error
+      }
+    },
     networkMode: 'always',
     // Angkanya harus yang terbaru setiap kali dialog dibuka.
     staleTime: 0,
@@ -98,6 +111,7 @@ export function useDeleteBook(bookId: number) {
     try {
       await unwrap(api.DELETE('/api/books/{bookId}', path(bookId)))
     } catch (error) {
+      recheckRole(client, error)
       // Admin lain lebih dulu menghapusnya: hasilnya sama.
       if (!(error instanceof ApiError && error.status === 404)) throw error
     }

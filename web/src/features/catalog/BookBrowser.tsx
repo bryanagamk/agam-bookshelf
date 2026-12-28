@@ -10,7 +10,7 @@ import type { Shelf } from '@/features/shelves/queries'
 import { focusMain } from '@/lib/focus-main'
 import { useLoadMore } from '@/lib/use-load-more'
 import { cn } from '@/lib/utils'
-import { BookItems, BookItemsSkeleton } from './BookItems'
+import { BookItems, BookItemsSkeleton, type BookMenu } from './BookItems'
 import {
   FILTER_LABELS,
   FILTERS,
@@ -46,6 +46,7 @@ interface BookBrowserProps {
   shelf?: Shelf
   /** Lihat `BookItems`. */
   linkState?: object
+  menu?: BookMenu
 }
 
 /** Kolom cari, filter, dan daftar buku yang memuat halaman berikutnya sendiri. */
@@ -62,6 +63,7 @@ export function BookBrowser({
   activeFilters = FILTERS,
   shelf,
   linkState,
+  menu,
 }: BookBrowserProps) {
   return (
     <section aria-label={label}>
@@ -89,6 +91,7 @@ export function BookBrowser({
         onChange={onChange}
         shelf={shelf}
         linkState={linkState}
+        menu={menu}
       />
     </section>
   )
@@ -156,6 +159,7 @@ function Results({
   onChange,
   shelf,
   linkState,
+  menu,
 }: {
   query: BooksResult
   params: CatalogParams
@@ -163,6 +167,7 @@ function Results({
   onChange: (change: Partial<CatalogParams>) => void
   shelf?: Shelf
   linkState?: object
+  menu?: BookMenu
 }) {
   const { data, error, isFetching, hasNextPage, isPlaceholderData } = query
   // Buku bisa berpindah halaman bila progresnya berubah di antara dua request.
@@ -218,6 +223,7 @@ function Results({
             view={view}
             shelf={shelf}
             linkState={linkState}
+            menu={menu}
             series={params.series}
           />
         </div>

@@ -25,6 +25,7 @@ import { savedIds } from '@/features/offline/saved'
 import { OFFLINE_SHELF } from '@/features/offline/shelf'
 import { Unreadable } from '@/features/offline/Unreadable'
 import { BookReviews } from '@/features/reviews/BookReviews'
+import { MY_BOOKS, MY_BOOKS_SHELF } from '@/features/shelves/my-books'
 import { shelfPath, shelvesQuery } from '@/features/shelves/queries'
 import { ShelfMenu } from '@/features/shelves/ShelfMenu'
 import { openedFrom, originOf } from '@/lib/came-from-app'
@@ -232,9 +233,11 @@ function Back({ id }: { id: number }) {
             ? 'Aktivitas pengguna'
             : from === OFFLINE_SHELF
               ? 'Rak Offline'
-              : from === '/'
-                ? 'Beranda'
-                : undefined
+              : from === MY_BOOKS_SHELF && user?.role === 'contributor'
+                ? MY_BOOKS
+                : from === '/'
+                  ? 'Beranda'
+                  : undefined
   const isShelf = !page && (from?.startsWith('/shelves/') ?? false)
   const { data, isPending } = useQuery({ ...shelvesQuery, enabled: isShelf })
   // Sebelum daftar raknya ada, belum diketahui ke mana tombol ini menuju.

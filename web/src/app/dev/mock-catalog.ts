@@ -347,6 +347,8 @@ export function catalogHandlers(isAdmin: () => boolean) {
         .split(/[^\p{L}\p{N}]+/u)
       return (
         terms.every((term) => words.some((word) => word.startsWith(term))) &&
+        // Akun tiruannya admin atau pembaca, yang belum mengunggah apa pun.
+        search.get('uploaded_by_me') !== 'true' &&
         // Buku tiruan tidak punya rata-rata; sebagian belum diulas.
         (item.id % 6) >= Number(search.get('min_rating') ?? 0) &&
         matches('language', [item.language]) &&

@@ -943,6 +943,15 @@ paths:
           description: Only books whose PDF readers may (`true`) or may not (`false`) download.
           schema:
             type: boolean
+        - name: uploaded_by_me
+          in: query
+          required: false
+          description: |
+            `true`: only books that the current user uploaded, private or not. `false` is the same as
+            leaving it out. The uploads of somebody else cannot be asked for.
+          schema:
+            type: boolean
+            default: false
         - $ref: '#/components/parameters/Cursor'
         - $ref: '#/components/parameters/Limit'
       responses:

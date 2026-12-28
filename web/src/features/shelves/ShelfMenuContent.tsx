@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { FolderMinus, Plus, RotateCw } from 'lucide-react'
-import { lazy, Suspense, useRef, useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { errorMessage } from '@/api/errors'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { toast } from '@/components/toast'
@@ -16,6 +16,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { bookQuery } from '@/features/book/queries'
 import { focusMain } from '@/lib/focus-main'
+import { useTapMenu } from '@/lib/use-tap-menu'
 import { useShelfBook } from './mutations'
 import { shelvesQuery, type Shelf } from './queries'
 import type { ShelfMenuProps } from './ShelfMenu'
@@ -29,25 +30,13 @@ export default function ShelfMenuContent({
   defaultOpen = false,
   children,
 }: ShelfMenuProps & { defaultOpen?: boolean }) {
-  const [open, setOpen] = useState(defaultOpen)
-  const touch = useRef(false)
+  const { menu, trigger } = useTapMenu(defaultOpen)
   const [creating, setCreating] = useState<boolean | null>(null)
   const save = useShelfBook(book.id)
   return (
     <>
-      <DropdownMenu open={open} onOpenChange={setOpen}>
-        <DropdownMenuTrigger
-          asChild
-          // Radix membuka saat ditekan; dengan jari itu juga terjadi ketika sekadar menggulir.
-          onPointerDown={(event) => {
-            touch.current = event.pointerType !== 'mouse'
-            if (touch.current) event.preventDefault()
-          }}
-          onClick={() => {
-            if (touch.current) setOpen(true)
-            touch.current = false
-          }}
-        >
+      <DropdownMenu {...menu}>
+        <DropdownMenuTrigger asChild {...trigger}>
           {children}
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="w-64">
