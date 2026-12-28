@@ -587,11 +587,17 @@ export class AnnotationStore {
     return typedText(draft) ?? draft
   }
 
-  /** The text that waits to be sent, whatever has been typed since. */
+  /**
+   * The text that waits to be sent, whatever has been typed since. When saving another one has just
+   * failed, that one is not to stay: then it is the text from before.
+   */
   waitingText(target: NoteTarget): NoteText | undefined {
     const place = (target.kind === 'note' && this.#waitingFor(target.id)) || target
-    const draft = this.drafts.get(draftName(place))
-    return draft?.auto ? draft : undefined
+    const name = draftName(place)
+    const draft = this.drafts.get(name)
+    if (!draft?.auto) return undefined
+    const failed = this.#failed.get(name)
+    return (failed && !failed.isClosed && isAbout(failed, draft) && failed.was) || draft
   }
 
   /** The user has typed something that is not saved. */
@@ -838,7 +844,9 @@ export class AnnotationStore {
             const isOver = failed && !failed.isClosed && isAbout(failed, old)
             save.before = (isOver && this.#withoutChange(old, failed)) || old
             save.was = (isOver && failed.was) || { body: old.body, is_public: old.is_public }
-            this.#keep({ ...old, body, is_public: isPublic, isRestored: undefined, edit: undefined })
+            // Typed on while this one had to wait for its turn.
+            const edit = old.edit && isSameNote(old.edit, { body, is_public: isPublic }) ? undefined : old.edit
+            this.#keep({ ...old, body, is_public: isPublic, isRestored: undefined, edit })
           }
           return { body, is_public: isPublic }
         },

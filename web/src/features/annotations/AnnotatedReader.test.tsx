@@ -612,6 +612,83 @@ describe('a note', () => {
       expect(note.body).toBe(stays ? 'penting' : 'menunggu')
       if (kind === 'page') expect(note.is_public).toBe(false)
     })
+
+    const openNote = async (kind: 'highlight' | 'page') => {
+      const note = kind === 'page' ? backend.addNote(null, 'lama', 1, true) : backend.addNote(1, 'lama')
+      if (kind === 'page') backend.data.highlights = []
+      const write = async () => {
+        if (kind === 'highlight') return writeNote()
+        await userEvent.click(await screen.findByRole('button', { name: /catatan halaman$/i }))
+        await click('Ubah')
+      }
+      await open()
+      await write()
+      return note
+    }
+
+    it.each(['highlight', 'page'] as const)('after "Buang draf" when saving has failed twice: %s', async (kind) => {
+      const note = await openNote(kind)
+      backend.failWhen(() => true) // but the browser does not know that
+      await type('salah')
+      await click('Simpan')
+      await screen.findByText(/Tidak dapat terhubung/)
+      await type('')
+      await type('kedua')
+      await userEvent.keyboard('{Escape}')
+      await screen.findByText(/disimpan sebagai draf/)
+      await click('Lanjutkan')
+      expect(field().value).toBe('kedua')
+      await click('Simpan')
+      await screen.findByText(/Tidak dapat terhubung/)
+      await click('Buang draf')
+      expect(field().value).toBe('lama')
+      await userEvent.keyboard('{Escape}')
+      const texts: unknown[] = []
+      backend.onRequest = (_, body) => void texts.push(body)
+      backend.failWhen(null)
+      goOffline()
+      goOnline()
+      await waitFor(() => expect(localStorage.getItem('agam.reader.notes.1.7')).toBeNull())
+      expect(note).toMatchObject({ body: 'lama', is_public: kind === 'page' })
+      expect(JSON.stringify(texts)).not.toMatch(/salah|kedua/)
+    })
+
+    it.each(['highlight', 'page'] as const)('with a draft of what was typed while Simpan had to wait: %s', async (kind) => {
+      const note = await openNote(kind)
+      backend.failWhen(({ method }) => method !== 'GET')
+      await type('salah')
+      await click('Simpan')
+      await screen.findByText(/Tidak dapat terhubung/)
+      backend.failWhen(null)
+      // Taking it back takes long, and fails.
+      let fail = () => {}
+      const hangs = new Promise<void>((resolve) => (fail = resolve))
+      let count = 0
+      server.use(
+        http.patch('*/api/notes/*', async () => {
+          if (count++ > 0) return undefined
+          await hangs
+          return HttpResponse.error()
+        }),
+      )
+      await type('')
+      await waitFor(() => expect(count).toBe(1))
+      await type('benar')
+      await click('Simpan')
+      await userEvent.type(field(), ' sekali')
+      expect(count).toBe(1)
+      // Nor can it be read what the server has now, so that taking it back still waits.
+      backend.failWhen(({ method }) => method === 'GET')
+      fail()
+      await waitFor(() => expect(note.body).toBe('benar'))
+      await pause()
+      expect(field().value).toBe('benar sekali')
+      await userEvent.keyboard('{Escape}')
+      await screen.findByText(/disimpan sebagai draf/)
+      await click('Lanjutkan')
+      expect(field().value).toBe('benar sekali')
+      expect(note.body).toBe('benar')
+    })
   })
 
   it('is not called a draft when it could not be stored', async () => {
