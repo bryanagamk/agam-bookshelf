@@ -14,6 +14,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"go.yaml.in/yaml/v3"
 
@@ -56,6 +57,11 @@ const (
 	progress   = `{"page":3,"percentage":3,"client_updated_at":"2026-12-24T10:00:00Z"}`
 )
 
+// reading is a record of today for a page of the book 2.
+func reading(page int) string {
+	return fmt.Sprintf(`{"book_id":2,"day":%q,"pages":[%d]}`, time.Now().UTC().Format(time.DateOnly), page)
+}
+
 // privateProbes has the requests for every operation of the API that takes or
 // returns a book, or something that belongs to one.
 var privateProbes = map[string][]privateProbe{
@@ -92,7 +98,8 @@ var privateProbes = map[string][]privateProbe{
 	"getProgress":           {probeGet("/books/2/progress")},
 	"putProgress":           {probeSend("PUT", "/books/2/progress", progress), probeSend("PUT", "/books/2/progress", `{"page":999,"percentage":3,"client_updated_at":"2026-12-24T10:00:00Z"}`)},
 	"postProgressBeacon":    {{method: "POST", path: "/books/2/progress", contentType: "text/plain", body: progress}},
-	"listShelves":           {probeGet("/shelves")}, // the public shelf 1 of the uploader, the shelf 2 of the reader
+	"recordReading":         {probeSend("POST", "/reading", reading(999)), probeSend("POST", "/reading", reading(3), noOne)}, // only who sees it is told its length
+	"listShelves":           {probeGet("/shelves")},                                                                          // the public shelf 1 of the uploader, the shelf 2 of the reader
 	"getShelf":              {probeGet("/shelves/1")},
 	"updateShelf":           {probeSend("PATCH", "/shelves/1", `{"name":"Umum"}`, "uploader"), probeSend("PATCH", "/shelves/2", `{"name":"Rakku"}`, noOne)},
 	"listShelfBooks":        {probeGet("/shelves/1/books"), probeGet("/shelves/1/books?q=gelap"), probeGet("/shelves/1/books?limit=1&sort=title"), probeGet("/shelves/1/books?limit=1&sort=series"), probeGet("/shelves/2/books", noOne)},

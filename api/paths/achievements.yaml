@@ -1,0 +1,56 @@
+# Owner: BE-2 (AB-060). Rules and reasons: docs/rancangan-pencapaian.md (PRD D52, D55).
+
+reading:
+  post:
+    operationId: recordReading
+    tags: [Achievements]
+    summary: Record the pages that were read on a day
+    description: |
+      The client decides which pages count as read, and on which date where the user is.
+
+      The server keeps the **set** of pages per user, day and book. So the same request may arrive
+      any number of times, from several devices and in any order: a page counts once per day. It
+      needs no `Idempotency-Key`.
+
+      **Never answers `404`.** A book that was deleted, is private to somebody else or never existed
+      is accepted like any other: what was read offline is not lost, and the answer does not tell
+      whether the book is there. A `404` from this address therefore comes from a server that does
+      not have it yet; the client must keep what it wanted to send.
+
+      At most 2,000 pages per user and day, of all books together. A request that would exceed that
+      gets `422` for `pages`, and nothing of it is stored.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/achievements.yaml#/ReadingRecord
+          examples:
+            threePages:
+              $ref: ../components/examples/achievements.yaml#/ReadingRecordThreePages
+    responses:
+      '204':
+        description: Stored, or it was there already.
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
+      '422':
+        description: |
+          Not valid, nothing was stored. `details.fields` names `book_id`, `day` or `pages`. The page
+          count of a book is only checked, and told, if the user can see the book.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/common.yaml#/Error
+            examples:
+              dayOutOfRange:
+                $ref: ../components/examples/achievements.yaml#/ReadingDayOutOfRange
+              tooManyPages:
+                $ref: ../components/examples/achievements.yaml#/ReadingTooManyPages
