@@ -512,6 +512,25 @@ it('loads "Lanjutkan membaca" after the first saved position, while the book is 
   expect(requests.at(-1)).toBe('PUT 42 88')
 })
 
+it('has the numbers of the series loaded again when a position that was left over is sent', async () => {
+  const client = createQueryClient()
+  startSession(client, user)
+  const keys = [
+    ['books', 'filter-values', 'series', '', 'book_count'],
+    ['books', 'series', 'Juru Peta'],
+    ['books', 'filter-values', 'tag', '', 'book_count'],
+    ['books', 'list'],
+  ]
+  for (const key of keys) client.setQueryData(key, [])
+  progressQueue(user.id).put(42, {
+    page: 320,
+    percentage: 100,
+    client_updated_at: '2026-12-06T10:00:00Z',
+  })
+  await sendQueued(client, user.id, 42)
+  expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false, false])
+})
+
 it('asks once, not for every time the tab is shown', async () => {
   renderPage()
   await screen.findByText('Halaman awal 87')

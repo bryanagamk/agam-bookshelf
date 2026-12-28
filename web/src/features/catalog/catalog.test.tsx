@@ -208,6 +208,24 @@ describe('series that are slow', () => {
     act(() => answer())
   })
 
+  it('starts the wait when the books arrive, however slow they are', async () => {
+    let sendBooks = () => {}
+    const held = new Promise<void>((resolve) => (sendBooks = resolve))
+    server.use(
+      http.get('*/api/books', async () => {
+        await held
+        return page([book(1)])
+      }),
+    )
+    renderCatalog()
+    await wait(1200)
+    act(() => sendBooks())
+    await wait(300)
+    expect(list()).toBeNull()
+    act(() => answer())
+    await books()
+  })
+
   it('are not waited for when going back to books that are already loaded', async () => {
     const router = renderCatalog()
     await books()

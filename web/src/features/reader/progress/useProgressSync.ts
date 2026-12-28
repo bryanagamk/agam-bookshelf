@@ -136,7 +136,7 @@ export function useProgressSync({
       save: async (position) => {
         const state = await save(queryClient, userId, bookId, position)
         // From the first saved position on the book belongs in "Lanjutkan membaca". Asking for that
-        // only when the reader closes is too late for the catalog behind it.
+        // only when the reader closes is too late for "Beranda" behind it.
         if (!isListed && sync.current === current) refreshContinueReading(queryClient)
         isListed = true
         return state

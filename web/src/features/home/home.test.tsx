@@ -117,7 +117,9 @@ function open(role: User['role'] = 'reader') {
   ])
   render(
     <QueryClientProvider client={client}>
-      <RouterProvider router={router} />
+      <main id="main" tabIndex={-1}>
+        <RouterProvider router={router} />
+      </main>
     </QueryClientProvider>,
   )
   return { router, client }
@@ -289,6 +291,17 @@ describe('a part that fails', () => {
     await waitFor(() => expect(screen.queryByRole('alert')).toBeNull())
     expect(within(region).getAllByRole('link').length).toBeGreaterThan(0)
     expect(document.activeElement).toBe(region)
+  })
+
+  it('keeps the focus on the page when there turns out to be nothing in it', async () => {
+    fail('series')
+    open()
+    await waitFor(() => expect(names()).toHaveLength(4))
+    items.series = []
+    server.use(serve('series'))
+    await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
+    await waitFor(() => expect(names()).toHaveLength(3))
+    expect(document.activeElement).toBe(screen.getByRole('main'))
   })
 
   it('is said once when nothing came at all', async () => {

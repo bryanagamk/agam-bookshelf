@@ -288,8 +288,12 @@ const SeriesRow = ({ series }: { series: StartedSeries }) => {
       {/* Dengan huruf besar di layar sempit, tombolnya turun ke bawah tulisannya. */}
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-3">
         <div className="min-w-0 flex-[1_1_7rem]">
-          <h3 className="leading-snug font-semibold break-words">
-            <Link to={bookPath(book.id)} state={fromHome} className="line-clamp-2 hover:underline">
+          <h3 className="relative leading-snug font-semibold break-words">
+            <Link
+              to={bookPath(book.id)}
+              state={fromHome}
+              className="line-clamp-2 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline"
+            >
               {book.title}
             </Link>
           </h3>
@@ -311,9 +315,9 @@ const SeriesRow = ({ series }: { series: StartedSeries }) => {
   )
 }
 
-/** Menggulir ke samping di ponsel sampai ke tepi layar; grid biasa di layar lebar. */
+/** Menggulir ke samping di ponsel sampai ke tepi layar, dengan ruang untuk garis fokus dan bayangan; grid biasa di layar lebar. */
 const SCROLLER =
-  'relative -mx-4 -mb-5 flex snap-x scroll-px-4 overflow-x-auto px-4 pb-5 [scrollbar-width:none] md:mx-0 md:mb-0 md:grid md:overflow-visible md:px-0 md:pb-0'
+  'relative -mx-4 -mt-2 -mb-5 flex snap-x scroll-px-4 overflow-x-auto px-4 pt-2 pb-5 [scrollbar-width:none] md:mx-0 md:mt-0 md:mb-0 md:grid md:overflow-visible md:px-0 md:pt-0 md:pb-0'
 
 /** Dua baris penuh, dengan tiga maupun empat kolom. */
 const SERIES_SHOWN = 8
