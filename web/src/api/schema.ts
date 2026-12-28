@@ -1943,6 +1943,12 @@ export interface components {
         };
         /** @description Lower-case hex SHA-256 of the PDF file. */
         Sha256: string;
+        /** @description Only the name that the uploader shows to others, never their id, email or role. */
+        BookUploader: {
+            display_name: components["schemas"]["DisplayName"];
+            /** @description Whether the current user is the uploader. */
+            is_you: boolean;
+        };
         /** @description Full book record for the detail page (AB-026) and edit form (AB-028). */
         BookDetail: components["schemas"]["Book"] & {
             description: string;
@@ -1959,6 +1965,11 @@ export interface components {
              *     those they uploaded.
              */
             can_edit: boolean;
+            /**
+             * @description Who uploaded the book (PRD D56), for everybody who may see it; `null` when that was not recorded or the
+             *     account was deleted.
+             */
+            uploader: components["schemas"]["BookUploader"] | null;
         };
         /**
          * @description Partial metadata update (`can_edit`). Omitted fields are unchanged. `authors` and `tags`

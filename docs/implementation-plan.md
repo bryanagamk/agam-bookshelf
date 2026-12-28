@@ -680,7 +680,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-069 · Nama pengunggah di halaman detail buku
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-055 · **Status** `In Progress` |
+| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-055 · **Status** `Done` |
 | **Deskripsi** | Permintaan pemilik 2026-12-28 (D56): halaman detail buku menampilkan nama pengunggahnya, supaya jelas buku mana yang bisa disembunyikan sendiri. Untuk pengunggahnya sendiri tertulis bahwa itu unggahannya. `contract-change`: menunggu persetujuan pemilik sebelum merge. |
 | **DoD** | • Semua yang boleh melihat bukunya melihat nama tampilan pengunggah; bukan email, id, atau perannya (test).<br>• Tanpa keterangan bila pengunggahnya tidak tercatat atau akunnya sudah dihapus.<br>• Tidak ada informasi baru tentang buku privat bagi orang lain (test).<br>• Tampilan disetujui pemilik. |
 
@@ -783,7 +783,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | To Do |
 | AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | To Do |
 | AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | In Progress |
-| AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | In Progress |
+| AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
 | AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | In Progress |
 
 ### Beban per Track (1 agent per track)
@@ -974,6 +974,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-038 (hasil 2026-12-24) | Catatan AB-038 di atas sudah dikerjakan, kecuali yang di baris berikut. Tes kontrak (`e2e/tests/contract.spec.ts`) memeriksa setiap operasi API; operasi baru gagal sampai punya entri di `CASES`. `THIRD_PARTY_NOTICES.txt` dibuat saat build. |
 | Sisa AB-038 | (1) Uji di Safari/iOS, Android asli, dan Firefox. (2) `touchmove` non-passive dibiarkan: ukur dulu di HP Android lambat. (3) Kembali dari reader masih memuat ulang semua hasil anotasi; perbaikannya butuh reader menandai hasil itu usang setelah tiap perubahan. (4) "Belum keluar" sengaja tetap tampil pada `session_changed`. (5) `completeUpload` menjawab 415 yang tidak ada di kontrak: menunggu keputusan pemilik; setelah ditambahkan, hapus entrinya di `KNOWN`. (6) Sebagian uji manual di `e2e/reader/*.mjs` belum dipindahkan. |
 | AB-040 (dari AB-049) | Sebelum mengundang pengguna lain: tulisan "Hanya Anda yang melihat" (rak), "Hanya Anda yang bisa membacanya" (catatan), dan "Hanya Anda yang bisa melihat anotasi hasil import" tidak benar lagi, karena admin bisa melihat isi privat (D43). Pemilik memilih membiarkannya selama penggunanya hanya ia sendiri (2026-12-26). |
+| AB-040 (dari review PR #70) | Keterangan tentang siapa yang melihat nama tampilan belum menyebut buku yang diunggah (D56) dan ulasan: `web/src/features/auth/ProfilePage.tsx:52`, `web/src/features/auth/InvitePage.tsx:178`, uraian `DisplayName` di `api/components/schemas/users.yaml`, dan `docs/prd.md:56`. |
 | AB-040 (dari review AB-049) | (1) Halaman aktivitas pengguna: 403 (peran admin diturunkan) dan 404 (user dihapus) saat halaman terbuka baru dikenali setelah jendela difokuskan lagi; pada 403 invalidasi `currentUserQuery`, pada 404 muat ulang `userQuery(id)`. (2) `PageHeader`: nama 50 karakter tanpa spasi menggeser halaman rak 17 px di 390 px, juga di `/shelves/:id`; tambahkan `wrap-anywhere` pada deskripsi. (3) Email yang terpotong di daftar pengguna tidak punya `title`. (4) Bundel awal terbesar 199,0 dari 200 KB: tiket berikutnya yang menyentuh halaman Koleksi perlu merampingkannya dulu. |
 | AB-040 (dari review AB-050) | (1) Tab yang tetap terbuka selama deploy v2, rollback ke v1, lalu v2 lagi tidak pindah otomatis (`web/src/pwa/updates.ts`): jatah muat ulang per versi tidak pernah habis masa berlakunya. Beri masa berlaku, mis. 10 menit. Membuka ulang aplikasi menyembuhkannya. (2) Keluar akun membuang draf ulasan yang belum dikirim tanpa bertanya; pertimbangkan bertanya dulu. (3) `deploy/r2-cors.json` hanya mengizinkan domain produksi: di staging, reader dan unduhan butuh aturan tambahan. |
 | AB-040 (dari review AB-051) | Posisi baca (`web/src/features/reader/progress/deliver.ts`): (1) jam perangkat yang maju lebih dari semenit dan buku dibuka offline bisa membuat posisi perangkat lain tertimpa; (2) di jaringan lambat, halaman terakhir yang dibalik tepat sebelum tab ditutup baru terkirim saat aplikasi dibuka lagi: catat di `web/README.md`; (3) posisi perangkat lain yang tiba di antara GET dan PUT, atau kurang dari 10 detik setelah jawaban terakhir, masih bisa tertimpa: menutupnya butuh PUT bersyarat (`contract-change`). |

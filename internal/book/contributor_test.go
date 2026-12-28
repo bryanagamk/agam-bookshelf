@@ -1,12 +1,58 @@
 package book
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"testing"
 
 	"github.com/bryanagamk/agam-bookshelf/internal/auth"
 )
+
+// Everybody who sees a book learns the name of its uploader, and nothing else about them (PRD D56).
+func TestUploader(t *testing.T) {
+	e := newEnv(t, nil)
+	e.exec("UPDATE users SET role = ?, display_name = 'Sari' WHERE id = 2", auth.RoleContributor)
+	id, _, _ := e.addBook("Buku", false)
+	// answer returns the status and, as it was sent, the field uploader.
+	answer := func(user int64) string {
+		t.Helper()
+		rec := e.do(user, http.MethodGet, fmt.Sprintf("/books/%d", id), "", "")
+		var body struct {
+			Uploader json.RawMessage `json:"uploader"`
+		}
+		if err := json.Unmarshal(rec.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("%d %s", rec.Code, body.Uploader)
+	}
+	want := func(what string, answers ...string) {
+		t.Helper()
+		for i, want := range answers {
+			if got := answer(int64(i + 1)); got != want {
+				t.Errorf("%s, user %d: %s, want %s", what, i+1, got, want)
+			}
+		}
+	}
+	const (
+		nobody = `200 null`
+		other  = `200 {"display_name":"Sari","is_you":false}`
+		you    = `200 {"display_name":"Sari","is_you":true}`
+		hidden = `404 `
+	)
+	want("not recorded", nobody, nobody, nobody)
+	e.exec("UPDATE books SET uploaded_by = 2 WHERE id = ?", id)
+	want("recorded", other, you, other)
+	e.exec("UPDATE books SET is_private = 1 WHERE id = ?", id)
+	want("private", other, you, hidden)
+	e.exec("DELETE FROM users WHERE id = 2")
+	want("private, uploader deleted", nobody)
+	e.exec("UPDATE books SET is_private = 0 WHERE id = ?", id)
+	want("uploader deleted", nobody)
+	if got := answer(3); got != nobody {
+		t.Errorf("uploader deleted, reader: %s", got)
+	}
+}
 
 // Users: 1 is an admin, 2 a contributor, 3 a reader.
 func TestContributorManagesOwnBooks(t *testing.T) {

@@ -3136,7 +3136,11 @@ export const mockOperations: MockOperation[] = [
             "my_shelf_ids": [
               1
             ],
-            "can_edit": true
+            "can_edit": true,
+            "uploader": {
+              "display_name": "Admin",
+              "is_you": false
+            }
           }
         }
       },
@@ -3213,7 +3217,11 @@ export const mockOperations: MockOperation[] = [
               "notes": 0
             },
             "my_shelf_ids": [],
-            "can_edit": true
+            "can_edit": true,
+            "uploader": {
+              "display_name": "Admin",
+              "is_you": true
+            }
           }
         }
       },
@@ -3554,7 +3562,11 @@ export const mockOperations: MockOperation[] = [
               "notes": 0
             },
             "my_shelf_ids": [],
-            "can_edit": true
+            "can_edit": true,
+            "uploader": {
+              "display_name": "Admin",
+              "is_you": true
+            }
           }
         }
       },

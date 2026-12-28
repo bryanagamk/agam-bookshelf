@@ -337,6 +337,8 @@ function Facts({ book }: { book: BookDetail }) {
     ['Bahasa', language && inCatalog('language', book.language, language)],
     ['ISBN', book.isbn],
     ['Ukuran PDF', `${megabytes.format(Math.max(0.1, book.file_size_bytes / 1024 / 1024))} MB`],
+    // Jawaban server lama tidak menyebut pengunggahnya sama sekali.
+    ['Diunggah oleh', book.uploader && (book.uploader.is_you ? 'Anda' : book.uploader.display_name)],
     [
       'Di rak',
       shelves && shelves.length > 0 && (

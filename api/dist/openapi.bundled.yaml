@@ -4270,6 +4270,18 @@ components:
       type: string
       pattern: ^[0-9a-f]{64}$
       description: Lower-case hex SHA-256 of the PDF file.
+    BookUploader:
+      type: object
+      description: Only the name that the uploader shows to others, never their id, email or role.
+      required:
+        - display_name
+        - is_you
+      properties:
+        display_name:
+          $ref: '#/components/schemas/DisplayName'
+        is_you:
+          type: boolean
+          description: Whether the current user is the uploader.
     BookDetail:
       description: Full book record for the detail page (AB-026) and edit form (AB-028).
       allOf:
@@ -4284,6 +4296,7 @@ components:
             - my_annotation_counts
             - my_shelf_ids
             - can_edit
+            - uploader
           properties:
             description:
               type: string
@@ -4309,6 +4322,13 @@ components:
               description: |
                 Whether the current user may edit and delete the book: admins every book, contributors
                 those they uploaded.
+            uploader:
+              description: |
+                Who uploaded the book (PRD D56), for everybody who may see it; `null` when that was not recorded or the
+                account was deleted.
+              anyOf:
+                - $ref: '#/components/schemas/BookUploader'
+                - type: 'null'
     BookUpdate:
       type: object
       additionalProperties: false
@@ -6172,6 +6192,9 @@ components:
         my_shelf_ids:
           - 1
         can_edit: true
+        uploader:
+          display_name: Admin
+          is_you: false
     BookUpdateBumiManusia:
       summary: Edit description and tags
       value:
@@ -6215,6 +6238,9 @@ components:
           notes: 0
         my_shelf_ids: []
         can_edit: true
+        uploader:
+          display_name: Admin
+          is_you: true
     DeleteImpactCleanArchitecture:
       summary: Impact of deleting book 1
       value:
