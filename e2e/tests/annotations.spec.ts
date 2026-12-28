@@ -326,6 +326,8 @@ test('a note that was thrown away before it was saved is never seen by others', 
   const seen = async () => (await annotations(other, '/public')).highlights.map(({ note }) => note)
   expect(await seen()).toEqual([null])
 
+  // First: a route that is added just when the only other one expires may not stop anything.
+  await page.route('**/api/notes/*', (route) => route.abort('internetdisconnected'))
   const { arrive } = await loseRequests(page, user.api, '**/api/notes', 1)
   const texts: string[] = []
   page.context().on('request', (request) => texts.push(request.postData() ?? ''))
@@ -334,10 +336,10 @@ test('a note that was thrown away before it was saved is never seen by others', 
   const field = page.getByRole('textbox', { name: 'Isi catatan' })
   await field.fill('rahasia saya')
   await page.getByRole('button', { name: 'Simpan', exact: true }).click()
-  await expect(page.getByRole('alert').first()).toBeVisible()
+  // With its text: there is always an empty one for screen readers.
+  await expect(page.getByRole('alert').filter({ hasText: 'Tidak dapat terhubung' })).toBeVisible()
   // It is thrown away, but the connection breaks again on the way.
   texts.length = 0
-  await page.route('**/api/notes/*', (route) => route.abort('internetdisconnected'))
   const broken = page.waitForEvent('requestfailed', (request) => request.method() === 'DELETE')
   await field.fill('')
   await broken
@@ -356,4 +358,33 @@ test('a note that was thrown away before it was saved is never seen by others', 
   const { highlights, page_notes } = await annotations(user)
   expect(highlights).toMatchObject([{ id, is_public: true, note: null }])
   expect(page_notes).toEqual([])
+})
+
+test('what a withdrawal has left behind is deleted when the book is opened, and nothing else', async ({
+  openAs,
+  newUser,
+  newBook,
+  read,
+}) => {
+  const [book, user] = [await newBook(), await newUser()]
+  // As `store.ts` makes them. The app was closed, or its user has left, before it could delete them.
+  const text = `Dihapus sebelum terkirim (${'0123456789abcdef'.repeat(2)})`
+  const made = { book_id: book.id, page: 1, is_public: false }
+  const rects = [[0, 0, 0.01, 0.01]]
+  const make = async (kind: string, data: object) =>
+    expect((await user.api.post(`/api/${kind}`, { data: { ...made, ...data } })).ok()).toBe(true)
+  await make('highlights', { color: 'yellow', quote: text, rects })
+  await make('notes', { body: text })
+  await make('notes', { body: `${text} dan tulisan saya` })
+  const annotations = async () =>
+    json<Stored>(await user.api.get(`/api/books/${book.id}/annotations`))
+  expect(await annotations()).toMatchObject({ highlights: [{}], page_notes: [{}, {}] })
+
+  const page = await openAs(user)
+  const reader = await read(page, book)
+  await reader.expectAt(1)
+  await expect.poll(annotations).toMatchObject({
+    highlights: [],
+    page_notes: [{ body: `${text} dan tulisan saya` }],
+  })
 })

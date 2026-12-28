@@ -109,7 +109,10 @@ export type Change = { tried?: boolean } & (
       sent?: string[]
       /** Its deletion was sent, so that it is gone need not be the work of another device. */
       removed?: boolean
-      /** The user was told that it could not be saved, and has not asked to delete anything. */
+      /**
+       * The user was told that it could not be saved, and has not asked to delete anything. `value`
+       * still has the label, in case it was saved after all.
+       */
       failed?: boolean
       /** As in `Sent`. */
       idem?: string

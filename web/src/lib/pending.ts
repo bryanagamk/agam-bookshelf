@@ -22,11 +22,21 @@ export interface Pending {
   drafts: number
 }
 
+type Entry = { auto?: boolean; kind?: string; failed?: boolean } | null
+
 /**
- * Per buku. Posisi baca di buku yang tidak ada lagi tidak dihitung: tidak ada yang bisa dilakukan
- * pengguna dengannya, tetapi tetap disimpan untuk saat bukunya terlihat lagi.
+ * Bukan perubahan yang dikenali pengguna: yang ia buang sebelum server memastikannya ditarik lagi,
+ * begitu juga bookmark yang katanya gagal disimpan.
  */
-export function pendingBooks(userId: number): Map<number, Pending> {
+const isWithdrawal = (entry: Entry) => entry?.failed || /^discard/.test(entry?.kind ?? '')
+
+/**
+ * Per buku. `shown`: untuk hitungan yang dilihat pengguna, jadi tanpa penarikan. Penarikan tetap harus
+ * dikirim, dan hilang bila akunnya keluar. Posisi baca di buku yang tidak ada lagi tidak dihitung:
+ * tidak ada yang bisa dilakukan pengguna dengannya, tetapi tetap disimpan untuk saat bukunya terlihat
+ * lagi.
+ */
+export function pendingBooks(userId: number, shown = false): Map<number, Pending> {
   const books = new Map<number, Pending>()
   const add = (book: number, changes: number, drafts = 0) => {
     const old = books.get(book) ?? { changes: 0, drafts: 0 }
@@ -37,7 +47,9 @@ export function pendingBooks(userId: number): Map<number, Pending> {
     for (const key of Object.keys(localStorage)) {
       const [, kind, user, book] = QUEUE_KEY.exec(key) ?? []
       if (Number(user) !== userId) continue
-      const entries = Object.values(read(key))
+      const entries = Object.values(read(key)).filter(
+        (entry) => !(shown && kind === 'changes' && isWithdrawal(entry)),
+      )
       const drafts = kind === 'notes' ? entries.filter((entry) => !entry?.auto).length : 0
       add(Number(book), entries.length - drafts, drafts)
     }
@@ -50,7 +62,7 @@ export function pendingBooks(userId: number): Map<number, Pending> {
   return books
 }
 
-export function read(key: string): Record<string, { auto?: boolean } | null> {
+export function read(key: string): Record<string, Entry> {
   try {
     const stored: unknown = JSON.parse(localStorage.getItem(key) ?? '{}')
     return typeof stored === 'object' && stored !== null ? (stored as never) : {}
@@ -83,7 +95,7 @@ export const usePendingChanges = (userId: number | undefined, book?: number) =>
     if (userId === undefined) return 0
     const gone = goneBooks(userId)
     let count = 0
-    for (const [id, { changes }] of pendingBooks(userId))
+    for (const [id, { changes }] of pendingBooks(userId, true))
       if (!gone.has(id) && (book === undefined || id === book)) count += changes
     return count
   })

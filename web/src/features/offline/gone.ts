@@ -21,7 +21,7 @@ let lastGone: { state: string; books: ({ id: number; title: string } & Pending)[
 /** Hanya yang masih punya perubahan yang belum terkirim, beserta jumlahnya. */
 export const useGoneBooks = (userId: number) =>
   useSyncExternalStore(subscribePending, () => {
-    const pending = pendingBooks(userId)
+    const pending = pendingBooks(userId, true)
     const books = [...goneBooks(userId)].flatMap(([id, title]) => {
       const waiting = pending.get(id)
       return waiting ? [{ id, title, ...waiting }] : []
