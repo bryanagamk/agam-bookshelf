@@ -638,7 +638,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-063 · Perapian kiriman anotasi
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-061 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** M · **Depends on** AB-061 · **Status** `Done` |
 | **Deskripsi** | Temuan kecil dari review AB-061 di `web/src/features/annotations/data/`: (1) `store.ts:909`: "Urungkan" penghapusan bookmark berlabel saat koneksi putus bisa menghilangkan labelnya, karena label kini dikirim terpisah; biarkan perubahan label menunggu di antrean. (2) Empat pengaman belum dijaga test: `!change.failed`, `sent.includes(ours.label)`, `!wasSent(attempt, note.body)`, dan `keep`. (3) Catatan penanda "Dihapus sebelum terkirim (…)" bisa tertinggal bila pengguna keluar akun sebelum selesai; hapus saat anotasi dimuat. Penanda itu privat dan tanpa teks pengguna, tetapi tampil di pencarian, ekspor, dan hitungan. (4) `overlay` di `changes.ts`: bookmark laptop tidak tampil sementara di ponsel setelah "Bookmark gagal disimpan". (5) Hitungan "belum terkirim" memuat penarikan yang tidak dikenali pengguna. (6) `store.ts`: satukan penarikan di `discard`, `discard-note`, dan `#sendBookmark`. |
 | **DoD** | • Setiap butir (1)–(5) punya test yang merah tanpa perbaikannya.<br>• Uji acak dua perangkat tetap lulus dan mengenali `PATCH` yang jawabannya hilang sesudah aplikasi dibuka ulang.<br>• Penyederhanaan tidak mengurangi test yang ada. |
 
@@ -653,7 +653,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | Field | Isi |
 | :--- | :--- |
 | **Track** | FE-2 · **Estimasi** S · **Depends on** AB-063 · **Status** `To Do` |
-| **Deskripsi** | Dari review AB-063, sudah ada sejak sebelumnya: ponsel yang offline masih menampilkan bookmark lama, sementara di laptop bookmark itu sudah diganti yang lain di halaman yang sama. Bila labelnya diubah di ponsel, label dari laptop tertimpa tanpa pesan. `#sendBookmark` di `web/src/features/annotations/data/store.ts` tidak membandingkan id bookmark yang tersimpan. |
+| **Deskripsi** | Dari review AB-063, sudah ada sejak sebelumnya: ponsel yang offline masih menampilkan bookmark lama, sementara di laptop bookmark itu sudah diganti yang lain di halaman yang sama. Bila labelnya diubah di ponsel, label dari laptop tertimpa tanpa pesan. `#sendBookmark` di `web/src/features/annotations/data/store.ts` tidak membandingkan id bookmark yang tersimpan. Variasinya: laptop menghapus bookmark lalu membuat yang baru berlabel, dan perubahan dari ponsel menimpanya, juga menjadi label kosong (seed 2001509). Uji acak mengecualikan kasus ini pada putaran dengan laptop menghapus; cabut pengecualiannya di tiket ini. |
 | **DoD** | • Label dari laptop tidak tertimpa diam-diam; pengguna diberi tahu.<br>• Uji acak dua perangkat lulus untuk seed 5186 dengan 44 langkah. |
 
 #### AB-066 · Posisi baca tertahan bila satu permintaan menggantung
@@ -662,6 +662,20 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Track** | FE-2 · **Estimasi** S · **Depends on** AB-056 · **Status** `To Do` |
 | **Deskripsi** | Ditemukan saat menguji AB-063: `offline.spec.ts` "logging out sends what it can" gagal sekali di mobile, lalu lulus 20 kali. Menurut trace, permintaan posisi baca yang dimulai tepat sebelum jaringan berganti tidak pernah dijawab, dan `ProgressSync` terus menunggunya sehingga posisi baru tidak terkirim. Belum dibuktikan apakah ini hanya terjadi di test atau juga di ponsel yang berpindah jaringan. |
 | **DoD** | • Dipastikan apakah pembaca bisa mengalaminya; bila ya, permintaan yang menggantung dibatasi waktunya dan posisi tetap terkirim.<br>• Bila hanya urutan di test, test-nya diperbaiki tanpa dilonggarkan. |
+
+#### AB-067 · Dialog yang gagal dimuat tidak mengganti halaman
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-060 · **Status** `To Do` |
+| **Deskripsi** | Dari review PR #65: bila berkas dialog yang dimuat belakangan gagal diunduh di latar belakang, membukanya mengganti seluruh halaman dengan "Halaman gagal dimuat". Terjadi di halaman Pencapaian (`AchievementsPage.tsx`, "Ubah target harian"), dan `UsersPage.tsx` memakai pola yang sama. "Muat ulang" memulihkannya. |
+| **DoD** | • Kegagalan memuat dialog menampilkan pesan singkat dan halamannya tetap ada, seperti `deferMenu`; menekan lagi mencoba ulang.<br>• Berlaku untuk semua dialog yang dimuat belakangan, dan komentar "dicoba lagi saat dibuka" sesuai kenyataan. |
+
+#### AB-068 · Catatan yang dibuang saat penyimpanan masih antre tidak terkirim
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-063 · **Status** `To Do` |
+| **Deskripsi** | Cacat privasi yang sudah ada sebelum AB-063: bila Simpan ditekan lalu teks dikosongkan sebelum penyimpanannya mulai berjalan (highlight-nya sendiri masih disimpan, atau tab lain memegang kunci catatan itu), teks itu tetap dikirim dan tidak ditarik. Di highlight publik, catatannya bisa dibaca orang lain. Sebab: `dropDraft` hanya mencatat penarikan bila draf sudah punya `attempt.idem`, sedangkan `#saveDraft` memakai teks yang diambil saat Simpan ditekan. |
+| **DoD** | • Teks yang dibuang sebelum terkirim tidak pernah sampai ke server, atau ditarik bila sudah terkirim.<br>• Pesan formulir sesuai dengan yang tersimpan.<br>• Uji acak dua perangkat mencakup Simpan lalu buang saat penyimpanan masih antre. |
 
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
@@ -749,10 +763,12 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | In Progress |
 | AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Done |
 | AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | In Progress |
-| AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | In Review |
+| AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | Done |
 | AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | To Do |
 | AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | To Do |
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | To Do |
+| AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | To Do |
+| AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | To Do |
 
 ### Beban per Track (1 agent per track)
 
@@ -954,6 +970,8 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | AB-060 (dari review PR #63, untuk PR klien) | (1) Kirim tanda perayaan target dan perayaan buku terpisah: `PATCH /api/achievements` menyimpan semua atau tidak sama sekali, dan tanda target yang lebih tua dari 90 hari ditolak `422`; buang tanda itu. (2) `finished` hanya memuat satu buku; panggil `GET` lagi setelah `PATCH` untuk yang berikutnya. (3) Buku yang ditandai selesai lebih dari 7 hari setelah hari baca terakhirnya tidak dirayakan; ini sesuai rancangan. (4) Sisa bundel awal sekitar 2,8 KB, jadi muat kartunya bersama Beranda; menu bawah sudah 5. |
 | AB-060 (batasan yang diketahui, PR #63) | (1) Tanggal "Buku pertama" atau "Satu seri tamat" bisa tercatat lebih akhir bila ada buku lain yang sudah memenuhi syarat tetapi belum ditandai (mis. sempat tersembunyi). Jarang, dan lencananya tetap didapat. Bila dikerjakan: jalankan `markFinishes` untuk semua buku sebelum salah satu dari keduanya ditambahkan. (2) Bila `GET /api/achievements` gagal menyimpan, buku yang baru selesai baru muncul pada permintaan berikutnya. (3) Kontrak dan `docs/api-conventions.md` perlu sama-sama menyebut `current` dan `target` untuk lencana seri; samakan di PR berikutnya yang menyentuh kontraknya. |
 | AB-060 (dari review PR #64, **kerjakan di PR tampilan**) | (1) Kembalikan test "starts the wait when the books arrive, however slow they are" di `catalog.test.tsx` dengan `/api/series` yang ditahan; `useWaiting` di `CatalogPage.tsx` kini tidak dijaga test. (2) Setelah `sendQueued`, muat ulang juga data seri: jumlah selesai di "Seri buku" basi bila buku ditamatkan saat offline (`send.ts`). (3) Garis fokus sampul terpotong di atas pada baris yang bisa digeser (`SCROLLER`): tambah `-mt-2 pt-2`. (4) Sasaran sentuh judul di "Lanjutkan seri" 22 px dan judul buku utama 25 px, seharusnya 44 px. (5) Fokus hilang ke `body` setelah "Coba lagi" di `SectionFailed`. (6) Komentar usang di `send.ts` dan `useProgressSync.ts`. |
+| AB-060 (dari review PR #66, untuk PR perayaan) | (1) Kartu di jendela lain turun ke 0 setelah kiriman berhasil, sampai jendelanya difokuskan: `confirmed` di `read-queue.ts` hanya ada di memori tab pengirim. (2) Bila koneksi putus antara `POST /api/reading` dan `GET /api/achievements`, lalu aplikasi dibuka offline, kartu dan runtutan menulis angka lama yang lebih kecil. (3) Batasan yang diketahui: selisih jam kini disimpan, jadi bila jam perangkat dibetulkan saat offline, halaman tercatat di tanggal yang salah sampai tersambung; tulis di rancangan §5.3. |
+| AB-065, AB-068 (dari review PR #60) | Pertajam `web/src/features/annotations/data/devices.test.ts`: (1) buang pengurangan `- leaving` di pemeriksaan `owed`, karena membuatnya kosong bila hanya satu catatan tampil; (2) untuk bookmark yang terkena AB-065, ganti `theirs.delete(now.id)` dengan label kosong (juga untuk `isLate`), supaya keberadaannya tetap diperiksa. Versi ketat ini sudah lulus 2.200 seed. |
 | AB-062 (dari review AB-056) | (1) `web/src/features/offline/db.ts:84`: aplikasi yang beku tepat saat membaca daftar bisa menganggap pembacaan sehat gagal; hitung batasnya dalam langkah pendek. (2) `saver.ts:142,199` dan `library.ts:240`: simpan atau hapus yang sudah berhasil dilaporkan gagal bila daftarnya lambat dibaca ulang. (3) `leave.ts:49`: keluar akun tidak menyebut buku offline bila daftarnya gagal dibaca; pakai `savedIds`. (4) `db.ts:85`: kosongkan `opening` hanya bila masih milik koneksi itu. (5) Test untuk koneksi baru sesudah gagal dan sampul yang macet belum ada. (6) `updates.ts`: pakai pendaftaran dari `register()`, bukan `worker.ready`; dengan tab lain terbuka, `off` bisa meninggalkan pendaftaran tanpa cache. |
 | AB-062 (dari review AB-055) | (1) `web/src/features/offline/sync.ts:55` dan `web/src/features/reader/progress/useProgressSync.ts:192`: posisi baca untuk buku yang dihapus permanen tidak pernah dilepas dan ditanyakan lagi setiap kali tersambung; lepas setelah beberapa bulan atau batasi pemeriksaannya. (2) Komentar `matches` di `internal/catalog/list.go`: sebutkan bahwa toleransi 1e-9 mengandalkan `maxTerms = 8`. |
 | AB-037–AB-040 (2026-12-27) | Ditandai Done oleh pemilik. Yang belum ada buktinya di repo saat itu: nilai securityheaders.com, uji Safari/iOS, Android asli, dan Firefox, uji restore Litestream dan RAM idle di production, checklist UAT, changelog, dan tag `v1.0.0`. Catatan terbuka untuk tiket-tiket ini di tabel ini tetap berlaku dan perlu tiket baru bila dikerjakan. |

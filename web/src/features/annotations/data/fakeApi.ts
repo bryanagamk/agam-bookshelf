@@ -39,6 +39,11 @@ export function fakeAnnotationApi(bookId: number) {
     /** The keys that were sent, with what they were for. */
     sentKeys: [] as string[],
     newId: () => nextId++,
+    /** What was made there with this key, also when it was deleted since. */
+    madeWith(path: string, key: string | undefined): number | undefined {
+      const known = keys.get(key ?? '')
+      return known?.path === path ? known.id : undefined
+    },
     /** Sees every request, also those that fail. */
     onRequest: (() => {}) as (request: Request, body: Body | null) => void,
     /** A server from before the idempotency keys: it ignores them. */
