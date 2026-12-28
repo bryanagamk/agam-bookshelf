@@ -743,13 +743,18 @@ function dice(seed: number) {
   }
 }
 
+/** The user may also type without saving, and throw that away. Without it, the seeds stay the same. */
+const TYPING = 18
+const SAVING = 14
 const RUNS = [
-  ...Array.from({ length: 80 }, (_, index) => [index + 1, 16] as const),
-  ...Array.from({ length: 20 }, (_, index) => [index + 1001, 44] as const),
+  ...Array.from({ length: 60 }, (_, index) => [index + 1, 16, SAVING] as const),
+  ...Array.from({ length: 60 }, (_, index) => [index + 1, 16, TYPING] as const),
+  ...Array.from({ length: 20 }, (_, index) => [index + 1001, 44, TYPING] as const),
   // Have found something.
-  ...[30203, 200158, 200521, 200743, 200856, 201276].map((seed) => [seed, 44] as const),
+  ...[168, 293, 800373, 800757].map((seed) => [seed, 44, TYPING] as const),
+  ...[30203, 200158, 200521, 200743, 200856, 201276].map((seed) => [seed, 44, SAVING] as const),
 ]
-it.each(RUNS)('two devices and a reader, in any order (%i, %i steps)', async (seed, steps) => {
+it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)', async (seed, steps, actions) => {
   const roll = dice(seed * 7919)
   const one = <T>(all: readonly T[]): T | undefined => all[roll(Math.max(all.length, 1))]
   let tab = await open()
@@ -758,6 +763,8 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps)', async (se
   /** Texts and quotes of the phone that must be there in the end, and those that must not. */
   const wanted = new Set<string>()
   const thrown = new Set<string>()
+  /** Page notes that were shown when a draft was thrown away. They stay until the user touches them. */
+  const shown = new Set<number>()
   /** Texts for a note that was there already. Such a change has no key. */
   const patched = new Set<string>()
   /** Of those, what was dropped without knowing whether it had arrived. */
@@ -805,6 +812,10 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps)', async (se
     for (const text of thrown)
       expect(sent.join(), `sent ${text} again: ${said}`).not.toContain(`"${text}"`)
     expect(seenByOthers(), `seen: ${said}`).not.toContain(EMPTY)
+    for (const id of shown) {
+      const ids = backend.data.page_notes.map((note) => note.id)
+      expect(ids, `${id} was shown, and went with a draft: ${said}`).toContain(id)
+    }
     for (const [id, item] of theirs) {
       const { highlights, page_notes, bookmarks } = backend.data
       const label = `${JSON.stringify(item)} of the laptop: ${said}`
@@ -828,7 +839,7 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps)', async (se
     const { store, view } = tab
     const { highlights, pageNotes, bookmarks } = view()
     const text = `t${++count}.`
-    const action = roll(14)
+    const action = roll(actions)
     /** As the sheet does it. */
     const save = async (target: NoteTarget, page: number, isPublic: boolean) => {
       const old = store.draftOf(target)
@@ -864,6 +875,7 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps)', async (se
       const item = one(pageNotes)
       if (!item) return '-'
       replace(item.body)
+      shown.delete(item.id)
       if (!item.target) theirs.delete(item.id)
       return save(item.target ?? { kind: 'note', id: item.id }, item.page, roll(2) === 1)
     }
@@ -900,26 +912,54 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps)', async (se
     if (action === 9) {
       const item = one(pageNotes)
       if (!item) return '-'
+      shown.delete(item.id)
       if (!item.target) theirs.delete(item.id)
       throwAwayNote(item)
       if (item.target) store.removeWaitingNote(item.target)
       else store.removePageNote(item.id)
       return `remove ${item.body}`
     }
-    if (action === 10) {
+    if (action === 10 || action >= 16) {
       const draft = one(Object.values(store.drafts.snapshot()).filter(({ auto }) => !auto))
       if (!draft) return '-'
       const { note } =
         highlights.find(
           ({ key }) => draft.target.kind === 'highlight' && key === draft.target.key,
         ) ?? {}
+      const others = pageNotes.filter(({ target }) => !target)
+      // Of two with the same text, one may still have to go with a draft that was dropped before.
+      const going = Object.values(store.changes.snapshot()).flatMap((change) =>
+        change.kind === 'discard-note' ? (change.draft.attempt?.sent ?? []) : [],
+      )
+      for (const { id, body } of others)
+        if (
+          backend.data.page_notes.some((other) => other.id === id) &&
+          !going.some((old) => old.body === body)
+        )
+          shown.add(id)
       store.dropDraft(draft.target)
       if (note?.body === draft.body) return '-'
-      throwAway(draft.body)
+      // Of what was sent before, only what is not shown goes with it.
+      const texts = [draft.body, ...(draft.attempt?.sent ?? []).map(({ body }) => body)]
+      for (const old of new Set(texts)) {
+        if (!others.some(({ body }) => body === old) && note?.body !== old) throwAway(old)
+        else replace(old)
+      }
       // It may have arrived, but is not sent again. After opening the app again only the request
       // tells what it was: the highlight has another key then.
       if (patched.has(draft.body) && !draft.attempt) edits.add(draft.body)
       return `drop ${draft.body}`
+    }
+    if (action >= 14) {
+      // Going on with a draft, or with a new one. Nothing is saved.
+      const draft = one(Object.values(store.drafts.snapshot()).filter(({ auto }) => !auto))
+      const target = draft && roll(3) ? draft.target : store.newPageNote(4 + roll(2))
+      const old = store.draftOf(target)
+      if (old) replace(old.body)
+      const page = old?.page ?? (target.kind === 'page' ? target.page : 1)
+      store.putDraft({ target, body: text, is_public: old?.is_public ?? roll(2) === 1, page })
+      wanted.add(text)
+      return `type ${JSON.stringify(target)} = ${text}`
     }
     const page = 5 + roll(2)
     const old = bookmarks.find((other) => other.page === page)
