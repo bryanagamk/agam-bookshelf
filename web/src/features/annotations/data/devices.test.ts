@@ -859,11 +859,16 @@ function dice(seed: number) {
 /** The user may also type without saving, and throw that away. Without it, the seeds stay the same. */
 const TYPING = 18
 const SAVING = 14
+/** The laptop may also delete what it sees. */
+const DELETING = 20
 const RUNS = [
   ...Array.from({ length: 60 }, (_, index) => [index + 1, 16, SAVING] as const),
   ...Array.from({ length: 60 }, (_, index) => [index + 1, 16, TYPING] as const),
   ...Array.from({ length: 20 }, (_, index) => [index + 1001, 44, TYPING] as const),
+  ...Array.from({ length: 60 }, (_, index) => [index + 1, 16, DELETING] as const),
+  ...Array.from({ length: 40 }, (_, index) => [index + 1001, 44, DELETING] as const),
   // Have found something.
+  [532, 44, DELETING] as const,
   ...[168, 293, 800373, 800757].map((seed) => [seed, 44, TYPING] as const),
   ...[30203, 200158, 200521, 200743, 200856, 201276].map((seed) => [seed, 44, SAVING] as const),
 ]
@@ -878,6 +883,29 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
   const thrown = new Set<string>()
   /** Page notes that were shown when a draft was thrown away. They stay until the user touches them. */
   const shown = new Set<number>()
+  /** Of some texts only how many must stay, because it does not matter which. */
+  const owed = new Map<string, number>()
+  const madeOf = (target: NoteTarget) =>
+    backend.madeWith('/api/notes', tab.store.draftOf(target)?.attempt?.idem)
+  const touchNote = ({ id, body, target }: { id: number; body: string; target?: NoteTarget }) => {
+    shown.delete(id)
+    if (owed.has(body)) owed.set(body, owed.get(body)! - 1)
+    // An earlier version of the same note may be on the server.
+    const made = target && madeOf(target)
+    const earlier = backend.data.page_notes.find((note) => note.id === made)
+    if (earlier && earlier.id !== id) touchNote(earlier)
+  }
+  /** What the laptop has deleted, and how many of it were left. Only the user can make it again. */
+  const gone = new Map<string, number>()
+  const countOf = (what: string) => {
+    const { highlights, page_notes, bookmarks } = backend.data
+    const notes = [...page_notes, ...highlights.flatMap(({ note }) => note ?? [])]
+    return [
+      ...highlights.map(({ quote }) => quote),
+      ...notes.map(({ body }) => body),
+      ...bookmarks.map(({ page }) => `bookmark ${page}`),
+    ].filter((other) => other === what).length
+  }
   /** Texts for a note that was there already. Such a change has no key. */
   const patched = new Set<string>()
   /** Of those, what was dropped without knowing whether it had arrived. */
@@ -906,14 +934,35 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
   }
   /** Notes that the user has deleted. One is still shown while it is not certain that it is gone. */
   const removed = new Set<number>()
+  const isOnServer = (id: number) => {
+    const { highlights, page_notes } = backend.data
+    return [...page_notes, ...highlights.map(({ note }) => note)].some((note) => note?.id === id)
+  }
   /** The same text may be shown twice, as a note of its own each time. Then only one is thrown away. */
-  const throwAwayNote = (note: { id: number; body: string }) => {
+  const throwAwayNote = (note: { id: number; body: string; target?: NoteTarget }) => {
     const { highlights, pageNotes } = tab.view()
     const all = [...pageNotes, ...highlights.flatMap((item) => item.note ?? [])]
     const same = all.filter(({ body }) => body === note.body).length - 1
-    const uncertain = all.filter(({ id, body }) => body === note.body && id !== note.id && removed.has(id))
+    const made = note.target && madeOf(note.target)
+    /**
+     * Also one that the laptop has deleted, which is shown here until the next answer, and what this
+     * one, still waiting, has become there already.
+     */
+    const isLeaving = (id: number) =>
+      removed.has(id) || (actions === DELETING && id > 0 && (id === made || !isOnServer(id)))
+    const uncertain = all.filter(({ id, body }) => body === note.body && id !== note.id && isLeaving(id))
     if (note.id > 0) removed.add(note.id)
-    if (same === 0) throwAway(note.body)
+    // The note of a highlight that the laptop has deleted is not shown, but still waits.
+    const isElsewhere =
+      actions === DELETING &&
+      Object.values(tab.store.drafts.snapshot()).some(
+        ({ body, target }) =>
+          body === note.body &&
+          target.kind === 'highlight' &&
+          !highlights.some(({ key }) => key === target.key),
+      )
+    if (isElsewhere) replace(note.body)
+    else if (same === 0) throwAway(note.body)
     else if (same === uncertain.length) replace(note.body)
   }
   /** The user has seen this highlight of the laptop, and deletes or changes its note. */
@@ -955,6 +1004,10 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
     const action = roll(actions)
     /** As the sheet does it. */
     const save = async (target: NoteTarget, page: number, isPublic: boolean) => {
+      if (target.kind === 'highlight') {
+        const item = highlights.find(({ key }) => key === target.key)
+        if (item) gone.delete(item.quote)
+      }
       const old = store.draftOf(target)
       // Another version of the same text, perhaps joined with that of the laptop.
       if (old) replace(old.body)
@@ -967,6 +1020,7 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
       const n = 1 + roll(3)
       store.addHighlights([words(n)], roll(2) ? 'red' : 'green')
       thrown.delete(`kutipan ${n}`)
+      gone.delete(`kutipan ${n}`)
       // If it is shown already, this is only another colour. It may be gone, as the user was told.
       if (!highlights.some(({ quote }) => quote === words(n).quote)) wanted.add(`kutipan ${n}`)
       return `mark ${n}`
@@ -988,7 +1042,7 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
       const item = one(pageNotes)
       if (!item) return '-'
       replace(item.body)
-      shown.delete(item.id)
+      touchNote(item)
       if (!item.target) theirs.delete(item.id)
       return save(item.target ?? { kind: 'note', id: item.id }, item.page, roll(2) === 1)
     }
@@ -1025,7 +1079,7 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
     if (action === 9) {
       const item = one(pageNotes)
       if (!item) return '-'
-      shown.delete(item.id)
+      touchNote(item)
       if (!item.target) theirs.delete(item.id)
       throwAwayNote(item)
       if (item.target) store.removeWaitingNote(item.target)
@@ -1044,12 +1098,12 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
       const going = Object.values(store.changes.snapshot()).flatMap((change) =>
         change.kind === 'discard-note' ? (change.draft.attempt?.sent ?? []) : [],
       )
-      for (const { id, body } of others)
-        if (
-          backend.data.page_notes.some((other) => other.id === id) &&
-          !going.some((old) => old.body === body)
-        )
-          shown.add(id)
+      const there = others.filter(({ id }) => backend.data.page_notes.some((other) => other.id === id))
+      for (const { id, body } of there) {
+        const leaving = going.filter((old) => old.body === body).length
+        if (leaving === 0) shown.add(id)
+        else owed.set(body, there.filter((other) => other.body === body).length - leaving)
+      }
       store.dropDraft(draft.target)
       if (note?.body === draft.body) return '-'
       // Of what was sent before, only what is not shown goes with it.
@@ -1075,6 +1129,7 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
       return `type ${JSON.stringify(target)} = ${text}`
     }
     const page = 5 + roll(2)
+    gone.delete(`bookmark ${page}`)
     const old = bookmarks.find((other) => other.page === page)
     if (!old) {
       store.addBookmark(page)
@@ -1085,6 +1140,9 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
         if (backend.data.bookmarks.find((other) => other.id === id)?.page === page)
           theirs.delete(id)
       }
+    // AB-065: it replaces the label of another one, that the laptop has made after deleting this one.
+    const now = backend.data.bookmarks.find((other) => other.page === page)
+    if (actions === DELETING && now && now.id !== old.id) theirs.delete(now.id)
     if (roll(2)) {
       store.removeBookmark(page)
       return `no bookmark ${page} (${old.label})`
@@ -1096,16 +1154,20 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
   function other(): string {
     const { bookmarks, highlights } = backend.data
     const text = `L${++count}.`
-    const action = roll(4)
+    const action = roll(actions === DELETING ? 7 : 4)
+    if (action >= 4) return remove()
     if (action === 0) {
       const page = 5 + roll(2)
       if (bookmarks.some((bookmark) => bookmark.page === page)) return '-'
       const label = roll(3) ? text : ''
       const id = laptop.bookmark(page, label)
+      gone.delete(`bookmark ${page}`)
       // One without a label is the same as ours, which the user may have deleted a moment ago.
       const change = tab.store.changes.get(`bookmark.b${page}`)
       const isDeleting = change?.kind === 'bookmark' && !change.value.present && !change.failed
-      if (label || !isDeleting) theirs.set(id, { label })
+      // AB-065, too: what was done here with one that the laptop has deleted is still to be sent.
+      const isLate = actions === DELETING && change?.kind === 'bookmark' && change.was.present
+      if ((label || !isDeleting) && !isLate) theirs.set(id, { label })
       return `laptop: bookmark ${page} ${label}`
     }
     if (action === 1) {
@@ -1114,6 +1176,7 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
       const body = roll(2) ? text : undefined
       const isPublic = roll(2) === 1
       onLaptop.push(words(n).quote)
+      gone.delete(words(n).quote)
       theirs.set(laptop.highlight(n, body, isPublic), {
         quote: words(n).quote,
         body,
@@ -1126,11 +1189,73 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
     const body = action === 2 && same ? same : text
     const isPublic = roll(2) === 1
     onLaptop.push(body)
+    gone.delete(body)
     theirs.set(backend.addNote(null, body, 4 + roll(2), isPublic).id, {
       body,
       isPublic,
     })
     return `laptop: note ${body}`
+  }
+
+  /** The laptop deletes something. What the phone has done with it since is another matter. */
+  function remove(): string {
+    const { data } = backend
+    const { outbox, drafts, changes } = tab.store
+    const waitingNotes = Object.values(drafts.snapshot())
+    const isKeptHere = (note: { id: number; body: string }) =>
+      waitingNotes.some(
+        ({ body, target, attempt }) =>
+          body === note.body ||
+          (target.kind === 'note' && target.id === note.id) ||
+          backend.madeWith('/api/notes', attempt?.idem) === note.id,
+      )
+    /** Texts go with it, unless this phone still has them. */
+    const forget = (note: { id: number; body: string }) => {
+      theirs.delete(note.id)
+      touchNote(note)
+      if (isKeptHere(note)) return
+      replace(note.body)
+      gone.set(note.body, countOf(note.body))
+    }
+    const item = one([
+      ...data.highlights.filter(({ quote }) => !quote.startsWith(EMPTY)),
+      ...data.page_notes.filter(({ body }) => !body.startsWith(EMPTY)),
+      ...data.bookmarks,
+    ])
+    if (!item) return '-'
+    theirs.delete(item.id)
+    if ('quote' in item) {
+      const { id, quote, note } = item
+      const entries = Object.entries(outbox.snapshot()).filter(([, entry]) => entry.quote === quote)
+      const hasDraft = waitingNotes.some(
+        ({ highlight_id, target }) =>
+          highlight_id === id ||
+          (target.kind === 'highlight' && entries.some(([key]) => key === target.key)),
+      )
+      data.highlights = data.highlights.filter((other) => other !== item)
+      if (note) forget(note)
+      // One of the phone that has not arrived is another one, and is still made.
+      if (entries.every(([, { idem }]) => backend.madeWith('/api/highlights', idem) !== undefined)) {
+        wanted.delete(quote)
+        // It is made again for a text that would be lost without it.
+        if (!hasDraft) gone.set(quote, countOf(quote))
+      }
+      return `laptop: no mark ${quote}`
+    }
+    if ('body' in item) {
+      data.page_notes = data.page_notes.filter((other) => other !== item)
+      forget(item)
+      return `laptop: no note ${item.body}`
+    }
+    data.bookmarks = data.bookmarks.filter((other) => other !== item)
+    const change = changes.get(`bookmark.b${item.page}`)
+    const isOwn =
+      change?.kind === 'bookmark' &&
+      backend.madeWith('/api/bookmarks', change.idem) === item.id &&
+      !change.removed &&
+      change.value.label === ''
+    if (!change || isOwn) gone.set(`bookmark ${item.page}`, 0)
+    return `laptop: no bookmark ${item.page}`
   }
 
   for (let step = 0; step < steps; step++) {
@@ -1191,6 +1316,10 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
     } else if (!onLaptop.includes(text))
       expect(everything(), `${text} is back: ${said}`).not.toContain(`"${text}"`)
   }
+  for (const [body, count] of owed)
+    expect(countOf(body), `${body} went with a draft: ${said}`).toBeGreaterThanOrEqual(count)
+  for (const [what, count] of gone)
+    expect(countOf(what), `${what} was deleted on the laptop: ${said}`).toBeLessThanOrEqual(count)
   // Each device may have marked the same words, before it knew of the other.
   for (const { quote } of backend.data.highlights) {
     const count = backend.data.highlights.filter((other) => other.quote === quote).length
