@@ -1,4 +1,4 @@
-import { LogOut, Monitor, Moon, Sun, UserRound } from 'lucide-react'
+import { LogOut, Monitor, Moon, Settings2, Sun, UserRound } from 'lucide-react'
 import { lazy, Suspense, type ComponentProps, type ReactElement } from 'react'
 import { Link } from 'react-router'
 import {
@@ -25,7 +25,7 @@ const THEMES: { value: ThemePreference; label: string; icon: typeof Sun }[] = [
   { value: 'system', label: 'Ikuti sistem', icon: Monitor },
 ]
 
-/** Menu akun: profil, tema, dan keluar. */
+/** Menu akun: profil, tema, dan keluar; untuk admin di ponsel juga halaman kelola. */
 export function UserMenu({
   children,
   defaultOpen,
@@ -57,6 +57,15 @@ export function UserMenu({
               Profil
             </Link>
           </DropdownMenuItem>
+          {/* Di layar lebar semuanya sudah ada di sidebar. */}
+          {user?.role === 'admin' && (
+            <DropdownMenuItem asChild className="md:hidden">
+              <Link to="/admin">
+                <Settings2 aria-hidden />
+                Kelola
+              </Link>
+            </DropdownMenuItem>
+          )}
           <DropdownMenuSeparator />
           <DropdownMenuLabel id="menu-tema" className="text-xs text-muted-foreground">
             Tema

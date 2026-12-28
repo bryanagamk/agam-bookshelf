@@ -11,6 +11,7 @@ import { AnnotatedReader } from '@/features/annotations/AnnotatedReader'
 import { readReaderLink } from '@/features/annotations/reader-link'
 import { currentUserQuery, useCurrentUser } from '@/features/auth/current-user'
 import { bookPath } from '@/features/book/book'
+import { catalogPath } from '@/features/catalog/catalog-path'
 import { cameFromApp, originOf } from '@/lib/came-from-app'
 import { usePageTitle } from '@/lib/use-page-title'
 import type { PdfReaderHandle } from './DocumentView'
@@ -173,7 +174,7 @@ function BookNotFound() {
       description="Buku ini mungkin sudah dihapus atau tidak lagi dibagikan."
     >
       <Button asChild className="rounded-full">
-        <Link to="/">Kembali ke katalog</Link>
+        <Link to={catalogPath}>Kembali ke katalog</Link>
       </Button>
     </StatusMessage>
   )

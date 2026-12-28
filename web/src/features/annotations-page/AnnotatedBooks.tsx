@@ -7,6 +7,7 @@ import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { Notice } from '@/features/catalog/Notice'
+import { catalogPath } from '@/features/catalog/catalog-path'
 import { fromApp } from '@/lib/came-from-app'
 import { cn } from '@/lib/utils'
 import { count } from './format'
@@ -49,7 +50,7 @@ export function AnnotatedBooks() {
         description="Beri bookmark, highlight, atau catatan saat membaca. Bukunya terkumpul di sini."
       >
         <Button asChild className="rounded-full">
-          <Link to="/">Buka katalog</Link>
+          <Link to={catalogPath}>Buka katalog</Link>
         </Button>
       </Notice>
     )

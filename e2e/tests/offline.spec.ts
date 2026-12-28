@@ -28,17 +28,17 @@ async function openOffline(context: BrowserContext): Promise<Page> {
   return page
 }
 
-/** From the list of books into the reader. */
-async function readFromCatalog(page: Page, book: Book, isMobile: boolean): Promise<Reader> {
+/** From the books of Beranda into the reader. */
+async function readFromHome(page: Page, book: Book, isMobile: boolean): Promise<Reader> {
   await offlineBooks(page).getByRole('link', { name: book.title }).click()
   await page.getByRole('link', { name: /^(Mulai membaca|Lanjutkan|Buka buku)/ }).click()
   return new Reader(page, book, isMobile)
 }
 
-async function backToCatalog(reader: Reader) {
+async function backToHome(reader: Reader) {
   await reader.showControls()
   await reader.page.getByRole('link', { name: 'Kembali ke detail buku' }).click()
-  await reader.page.getByRole('link', { name: 'Katalog', exact: true }).first().click()
+  await reader.page.getByRole('link', { name: 'Beranda', exact: true }).first().click()
 }
 
 interface Annotations {
@@ -106,19 +106,19 @@ test('two books are read in turns by an app that was opened without internet', a
 
   const page = await openOffline(first.context())
   await expect(offlineBooks(page).getByRole('listitem')).toHaveCount(2)
-  let reader = await readFromCatalog(page, one, isMobile)
+  let reader = await readFromHome(page, one, isMobile)
   await reader.expectAt(1)
   for (let number = 2; number <= 6; number++) await reader.goTo(number)
   await reader.goTo(5)
-  await backToCatalog(reader)
-  reader = await readFromCatalog(page, two, isMobile)
+  await backToHome(reader)
+  reader = await readFromHome(page, two, isMobile)
   await reader.expectAt(1)
   for (let number = 2; number <= 6; number++) await reader.goTo(number)
   await reader.goTo(3)
-  await backToCatalog(reader)
+  await backToHome(reader)
   // The one that was read last comes first, and each opens where it was left.
   await expect(offlineBooks(page).getByRole('listitem').first()).toContainText(two.title)
-  reader = await readFromCatalog(page, one, isMobile)
+  reader = await readFromHome(page, one, isMobile)
   await reader.expectAt(5)
   await page.reload()
   await reader.expectAt(5)
@@ -139,7 +139,7 @@ test('a catalog without books on the device says how to get them there', async (
 }) => {
   const page = await openAs(await newUser())
   const book = await newBook()
-  await page.goto('/')
+  await page.goto('/catalog')
   const link = page.getByRole('link', { name: book.title })
   await expect(link).toBeVisible()
   await stored(page)
@@ -176,7 +176,7 @@ test('everything that was changed offline arrives once, also when the app is clo
   await stored(first)
   const context = first.context()
   let page = await openOffline(context)
-  let reader = await readFromCatalog(page, book, isMobile)
+  let reader = await readFromHome(page, book, isMobile)
   await reader.expectAt(1)
 
   // New.
@@ -210,7 +210,7 @@ test('everything that was changed offline arrives once, also when the app is clo
   // It is all still there after the app was closed.
   page = await openOffline(context)
   await expect(badge(page)).toContainText('belum terkirim')
-  reader = await readFromCatalog(page, book, isMobile)
+  reader = await readFromHome(page, book, isMobile)
   await reader.expectAt(3)
   await expect(reader.mark('akan dihapus')).toHaveCount(0)
   await reader.goTo(1)
@@ -267,7 +267,7 @@ test('a highlight that arrives only after the app was opened again is there once
   await stored(first)
   const context = first.context()
   let page = await openOffline(context)
-  const reader = await readFromCatalog(page, book, isMobile)
+  const reader = await readFromHome(page, book, isMobile)
   await reader.expectAt(1)
   await mark(reader, 1, 2, 5)
 
@@ -322,7 +322,7 @@ test('two devices: the last page wins, and no text is lost', async ({
   await saveOffline(phone, book)
   await stored(phone)
   const page = await openOffline(phone.context())
-  const reader = await readFromCatalog(page, book, isMobile)
+  const reader = await readFromHome(page, book, isMobile)
   await reader.expectAt(1)
   const card = await reader.openMark('bersama')
   await card.getByRole('button', { name: /catatan/i }).first().click()
@@ -558,7 +558,7 @@ test('saving goes on where it stopped, also with an address that has expired', a
   expect(ranges).toHaveLength(3)
   await stored(again)
   const offline = await openOffline(context)
-  const reader = await readFromCatalog(offline, book, isMobile)
+  const reader = await readFromHome(offline, book, isMobile)
   await reader.expectAt(1)
   await reader.goTo(3)
   problems.splice(0)
@@ -596,7 +596,7 @@ test('a device that is full says so, and keeps what is on it', async ({
   await expect(page.getByRole('alert').filter({ hasText: 'Memori perangkat penuh' })).toBeVisible()
   const offline = await openOffline(page.context())
   await expect(offlineBooks(offline).getByRole('listitem')).toHaveCount(1)
-  await (await readFromCatalog(offline, small, isMobile)).expectAt(1)
+  await (await readFromHome(offline, small, isMobile)).expectAt(1)
   ignoreOffline(problems)
 })
 
@@ -616,7 +616,7 @@ test('saving can be cancelled, and a book be removed from the device', async ({
   await page.unrouteAll()
 
   await saveOffline(page, book)
-  await page.goto('/')
+  await page.goto('/catalog')
   await expect(page.getByRole('link', { name: book.title }).getByText('Offline', { exact: true })).toBeVisible()
   await page.goto('/profile#buku-offline')
   await expect(offlineBooks(page)).toContainText('1 buku')
@@ -640,7 +640,8 @@ test('books on the device are named in every list, and have a shelf of their own
 }) => {
   const user = await newUser()
   const long = 'Sejarah panjang jalur rempah dan pelabuhan tua di kepulauan Nusantara'
-  const [one, two, three] = [await newBook(sample(`${long} ${Date.now()}`)), await newBook(), await newBook()]
+  // In this order, because positions of the same second are ordered by the number of the book.
+  const [three, two, one] = [await newBook(), await newBook(), await newBook(sample(`${long} ${Date.now()}`))]
   for (const [index, book] of [three, two, one].entries()) {
     const client_updated_at = new Date(Date.now() - 60_000 * (3 - index)).toISOString()
     const data = { page: 2, percentage: 30, client_updated_at }
@@ -667,15 +668,17 @@ test('books on the device are named in every list, and have a shelf of their own
   const recent = page.getByRole('region', { name: 'Lanjutkan membaca' })
   const markIn = (book: Book) =>
     recent.getByRole('link', { name: book.title }).getByText('Offline', { exact: true })
-  await expect(markIn(one)).toBeVisible()
+  await expect(recent.getByRole('heading', { name: one.title })).toBeVisible()
   await expect(markIn(two)).toBeVisible()
   await expect(markIn(three)).toHaveCount(0)
-  for (const book of [one, two]) await expect(markIn(book)).toBeInViewport({ ratio: 1 })
+  const marks = recent.getByText('Offline', { exact: true })
+  await expect(marks).toHaveCount(2)
+  for (const mark of await marks.all()) await expect(mark).toBeInViewport({ ratio: 1 })
 
   // The catalog as covers and as a list.
   for (const view of ['grid', 'list']) {
     await page.evaluate((name) => localStorage.setItem('agam.catalog-view', name), view)
-    await page.goto(`/?q=${encodeURIComponent(two.title)}`)
+    await page.goto(`/catalog?q=${encodeURIComponent(two.title)}`)
     await expect(markOn(page, two)).toBeVisible()
   }
   // A shelf from the server.
@@ -771,7 +774,7 @@ test('logging out sends what it can, warns about the rest, and removes everythin
   await saveOffline(first, book)
   await stored(first)
   let page = await openOffline(first.context())
-  const reader = await readFromCatalog(page, book, isMobile)
+  const reader = await readFromHome(page, book, isMobile)
   await reader.expectAt(1)
   await mark(reader, 1, 2, 5)
   await reader.goTo(4)
@@ -834,7 +837,7 @@ test('a session that ended keeps everything for its user, and shows it to nobody
   await saveOffline(first, book)
   await stored(first)
   const page = await openOffline(first.context())
-  const reader = await readFromCatalog(page, book, isMobile)
+  const reader = await readFromHome(page, book, isMobile)
   await reader.expectAt(1)
   await mark(reader, 1, 2, 5)
   await budi.api.post('/api/auth/logout')
@@ -884,7 +887,7 @@ test('a book that was deleted meanwhile is gone, but not what was written about 
   await saveOffline(first, book)
   await stored(first)
   const page = await openOffline(first.context())
-  const reader = await readFromCatalog(page, book, isMobile)
+  const reader = await readFromHome(page, book, isMobile)
   await reader.expectAt(1)
   await reader.select(1, 2, 5)
   await reader.selectionBar.getByRole('button', { name: 'Catatan' }).click()

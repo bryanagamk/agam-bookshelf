@@ -79,7 +79,7 @@ test('deleting a book says first what is lost with it', async ({ openAs, newUser
   await dialog.getByLabel(/^Ketik “/).fill(book.title)
   await confirm.click()
   await expect(page.getByText('Buku dihapus')).toBeVisible()
-  await expect(page).toHaveURL('/')
+  await expect(page).toHaveURL('/catalog')
 
   await page.goto(`/books/${book.id}`)
   await expect(page.getByRole('heading', { name: 'Buku tidak ditemukan' })).toBeVisible()
