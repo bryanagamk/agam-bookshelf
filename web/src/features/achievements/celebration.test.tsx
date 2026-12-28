@@ -10,7 +10,7 @@ import { currentUserQuery, type User } from '@/features/auth/current-user'
 import type { Book } from '@/features/book/book'
 import { homeRoutes } from '@/features/home/routes'
 import { wipe } from '@/features/offline/wipe'
-import { localDay } from '@/features/reader/progress/serverClock'
+import { localDay, readServerClock } from '@/features/reader/progress/serverClock'
 import { sendReads } from '@/features/reader/reading/send'
 import { server } from '@/mocks/node'
 import { addRead, forgetReads } from '@/lib/read-queue'
@@ -406,6 +406,42 @@ describe('the marks', () => {
     expect(isCelebrated(ME, goalMark('2026-12-27'))).toBe(false)
     await wipe(ME)
     expect(isCelebrated(ME, goalMark('2026-12-26'))).toBe(false)
+  })
+
+  it('stay with what waits to be sent when that is kept', async () => {
+    markCelebrated(ME, goalMark('2026-12-26'))
+    await wipe(ME, true)
+    expect(isCelebrated(ME, goalMark('2026-12-26'))).toBe(true)
+  })
+
+  it('of a day to come, from a clock that was wrong, do not hold up the celebration', async () => {
+    markCelebrated(ME, goalMark(localDay(Date.now() + 30 * 86_400_000)))
+    failWith = 422
+    expect(await sendCelebrated(client(), ME)).toBe(false)
+    failWith = null
+    open()
+    await goal()
+  })
+
+  it('learn from the refusal itself that the clock is wrong', async () => {
+    const day = 86_400_000
+    const today = localDay()
+    const now = Date.now
+    vi.spyOn(Date, 'now').mockImplementation(() => now() + 30 * day)
+    markCelebrated(ME, goalMark(localDay()))
+    server.use(
+      http.patch('*/api/achievements', () =>
+        HttpResponse.json(
+          { error: { code: 'validation_failed', message: 'x' } },
+          { status: 422, headers: { Date: new Date(now()).toUTCString() } },
+        ),
+      ),
+    )
+    await sendCelebrated(client(), ME)
+    expect(localDay()).toBe(today)
+    expect(isCelebrated(ME, goalMark(today))).toBe(false)
+    vi.restoreAllMocks()
+    readServerClock(new Response(null, { headers: { Date: new Date().toUTCString() } }), Date.now())
   })
 
   it('go along with what is read, also when nothing of that waits', async () => {

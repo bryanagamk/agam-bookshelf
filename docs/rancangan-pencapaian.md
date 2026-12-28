@@ -410,7 +410,10 @@ Sebelum tersambung, bacaan perangkat lain belum terlihat; angkanya dikoreksi beg
 * Satu kunjungan = sejak Beranda dibuka, atau sejak aplikasinya tampil lagi. Paling banyak satu perayaan per kunjungan, dan
   tidak ada bila pengguna sudah mengetuk, menggulir, atau menekan tombol sebelum jawabannya datang: ia menunggu kunjungan berikutnya.
 * Saat tersambung hanya memakai jawaban server dari kunjungan itu, tanpa catatan yang belum terkirim. Offline: hanya target.
-* Tiap tanda dikirim sendiri. Yang gagal dikirim lagi bersama catatan bacaan (saat tersambung, sebelum keluar akun) atau pada kunjungan berikutnya; yang ditolak (`422`) dibuang.
+* Tiap tanda dikirim sendiri. Yang gagal dikirim lagi bersama catatan bacaan (saat tersambung, sebelum keluar akun) atau pada kunjungan berikutnya; yang ditolak (`422`) tidak dikirim lagi, dan
+  dihapus bila tanggalnya belum terjadi (jam perangkat sempat maju).
+* Batasan: bila jawaban `POST /api/reading` selalu hilang tetapi `GET` berhasil, halaman yang sudah dihitung server masih
+  dianggap menunggu. Target lalu bisa dirayakan offline padahal belum tercapai.
 * Bila angkanya diturunkan, aplikasi menanyakan dulu halaman hari ini ke server, karena yang tampil bisa lebih lama.
 * Target: hanya untuk hari ini. Buku: paling lama 7 hari setelah selesai, supaya kiriman lama tidak dirayakan terlambat.
 * Dari gambar 11 tidak ada layar untuk buku tanpa buku berikutnya. Bagian "Berikutnya di seri ini" dan tombolnya hilang

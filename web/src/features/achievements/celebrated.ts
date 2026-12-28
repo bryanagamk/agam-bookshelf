@@ -4,6 +4,7 @@ import { ApiError } from '@/api/errors'
 import type { components } from '@/api/schema'
 import { isRefused } from '@/features/reader/progress/deliver'
 import { isSignedIn } from '@/features/reader/progress/send'
+import { localDay, readServerClock } from '@/features/reader/progress/serverClock'
 
 /**
  * Yang sudah dirayakan di perangkat ini, mis. `goal:2026-12-26` atau `book:6`; `true` bila server
@@ -88,23 +89,28 @@ export async function sendCelebrated(client: QueryClient, user: number): Promise
   const marks = Object.entries(read(user))
   for (const [mark] of marks.filter(([, isSent]) => !isSent)) {
     if (!onlineManager.isOnline() || !isSignedIn(client, user)) break
+    let isFuture = false
     try {
-      await unwrap(
-        api.PATCH('/api/achievements', {
-          body: bodyOf(mark),
-          // Perayaannya bisa langsung ditinggalkan, mis. dengan menutup aplikasinya.
-          keepalive: true,
-          signal: AbortSignal.timeout(TIMEOUT),
-        }),
-      )
+      const startedAt = Date.now()
+      const call = api.PATCH('/api/achievements', {
+        body: bodyOf(mark),
+        // Perayaannya bisa langsung ditinggalkan, mis. dengan menutup aplikasinya.
+        keepalive: true,
+        signal: AbortSignal.timeout(TIMEOUT),
+      })
+      void call.then(({ response }) => readServerClock(response, startedAt)).catch(() => {})
+      await unwrap(call)
       isAnySent = true
     } catch (error) {
       if (!(error instanceof ApiError) || error.status === 0) break
       // 404: server versi lama; tandanya menunggu yang baru.
       if (!isRefused(error) || error.status === 404) continue
+      // Dirayakan dengan jam yang maju: bila disimpan, ia menahan perayaan sampai tanggal itu.
+      isFuture = mark.startsWith('goal:') && mark > goalMark(localDay())
     }
     // Selama itu akunnya bisa saja keluar, dan tandanya dihapus.
-    if (mark in read(user)) write(user, { ...read(user), [mark]: true })
+    const { [mark]: known, ...others } = read(user)
+    if (known !== undefined) write(user, isFuture ? others : { ...others, [mark]: true })
   }
   return isAnySent
 }
