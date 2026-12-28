@@ -127,7 +127,7 @@ function Brand({ className }: { className?: string }) {
 }
 
 function useIsActive() {
-  const { pathname } = useLocation()
+  const pathname = useLocation().pathname.replace(/\/+$/, '') || '/'
   return ({ to, end, includes }: NavItem) =>
     pathname === to || pathname === includes || (!end && pathname.startsWith(`${to}/`))
 }

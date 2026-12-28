@@ -54,6 +54,17 @@ test('shows what was read, and what is missing for the next badge', async ({
   await expect(card(page)).toContainText('Runtut 2 hari')
   await expect(card(page)).toContainText('Satu seri tamat')
   await expect(card(page)).toContainText('1 buku lagi')
+  // All of the card is one link, also where something is drawn: a click at a point, not at the link.
+  for (const part of ['svg.lucide-chevron-right', '[role=img]', '.size-16']) {
+    const place = card(page).locator(part)
+    // Not under the menu at the bottom of a phone.
+    await place.evaluate((element) => element.scrollIntoView({ block: 'center' }))
+    const { x, y, width, height } = (await place.boundingBox())!
+    await page.mouse.click(x + width / 2, y + height / 2)
+    await expect(page, part).toHaveURL(/\/achievements$/)
+    await page.goBack()
+    await expect(card(page)).toBeVisible()
+  }
   await card(page)
     .getByRole('link', { name: /lihat pencapaian$/ })
     .click()
@@ -109,6 +120,8 @@ test('can be used with the keyboard alone', async ({ openAs, newUser, newBook })
   await page.keyboard.press('Enter')
   await expect(dialog.getByRole('radio', { name: '20' })).toBeFocused()
   await page.keyboard.press('ArrowLeft')
+  // Radix moves the focus a moment after the key.
+  await expect(dialog.getByRole('radio', { name: '10' })).toBeFocused()
   await page.keyboard.press('Space')
   await expect(dialog.getByRole('radio', { name: '10' })).toBeChecked()
   await page.keyboard.press('Tab')

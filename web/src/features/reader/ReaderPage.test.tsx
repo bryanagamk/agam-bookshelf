@@ -494,12 +494,14 @@ it('loads "Lanjutkan membaca" for the catalog once the last position is saved', 
   await client.fetchQuery({ queryKey: ['books', 'continue'], queryFn: load })
   const list = vi.fn(async () => ({ items: [] }))
   await client.fetchQuery({ queryKey: ['books', 'list'], queryFn: list })
+  client.setQueryData(['achievements', '2026-12-26'], null)
   act(() => props().onPageChange?.(88, 320))
   await act(() => router.navigate('/'))
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   expect(requests.slice(-2)).toEqual(['PUT 42 88', 'GET continue'])
   expect(list).toHaveBeenCalledOnce() // only when it is shown again
   expect(client.getQueryState(['books', 'list'])?.isInvalidated).toBe(true)
+  expect(client.getQueryState(['achievements', '2026-12-26'])?.isInvalidated).toBe(true)
 })
 
 it('loads "Lanjutkan membaca" after the first saved position, while the book is still open', async () => {

@@ -91,13 +91,14 @@ async function inTime<T>(answer: Promise<T>): Promise<T> {
   }
 }
 
-/** The catalog and the detail page show the progress as well. */
+/** The catalog and the detail page show the progress as well, and the badges count finished books. */
 function showProgress(client: QueryClient) {
   void client.invalidateQueries({
     queryKey: ['books'],
     predicate: ({ queryKey }) => !isContinueReading(queryKey),
   })
   refreshContinueReading(client)
+  void client.invalidateQueries({ queryKey: ['achievements'] })
 }
 
 interface Options {

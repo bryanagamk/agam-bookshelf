@@ -1,5 +1,6 @@
-import { useQuery } from '@tanstack/react-query'
-import { useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { Award } from 'lucide-react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { networkError } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
@@ -10,15 +11,21 @@ import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { readerPath, type Book } from '@/features/book/book'
-import { continueReadingQuery } from '@/features/home/queries'
+import { bookQuery } from '@/features/book/queries'
+import { Notice } from '@/features/catalog/Notice'
+import { continueReadingQuery, READING_SHOWN } from '@/features/home/queries'
+import { latestProgress, useOfflineBooks } from '@/features/offline/library'
 import { useSavedIds } from '@/features/offline/saved'
 import { openedFrom } from '@/lib/came-from-app'
-import { GoalDialog } from './GoalDialog'
 import { BadgeStamp, GoalRing, Streak, Week } from './parts'
 import { achievementsPath } from './path'
 import { useAchievements } from './queries'
 import type { Achievements } from './streak'
 import { badgeDetail, badgeWords, goalHint, goalTitle, nextBadge, type Badge } from './words'
+
+/** Tidak dibutuhkan untuk tampilan pertama, jadi dimuat setelahnya. */
+const loadDialog = () => import('./GoalDialog')
+const GoalDialog = lazy(loadDialog)
 
 const LAYOUT = 'grid grid-cols-1 gap-x-14 gap-y-9 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start'
 const CARD = 'rounded-2xl border bg-card p-4'
@@ -33,8 +40,15 @@ export function Component() {
       </div>
       <PageHeader title="Pencapaian" />
       {data ? (
-        <Content data={data} books={reading.data?.items ?? []} isOffline={isOffline} />
-      ) : isOffline || data === null || errorUpdateCount > 0 ? (
+        <Content data={data} books={reading.data?.items} isOffline={isOffline} />
+      ) : data === null ? (
+        // Server versi lama, mis. setelah rollback.
+        <Notice
+          icon={Award}
+          title="Pencapaian belum tersedia"
+          description="Fitur ini belum tersedia di server yang sedang dipakai."
+        />
+      ) : isOffline || errorUpdateCount > 0 ? (
         <LoadFailed
           title="Pencapaian gagal dimuat"
           error={isOffline ? networkError() : error}
@@ -54,11 +68,16 @@ function Content({
   isOffline,
 }: {
   data: Achievements
-  /** Yang sedang dibaca, yang terakhir lebih dulu. */
-  books: readonly Book[]
+  /** Yang sedang dibaca, yang terakhir lebih dulu. Kosong bila belum diketahui. */
+  books: readonly Book[] | undefined
   isOffline: boolean
 }) {
   const [isEditing, setIsEditing] = useState(false)
+  const [wasOpened, setWasOpened] = useState(false)
+  useEffect(() => {
+    // Gagal di sini tidak apa-apa: dicoba lagi saat dibuka.
+    loadDialog().catch(() => {})
+  }, [])
   const next = nextBadge(data)
   return (
     <div className={LAYOUT}>
@@ -71,7 +90,7 @@ function Content({
                 {goalTitle(data)}
               </h2>
               <p className="mt-0.5 text-sm text-pretty wrap-anywhere text-muted-foreground">
-                {goalHint(data, books[0], isOffline)}
+                {goalHint(data, books?.[0], isOffline)}
               </p>
             </div>
           </div>
@@ -80,7 +99,10 @@ function Content({
             className="mt-4 w-full rounded-full"
             disabled={isOffline}
             aria-describedby={isOffline ? 'target-offline' : undefined}
-            onClick={() => setIsEditing(true)}
+            onClick={() => {
+              setIsEditing(true)
+              setWasOpened(true)
+            }}
           >
             Ubah target harian
           </Button>
@@ -119,14 +141,38 @@ function Content({
           ))}
         </ul>
       </section>
-      <GoalDialog
-        data={data}
-        book={books[0]}
-        open={isEditing}
-        onClose={() => setIsEditing(false)}
-      />
+      {wasOpened && (
+        <Suspense>
+          <GoalDialog
+            data={data}
+            book={books?.[0]}
+            open={isEditing}
+            onClose={() => setIsEditing(false)}
+          />
+        </Suspense>
+      )}
     </div>
   )
+}
+
+/** "Buka" bila tidak diketahui apakah bukunya sudah mulai dibaca; untuk itu tidak ada permintaan. */
+function useReadLabel(
+  id: number | undefined,
+  books: readonly Book[] | undefined,
+  isOffline: boolean,
+): string {
+  const client = useQueryClient()
+  const onDevice = useOfflineBooks(useCurrentUser().data?.id)
+  if (id === undefined) return 'Buka'
+  const saved = onDevice !== 'unreadable' && onDevice?.find((item) => item.id === id)
+  const { data: detail, isInvalidated } = client.getQueryState(bookQuery(id).queryKey) ?? {}
+  const listed = books?.find((item) => item.id === id)
+  const known = [listed, detail, saved && { progress: latestProgress(saved) }]
+  if (known.some((item) => item && item.progress?.status === 'reading')) return 'Lanjutkan'
+  const isUnread =
+    // Daftarnya memuat semua yang sedang dibaca bila tidak penuh.
+    (books && books.length <= READING_SHOWN) || (detail && !isInvalidated) || (isOffline && saved)
+  return isUnread ? 'Mulai' : 'Buka'
 }
 
 function NextBadge({
@@ -137,13 +183,13 @@ function NextBadge({
 }: {
   badge: Badge
   data: Achievements
-  books: readonly Book[]
+  books: readonly Book[] | undefined
   isOffline: boolean
 }) {
   const saved = useSavedIds(useCurrentUser().data?.id)
   const book = badge.id === 'series' ? series?.next_book : undefined
   const isLast = badge.target !== null && badge.target - badge.current === 1
-  const action = books.some(({ id }) => id === book?.id) ? 'Lanjutkan' : 'Mulai'
+  const action = useReadLabel(book?.id, books, isOffline)
   return (
     <div className={`mt-4 flex items-center gap-4 ${CARD}`}>
       <BadgeStamp badge={badge} className="w-18 max-[22rem]:w-14" />

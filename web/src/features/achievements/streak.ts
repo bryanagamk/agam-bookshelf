@@ -90,9 +90,40 @@ function daysOf({ today, streak, week }: Achievements): number[] {
   return [...Array.from({ length: before }, (_, index) => first - before + index), ...thisWeek]
 }
 
+type Badge = Achievements['badges'][number]
+
+/** `reachedOn`: hari runtutannya pertama kali sepanjang itu, dari yang belum terkirim. */
+const withStreak = (
+  badges: readonly Badge[],
+  streak: number,
+  reachedOn: (target: number) => string | undefined,
+) =>
+  badges.map((badge) => {
+    if (badge.earned_on || !badge.target || !badge.id.startsWith('streak_')) return badge
+    const day = reachedOn(badge.target)
+    if (day) return { ...badge, earned_on: day, current: badge.target }
+    return { ...badge, current: Math.min(streak, badge.target - 1) }
+  })
+
+/** Seperti `nearerThan` di internal/achievement/summary.go: yang sama dekat, yang lebih dulu. */
+function nearest(badges: readonly Badge[]): Badge['id'] | null {
+  const done = ({ current, target }: Badge) => (target ? current / target : -1)
+  const left = badges.filter(({ earned_on }) => !earned_on)
+  return (
+    left.reduce<Badge | null>(
+      (best, badge) => (best && done(best) >= done(badge) ? best : badge),
+      null,
+    )?.id ?? null
+  )
+}
+
 /**
  * Jawaban server terakhir, dimajukan sampai `today`, untuk saat offline (§5.7). `unsent`: banyaknya
- * halaman per tanggal yang dibaca di perangkat ini dan belum terkirim. Lencana tidak ikut dihitung.
+ * halaman per tanggal yang dibaca di perangkat ini dan belum terkirim. Dari lencananya hanya yang
+ * runtutan ikut dihitung.
+ *
+ * Batasan: catatan untuk hari setelah `answer.today` (dibaca lebih ke timur) yang jatuh di minggu
+ * berikutnya tidak terlihat di jawabannya. Runtutannya lalu bisa berselisih sampai tersambung lagi.
  */
 export function advance(
   answer: Achievements,
@@ -106,6 +137,13 @@ export function advance(
     dayNumber(today),
   )
   const isSameDay = today === answer.today
+  const badges = withStreak(answer.badges, current, (target) =>
+    [...unsent.keys()].sort().find((day) => {
+      const until = dayNumber(day)
+      const past = [...days].filter((other) => other <= until).sort((a, b) => a - b)
+      return streaks(past, until).longest >= target
+    }),
+  )
   return {
     ...answer,
     today,
@@ -114,5 +152,7 @@ export function advance(
     streak: current,
     longest_streak: Math.max(answer.longest_streak, longest),
     week,
+    badges,
+    next_badge: nearest(badges),
   }
 }

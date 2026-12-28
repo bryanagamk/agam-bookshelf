@@ -4,13 +4,16 @@ import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
-import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest'
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { savedKey } from '@/features/offline/saved'
 import { wipe } from '@/features/offline/wipe'
 import { server } from '@/mocks/node'
-import { keepAchievements, keptAchievements } from './kept'
+import type { BookDetail } from '@/features/book/queries'
+import { beginBook, refresh, writeChunk } from '@/features/offline/library'
+import { keepAchievements } from './kept'
+import { keptAchievements } from './kept-answer'
 import { localDay } from './queries'
 import { achievementsRoutes } from './routes'
 import type { Achievements } from './streak'
@@ -64,17 +67,19 @@ beforeEach(() => {
 })
 afterEach(() => {
   act(() => onlineManager.setOnline(true))
+  vi.restoreAllMocks()
   localStorage.clear()
   server.resetHandlers()
 })
 afterAll(() => server.close())
 
-function open() {
+function open(prepare?: (client: ReturnType<typeof createQueryClient>) => void) {
   const client = createQueryClient()
   client.setQueryData(currentUserQuery.queryKey, {
     id: ME,
     role: 'reader',
   } as User)
+  prepare?.(client)
   const router = createMemoryRouter(
     [...achievementsRoutes, { path: '*', element: <h1>Lain</h1> }],
     { initialEntries: ['/achievements'] },
@@ -128,6 +133,58 @@ describe('the page', () => {
     const list = await badges()
     expect(await list.findByRole('link', { name: 'Lanjutkan Mercu' })).toBeTruthy()
     expect(list.getAllByText('3 buku lagi')).toHaveLength(2)
+  })
+
+  describe('when there are more books being read than are asked for', () => {
+    const progress = (status: string) => ({ id: 4, progress: { status } }) as BookDetail
+    beforeEach(() => {
+      books = [6, 7, 8, 9].map((id) => ({
+        ...{ id, title: `Buku ${id}`, page_count: 100 },
+        progress: { page: 2, status: 'reading' },
+      }))
+    })
+    const label = async () => {
+      await screen.findByText(/di Buku 6/)
+      return (await badges()).getByRole('link').textContent
+    }
+
+    it('says "Buka" for a book that nothing is known about', async () => {
+      open()
+      expect(await label()).toBe('Buka')
+    })
+
+    it.each([
+      ['reading', 'Lanjutkan'],
+      ['unread', 'Mulai'],
+    ])('knows it from the page of the book: %s', async (status, expected) => {
+      open((client) => client.setQueryData(['books', 4], progress(status)))
+      expect(await label()).toBe(expected)
+    })
+
+    it('does not trust an old answer that it was not read', async () => {
+      open((client) => {
+        client.setQueryData(['books', 4], progress('unread'))
+        void client.invalidateQueries({ queryKey: ['books', 4] })
+      })
+      expect(await label()).toBe('Buka')
+    })
+  })
+
+  it('says that a server does not know it yet', async () => {
+    const error = { code: 'not_found', message: 'Tidak ditemukan.' }
+    server.use(http.get('*/api/achievements', () => HttpResponse.json({ error }, { status: 404 })))
+    open()
+    await screen.findByRole('heading', { name: 'Pencapaian belum tersedia' })
+    expect(screen.queryByRole('button', { name: 'Coba lagi' })).toBeNull()
+  })
+
+  it('leaves out a badge that only a newer server knows', async () => {
+    const badge = { id: 'night_owl', earned_on: null, current: 9, target: 10 }
+    stored = { ...stored, badges: [...stored.badges, badge], next_badge: 'night_owl' } as never
+    open()
+    const list = await badges()
+    expect(list.getAllByRole('listitem')).toHaveLength(6)
+    expect(list.queryByText('Berikutnya')).toBeNull()
   })
 
   it('has no link for a badge that no single book leads to', async () => {
@@ -261,12 +318,47 @@ describe('without internet', () => {
     expect(list.queryByRole('link')).toBeNull()
   })
 
-  it('leads to a book that is on this device', async () => {
+  it.each([
+    ['unread', 'Mulai Mercu'],
+    ['reading', 'Lanjutkan Mercu'],
+  ])('leads to a book that is on this device: %s', async (status, name) => {
+    const detail = {
+      ...{ id: 4, title: 'Mercu', page_count: 9, authors: [], tags: [], cover_url: null },
+      ...{ file_size_bytes: 4, file_sha256: 'a'.repeat(64) },
+      progress: { status, page: 1, percentage: 1, client_updated_at: '2026-12-01T00:00:00Z' },
+    } as unknown as BookDetail
+    await wipe(ME) // the book of the case before
+    await writeChunk(await beginBook(ME, detail), new ArrayBuffer(4))
+    await refresh(ME)
     keepAchievements(ME, stored)
-    localStorage.setItem(savedKey(ME), '[4]')
     goOffline()
     open()
-    expect((await badges()).getByRole('link', { name: 'Mulai Mercu' })).toBeTruthy()
+    expect(await (await badges()).findByRole('link', { name })).toBeTruthy()
+  })
+
+  it('does not claim to know a book that cannot be looked up', async () => {
+    const read = vi.spyOn(IDBDatabase.prototype, 'transaction').mockImplementation(() => {
+      throw new Error('blocked')
+    })
+    keepAchievements(ME + 1, stored) // the books of ME are known already
+    localStorage.setItem(savedKey(ME + 1), '[4]')
+    goOffline()
+    open((client) => client.setQueryData(currentUserQuery.queryKey, { id: ME + 1 } as User))
+    const list = await badges()
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(2)) // tried again with a new connection
+    await act(() => new Promise((resolve) => setTimeout(resolve)))
+    expect(list.getByRole('link', { name: 'Buka Mercu' })).toBeTruthy()
+  })
+
+  it('has the goal that was just saved, although the new answer never came', async () => {
+    open()
+    await userEvent.click(await screen.findByRole('button', { name: 'Ubah target harian' }))
+    const dialog = within(await screen.findByRole('dialog'))
+    await userEvent.click(dialog.getByRole('radio', { name: '50' }))
+    server.use(http.get('*/api/achievements', () => HttpResponse.error()))
+    await userEvent.click(dialog.getByRole('button', { name: 'Simpan target' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(keptAchievements(ME)?.goal).toBe(50)
   })
 
   it('says so when nothing is known, and loads by itself later', async () => {
@@ -289,4 +381,58 @@ it('keeps the last answer on the device until the account leaves', async () => {
   expect(keptAchievements(ME)).toEqual(stored)
   await wipe(ME, true)
   expect(keptAchievements(ME)).toBeNull()
+})
+
+describe('what is kept on the device', () => {
+  const KEY = 'agam.achievements'
+  type Raw = Record<string, unknown>
+  const change = (edit: (answer: Raw) => void) => () => {
+    keepAchievements(ME, stored)
+    const kept = JSON.parse(localStorage.getItem(KEY)!) as { answer: Raw }
+    edit(kept.answer)
+    localStorage.setItem(KEY, JSON.stringify(kept))
+  }
+  const badge = (fields: Raw) =>
+    change((answer) => (answer.badges = [{ ...stored.badges[0], ...fields }]))
+
+  it.each<[string, () => void]>([
+    ['no JSON', () => localStorage.setItem(KEY, '{')],
+    ['null', () => localStorage.setItem(KEY, 'null')],
+    [
+      'without a version',
+      () => localStorage.setItem(KEY, JSON.stringify({ user: ME, answer: stored })),
+    ],
+    [
+      'of another version',
+      () => localStorage.setItem(KEY, JSON.stringify({ version: 2, user: ME, answer: stored })),
+    ],
+    [
+      'without an answer',
+      () => localStorage.setItem(KEY, JSON.stringify({ version: 1, user: ME })),
+    ],
+    ['a badge that is null', change((answer) => (answer.badges = [null]))],
+    ['a date that is none', badge({ earned_on: 'kemarin' })],
+    ['a month that is none', badge({ earned_on: '2026-99-01' })],
+    ['a target that is none', badge({ target: 'x' })],
+    ['a very long streak', change((answer) => (answer.streak = 1e9))],
+    ['a day that is none', change((answer) => (answer.today = 'x'))],
+    ['no goal', change((answer) => delete answer.goal)],
+    ['a short week', change((answer) => (answer.week = ['read']))],
+    ['a series without a book', change((answer) => (answer.series = {}))],
+  ])('is not used when it is broken: %s', async (_, write) => {
+    write()
+    expect(keptAchievements(ME)).toBeNull()
+    server.use(http.get('*/api/*', () => HttpResponse.error()))
+    onlineManager.setOnline(false)
+    open()
+    await screen.findByText('Butuh internet')
+    // Nobody knows whose it is, or it is of this account.
+    await wipe(ME)
+    expect(localStorage.getItem(KEY)).toBeNull()
+  })
+
+  it('is used without the badges that are not known', () => {
+    change((answer) => (answer.badges as Raw[]).push({ ...stored.badges[0], id: 'constructor' }))()
+    expect(keptAchievements(ME)).toEqual(stored)
+  })
 })

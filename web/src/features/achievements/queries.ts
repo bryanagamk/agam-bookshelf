@@ -12,7 +12,8 @@ import type { components } from '@/api/schema'
 import { currentUserQuery, useCurrentUser } from '@/features/auth/current-user'
 import { useOffline } from '@/features/auth/use-offline'
 import { readServerClock, serverNow } from '@/features/reader/progress/serverClock'
-import { keepAchievements, keptAchievements } from './kept'
+import { keepAchievements } from './kept'
+import { keptAchievements, withKnownBadges } from './kept-answer'
 import { advance, type Achievements } from './streak'
 
 export type Goal = components['schemas']['ReadingGoal']
@@ -48,10 +49,12 @@ const achievementsQuery = (today: string) =>
       // Juga bila tanggalnya ditolak karena jam perangkat salah: hari yang benar lalu diminta sendiri.
       void call.then(({ response }) => readServerClock(response, startedAt)).catch(() => {})
       // Server versi lama, mis. setelah rollback: pencapaiannya disembunyikan.
-      const answer = await unwrap(call).catch((error: unknown) => {
-        if (error instanceof ApiError && error.status === 404) return null
-        throw error
-      })
+      const answer = await unwrap(call)
+        .then(withKnownBadges)
+        .catch((error: unknown) => {
+          if (error instanceof ApiError && error.status === 404) return null
+          throw error
+        })
       const user = client.getQueryData(currentUserQuery.queryKey)
       if (user && answer) keepAchievements(user.id, answer)
       return answer
@@ -94,6 +97,10 @@ export function useSaveGoal({ goal: old, pages_today, today }: Achievements) {
     onSuccess: async (_, goal) => {
       await client.cancelQueries({ queryKey })
       client.setQueriesData<Achievements | null>({ queryKey }, (data) => data && { ...data, goal })
+      // Juga bila tersambungnya putus sebelum jawaban yang baru datang.
+      const user = client.getQueryData(currentUserQuery.queryKey)?.id
+      const kept = keptAchievements(user)
+      if (user !== undefined && kept) keepAchievements(user, { ...kept, goal })
       void client.invalidateQueries({ queryKey })
     },
   })

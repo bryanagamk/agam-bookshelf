@@ -31,6 +31,8 @@ const BADGES: Record<Badge['id'], { value: string; unit: string; name: string; l
   },
 }
 
+export const isKnownBadge = (id: string) => Object.hasOwn(BADGES, id)
+
 export const badgeWords = (id: Badge['id']) => BADGES[id]
 
 /** Tanggal didapat, atau sisanya. Kosong bila belum ada seri yang bisa ditamatkan. */

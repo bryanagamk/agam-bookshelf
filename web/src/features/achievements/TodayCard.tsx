@@ -31,7 +31,7 @@ export function TodayCard({
             <Link
               to={achievementsPath}
               state={fromHome}
-              className="outline-none after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring"
+              className="outline-none after:absolute after:inset-0 after:z-1 after:rounded-2xl focus-visible:after:outline-2 focus-visible:after:outline-offset-2 focus-visible:after:outline-ring"
             >
               {goalTitle(data)}
               <span className="sr-only">, lihat pencapaian</span>

@@ -252,6 +252,20 @@ describe('links to the catalog from when it was at `/`', () => {
   })
 })
 
+it.each(['/', '/achievements', '/achievements/'])('has "Beranda" as the current item at %s', async (path) => {
+  renderApp(path)
+  await waitFor(() => {
+    const menus = screen.getAllByRole('navigation', { name: 'Navigasi utama' })
+    for (const menu of menus)
+      expect(
+        within(menu)
+          .getAllByRole('link')
+          .filter((link) => link.getAttribute('aria-current') === 'page')
+          .map((link) => link.textContent),
+      ).toEqual(['Beranda'])
+  })
+})
+
 describe('the menu at the bottom of a phone', () => {
   const MAX = 5
   const labels = () =>

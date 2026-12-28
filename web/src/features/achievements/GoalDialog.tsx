@@ -20,7 +20,7 @@ const GOALS: Goal[] = [5, 10, 20, 30, 50]
 const TITLE = 'Target harian'
 
 /** Sheet bawah di ponsel, dialog di layar lebar. */
-export function GoalDialog({
+export default function GoalDialog({
   data,
   book,
   open,
