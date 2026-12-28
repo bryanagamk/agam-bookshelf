@@ -8,7 +8,7 @@ import { currentUserQuery } from '@/features/auth/current-user'
 import type { BookDetail } from '@/features/book/queries'
 import { isReading, sendQueued } from '@/features/reader/progress/send'
 import { goneBooks, pendingBooks } from '@/lib/pending'
-import { markGone, unmarkGone } from './gone'
+import { dropOldPositions, markGone, unmarkGone } from './gone'
 import {
   booksOf,
   findBook,
@@ -51,6 +51,7 @@ const checkedAt = new Map<string, number>()
  * penolakan: sisanya juga tidak akan sampai.
  */
 export async function sendAll(client: QueryClient, user: number): Promise<void> {
+  dropOldPositions(user)
   const waiting = [...pendingBooks(user)].filter(([, { changes }]) => changes > 0).map(([id]) => id)
   for (const id of new Set([...waiting, ...goneBooks(user).keys()])) {
     const wasGone = goneBooks(user).has(id)

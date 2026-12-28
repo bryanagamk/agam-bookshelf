@@ -449,6 +449,20 @@ Matikan bila berkas aplikasi yang tersimpan sendiri jadi masalah, mis. halaman p
    aplikasi dibuka atau halaman dimuat berikutnya; tab yang terbuka tidak dimuat ulang.
 3. Periksa: `curl -s https://<domain>/sw.js | grep unregister`.
 
+Kapan `off` berlaku di sebuah perangkat:
+
+- **Aplikasi dibuka, atau halamannya dimuat ulang, dengan internet:** pengganti itu diambil saat itu juga dan biasanya
+  selesai dalam beberapa detik. Di Chromium kadang tertahan selagi service worker lama masih sibuk; lalu selesai paling lama
+  sekitar setengah menit setelah aplikasi diam, atau begitu aplikasi dibuka berikutnya. Halamannya sendiri sudah dari server.
+- **Aplikasi yang dibiarkan terbuka:** tidak berubah sampai dibuka lagi atau dimuat ulang. Di iPhone, tutup dulu dari
+  pengalih aplikasi: kembali ke aplikasi yang masih terbuka tidak memuat halamannya lagi.
+- **Dengan tab lain terbuka:** cukup satu tab yang memuat halaman. Cache aplikasi langsung terhapus untuk semua tab. Tab lain
+  tetap berjalan, tetapi butuh internet untuk bagian yang belum dimuatnya; browser membuang sisa service worker-nya setelah
+  tab-tab lama itu ditutup.
+- **Perangkat yang tidak dibuka, atau hanya tanpa internet:** masih memakai yang lama.
+
+Di satu perangkat ini terlihat dari mode pesawat: aplikasi yang dibuka tanpa internet kini menampilkan halaman galat browser.
+
 Selama mati, aplikasi berjalan seperti biasa tetapi hanya dengan internet. Buku offline dan perubahan yang belum terkirim
 tetap ada di perangkat; perubahannya dikirim saat aplikasi dibuka dengan internet. Biarkan mati sampai penyebabnya diperbaiki:
 perangkat yang belum dibuka sejak itu masih menyimpan yang lama. Menyalakannya kembali: hapus variabelnya atau isi `on`.

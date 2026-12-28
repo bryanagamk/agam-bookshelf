@@ -4,6 +4,7 @@ import { ApiError, networkError } from '@/api/errors'
 import { confirmSession } from '@/features/auth/current-user'
 import { findBook, isComplete, latestProgress, openFile } from '@/features/offline/library'
 import { savedIds } from '@/features/offline/saved'
+import { goneBooks } from '@/lib/pending'
 import type { LocalFile } from '../pdf/source'
 import { ProgressSync } from './progressSync'
 import { progressQueue, type Progress } from './queue'
@@ -187,10 +188,12 @@ export function useProgressSync({
     window.addEventListener('online', onOnline)
 
     const stopReading = startReading(bookId)
-    // Books that were read offline and not opened since.
+    // Books that were read offline and not opened since. Of those that are gone, offline/sync.ts asks
+    // whether they are back.
     void (async () => {
+      const gone = goneBooks(userId)
       for (const other of queue.books()) {
-        if (other !== bookId) await sendQueued(queryClient, userId, other).catch(() => {})
+        if (other !== bookId && !gone.has(other)) await sendQueued(queryClient, userId, other).catch(() => {})
       }
     })()
     return () => {
