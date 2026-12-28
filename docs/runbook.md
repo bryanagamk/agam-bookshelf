@@ -458,7 +458,8 @@ Kapan `off` berlaku di sebuah perangkat (diukur di Chromium; Safari dan iPhone b
   pengalih aplikasi: kembali ke aplikasi yang masih terbuka belum tentu memuat halamannya lagi.
 - **Dengan tab lain terbuka:** cukup satu tab yang memuat halaman. Cache aplikasi langsung terhapus untuk semua tab. Tab lain
   tetap berjalan, tetapi butuh internet untuk bagian yang belum dimuatnya; browser membuang sisa service worker-nya setelah
-  tab-tab lama itu ditutup.
+  tab-tab lama itu ditutup. Bila tab lama itu dari versi sebelum AB-062 dan sempat tersambung lagi, pendaftarannya bisa
+  tertinggal selama `off`. Itu tidak berpengaruh: cache-nya tetap kosong dan ia tidak menjawab permintaan apa pun.
 - **Perangkat yang tidak dibuka, atau hanya tanpa internet:** masih memakai yang lama.
 
 Di satu perangkat ini terlihat dari mode pesawat: aplikasi yang dibuka tanpa internet kini gagal dimuat.
@@ -466,6 +467,8 @@ Di satu perangkat ini terlihat dari mode pesawat: aplikasi yang dibuka tanpa int
 Selama mati, aplikasi berjalan seperti biasa tetapi hanya dengan internet. Buku offline dan perubahan yang belum terkirim
 tetap ada di perangkat; perubahannya dikirim saat aplikasi dibuka dengan internet. Biarkan mati sampai penyebabnya diperbaiki:
 perangkat yang belum dibuka sejak itu masih menyimpan yang lama. Menyalakannya kembali: hapus variabelnya atau isi `on`.
+Di perangkat dengan tab yang terbuka sejak sebelum `off`, mode offline baru kembali setelah semua tab lama ditutup dan aplikasi
+dibuka lagi dengan internet. Buku offline-nya tetap ada.
 
 ## 10. Info PDF untuk buku lama
 
