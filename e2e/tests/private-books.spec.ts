@@ -13,7 +13,7 @@ const MISSING = 999_999_999
 
 const file = ({ pdf }: Sample, name: string) => ({ name, mimeType: 'application/pdf', buffer: pdf })
 const everybody = (page: Page) => page.getByRole('radio', { name: 'Semua pembaca' })
-const onlyMe = (page: Page) => page.getByRole('radio', { name: 'Hanya saya dan admin' })
+const onlyMe = (page: Page) => page.getByRole('radio', { name: 'Hanya saya saja' })
 const uploads = (page: Page) =>
   page.getByRole('list', { name: 'Daftar unggahan' }).getByRole('listitem')
 const catalog = (page: Page) => page.getByRole('list', { name: 'Buku', exact: true })
