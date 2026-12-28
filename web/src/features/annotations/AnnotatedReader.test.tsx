@@ -317,6 +317,60 @@ describe('a note', () => {
     expect(JSON.stringify({ ...localStorage })).not.toContain('satu')
   })
 
+  describe('says what became of it when it is erased while its highlight is being saved', () => {
+    const SECRET = 'rahasia'
+    async function erase() {
+      await open()
+      select([words('kutipan baru', 1)])
+      const answer = backend.holdAnswers()
+      await click('Catatan')
+      await userEvent.type(field(), SECRET)
+      await click('Simpan')
+      await userEvent.clear(field())
+      return answer
+    }
+    const texts = () => JSON.stringify([backend.data, { ...localStorage }])
+
+    it('in the form', async () => {
+      const answer = await erase()
+      answer()
+      expect((await screen.findByText(/^Tulisan yang Anda hapus/)).textContent).toBe(
+        'Tulisan yang Anda hapus tidak disimpan.',
+      )
+      expect(screen.queryByText(/^(Tersimpan|Catatan disimpan)/)).toBeNull()
+      expect(field().value).toBe('')
+      expect(texts()).not.toContain(SECRET)
+      await userEvent.type(field(), 'boleh')
+      expect(screen.queryByText(/^Tulisan yang Anda hapus/)).toBeNull()
+      await click('Simpan')
+      await screen.findByText('Catatan disimpan.')
+      expect(backend.data.highlights.at(-1)?.note?.body).toBe('boleh')
+    })
+
+    it('in the form, when something else was typed', async () => {
+      const answer = await erase()
+      await userEvent.type(field(), 'boleh')
+      answer()
+      await screen.findByText('Tulisan yang Anda hapus tidak disimpan. Tekan Simpan sekali lagi.')
+      expect(field().value).toBe('boleh')
+      expect(texts()).not.toContain(SECRET)
+    })
+
+    it.each([
+      ['', /^Tulisan yang Anda hapus tidak disimpan\.$/],
+      ['boleh', /disimpan sebagai draf/],
+    ])('after the form was closed (typed since: "%s")', async (typed, message) => {
+      const answer = await erase()
+      if (typed) await userEvent.type(field(), typed)
+      await userEvent.keyboard('{Escape}')
+      answer()
+      await screen.findByText(message)
+      expect(screen.queryByText('Catatan disimpan.')).toBeNull()
+      expect(texts()).not.toContain(SECRET)
+      expect(backend.data.highlights.at(-1)?.note).toBeNull()
+    })
+  })
+
   it('is not called a draft when it could not be stored', async () => {
     await open()
     await writeNote()

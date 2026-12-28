@@ -159,7 +159,7 @@ export interface NoteDraft {
   note_id?: number
   /** Sent, but no answer came: the server may have it. */
   attempt?: Attempt
-  /** Changes to an existing note that may have arrived without us knowing. */
+  /** Changes to an existing note that may have arrived without us knowing. With them, there is a `base`. */
   sent?: NoteText[]
   /**
    * To be saved without asking again: written without a connection, or it was there and deleting it
