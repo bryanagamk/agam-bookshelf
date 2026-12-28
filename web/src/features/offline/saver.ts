@@ -12,9 +12,9 @@ import {
   isComplete,
   keepAnnotations,
   putCover,
-  refresh,
   removeBook,
   RemovedError,
+  showWritten,
   writeChunk,
   type OfflineBook,
 } from './library'
@@ -139,7 +139,7 @@ async function save(
       let now = book
       while (!isComplete(now)) now = await saveNext(now, signal, progress)
       // Perubahan terakhir pada daftar, dan untuk tab lain.
-      await refresh(user)
+      await showWritten(user, id, now)
       return
     } catch (error) {
       signal.throwIfAborted()
@@ -196,7 +196,7 @@ async function begin(
   if (book.received === 0) await checkSpace(book)
   await putCover(user, id, cover)
   await keepAnnotations(user, id, annotations)
-  await refresh(user)
+  await showWritten(user, id, book)
   return book
 }
 

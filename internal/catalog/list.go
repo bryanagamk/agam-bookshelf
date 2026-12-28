@@ -104,6 +104,12 @@ const (
 // table _docsize has the number of words of each column. One byte is enough for
 // titles below 128 words, and others come after those. LIMIT -1 stops SQLite from
 // merging the subquery into the outer one, which would compute each sum several times.
+//
+// The tolerance of 1e-9 is for rounding: equal sums can differ in their last digits.
+// It must stay below the share that one missing word can have. FTS5 gives a word that is
+// in most books a weight of only 1e-6, and a rare one ln(number of books), below 14 for a
+// million. With at most maxTerms = 8 words that share is at least 1e-6 / (7 * 14), about
+// 1e-8. Check the tolerance again before raising maxTerms.
 const matches = `SELECT id, CASE WHEN title <= every * (1 - 1e-9) THEN -10 WHEN title < 0 THEN -5 ELSE 0 END
 		+ CASE WHEN names <= every * (1 - 1e-9) THEN -5 WHEN names < 0 THEN -3 ELSE 0 END AS rank,
 		(SELECT substr(sz, 1, 1) FROM books_fts_docsize WHERE id = m.id) AS words

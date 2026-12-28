@@ -2,9 +2,10 @@
 import type { APIRequestContext, BrowserContext, Page } from '@playwright/test'
 import { stage } from '../harness/env.ts'
 import { Deployment } from '../support/deployment.ts'
-import { ignoreOffline } from '../support/guard.ts'
+import { ignoreOffline, watch } from '../support/guard.ts'
 import { type Book, json, sample, unique, upload, type User } from '../support/library.ts'
-import { badge, menu, stored } from '../support/pwa.ts'
+import { PlainBrowser } from '../support/plain-browser.ts'
+import { type AnyPage, badge, menu, REPLACED, stored, workersAndCaches } from '../support/pwa.ts'
 import { Reader } from '../support/reader.ts'
 import { expect, test } from '../support/test.ts'
 
@@ -52,7 +53,7 @@ const pageOf = async (api: APIRequestContext, book: Book) =>
   (await json<{ page: number }>(await api.get(`/api/books/${book.id}/progress`))).page
 
 /** What is left on this device, of anybody. */
-const left = (page: Page) =>
+const left = (page: AnyPage) =>
   page.evaluate(async () => {
     const books = await new Promise<IDBValidKey[]>((resolve, reject) => {
       const opening = indexedDB.open('agam-offline')
@@ -914,17 +915,22 @@ test('a book that was deleted meanwhile is gone, but not what was written about 
 
 test('a new version, and one without a service worker, keep the books and what was not sent', async ({
   playwright,
-  openAs,
+  browser,
   isMobile,
+  viewport,
   problems,
 }, testInfo) => {
   const deployment = await Deployment.start(playwright, testInfo.parallelIndex, testInfo.outputDir)
+  const profile = testInfo.outputPath('profile')
+  const context = await playwright.chromium.launchPersistentContext(profile, testInfo.project.use)
+  let device: PlainBrowser | undefined
   try {
+    await watch(context, problems)
     const { app } = deployment
     const user = await deployment.newUser('Budi')
     const book = await upload(deployment.root, sample())
-    let page = await openAs(user)
-    const context = page.context()
+    await context.addCookies((await user.api.storageState()).cookies)
+    let page = await context.newPage()
     // Closed before it is online. Next to a page that stays open, Chromium now and then leaves the
     // new worker "installed", also without Playwright, although it has called `skipWaiting`. By itself
     // that holds up nothing; with Playwright attached to the workers a navigation can then hang.
@@ -954,19 +960,31 @@ test('a new version, and one without a service worker, keep the books and what w
     await page.goto(`${app}/read/${book.id}`)
     await new Reader(page, book, isMobile).expectMarkOn(1, 2, 5)
 
+    // The app is closed, and opened again in a browser whose workers have no debugger.
+    await context.close()
     await deployment.deploy('current', { SERVICE_WORKER: 'off' })
-    await reopenOnline()
-    await expect.poll(() => page.evaluate(async () => (await caches.keys()).length)).toBe(0)
-    expect((await left(page)).waiting).toBe(1)
-    await expect(offlineBooks(page)).toContainText(book.title)
-    await context.unroute('**/api/highlights')
-    await page.reload()
+    device = await PlainBrowser.start(browser, testInfo.outputDir, problems, profile)
+    const reopened = await device.open('about:blank', viewport)
+    await reopened.block(['*/api/highlights'])
+    await reopened.goto(`${app}/profile`)
+    await expect
+      .poll(() => workersAndCaches(reopened), REPLACED)
+      .toEqual({ workers: 0, caches: [] })
+    expect((await left(reopened)).waiting).toBe(1)
+    const listed = () =>
+      reopened.evaluate(() => document.getElementById('buku-offline')?.textContent).catch(String)
+    await expect.poll(listed).toContain(book.title)
+    await reopened.block([])
+    await reopened.goto(`${app}/profile`)
     await expect
       .poll(async () => (await annotationsOf(user.api, book)).highlights.map(({ quote }) => quote))
       .toEqual([reader.quote(1, 2, 5)])
-    await expect.poll(async () => (await left(page)).waiting).toBe(0)
+    await expect.poll(async () => (await left(reopened)).waiting).toBe(0)
+    await expect.poll(listed).toContain(book.title)
   } finally {
     problems.splice(0)
+    await device?.close()
+    await context.close()
     await deployment.dispose()
   }
 })

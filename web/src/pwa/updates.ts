@@ -40,9 +40,12 @@ export function followUpdates(
       const build = response.ok ? buildIn(await response.text()) : undefined
       newer = build && build !== own ? build : undefined
       const registration = await navigator.serviceWorker?.getRegistration()
-      // Pemasangan pertama yang gagal tidak dicoba lagi oleh browser selama halaman ini terbuka.
-      if (!registration?.active) registerServiceWorker()
-      else if (newer) void registration.update().catch(() => {})
+      if (registration?.active) {
+        if (newer) void registration.update().catch(() => {})
+      }
+      // Pemasangan pertama yang gagal tidak dicoba lagi oleh browser selama halaman ini terbuka. Tetapi
+      // tanpa pendaftaran, padahal ada pengendalinya, berarti dimatikan dari server.
+      else if (!navigator.serviceWorker?.controller) registerServiceWorker()
     } catch {
       // Offline: dicoba lagi nanti.
     }
@@ -85,14 +88,33 @@ export function followUpdates(
   }
 }
 
+/** `null` bila pemasangannya gagal. */
+function activeOf(registration: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
+  const next = registration.installing ?? registration.waiting
+  if (registration.active || !next) return Promise.resolve(registration.active)
+  return new Promise((resolve) => {
+    const check = () => {
+      if (next.state !== 'activating' && next.state !== 'activated' && next.state !== 'redundant')
+        return
+      next.removeEventListener('statechange', check)
+      resolve(next.state === 'redundant' ? null : next)
+    }
+    next.addEventListener('statechange', check)
+    check()
+  })
+}
+
 export function registerServiceWorker(): void {
   // `none`: berkas yang memutuskan versi tidak boleh datang dari cache browser.
   const worker = navigator.serviceWorker
   worker
     ?.register('/sw.js', { updateViaCache: 'none' })
-    .then(async () => {
-      const { active } = await worker.ready
+    .then(async (registration) => {
+      // Bukan `worker.ready`: sesudah `SERVICE_WORKER=off` itu tidak pernah selesai.
+      const active = await activeOf(registration)
       // Service worker yang aktif selagi halaman ini masih dimuat tidak mengambil alih halaman ini.
+      // Bila itu pengganti dari `SERVICE_WORKER=off`, pendaftaran barusan membatalkan pencabutannya;
+      // pesan ini membuatnya mencabut diri lagi.
       if (!worker.controller) active?.postMessage('claim')
     })
     .catch(() => {

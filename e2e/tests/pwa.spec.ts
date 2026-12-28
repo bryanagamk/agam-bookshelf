@@ -5,7 +5,16 @@ import { stage } from '../harness/env.ts'
 import { Deployment } from '../support/deployment.ts'
 import { ignoreOffline } from '../support/guard.ts'
 import { sample, upload } from '../support/library.ts'
-import { badge, menu, stored, versionOf } from '../support/pwa.ts'
+import { PlainBrowser } from '../support/plain-browser.ts'
+import {
+  type AnyPage,
+  badge,
+  menu,
+  REPLACED,
+  stored,
+  versionOf,
+  workersAndCaches,
+} from '../support/pwa.ts'
 import { Reader } from '../support/reader.ts'
 import { expect, test as base } from '../support/test.ts'
 
@@ -413,29 +422,72 @@ test('notices that the internet is back when the browser does not say so', async
   ignoreOffline(problems)
 })
 
-test('the service worker can be switched off from the server', async ({ deployment, openAs }) => {
-  const page = await openAs(await deployment.newUser('Budi'))
-  await page.goto(deployment.app)
-  await stored(page)
-  await page.evaluate(() => caches.open('milik-fitur-lain'))
+test.describe('switched off from the server', () => {
+  const titleOf = (page: AnyPage) =>
+    page.evaluate(() => document.querySelector('h1')?.textContent).catch(String)
+  const OFF = { workers: 0, caches: ['milik-fitur-lain'] }
 
-  await deployment.deploy('current', { SERVICE_WORKER: 'off' })
-  await page.goto(`${deployment.app}/shelves`)
-  await expect(heading(page, 'Rak')).toBeVisible()
-  await expect
-    .poll(() =>
-      page.evaluate(async () => ({
-        workers: (await navigator.serviceWorker.getRegistrations()).length,
-        caches: await caches.keys(),
-      })),
-    )
-    .toEqual({ workers: 0, caches: ['milik-fitur-lain'] })
-  await go(page, 'Katalog')
-  await expect(heading(page, 'Katalog')).toBeVisible()
+  const plain = test.extend<{ device: PlainBrowser }>({
+    device: async ({ browser, problems, deployment }, use, testInfo) => {
+      const device = await PlainBrowser.start(browser, testInfo.outputDir, problems)
+      await device.signIn((await deployment.newUser('Budi')).api)
+      await use(device)
+      await device.close()
+    },
+  })
 
-  await deployment.deploy('current')
-  await page.goto(deployment.app)
-  await stored(page)
+  plain('the service worker goes, and comes back', async ({ deployment, device, viewport }) => {
+    const page = await device.open(deployment.app, viewport)
+    await expect.poll(() => titleOf(page)).toBe('Beranda')
+    await stored(page)
+    await page.evaluate(() => caches.open('milik-fitur-lain').then(() => {}))
+
+    await deployment.deploy('current', { SERVICE_WORKER: 'off' })
+    await page.goto(`${deployment.app}/shelves`)
+    await expect.poll(() => titleOf(page)).toBe('Rak')
+    await expect.poll(() => workersAndCaches(page), REPLACED).toEqual(OFF)
+    await page.evaluate(() => {
+      const links = [...document.querySelectorAll<HTMLElement>('nav a')]
+      links.find((link) => link.textContent === 'Katalog' && link.offsetParent)!.click()
+    })
+    await expect.poll(() => titleOf(page)).toBe('Katalog')
+
+    await deployment.deploy('current')
+    await page.goto(deployment.app)
+    await expect.poll(() => titleOf(page)).toBe('Beranda')
+    await stored(page)
+  })
+
+  plain('it goes with other tabs open, and stays away', async ({ deployment, device, viewport }) => {
+    const old = await device.open(deployment.app, viewport)
+    await expect.poll(() => titleOf(old)).toBe('Beranda')
+    await stored(old)
+    await old.evaluate(() => caches.open('milik-fitur-lain').then(() => {}))
+
+    await deployment.deploy('current', { SERVICE_WORKER: 'off' })
+    const page = await device.open(`${deployment.app}/shelves`, viewport)
+    await expect.poll(() => titleOf(page)).toBe('Rak')
+    await expect.poll(() => workersAndCaches(page), REPLACED).toEqual(OFF)
+
+    // The tab from before looks for a new version, and another one is opened.
+    const checked = () =>
+      old.evaluate(() => performance.getEntriesByName(`${location.origin}/`, 'resource').length)
+    const before = await checked()
+    await old.evaluate(() => void window.dispatchEvent(new Event('online')))
+    await expect.poll(checked).toBeGreaterThan(before)
+    const next = await device.open(`${deployment.app}/profile`, viewport)
+    await expect.poll(() => titleOf(next)).toBe('Profil')
+    // It has loaded what registers the service worker, which calls off that it is removed.
+    const loaded = () =>
+      next.evaluate(() =>
+        performance.getEntriesByType('resource').some(({ name }) => /\/updates-[^/]+\.js$/.test(name)),
+      )
+    await expect.poll(loaded).toBe(true)
+    await expect.poll(() => workersAndCaches(next), REPLACED).toEqual(OFF)
+    await old.close()
+    await page.close()
+    await expect.poll(() => workersAndCaches(next), REPLACED).toEqual(OFF)
+  })
 })
 
 test('also takes over a page that was still loading when the app was stored', async ({ openAs, newUser }) => {

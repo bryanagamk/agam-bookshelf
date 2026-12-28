@@ -13,12 +13,39 @@ export type StoreName = 'books' | 'covers' | 'annotations' | 'chunks'
 /** Safari kadang tidak pernah menjawab `open`; tab versi lain bisa menahannya. */
 export const OPEN_TIMEOUT_MS = 5000
 
+const STEP_MS = 250
+
+/**
+ * Seperti `setTimeout`, tetapi hanya menghitung waktu selama aplikasinya berjalan. Saat aplikasi yang
+ * dibekukan dilanjutkan, `setTimeout` langsung habis, padahal jawabannya baru akan disampaikan.
+ */
+function afterRunning(ms: number, act: () => void): () => void {
+  let left = ms
+  let last = Date.now()
+  const timer = setInterval(() => {
+    const passed = Date.now() - last
+    last += passed
+    if (passed < 0 || passed > 8 * STEP_MS) return
+    left -= passed
+    if (left > 0) return
+    clearInterval(timer)
+    act()
+  }, STEP_MS)
+  return () => clearInterval(timer)
+}
+
 let opening: Promise<IDBDatabase> | null = null
 
+/** Koneksi baru untuk yang berikutnya, kecuali sudah ada yang lebih baru dari `connection`. */
+function forget(connection: Promise<IDBDatabase>): void {
+  if (opening === connection) opening = null
+}
+
 function open(): Promise<IDBDatabase> {
-  opening ??= new Promise<IDBDatabase>((resolve, reject) => {
+  if (opening) return opening
+  const connection = new Promise<IDBDatabase>((resolve, reject) => {
     const request = indexedDB.open(NAME, VERSION)
-    const timer = setTimeout(() => reject(new Error('IndexedDB tidak menjawab')), OPEN_TIMEOUT_MS)
+    const stop = afterRunning(OPEN_TIMEOUT_MS, () => reject(new Error('IndexedDB tidak menjawab')))
     request.onupgradeneeded = () => {
       const db = request.result
       const add = (name: StoreName, keyPath?: string[]) => {
@@ -31,25 +58,26 @@ function open(): Promise<IDBDatabase> {
       add('annotations')
       add('chunks')
     }
-    request.onerror = () => reject(asError(request.error))
+    request.onerror = () => {
+      stop()
+      reject(asError(request.error))
+    }
     request.onsuccess = () => {
-      clearTimeout(timer)
+      stop()
       const db = request.result
-      const forget = () => {
-        opening = null
-      }
       db.onversionchange = () => {
         db.close()
-        forget()
+        forget(connection)
       }
-      db.onclose = forget
+      db.onclose = () => forget(connection)
       resolve(db)
     }
   }).catch((error: unknown) => {
-    opening = null
+    forget(connection)
     throw error
   })
-  return opening
+  opening = connection
+  return connection
 }
 
 const asError = (error: DOMException | null) => error ?? new Error('IndexedDB gagal')
@@ -66,32 +94,34 @@ export async function transact<T>(
   use: (stores: Stores, done: (value: T) => void, fail: (error: Error) => void) => void,
   limit?: number,
 ): Promise<T> {
-  let db = await open()
+  let connection = open()
+  let db = await connection
   let transaction: IDBTransaction
   try {
     transaction = db.transaction(names, mode)
   } catch {
     // Koneksinya ditutup browser selagi aplikasi di latar belakang.
-    opening = null
-    db = await open()
+    forget(connection)
+    connection = open()
+    db = await connection
     transaction = db.transaction(names, mode)
   }
   return new Promise<T>((resolve, reject) => {
     let value: T
     let failure: Error | null = null
-    const timer =
+    const stop =
       limit &&
-      setTimeout(() => {
-        opening = null
+      afterRunning(limit, () => {
+        forget(connection)
         reject(new Error('IndexedDB tidak menjawab'))
         db.close()
-      }, limit)
+      })
     transaction.oncomplete = () => {
-      clearTimeout(timer)
+      if (stop) stop()
       resolve(value)
     }
     transaction.onabort = () => {
-      clearTimeout(timer)
+      if (stop) stop()
       reject(failure ?? asError(transaction.error))
     }
     const stores = Object.fromEntries(names.map((name) => [name, transaction.objectStore(name)]))

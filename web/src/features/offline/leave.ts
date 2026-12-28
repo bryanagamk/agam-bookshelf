@@ -2,6 +2,7 @@ import type { QueryClient } from '@tanstack/react-query'
 import { writeLeaving, type Leaving } from '@/features/auth/leaving'
 import { pendingTotal, progressKey, QUEUE_KEY, type Pending } from '@/lib/pending'
 import { booksOf } from './library'
+import { savedIds } from './saved'
 import { sendAll } from './sync'
 import { wipe } from './wipe'
 
@@ -46,6 +47,9 @@ export async function beforeLeaving(
   })
   await Promise.race([sendAll(client, user).catch(() => {}), timeout])
   clearTimeout(timer)
-  const books = await booksOf(user).catch(() => [])
-  return { ...pendingTotal(user), books: books.length }
+  const books = await booksOf(user).then(
+    ({ length }) => length,
+    () => savedIds(user).size,
+  )
+  return { ...pendingTotal(user), books }
 }
