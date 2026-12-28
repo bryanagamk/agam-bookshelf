@@ -1,7 +1,7 @@
 import type { Achievements } from './streak'
 
 /** Hanya untuk akun yang terakhir membukanya di perangkat ini. Dibaca oleh kept-answer.ts. */
-const KEY = 'agam.achievements'
+export const KEY = 'agam.achievements'
 
 /** Naikkan bila bentuk `answer` berubah: yang tersimpan sebelumnya lalu tidak dipakai. */
 const VERSION = 1

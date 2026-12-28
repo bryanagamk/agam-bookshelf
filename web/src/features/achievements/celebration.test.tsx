@@ -197,8 +197,17 @@ describe('the goal', () => {
     // Reached here meanwhile, and celebrated on another device.
     app.client.setQueryData(['achievements', stored.today], { ...stored, pages_today: 20 })
     stored = { ...stored, pages_today: 20, goal_celebrated: true }
+    server.use(
+      http.get('*/api/achievements', async () => {
+        await new Promise((resolve) => setTimeout(resolve, 1000))
+        return HttpResponse.json(stored)
+      }),
+    )
     await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
     await act(() => app.router.navigate('/'))
+    await act(() => new Promise((resolve) => setTimeout(resolve, 800))) // the old answer is shown
+    await expectNone(app)
+    await act(() => new Promise((resolve) => setTimeout(resolve, 400)))
     await expectNone(app)
     expect(updates).toEqual([])
   })

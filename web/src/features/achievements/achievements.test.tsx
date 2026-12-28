@@ -1,5 +1,5 @@
 import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
-import { act, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter } from 'react-router'
@@ -378,10 +378,10 @@ describe('without internet', () => {
 it('keeps the last answer on the device until the account leaves', async () => {
   open()
   await badges()
-  expect(keptAchievements(ME)).toEqual(stored)
+  expect(keptAchievements(ME)).toEqual({ ...stored, covered: {} })
   expect(keptAchievements(ME + 1)).toBeNull()
   await wipe(ME + 1)
-  expect(keptAchievements(ME)).toEqual(stored)
+  expect(keptAchievements(ME)).toEqual({ ...stored, covered: {} })
   await wipe(ME, true)
   expect(keptAchievements(ME)).toBeNull()
 })
@@ -420,6 +420,7 @@ describe('what is kept on the device', () => {
     ['a very long streak', change((answer) => (answer.streak = 1e9))],
     ['a day that is none', change((answer) => (answer.today = 'x'))],
     ['no goal', change((answer) => delete answer.goal)],
+    ['covered pages that are none', change((answer) => (answer.covered = { x: null }))],
     ['a short week', change((answer) => (answer.week = ['read']))],
     ['a series without a book', change((answer) => (answer.series = {}))],
   ])('is not used when it is broken: %s', async (_, write) => {
@@ -472,6 +473,51 @@ describe('what was read here and is not sent yet', () => {
     await pages(14)
     act(() => read(3))
     await pages(15)
+  })
+
+  it('is still counted when the connection is lost before the new answer', async () => {
+    stored = { ...stored, pages_today: 0, streak: 0, week: Array(7).fill('none') as Achievements['week'] }
+    server.use(record(0))
+    let client!: ReturnType<typeof createQueryClient>
+    open((created) => (client = created))
+    await pages(0)
+    server.use(http.get('*/api/achievements', () => HttpResponse.error()))
+    read(1, 2)
+    addRead(ME, { day: localDay(Date.now() - 86_400_000), book: 6, pages: [9] }, localDay())
+    const { sendReads } = await import('@/features/reader/reading/send')
+    await act(() => sendReads(client, ME))
+    expect(waitingReads(ME)).toEqual([])
+    cleanup()
+
+    act(() => onlineManager.setOnline(false))
+    open()
+    await pages(2)
+    expect(screen.getByText('Runtut 2 hari')).toBeTruthy()
+  })
+
+  it('does not drop when another window sends it, and takes over the answer that one gets', async () => {
+    open()
+    await pages(12)
+    const seen = watch()
+    const key = 'agam.reader.read.1'
+    /** What another window writes; here the only sign of it is the event. */
+    const elsewhere = (name: string, value: unknown) =>
+      act(() => {
+        localStorage.setItem(name, JSON.stringify(value))
+        window.dispatchEvent(new StorageEvent('storage', { key: name }))
+      })
+    for (const page of [1, 2, 3]) {
+      const sent = Array.from({ length: page - 1 }, (_, index) => index + 1)
+      elsewhere(key, { [stored.today]: { 6: { waiting: [page], sent } } })
+      await pages(12 + page)
+      elsewhere(key, { [stored.today]: { 6: { waiting: [], sent: [...sent, page] } } })
+      await pages(12 + page)
+    }
+    // With one page more from a third device.
+    const answer = { ...stored, pages_today: 16, covered: { [stored.today]: { 6: [1, 2, 3] } } }
+    elsewhere('agam.achievements', { version: 1, user: ME, answer })
+    await pages(16)
+    expect(seen.map((text) => parseInt(text))).toEqual([13, 14, 15, 16])
   })
 
   it('is sent before the numbers are asked for, so that none is counted twice or missing', async () => {

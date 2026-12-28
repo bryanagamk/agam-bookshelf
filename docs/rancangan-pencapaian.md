@@ -294,7 +294,11 @@ dan ukuran database: `page_count`, 90 hari ke belakang, 500 halaman per kiriman,
 ### 5.2 Mengirim
 
 * Antrean di `localStorage`, `agam.reader.read.{userId}`: per hari, per buku, halaman yang `waiting` dan yang `sent`.
-  `sent` hanya disimpan untuk hari ini, supaya angka offline tidak menghitung ulang yang sudah sampai.
+  `sent` hari ini tetap disimpan, supaya yang dibaca ulang tidak dihitung lagi; `sent` dari hari lain sampai jawaban
+  pencapaian memuatnya.
+* Bersama jawaban pencapaian disimpan `covered`: isi `sent` tepat sebelum jawaban itu diminta. Kartu = jawaban + `waiting` +
+  `sent` di luar `covered`. Jadi angkanya tidak turun bila tab lain yang mengirim, atau bila koneksi putus setelah kiriman
+  diterima dan sebelum jawabannya datang. Jawaban yang diterima satu tab langsung dipakai tab lain (event `storage`).
 * Halaman ditulis ke antrean saat dihitung, sebelum dikirim. Dikirim paling sering tiap 60 detik, saat reader ditutup,
   saat tab disembunyikan, saat tersambung lagi, dan sebelum keluar akun (`beforeLeaving`).
 * Setelah `204`, hanya halaman di kiriman itu yang dipindah; yang dibaca sementara itu tetap menunggu.

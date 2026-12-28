@@ -1,6 +1,8 @@
 import type { components } from '@/api/schema'
+import type { Covered } from '@/lib/read-pages'
 
-export type Achievements = components['schemas']['Achievements']
+/** `covered`: bacaan dari perangkat ini yang pasti termuat di jawabannya. */
+export type Achievements = components['schemas']['Achievements'] & { covered?: Covered }
 
 const DAY_MS = 86_400_000
 
