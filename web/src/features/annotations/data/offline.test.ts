@@ -1,8 +1,11 @@
 import { onlineManager, type QueryClient } from '@tanstack/react-query'
+import { renderHook } from '@testing-library/react'
 import { http, HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { startSession, type User } from '@/features/auth/current-user'
+import { sendAll } from '@/features/offline/sync'
+import { pendingTotal, usePendingChanges } from '@/lib/pending'
 import { forgetWork } from '@/lib/unsaved-work'
 import { server } from '@/mocks/node'
 import type { HighlightDraft } from '../engine'
@@ -996,6 +999,212 @@ describe('a request that arrives after the server was asked about it', () => {
     await next.store.retryUnsaved(true)
     expect(stored().pageNotes).toEqual(['halaman'])
     expect(waiting()).toEqual([])
+  })
+})
+
+describe('undoing the deletion of a bookmark keeps its label', () => {
+  type Request = Parameters<NonNullable<Parameters<typeof backend.failWhen>[0]>>[0]
+  const BREAKS: [string, () => (request: Request) => boolean][] = [
+    ['before the label is sent', () => ({ method }) => method === 'PATCH'],
+    ['for good before the label is sent', () => {
+      let isLost = false
+      return ({ method }) => (isLost ||= method === 'PATCH')
+    }],
+  ]
+  it.each(BREAKS)('when the connection breaks %s', async (_, breaks) => {
+    const { store, view } = await start()
+    store.removeBookmark(5)
+    await settle()
+    backend.failWhen(breaks())
+    undo()
+    await settle()
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: '' }])
+    expect(view().bookmarks).toMatchObject([{ page: 5, label: 'lama' }])
+    expect(notices.filter(({ tone }) => tone === 'error')).toEqual([])
+    backend.failWhen(null)
+    const next = await open()
+    expect(next.view().bookmarks).toMatchObject([{ page: 5, label: 'lama' }])
+    await next.store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: 'lama' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it.each([true, false])('when no answer to the bookmark arrives (nor to anything else: %s)', async (isLost) => {
+    const { store } = await start()
+    store.removeBookmark(5)
+    await settle()
+    backend.loseAnswers(true)
+    if (isLost) backend.failWhen(({ method }) => method === 'GET')
+    undo()
+    await settle()
+    backend.loseAnswers(false)
+    backend.failWhen(null)
+    const next = await open()
+    await next.store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: 'lama' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('when it arrives only after the user was told that it failed', async () => {
+    const { store } = await start()
+    store.removeBookmark(5)
+    await settle()
+    const arrive = backend.delayNext('/api/bookmarks')
+    undo()
+    await settle()
+    expect(notices.at(-1)?.text).toMatch(/^Bookmark gagal/)
+    arrive()
+    const next = await open()
+    await next.store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: 'lama' }])
+    expect(waiting()).toEqual([])
+  })
+})
+
+describe('what a withdrawal has left behind', () => {
+  type Tab = Awaited<ReturnType<typeof open>>
+  const TEXT = `Dihapus sebelum terkirim (${'0123456789abcdef'.repeat(2)})`
+  const mark = (part: object) => {
+    const item = { ...words(1), book_id: BOOK, color: 'yellow', is_public: false, note: null }
+    const id = backend.newId()
+    backend.data.highlights.push({ ...item, quote: TEXT, rects: [[0, 0, 0.01, 0.01]], id, ...part } as never)
+    return id
+  }
+
+  const MADE: [string, (tab: Tab) => unknown, (tab: Tab) => unknown][] = [
+    [
+      'highlight',
+      ({ store }) => store.addHighlights([words(1)], 'red'),
+      ({ store, view }) => store.removeHighlight(view().highlights[0].key),
+    ],
+    [
+      'note',
+      ({ store }) => store.saveNote({ kind: 'page', page: 4 }, 'dibuang', true).catch(() => {}),
+      ({ store }) => store.dropDraft({ kind: 'page', page: 4 }),
+    ],
+  ]
+  it.each(MADE)('is deleted when the annotations are loaded: a %s', async (_, make, remove) => {
+    const tab = await open()
+    backend.delayWhen(() => true)
+    await make(tab)
+    await settle()
+    backend.delayWhen(null)
+    // The key is used up, but the user leaves before what did that is deleted.
+    backend.failWhen(({ method }) => method === 'DELETE')
+    remove(tab)
+    await settle()
+    localStorage.clear()
+    notices = []
+    const left = () => JSON.stringify(backend.data).match(/Dihapus sebelum terkirim/g) ?? []
+    // Also when it does not work the first time.
+    for (const works of [false, true]) {
+      expect(left()).toHaveLength(1)
+      backend.failWhen(works ? null : ({ method }) => method === 'DELETE')
+      const next = await open()
+      await settle()
+      expect(next.view()).toMatchObject({ highlights: [], pageNotes: [] })
+    }
+    expect(left()).toEqual([])
+    // And the first request is still refused.
+    backend.arriveAll()
+    expect(backend.data).toMatchObject({ highlights: [], page_notes: [] })
+    expect(notices.filter(({ tone }) => tone === 'error')).toEqual([])
+  })
+
+  it('is told apart from everything that the user has written', async () => {
+    const marked = mark({})
+    const notes = [
+      [`${TEXT} `, 1],
+      [`${TEXT}\n`, 1],
+      [` ${TEXT}`, 1],
+      [`Lihat: ${TEXT}`, 1],
+      [`${TEXT}\nmilik saya`, 1],
+      [TEXT.toUpperCase(), 1],
+      [TEXT.replace('0', ''), 1],
+      ['Dihapus sebelum terkirim', 1],
+      [TEXT, 2],
+      [TEXT, 1, true],
+    ] as const
+    for (const [body, page, isPublic] of notes) backend.addNote(null, body, page, isPublic)
+    mark({ page: 2 })
+    mark({ is_public: true })
+    mark({ color: 'red' })
+    mark({ rects: words(1).rects })
+    mark({ quote: `${TEXT}.` })
+    backend.addNote(mark({}), 'catatan pengguna')
+    backend.addNote(mark({ ...words(3), quote: 'kutipan' }), TEXT)
+    const before = structuredClone(backend.data)
+    const { view } = await open()
+    await settle()
+    expect(backend.requests.filter((request) => !request.startsWith('GET'))).toEqual([
+      `DELETE /api/highlights/${marked}`,
+    ])
+    expect(backend.data).toEqual({
+      ...before,
+      highlights: before.highlights.filter(({ id }) => id !== marked),
+    })
+    expect(view().pageNotes).toHaveLength(notes.length)
+    expect(view().highlights).toHaveLength(7)
+  })
+
+  it('is left alone when the account changes meanwhile', async () => {
+    const { client, store } = await open()
+    mark({})
+    backend.failWhen(({ method }) => {
+      if (method === 'GET') startSession(client, { ...USER, id: 2 })
+      return false
+    })
+    await expect(store.load()).rejects.toMatchObject({ code: 'session_changed' })
+    await settle()
+    expect(backend.data.highlights).toHaveLength(1)
+    expect(backend.requests.join()).not.toContain('DELETE')
+  })
+})
+
+describe('what is only being withdrawn', () => {
+  type Tab = Awaited<ReturnType<typeof open>>
+  const count = () => renderHook(() => usePendingChanges(USER.id, BOOK)).result.current
+  /** Sent, but not confirmed; then the connection is gone. */
+  async function unconfirmed(edit: (tab: Tab) => unknown) {
+    const tab = await open()
+    backend.delayWhen(() => true)
+    await edit(tab)
+    await settle()
+    backend.delayWhen(null)
+    lose()
+    return tab
+  }
+  it.each<[string, (tab: Tab) => unknown, (tab: Tab) => unknown]>([
+    [
+      'a highlight',
+      ({ store }) => store.addHighlights([words(1)], 'red'),
+      ({ store, view }) => store.removeHighlight(view().highlights[0].key),
+    ],
+    [
+      'the text of a note',
+      ({ store }) => store.saveNote({ kind: 'page', page: 4 }, 'dibuang', true).catch(() => {}),
+      ({ store }) => store.dropDraft({ kind: 'page', page: 4 }),
+    ],
+    ['a bookmark that failed', ({ store }) => store.addBookmark(5), () => {}],
+  ])('is not counted, but still sent: %s', async (_, edit, remove) => {
+    const tab = await unconfirmed(edit)
+    await remove(tab)
+    expect(waiting()).toEqual([`agam.reader.changes.${USER.id}.${BOOK}`])
+    expect(count()).toBe(0)
+    // Leaving the account would give it up, so there it does count.
+    expect(pendingTotal(USER.id).changes).toBe(1)
+    // What the user has changed does count.
+    tab.store.addBookmark(6)
+    expect(count()).toBe(1)
+    tab.store.removeBookmark(6)
+
+    reconnect()
+    server.use(http.get(`*/api/books/${BOOK}`, () => HttpResponse.json({ id: BOOK })))
+    await sendAll(tab.client, USER.id)
+    backend.arriveAll()
+    expect(waiting()).toEqual([])
+    expect(backend.data.highlights).toEqual([])
+    expect(backend.data.page_notes).toEqual([])
   })
 })
 

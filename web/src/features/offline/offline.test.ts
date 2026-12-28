@@ -475,6 +475,22 @@ describe('when the server can be reached', () => {
     expect(goneBooks(BUDI).size).toBe(0)
   })
 
+  it('keeps a withdrawal for a book that became private, without showing or counting it', async () => {
+    const error = vi.spyOn(toast, 'error')
+    await save()
+    const key = `agam.reader.changes.${BUDI}.${BOOK}`
+    const entry = { page: 3, quote: 'dibuang', rects: [[0, 0, 1, 1]], color: 'red', is_public: false, tried: true, failed: false }
+    localStorage.setItem(key, JSON.stringify({ 'discard.x': { kind: 'discard', entry } }))
+    books.delete(BOOK)
+    const { result } = renderHook(() => useGoneBooks(BUDI))
+    sync()
+    await vi.waitFor(async () => expect(await booksOf(BUDI)).toEqual([]))
+    expect(goneBooks(BUDI).has(BOOK)).toBe(true)
+    expect(result.current).toEqual([])
+    expect(error).not.toHaveBeenCalled()
+    expect(localStorage.getItem(key)).toContain('dibuang')
+  })
+
   it('removes the copy of a book that became private as soon as the connection is back', async () => {
     await save()
     sync()

@@ -53,7 +53,8 @@ export function overlay(
   }
   const bookmarks = new Map(data.bookmarks.map((bookmark) => [bookmark.page, bookmark]))
   for (const change of all) {
-    if (change.kind !== 'bookmark') continue
+    // After a failure nobody has asked to delete what is there.
+    if (change.kind !== 'bookmark' || change.failed) continue
     const { page, value } = change
     if (value.present) {
       const bookmark: Bookmark = bookmarks.get(page) ?? {
