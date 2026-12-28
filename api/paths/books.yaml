@@ -590,7 +590,9 @@ series:
     operationId: listSeries
     tags: [Books]
     summary: List series (filter & autocomplete)
-    description: Distinct non-empty `books.series` values.
+    description: |
+      Distinct non-empty `books.series` values, each with what the current user has finished and the
+      first books. Only books that the user can see count.
     parameters:
       - $ref: ../components/parameters.yaml#/NameQ
       - $ref: ../components/parameters.yaml#/NameSort
@@ -606,6 +608,44 @@ series:
             examples:
               all:
                 $ref: ../components/examples/books.yaml#/SeriesPageAll
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+
+series-continue:
+  get:
+    operationId: listContinueSeries
+    tags: [Books]
+    summary: '"Lanjutkan seri" shelf'
+    description: |
+      Series of which the current user has finished at least one book but not all, with the next book.
+      A series with a book in progress (`reading`) is left out: that book is in `listContinueReading`.
+      The series whose book was finished last comes first, by `client_updated_at` of the progress of its
+      finished books, then by name; reading in a finished book again counts too. Only books that the user
+      can see count. Bounded list, not paginated.
+    parameters:
+      - name: limit
+        in: query
+        required: false
+        description: Maximum number of series.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 24
+          default: 12
+    responses:
+      '200':
+        description: Series to go on with.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/books.yaml#/StartedSeriesList
+            examples:
+              started:
+                $ref: ../components/examples/books.yaml#/StartedSeriesListOne
       '400':
         $ref: ../components/responses.yaml#/BadRequest
       '401':

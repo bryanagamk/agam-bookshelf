@@ -1,5 +1,5 @@
 // Package catalog serves the read side of the book collection: the catalog with
-// search, filters and sorting, "continue reading", and the lists of authors,
+// search, filters and sorting, "continue reading", series to go on with, and the lists of authors,
 // tags, series, publishers and languages.
 //
 // Other packages build on it: Books returns the book cards of the API, and
@@ -35,6 +35,7 @@ func Register(r chi.Router, d *app.Deps) {
 	r.Get("/authors", names(d, authorNames))
 	r.Get("/tags", names(d, tagNames))
 	r.Get("/series", names(d, seriesNames))
+	r.Get("/series/continue", continueSeries(d))
 	r.Get("/publishers", names(d, publisherNames))
 	r.Get("/languages", names(d, languageNames))
 }
@@ -100,6 +101,17 @@ func continueReading(d *app.Deps) http.HandlerFunc {
 	}
 }
 
+func continueSeries(d *app.Deps) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		p := parseParams(r)
+		limit := p.limit(12, 24)
+		respond(w, r, d, p, func(ctx context.Context, tx *sql.Tx, userID int64) (any, error) {
+			series, err := ContinueSeries(ctx, tx, userID, limit)
+			return map[string]any{"items": series}, err
+		})
+	}
+}
+
 func names(d *app.Deps, query nameQuery) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		p := parseParams(r)
@@ -110,7 +122,11 @@ func names(d *app.Deps, query nameQuery) http.HandlerFunc {
 			p.invalid("sort", "harus name atau book_count")
 		}
 		respond(w, r, d, p, func(ctx context.Context, tx *sql.Tx, userID int64) (any, error) {
-			return listNames(ctx, tx, access.Viewer(userID), query, prefix, sort == "book_count", p.values.Get("cursor"), limit)
+			page, err := listNames(ctx, tx, access.Viewer(userID), query, prefix, sort == "book_count", p.values.Get("cursor"), limit)
+			if err != nil || query != seriesNames {
+				return page, err
+			}
+			return describeSeries(ctx, tx, userID, page)
 		})
 	}
 }

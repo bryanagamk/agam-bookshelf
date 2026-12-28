@@ -95,7 +95,7 @@ Cursor (keyset) pagination for unbounded collections: `listBooks`, `listShelfBoo
 * Cursors are opaque (base64url of the sort key + id) and only valid with the same filters/sort; a bad
   cursor → `400 bad_request`. Pagination must be stable (no duplicates or gaps) — tie-break on `id`.
 * Small bounded collections return `{"items": [...]}` without `next_cursor`: `listContinueReading`
-  (`limit` ≤ 24), `listShelves`, `listAnnotatedBooks`, `listUserShelves`, `listUserAnnotatedBooks`,
+  and `listContinueSeries` (`limit` ≤ 24), `listShelves`, `listAnnotatedBooks`, `listUserShelves`, `listUserAnnotatedBooks`,
   `listInvitations`. Per-book bundles (`getBookAnnotations`, `getUserBookAnnotations`, `listPublicAnnotations`)
   return all items for the book in one object.
 
@@ -190,6 +190,8 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | Bulk actions of admins: 1–1000 `ids`, unknown ones are ignored, all or nothing; `changed_count` counts only what really changed | `updateBooks`, `deleteBooks` |
 | Reviews: one per (user, book); `rating` 1–5, `comment` optional plain text ≤ 2000 chars. `reader` and `contributor` write them, `admin` → `403 forbidden`; every logged-in user reads them. `saveMyReview` replaces the whole review (`201` new / `200` existing) | `saveMyReview`, `listBookReviews` |
 | Catalog filters: `language`, `tag`, `author` and `publisher` may be repeated, up to 20 values each: OR within a filter, AND between filters. `min_rating` compares with the average rounded to one decimal; books without reviews never match | `listBooks`, `listShelfBooks` |
+| Series: `finished_count` is of the current user; `first_books` are the first three by number, with what a cover needs. Order in a series: `series_index` as a number, then title, books without a number last (PRD D46) | `listSeries` |
+| Series to go on with: at least one book `finished`, not all, and none `reading` (that one is in `listContinueReading`). `next_book` is the first that is not `finished`. Latest `client_updated_at` of a finished book first, then by name; there is no time of finishing, so reading in a finished book again counts too. All counts, next books and covers leave out private books of others (§8) | `listContinueSeries` |
 | Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
 
 ### Sending a creation again (PRD D53)
