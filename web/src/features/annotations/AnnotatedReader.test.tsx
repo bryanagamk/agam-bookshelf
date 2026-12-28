@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -122,7 +122,10 @@ beforeEach(() => {
   backend.reset()
   server.use(...backend.handlers)
 })
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+  onlineManager.setOnline(true)
+  server.resetHandlers()
+})
 afterAll(() => server.close())
 
 describe('a link to an annotation', () => {
@@ -354,6 +357,36 @@ describe('a note', () => {
       await screen.findByText('Tulisan yang Anda hapus tidak disimpan. Tekan Simpan sekali lagi.')
       expect(field().value).toBe('boleh')
       expect(texts()).not.toContain(SECRET)
+    })
+
+    it.each([
+      ['', false],
+      ['boleh', false],
+      ['', true],
+    ])('when it was sent, and has to be taken back later (typed since: "%s", closed: %s)', async (typed, isClosed) => {
+      backend.addNote(1, 'lama')
+      server.use(http.get('*/api/auth/me', () => HttpResponse.json({ id: 1, display_name: 'Uji' })))
+      await open()
+      await writeNote()
+      await userEvent.clear(field())
+      await userEvent.type(field(), SECRET)
+      const answer = backend.holdAnswers()
+      await click('Simpan')
+      await waitFor(() => expect(JSON.stringify(backend.data)).toContain(SECRET))
+      act(() => void window.dispatchEvent(new Event('offline')))
+      backend.failWhen(() => true)
+      await userEvent.clear(field())
+      if (typed) await userEvent.type(field(), typed)
+      if (isClosed) await userEvent.keyboard('{Escape}')
+      answer()
+      expect((await screen.findByText(/^Tulisan yang Anda hapus/)).textContent).toBe(
+        'Tulisan yang Anda hapus sempat terkirim. Tulisan itu ditarik kembali begitu tersambung.' +
+          (typed && ' Tekan Simpan sekali lagi.'),
+      )
+      expect(JSON.stringify(backend.data)).toContain(SECRET)
+      backend.failWhen(null)
+      act(() => void window.dispatchEvent(new Event('online')))
+      await waitFor(() => expect(backend.data.highlights[0].note?.body).toBe('lama'))
     })
 
     it.each([

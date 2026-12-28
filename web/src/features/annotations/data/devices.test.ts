@@ -945,7 +945,7 @@ describe('a text that is thrown away right after saving it', () => {
     else {
       release()
       const answer = await result
-      if (how !== 'lost') expect(answer).toBe('dropped')
+      if (how !== 'lost') expect(answer).toBe('withdrawn')
       await settle()
       if (how === 'answered') expect(waiting()).toEqual([])
     }
@@ -1004,7 +1004,7 @@ describe('a text that is thrown away right after saving it', () => {
         tab.store.dropDraft(target)
         tab.store.putDraft({ target, body: text, is_public: false, page })
         release()
-        expect(await result).toBe('dropped')
+        expect(await result).toBe(isSent ? 'withdrawn' : 'dropped')
         await settle()
         expect(notesThere()).toMatchObject(left)
         expect(tab.store.draftOf(target)).toMatchObject({ body: text })
@@ -1049,7 +1049,7 @@ describe('a text that is thrown away right after saving it', () => {
       tab.store.dropDraft(target)
       expect(tab.store.draftOf(target)).toMatchObject({ body: 'menunggu' })
       release()
-      expect(await result).toBe('dropped')
+      expect(await result).toBe(isSent ? 'withdrawn' : 'dropped')
       await reopened()
       if (!isSent) expect(sent.join()).not.toContain('rahasia')
       expect(notesThere()).toMatchObject([{ body: 'menunggu' }])
@@ -1122,7 +1122,273 @@ describe('a text that is thrown away right after saving it', () => {
     expect(typed).toEqual(isSaved ? [] : ['baru'])
   })
 
-  it('is not sent for a note whose new version is still waiting under another name', async () => {
+  /** Those that there are already. */
+  const OLD_NOTES = NOTES.filter(([name]) => !name.includes('new'))
+  /** Saves `text`, and erases it while it is on its way. */
+  async function saveAndErase(tab: Tab, target: NoteTarget, page: number, text: string, isPublic = false) {
+    const release = backend.holdAnswers()
+    const result = save(target, page, isPublic)(tab, text)
+    await settle()
+    expect(everything()).toContain(text)
+    tab.store.dropDraft(target)
+    return async () => {
+      release()
+      await result
+      await settle()
+    }
+  }
+
+  it.each(OLD_NOTES)('is taken back each time: %s', async (_, make) => {
+    const { target, page, left } = make()
+    const tab = await open()
+    const release = await saveAndErase(tab, target, page, 'rahasia1')
+    tab.store.putDraft({ target, body: 'rahasia2', is_public: false, page })
+    await release()
+    expect(notesThere()).toMatchObject(left)
+    await (await saveAndErase(tab, target, page, 'rahasia2'))()
+    expect(tab.store.hasTyped(target)).toBe(false)
+    expect(notesThere()).toMatchObject(left)
+    await reopened()
+    expect(notesThere()).toMatchObject(left)
+    expect(waiting()).toEqual([])
+  })
+
+  it.each(OLD_NOTES)('is taken back after a change made offline has arrived: %s', async (_, make) => {
+    const { target, page } = make()
+    const tab = await open()
+    lose()
+    await tab.store.saveNote(target, 'menunggu', false)
+    reconnect()
+    const release = backend.holdAnswers()
+    void tab.store.retryUnsaved(true)
+    await settle()
+    tab.store.putDraft({ target, body: 'rahasia', is_public: false, page })
+    release()
+    await settle()
+    expect(notesThere()).toMatchObject([{ body: 'menunggu' }])
+    await (await saveAndErase(tab, target, page, 'rahasia'))()
+    expect(tab.store.hasTyped(target)).toBe(false)
+    expect(notesThere()).toMatchObject([{ body: 'menunggu' }])
+    await reopened()
+    expect(waiting()).toEqual([])
+  })
+
+  it.each(OLD_NOTES)('is taken back with a draft of an older version of the app: %s', async (_, make) => {
+    const { target, page, left } = make()
+    const tab = await open()
+    tab.store.putDraft({ target, body: 'rahasia', is_public: false, page })
+    const name = nameOf(target)
+    // That version forgot what the note had said, but not what was sent for it.
+    const sent = [{ body: 'dulu', is_public: false }]
+    tab.store.drafts.put(name, { ...tab.store.drafts.get(name)!, sent })
+    const next = await open()
+    await (await saveAndErase(next, target, page, 'rahasia'))()
+    expect(next.store.hasTyped(target)).toBe(false)
+    expect(notesThere()).toMatchObject(left)
+    await reopened()
+    expect(waiting()).toEqual([])
+  })
+
+  it.each([
+    ['before it arrives', false, { is_public: false }, { body: 'lama', is_public: false }],
+    ['after it, with the text', true, { body: 'dari laptop' }, { body: 'dari laptop', is_public: false }],
+    ['after it', true, { is_public: false }, { body: 'lama', is_public: false }],
+  ])('does not make public what the laptop has made private %s', async (_, arrives, change, left) => {
+    const note = backend.addNote(null, 'lama', 4, true)
+    const target = { kind: 'note', id: note.id } as const
+    const tab = await open()
+    backend.loseAnswers(true)
+    backend.failWhen(({ method }) => method === 'GET' || !arrives)
+    // In the last one, the phone has not touched who can see it.
+    const isPublic = arrives && !('body' in change)
+    expect(await save(target, 4, isPublic)(tab, 'rahasia')).toMatchObject({ status: 0 })
+    lose()
+    tab.store.dropDraft(target)
+    Object.assign(note, change)
+    await reopened()
+    expect(backend.data.page_notes).toMatchObject([left])
+    expect(sent.join()).not.toContain('"lama","is_public":true')
+    expect(waiting()).toEqual([])
+  })
+
+  it.each([false, true])('makes it public again if only that was changed (arrived: %s)', async (arrives) => {
+    const note = backend.addNote(null, 'lama', 4, true)
+    const target = { kind: 'note', id: note.id } as const
+    const tab = await open()
+    backend.loseAnswers(true)
+    backend.failWhen(({ method }) => method === 'GET' || !arrives)
+    await save(target, 4, false)(tab, 'rahasia')
+    lose()
+    tab.store.dropDraft(target)
+    await reopened()
+    expect(backend.data.page_notes).toMatchObject([{ body: 'lama', is_public: true }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('is not sent when saving it first had to save its highlight', async () => {
+    const tab = await open()
+    backend.failWhen(() => true)
+    const [key] = tab.store.addHighlights([words(1)], 'yellow')
+    await settle()
+    backend.failWhen(null)
+    const target = { kind: 'highlight', key } as const
+    const release = backend.holdAnswers()
+    const result = save(target, 1)(tab, 'rahasia')
+    await settle()
+    expect(backend.data.highlights).toHaveLength(1)
+    tab.store.dropDraft(target)
+    release()
+    expect(await result).toBe('dropped')
+    await reopened()
+    expect(sent.join()).not.toContain('rahasia')
+    expect(backend.data.highlights).toMatchObject([{ note: null }])
+    expect(waiting()).toEqual([])
+  })
+
+  it.each(OLD_NOTES)('leaves the text of the laptop that it was joined with: %s', async (_, make) => {
+    for (const fails of [false, true]) {
+      const { target, page } = make()
+      const tab = await open()
+      lose()
+      await tab.store.saveNote(target, 'menunggu', false)
+      notesThere()[0].body = 'dari laptop'
+      reconnect()
+      await tab.reload()
+      const release = backend.holdAnswers()
+      if (fails) {
+        backend.loseAnswers(true)
+        backend.failWhen(({ method }) => method === 'GET')
+      }
+      const result = save(target, page)(tab, 'baru')
+      await settle()
+      if (fails) release()
+      if (fails) await result
+      expect(notesThere()).toMatchObject([{ body: 'dari laptop\n\nbaru' }])
+      tab.store.dropDraft(target)
+      release()
+      await result
+      await reopened()
+      expect(notesThere()[0].body).toContain('dari laptop')
+      expect(waiting()).toEqual([])
+      backend.reset()
+      backend.onRequest = (_, body) => void (body && sent.push(JSON.stringify(body)))
+    }
+  })
+
+  it.each(OLD_NOTES)('leaves nothing to be sent when the server has refused it: %s', async (_, make) => {
+    const { target, page } = make()
+    const tab = await open()
+    backend.failWhen(({ method }) => method === 'PATCH', 422)
+    expect(await save(target, page)(tab, 'rahasia')).toMatchObject({ status: 422 })
+    lose()
+    tab.store.dropDraft(target)
+    expect(waiting()).toEqual([])
+  })
+
+  it.each(
+    OLD_NOTES.flatMap(([name, make]) => [0, 422].map((status) => [name, status, make] as const)),
+  )('gives way to what the laptop wrote after an earlier attempt: %s (%i)', async (_, status, make) => {
+    const { target, page } = make()
+    const tab = await open()
+    backend.failWhen(({ method }) => method === 'PATCH', status)
+    expect(await save(target, page)(tab, 'pertama')).toMatchObject({ status })
+    backend.failWhen(null)
+    notesThere()[0].body = 'dari laptop'
+    await tab.reload()
+    await (await saveAndErase(tab, target, page, 'rahasia'))()
+    await reopened()
+    expect(notesThere()).toMatchObject([{ body: 'dari laptop' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('is not sent as a new note after the laptop has deleted the old one', async () => {
+    for (const [, make] of OLD_NOTES)
+      for (const next of [undefined, 'baru']) {
+        const { target, page } = make()
+        const tab = await open()
+        backend.data.page_notes = []
+        for (const item of backend.data.highlights) item.note = null
+        const release = backend.holdAnswers()
+        const result = save(target, page)(tab, 'rahasia')
+        await settle()
+        tab.store.dropDraft(target)
+        if (next) tab.store.putDraft({ target, body: next, is_public: false, page })
+        release()
+        expect(await result).toBe('dropped')
+        await reopened()
+        expect(notesThere()).toEqual([])
+        expect(waiting()).toHaveLength(next ? 1 : 0)
+        backend.reset()
+        localStorage.clear()
+      }
+  })
+
+  it('is not sent for a draft whose note is gone already', async () => {
+    const tab = await open()
+    await (await saveAndErase(tab, PAGE, 4, 'rahasia1'))()
+    expect(notesThere()).toEqual([])
+    tab.store.putDraft({ target: PAGE, body: 'rahasia2', is_public: false, page: 4 })
+    tab.store.drafts.put('x1', { ...tab.store.drafts.get('x1')!, note_id: 9999 })
+    const release = backend.holdAnswers()
+    const result = tab.store.saveNote(PAGE, 'rahasia2', false)
+    await settle()
+    tab.store.dropDraft(PAGE)
+    tab.store.putDraft({ target: PAGE, body: 'baru', is_public: false, page: 4 })
+    release()
+    expect(await result).toBe('dropped')
+    await reopened()
+    expect(notesThere()).toEqual([])
+    expect(sent.join()).not.toContain('"page":4,"body":"rahasia2"')
+  })
+
+  it.each(OLD_NOTES)('gives way to an earlier attempt that turns out to have arrived: %s', async (_, make) => {
+    const { target, page } = make()
+    const tab = await open()
+    backend.loseAnswers(true)
+    backend.failWhen(({ method }) => method === 'GET')
+    expect(await save(target, page)(tab, 'pertama')).toMatchObject({ status: 0 })
+    backend.loseAnswers(false)
+    backend.failWhen(null)
+    await tab.reload()
+    await (await saveAndErase(tab, target, page, 'rahasia'))()
+    await reopened()
+    expect(notesThere()).toMatchObject([{ body: 'pertama' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it.each(NOTES)('is not sent after saving it had failed twice: %s', async (_, make) => {
+    const { target, page } = make()
+    const tab = await open()
+    lose()
+    await tab.store.saveNote(target, 'menunggu', false)
+    onlineManager.setOnline(true)
+    expect(await save(target, page)(tab, 'rahasia')).toMatchObject({ status: 0 })
+    expect(await save(target, page)(tab, 'rahasia')).toMatchObject({ status: 0 })
+    sent = []
+    tab.store.dropDraft(target)
+    expect(tab.store.draftOf(target)).toMatchObject({ body: 'menunggu' })
+    await reopened()
+    expect(sent.join()).not.toContain('rahasia')
+    expect(notesThere()).toMatchObject([{ body: 'menunggu' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it.each(NOTES)('but stays when it was saved offline after that had failed: %s', async (_, make) => {
+    const { target, page } = make()
+    const tab = await open()
+    lose()
+    await tab.store.saveNote(target, 'menunggu', false)
+    onlineManager.setOnline(true)
+    expect(await save(target, page)(tab, 'baru')).toMatchObject({ status: 0 })
+    onlineManager.setOnline(false)
+    expect(await save(target, page)(tab, 'baru')).toBe('kept')
+    tab.store.dropDraft(target)
+    await reopened()
+    expect(notesThere()).toMatchObject([{ body: 'baru' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it.each([false, true])('is not sent for a note that waits under another name (saving it failed: %s)', async (fails) => {
     const tab = await open()
     const removed = backend.addNote(null, 'menunggu', 4)
     await tab.reload()
@@ -1134,12 +1400,15 @@ describe('a text that is thrown away right after saving it', () => {
     tab.store.changes.remove(`delete.n${removed.id}`)
     tab.store.putDraft({ target: PAGE, body: 'menunggu', is_public: false, page: 4 })
     tab.store.drafts.put('x1', { ...tab.store.drafts.get('x1')!, auto: true, note_id: removed.id })
-    const release = hold('x1')
+    const release = fails ? () => {} : hold('x1')
+    if (fails) backend.failWhen(() => true)
     const result = save(target, 4)(tab, 'rahasia')
     await settle()
+    if (fails) expect(await result).toMatchObject({ status: 0 })
+    sent = []
     tab.store.dropDraft(target)
     release()
-    expect(await result).toBe('dropped')
+    if (!fails) expect(await result).toBe('dropped')
     await reopened()
     expect(sent.join()).not.toContain('rahasia')
     expect(backend.data.page_notes).toMatchObject([{ body: 'menunggu' }])
@@ -1298,7 +1567,9 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
    * become its note. That one still has to go in the end.
    */
   const restored = new Set<string>()
-  /** Of those, what was thrown away before it could be sent. */
+  /** The user was told that these are not saved. */
+  const failed = new Set<string>()
+  /** Of those that were thrown away, what was not sent before that. */
   const unsent = new Set<string>()
   /** Page notes that were shown when a draft was thrown away. They stay until the user touches them. */
   const shown = new Set<number>()
@@ -1325,14 +1596,9 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
       ...bookmarks.map(({ page }) => `bookmark ${page}`),
     ].filter((other) => other === what).length
   }
-  /** Texts for a note that was there already. Such a change has no key. */
-  const patched = new Set<string>()
-  /** Of those, what was dropped without knowing whether it had arrived. */
-  const edits = new Set<string>()
-  backend.onRequest = ({ method }, body) => {
+  backend.onRequest = (_, body) => {
     if (body) sent.push(JSON.stringify(body))
     for (const text of unsent) if (JSON.stringify(body).includes(text)) leaked.push(text)
-    if (method === 'PATCH' && typeof body?.body === 'string') patched.add(body.body)
   }
   /** Of the laptop, until the user of the phone deletes or changes exactly that. */
   const theirs = new Map<
@@ -1422,6 +1688,8 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
     }
   }
 
+  /** Nothing gets lost during this step. */
+  let isSteady = false
   async function phone(): Promise<string> {
     const { store, view } = tab
     const { highlights, pageNotes, bookmarks } = view()
@@ -1439,6 +1707,7 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
       store.putDraft({ target, body: text, is_public: isPublic, page })
       wanted.add(text)
       const result = await store.saveNote(target, text, isPublic).catch(() => 'failed')
+      if (result === 'failed') failed.add(text)
       return `${JSON.stringify(target)} = ${text} ${result}`
     }
     /** The sheet is still open, so the text can be erased, and another one typed. */
@@ -1480,7 +1749,8 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
             ? `n${target.id}`
             : target.draft!
       const before = store.drafts.get(name)
-      const typed = before?.auto ? before.edit : before
+      // It waits after all, but is still in the field.
+      const typed = before?.auto && !failed.has(before.body) ? before.edit : before
       if (typed) replace(typed.body)
       const isPublic = target.kind !== 'highlight' && roll(2) === 1
       store.putDraft({ target, body: text, is_public: isPublic, page })
@@ -1492,10 +1762,15 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
           `agam.lock.annotations.${USER.id}.${BOOK}.note.${name}`,
           () => new Promise<void>((resolve) => (release = resolve)),
         )
+      // Or the server has the text already, but not the user its answer.
+      else if (roll(2)) release = backend.holdAnswers()
       let result: string | undefined
       const saving = store.saveNote(target, text, isPublic).then(
         (value) => (result = value),
-        () => (result = 'failed'),
+        () => {
+          result = 'failed'
+          failed.add(text)
+        },
       )
       /** As for any note that is saved. */
       const isSaved = () => {
@@ -1532,11 +1807,20 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
         store.putDraft({ target, body: again, is_public: isPublic, page })
         wanted.add(again)
       }
+      if (isSteady) backend.delayWhen(null)
       release()
       await saving
+      if (isSteady && result === ('withdrawn' as string)) {
+        do await settle(3)
+        while (store.isBusy)
+        expect(everything(), `${said} stays: ${trace.join('\n')}`).not.toContain(`"${text}"`)
+      }
       if (result === ('saved' as string)) {
-        // It is there, as the user is told.
-        expect(everything(), `${said}: ${trace.join('\n')}`).toContain(text)
+        // Only when it was joined with a text of the laptop, which must not go with it.
+        const { highlights, page_notes } = backend.data
+        const notes = [...page_notes, ...highlights.flatMap(({ note }) => note ?? [])]
+        const joined = notes.filter(({ body }) => body.includes(text) && body !== text)
+        expect(joined, `${said}: ${trace.join('\n')}\n${everything()}`).not.toEqual([])
         thrown.delete(text)
         isSaved()
       }
@@ -1614,10 +1898,10 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
     }
     const drop = (draft: NoteDraft) => {
       if (draft.sent && draft.base) restored.add(draft.base.body)
-      const { note } =
-        highlights.find(
-          ({ key }) => draft.target.kind === 'highlight' && key === draft.target.key,
-        ) ?? {}
+      // After opening the app again, its highlight has another key. If it shows the text, that did arrive.
+      const keys =
+        draft.target.kind === 'highlight' ? [draft.target.key, `h${draft.highlight_id}`] : []
+      const { note } = highlights.find(({ key }) => keys.includes(key)) ?? {}
       const others = pageNotes.filter(({ target }) => !target)
       // Of two with the same text, one may still have to go with a draft that was dropped before.
       const going = Object.values(store.changes.snapshot()).flatMap((change) =>
@@ -1646,9 +1930,6 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
         if (!others.some(({ body }) => body === old) && note?.body !== old) throwAway(old)
         else replace(old)
       }
-      // It may have arrived, but is not sent again. After opening the app again only the request
-      // tells what it was: the highlight has another key then.
-      if (patched.has(draft.body) && !draft.attempt) edits.add(draft.body)
       return `drop ${draft.body}`
     }
     if (action >= DELETING) return saveAndDrop()
@@ -1744,8 +2025,9 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
     const waitingNotes = Object.values(drafts.snapshot())
     const isKeptHere = (note: { id: number; body: string }) =>
       waitingNotes.some(
-        ({ body, target, attempt, auto }) =>
-          body === note.body ||
+        ({ body, target, attempt, auto, base }) =>
+          // Not if this phone has seen that it had arrived, and only sends it once more.
+          (body === note.body && !(auto && base?.body === body)) ||
           (auto && target.kind === 'note' && target.id === note.id) ||
           // One that is shown as a note of its own may have been changed since: that text is not here.
           (backend.madeWith('/api/notes', attempt?.idem) === note.id &&
@@ -1805,7 +2087,9 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
     onlineManager.setOnline(!isOffline)
     const breaks = roll(3)
     backend.failWhen(isOffline ? () => true : breaks === 0 ? () => roll(3) === 0 : null)
-    backend.loseAnswers(!isOffline && roll(5) === 0)
+    const isLosing = !isOffline && roll(5) === 0
+    backend.loseAnswers(isLosing)
+    isSteady = !isOffline && breaks !== 0 && !isLosing
     backend.delayWhen(() => roll(4) === 0)
     const kind = roll(10)
     last = []
@@ -1851,11 +2135,7 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
   const kept = everything() + JSON.stringify(tab.store.drafts.snapshot())
   for (const text of wanted) expect(kept, `lost ${text}: ${said}`).toContain(text)
   for (const text of thrown) {
-    const isBack = everything().includes(`"${text}"`)
-    // Then it is the note that the user sees, and can delete.
-    if (edits.has(text)) {
-      if (isBack) expect(JSON.stringify(tab.view()), `${text} is hidden: ${said}`).toContain(`"${text}"`)
-    } else if (!onLaptop.includes(text))
+    if (!onLaptop.includes(text))
       expect(everything(), `${text} is back: ${said}`).not.toContain(`"${text}"`)
   }
   for (const [body, count] of owed)

@@ -10,7 +10,10 @@ import type { HighlightItem, Notice, NoteTarget, PageNoteItem } from './data/typ
 import { useKeyboardInset } from './useKeyboardInset'
 
 /** The text was thrown away while it was being saved. */
-const NOT_SAVED = 'Tulisan yang Anda hapus tidak disimpan.'
+const NOT_SAVED = {
+  dropped: 'Tulisan yang Anda hapus tidak disimpan.',
+  withdrawn: 'Tulisan yang Anda hapus sempat terkirim. Tulisan itu ditarik kembali begitu tersambung.',
+}
 
 /** What the note that is being written belongs to. */
 export interface NoteSubject {
@@ -138,9 +141,10 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
       )
       const now = state.current
       if (now.closed && store.hasTyped(target)) return tellDraft()
-      if (!now.closed && result === 'dropped') {
+      if (!now.closed && (result === 'dropped' || result === 'withdrawn')) {
         setBusy(false)
-        setOutcome(store.hasTyped(target) ? `${NOT_SAVED} Tekan Simpan sekali lagi.` : NOT_SAVED)
+        const text = NOT_SAVED[result]
+        setOutcome(store.hasTyped(target) ? `${text} Tekan Simpan sekali lagi.` : text)
         return
       }
       if (!now.closed && (now.body !== body || now.isPublic !== isPublic)) {
@@ -148,7 +152,7 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
         setOutcome('Tersimpan, kecuali yang Anda ubah barusan. Tekan Simpan sekali lagi.')
         return
       }
-      const text = { saved: 'Catatan disimpan.', kept: KEPT, dropped: NOT_SAVED }[result]
+      const text = { saved: 'Catatan disimpan.', kept: KEPT, ...NOT_SAVED }[result]
       onNotice({ tone: 'info', text })
       if (!now.closed) onClose()
     } catch (cause) {
