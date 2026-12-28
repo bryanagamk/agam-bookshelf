@@ -653,7 +653,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | Field | Isi |
 | :--- | :--- |
 | **Track** | FE-2 · **Estimasi** S · **Depends on** AB-063 · **Status** `To Do` |
-| **Deskripsi** | Dari review AB-063, sudah ada sejak sebelumnya: ponsel yang offline masih menampilkan bookmark lama, sementara di laptop bookmark itu sudah diganti yang lain di halaman yang sama. Bila labelnya diubah di ponsel, label dari laptop tertimpa tanpa pesan. `#sendBookmark` di `web/src/features/annotations/data/store.ts` tidak membandingkan id bookmark yang tersimpan. |
+| **Deskripsi** | Dari review AB-063, sudah ada sejak sebelumnya: ponsel yang offline masih menampilkan bookmark lama, sementara di laptop bookmark itu sudah diganti yang lain di halaman yang sama. Bila labelnya diubah di ponsel, label dari laptop tertimpa tanpa pesan. `#sendBookmark` di `web/src/features/annotations/data/store.ts` tidak membandingkan id bookmark yang tersimpan. Variasinya: laptop menghapus bookmark lalu membuat yang baru berlabel, dan perubahan dari ponsel menimpanya, juga menjadi label kosong (seed 2001509). Uji acak mengecualikan kasus ini pada putaran dengan laptop menghapus; cabut pengecualiannya di tiket ini. |
 | **DoD** | • Label dari laptop tidak tertimpa diam-diam; pengguna diberi tahu.<br>• Uji acak dua perangkat lulus untuk seed 5186 dengan 44 langkah. |
 
 #### AB-066 · Posisi baca tertahan bila satu permintaan menggantung
