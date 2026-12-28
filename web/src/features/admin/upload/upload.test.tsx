@@ -138,7 +138,7 @@ it('asks who may see the books before they are uploaded', async () => {
   answer('tiga', false, { status: 'skipped_duplicate' })
   const { unmount } = open()
   const everybody = () => screen.getByRole<HTMLInputElement>('radio', { name: /Semua pembaca/ })
-  const only = () => screen.getByRole<HTMLInputElement>('radio', { name: /Hanya saya dan admin/ })
+  const only = () => screen.getByRole<HTMLInputElement>('radio', { name: /Hanya saya saja/ })
   expect(everybody().checked).toBe(true)
   await choose(pdf('satu.pdf'))
   await userEvent.click(only())

@@ -232,7 +232,7 @@ describe('the form', () => {
     await open()
     expect(screen.getByRole<HTMLInputElement>('radio', { name: /Semua pembaca/ }).checked).toBe(true)
     expect(screen.queryByText(/langsung hilang/)).toBeNull()
-    await click('radio', /Hanya saya dan admin/)
+    await click('radio', /Hanya saya saja/)
     expect(screen.getByText(/langsung hilang dari katalog.*tidak dihapus/)).toBeTruthy()
     await save()
     await detail()
