@@ -273,10 +273,17 @@ export class AnnotationStore {
   /**
    * The user left before a withdrawal was finished. If it still goes on in another tab, that finds it
    * deleted, which is what it wants. Whatever goes wrong: the next time is early enough.
+   *
+   * An older version used the key of a highlight that is still to be made. `#make` deletes that itself:
+   * if it only found it deleted, it would take the highlight for deleted.
    */
   #clearWithdrawn({ highlights, page_notes }: BookAnnotations): void {
+    const outbox = Object.values(this.outbox.snapshot())
+    const isNeeded = ({ quote }: Highlight) =>
+      outbox.some(({ idem }) => idem !== undefined && quote === withdrawn(idem))
+    const old = highlights.filter((item) => isWithdrawnHighlight(item) && !isNeeded(item))
     const calls = [
-      ...highlights.filter(isWithdrawnHighlight).map(({ id }) => deleteHighlight(id)),
+      ...old.map(({ id }) => deleteHighlight(id)),
       ...page_notes.filter(isWithdrawnNote).map(({ id }) => deleteNote(id)),
     ]
     for (const call of calls) this.#send<unknown>(call).catch(() => {})
@@ -891,7 +898,14 @@ export class AnnotationStore {
   // ---- Bookmarks ------------------------------------------------------------------------------
 
   addBookmark(page: number, label = ''): void {
-    if (this.#isKept(`b${page}`)) return this.#keepBookmark(page, { present: true, label })
+    if (this.#isKept(`b${page}`)) {
+      const kept = this.changes.get(`bookmark.b${page}`)
+      const hasFailed = kept?.kind === 'bookmark' && kept.failed
+      const shown = this.#current().bookmarks.find((bookmark) => bookmark.page === page)
+      // Trying again what failed earlier: it was given a label since.
+      if (shown?.label && !hasFailed) return this.#sendSoon()
+      return this.#keepBookmark(page, { present: true, label })
+    }
     const present = this.#data()?.bookmarks.find((bookmark) => bookmark.page === page)
     if (present) {
       if (label !== '' && present.label === '') this.setBookmarkLabel(page, label)
@@ -1261,7 +1275,14 @@ export class AnnotationStore {
         mark({ tried: true })
         let id: number | undefined
         if (idem && (await this.#knowsKeys()))
-          id = (await this.#useUp(this.#postHighlight(idem, emptyHighlight(idem))))?.item.id
+          id = await this.#useUp(this.#postHighlight(idem, emptyHighlight(idem))).then(
+            (made) => made?.item.id,
+            (error: unknown) => {
+              // Withdrawn already, for a twin.
+              if (!isUsedOtherwise(error)) throw error
+              return undefined
+            },
+          )
         else id = this.#twinIn(data, entry)?.id
         if (id !== undefined) await this.#deleteHighlight(id)
         this.#editHighlights((all) => all.filter((other) => other.id !== id))
@@ -1334,16 +1355,8 @@ export class AnnotationStore {
       })
     }
     /** Withdraws the key, or gives the bookmark that it stands for already. */
-    const withdraw = async (key: string) => {
-      let isUsed = false
-      const made = await this.#postNote(key, emptyNote(key)).catch((error: unknown) => {
-        if (!isUsedOtherwise(error)) throw isRefused(error) ? networkError() : error
-        isUsed = true
-        return null
-      })
-      if (made) await this.#deleteNote(made.item.id)
-      return isUsed ? (await post(key))?.item : undefined
-    }
+    const withdraw = async (key: string) =>
+      (await this.#withdraw(key)) ? undefined : (await post(key))?.item
     if (!value.present) {
       mark({ tried: true, removed: true })
       // Another one, that somebody made on another device since, stays.
@@ -1595,10 +1608,25 @@ export class AnnotationStore {
     throw networkError()
   }
 
-  /** Uses a key for something empty. A refusal says nothing about the key, so it has to wait. */
+  /**
+   * Uses the key of a highlight or bookmark for an empty note, so that it can make nothing any more.
+   * False if it has made something before.
+   */
+  async #withdraw(key: string): Promise<boolean> {
+    try {
+      const made = await this.#useUp(this.#postNote(key, emptyNote(key)))
+      if (made) await this.#deleteNote(made.item.id)
+      return true
+    } catch (error) {
+      if (!isUsedOtherwise(error)) throw error
+      return false
+    }
+  }
+
+  /** Uses a key for something empty. Any other refusal says nothing about the key, so it has to wait. */
   async #useUp<T>(made: Promise<Made<T> | null>): Promise<Made<T> | null> {
     return made.catch((error: unknown) => {
-      throw isRefused(error) ? networkError() : error
+      throw isRefused(error) && !isUsedOtherwise(error) ? networkError() : error
     })
   }
 
@@ -1794,14 +1822,17 @@ export class AnnotationStore {
     for (;;) {
       this.#requireStored(this.outbox.stored(key), idem)
       let made: Made<Highlight> | null = null
-      if (!twin) made = await this.#postHighlight(idem, entry)
-      else if (await this.#knowsKeys()) {
-        const before = this.outbox.get(key)
-        if (before) this.outbox.put(key, { ...before, used_up: true })
-        // Ours, if it has arrived. Otherwise it is not needed any more.
-        made = await this.#postHighlight(idem, emptyHighlight(idem))
-      }
+      /** Withdrawn, because there was a twin. That is not the same as deleted by the user. */
+      let isWithdrawn = false
+      // Ours, if it has arrived. Otherwise it is not needed any more.
+      if (!twin || ((await this.#knowsKeys()) && !(await this.#withdraw(idem))))
+        made = await this.#postHighlight(idem, entry).catch((error: unknown) => {
+          if (!isUsedOtherwise(error)) throw error
+          isWithdrawn = true
+          return null
+        })
       const now = this.outbox.get(key)
+      // As an older version withdrew it.
       if (made && isEmpty(made.item)) await this.#deleteHighlight(made.item.id)
       else if (made) {
         // Another device may have changed it since. That stays, unless it was changed here too.
@@ -1822,9 +1853,9 @@ export class AnnotationStore {
         return twin
       }
       // It is only made anew for the note that is waiting for it, or when it never was there.
-      if (!now || (!made && !now.used_up && !this.drafts.get(key))) return null
+      if (!now || (!made && !isWithdrawn && !this.drafts.get(key))) return null
       idem = newIdem()
-      this.outbox.put(key, { ...now, idem, used_up: undefined, sent: [{ color, is_public }] })
+      this.outbox.put(key, { ...now, idem, sent: [{ color, is_public }] })
     }
   }
 

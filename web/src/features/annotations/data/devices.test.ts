@@ -326,6 +326,31 @@ describe('after a bookmark could not be saved', () => {
     expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: 'ponsel' }])
   })
 
+  it('trying again does not take away the label that it was given since', async () => {
+    const { store, again, id } = await failed('dari laptop')
+    store.setBookmarkLabel(5, 'baru')
+    again()
+    backend.failWhen(null)
+    await store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ id, label: 'baru' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('trying again does not take away the label that ours was given since', async () => {
+    const { store } = await open()
+    backend.failWhen(({ method }) => method !== 'GET')
+    store.addBookmark(5)
+    await settle()
+    const again = notices.at(-1)!.action!.run
+    store.addBookmark(5)
+    store.setBookmarkLabel(5, 'baru')
+    again()
+    backend.failWhen(null)
+    await store.retryUnsaved(true)
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: 'baru' }])
+    expect(waiting()).toEqual([])
+  })
+
   it.each([false, true])('another label for that one does not bring it back when it is gone (tried to withdraw ours: %s)', async (isTried) => {
     const tab = await open()
     const arrive = backend.delayNext('/api/bookmarks')
@@ -485,6 +510,94 @@ describe('a highlight whose key was used up because the laptop had marked the sa
     expect(notices).toEqual([])
   })
 })
+
+describe('a highlight that did arrive, although the answer was lost', () => {
+  it.each([false, true])('stays deleted when the laptop deletes it (public: %s)', async (isPublic) => {
+    const { store, reload } = await open()
+    backend.delayNext('/api/highlights')
+    const [key] = store.addHighlights([words(1)], 'red')
+    await settle()
+    store.setHighlightPublic(key, isPublic)
+    const arrive = backend.delayNext('/api/highlights')
+    await store.retryUnsaved(true)
+    arrive()
+    expect(backend.data.highlights).toMatchObject([{ is_public: isPublic }])
+    // The next try finds it, but the connection breaks once more.
+    let isTried = false
+    backend.failWhen((_, body) => (isTried ||= JSON.stringify(body).includes(EMPTY)))
+    await store.retryUnsaved(true)
+    expect(isTried).toBe(true)
+    backend.data.highlights = []
+    backend.failWhen(null)
+    await reload()
+    await store.retryUnsaved(true)
+    expect(backend.data.highlights).toEqual([])
+    expect(notices.at(-1)?.text).toMatch(/sudah dihapus di perangkat lain/)
+    expect(waiting()).toEqual([])
+  })
+
+  it('can be deleted after its key was withdrawn for the one of the laptop', async () => {
+    const { store, view, reload } = await open()
+    backend.delayNext('/api/highlights')
+    store.addHighlights([words(1)], 'red')
+    await settle()
+    const id = laptop.highlight(1)
+    let isLost = false
+    backend.onRequest = (_, body) => {
+      if (!JSON.stringify(body).includes(EMPTY)) return
+      isLost = true
+      backend.loseAnswers(true)
+    }
+    backend.failWhen(({ method }) => isLost && method === 'GET')
+    await store.retryUnsaved(true)
+    expect(isLost).toBe(true)
+    backend.onRequest = () => {}
+    backend.loseAnswers(false)
+    backend.failWhen(null)
+    backend.data.highlights = backend.data.highlights.filter((other) => other.id !== id)
+    await reload()
+    notices = []
+    store.removeHighlight(view().highlights[0].key)
+    await settle()
+    await store.retryUnsaved(true)
+    expect(notices.filter(({ tone }) => tone === 'error')).toEqual([])
+    backend.arriveAll()
+    expect(backend.data).toMatchObject({ highlights: [], page_notes: [] })
+    expect(waiting()).toEqual([])
+  })
+})
+
+it.each([false, true])(
+  'a highlight whose key an older version of the app used up is still made (the laptop has it too: %s)',
+  async (hasTwin) => {
+    const { store } = await open()
+    backend.failWhen(({ method }) => method === 'POST')
+    store.addHighlights([words(1)], 'red')
+    await settle()
+    const [{ idem }] = Object.values(store.outbox.snapshot())
+    await backend.receive(
+      new Request('http://localhost/api/highlights', {
+        method: 'POST',
+        headers: { 'Idempotency-Key': idem! },
+        body: JSON.stringify({
+          book_id: BOOK,
+          ...{ page: 1, color: 'yellow', quote: `${EMPTY} (${idem})`, rects: [[0, 0, 0.01, 0.01]] },
+          is_public: false,
+        }),
+      }),
+    )
+    expect(everything()).toContain(EMPTY)
+    if (hasTwin) laptop.highlight(1)
+    backend.failWhen(null)
+    const next = await open()
+    await settle()
+    await next.store.retryUnsaved(true)
+    await settle()
+    expect(backend.data.highlights).toMatchObject([{ quote: 'kutipan 1' }])
+    expect(everything()).not.toContain(EMPTY)
+    expect(waiting()).toEqual([])
+  },
+)
 
 describe('what a key turns out to stand for', () => {
   it('a bookmark of the laptop stays, although ours that failed had become the same one', async () => {
