@@ -1,18 +1,19 @@
 // A server of one test alone, which can be replaced by the next version, as a deploy does.
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { existsSync, mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import type { APIRequestContext, PlaywrightWorkerArgs } from '@playwright/test'
-import { DEPLOYMENT_PORTS, stage } from '../harness/env.ts'
-import { freePort, Service } from '../harness/service.ts'
+import { temporaryFolder } from '../harness/cleanup.ts'
+import { stage } from '../harness/env.ts'
+import { isFree } from '../harness/ports.ts'
+import { Service } from '../harness/service.ts'
 import { createUser, type Role, signIn, type User } from './library.ts'
 
 export class Deployment {
   readonly app: string
   root!: APIRequestContext
   private readonly playwright: PlaywrightWorkerArgs['playwright']
-  private readonly folder = mkdtempSync(join(tmpdir(), 'agam-e2e-deployment-'))
+  private readonly folder = temporaryFolder('agam-e2e-deployment-')
   private readonly secret = randomBytes(24).toString('hex')
   private readonly log: string
   private readonly clients: APIRequestContext[] = []
@@ -27,9 +28,9 @@ export class Deployment {
 
   /** `worker` is the parallelIndex: no two tests that run at the same time have the same. */
   static async start(playwright: PlaywrightWorkerArgs['playwright'], worker: number, logs: string) {
-    const port = DEPLOYMENT_PORTS[worker]
-    if (!port) throw new Error('more workers than ports in harness/env.ts')
-    await freePort(port, port)
+    const port = stage().ports.deployments[worker]
+    if (!port) throw new Error('more workers than ports in harness/ports.ts')
+    if (!(await isFree(port))) throw new Error(`port ${port} is in use`)
     const deployment = new Deployment(playwright, port, logs)
     await deployment.deploy('current')
     deployment.root = await deployment.signIn(deployment.admin)
@@ -59,7 +60,7 @@ export class Deployment {
         ...stage().serverEnv,
         PORT: new URL(this.app).port,
         APP_BASE_URL: this.app,
-        DB_PATH: join(this.folder, 'library.db'),
+        DB_PATH: join(this.folder.path, 'library.db'),
         SESSION_SECRET: this.secret,
         ADMIN_EMAIL: this.admin.email,
         ADMIN_PASSWORD: this.admin.password,
@@ -86,7 +87,7 @@ export class Deployment {
     try {
       await this.stop()
     } finally {
-      rmSync(this.folder, { recursive: true, force: true })
+      this.folder.remove()
     }
   }
 }

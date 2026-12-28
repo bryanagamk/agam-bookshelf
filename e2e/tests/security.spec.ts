@@ -1,9 +1,8 @@
 // The protection of the server against other sites, seen from a browser and without one.
 // (Violations of the Content-Security-Policy fail every test, see support/guard.ts.)
-import { createServer, type Server } from 'node:http'
-import type { AddressInfo } from 'node:net'
+import { createServer } from 'node:http'
 import type { APIRequestContext, Page } from '@playwright/test'
-import { APP_PORTS, stage } from '../harness/env.ts'
+import { stage } from '../harness/env.ts'
 import { type Book, json, signIn, type User } from '../support/library.ts'
 import { expect, test as base } from '../support/test.ts'
 
@@ -19,12 +18,17 @@ const test = base.extend<{ victim: Victim }, { foreign: string }>({
    * back and only the server itself can refuse. A subdomain of the real domain is such a site too.
    */
   foreign: [
-    async ({}, use) => {
+    async ({}, use, { parallelIndex }) => {
+      const port = stage().ports.foreign[parallelIndex]
+      if (!port) throw new Error('more workers than ports in harness/ports.ts')
       const server = createServer((_, response) =>
         response.setHeader('Content-Type', 'text/html').end('<!doctype html><title>Situs lain</title>'),
       )
-      await listen(server)
-      await use(`http://localhost:${(server.address() as AddressInfo).port}`)
+      await new Promise<void>((resolve, reject) => {
+        server.once('error', reject)
+        server.listen(port, resolve)
+      })
+      await use(`http://localhost:${port}`)
       await new Promise((resolve) => server.close(resolve).closeAllConnections())
     },
     { scope: 'worker' },
@@ -39,19 +43,6 @@ const test = base.extend<{ victim: Victim }, { foreign: string }>({
     await use({ ...user, book, shelf: id })
   },
 })
-
-/** On the first free port of those of the app: another worker may take one at the same time. */
-async function listen(server: Server): Promise<void> {
-  const [from, to] = APP_PORTS
-  for (let port = from; port <= to; port++) {
-    const done = await new Promise<boolean>((resolve) => {
-      server.once('error', () => resolve(false))
-      server.listen(port, () => resolve(true))
-    })
-    if (done) return
-  }
-  throw new Error('no free port')
-}
 
 const booksOn = async ({ api, shelf }: Victim) =>
   (await json<{ book_count: number }>(await api.get(`/api/shelves/${shelf}`))).book_count

@@ -2,12 +2,14 @@
 // (MinIO) in place of R2. Everything is new for every run and is stopped and removed afterwards.
 import { execFileSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
-import { existsSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { APP_PORTS, DEPLOYMENT_PORTS, publishStage, STORAGE_PORTS } from './env.ts'
-import { freePort, Service } from './service.ts'
+import { temporaryFolder } from './cleanup.ts'
+import { publishStage } from './env.ts'
+import { claimPorts } from './ports.ts'
+import { Service } from './service.ts'
 
 /** Keep in sync with MINIO_VERSION in .github/workflows/ci.yml. */
 const MINIO_VERSION = 'RELEASE.2025-09-07T16-13-09Z'
@@ -25,11 +27,19 @@ function minioBinary(): string {
   const binary = join(folder, 'minio')
   if (!existsSync(binary)) {
     console.log(`Building MinIO ${MINIO_VERSION} once into ${folder} (takes a few minutes)…`)
-    execFileSync('go', ['install', `github.com/minio/minio@${MINIO_VERSION}`], {
-      cwd: tmpdir(), // not the module of this repository
-      env: { ...process.env, GOBIN: folder },
-      stdio: 'inherit',
-    })
+    mkdirSync(folder, { recursive: true })
+    // Moved when it is complete: a run in another worktree may look for it, or build it, right now.
+    const build = mkdtempSync(join(folder, 'build-'))
+    try {
+      execFileSync('go', ['install', `github.com/minio/minio@${MINIO_VERSION}`], {
+        cwd: tmpdir(), // not the module of this repository
+        env: { ...process.env, GOBIN: build },
+        stdio: 'inherit',
+      })
+      renameSync(join(build, 'minio'), binary)
+    } finally {
+      rmSync(build, { recursive: true, force: true })
+    }
   }
   return binary
 }
@@ -52,7 +62,8 @@ async function checkBuild(app: string): Promise<void> {
 export default async function globalSetup(): Promise<() => Promise<void>> {
   const server = serverBinary()
   const minio = minioBinary()
-  const folder = mkdtempSync(join(tmpdir(), 'agam-e2e-'))
+  const { ports, release } = await claimPorts()
+  const { path: folder, remove } = temporaryFolder('agam-e2e-')
   const running: Service[] = []
   const stop = async () => {
     const failures: unknown[] = []
@@ -60,14 +71,15 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     for (const service of running.toReversed()) {
       await service.stop().catch((error: unknown) => failures.push(error))
     }
-    rmSync(folder, { recursive: true, force: true })
+    remove()
+    await release()
     if (failures.length > 0) throw new AggregateError(failures, failures.map(String).join('\n'))
   }
 
   try {
     mkdirSync(logs, { recursive: true })
-    const app = `http://localhost:${await freePort(...APP_PORTS)}`
-    const storage = `http://127.0.0.1:${await freePort(...STORAGE_PORTS)}`
+    const app = `http://localhost:${ports.app}`
+    const storage = `http://127.0.0.1:${ports.storage}`
     const key = { id: secret(), secret: secret() }
 
     mkdirSync(join(folder, 'storage', BUCKET), { recursive: true }) // MinIO: a folder is a bucket
@@ -83,7 +95,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
         // Like deploy/r2-cors.json, not the default that allows every origin.
         MINIO_API_CORS_ALLOW_ORIGIN: [
           app,
-          ...DEPLOYMENT_PORTS.map((port) => `http://localhost:${port}`),
+          ...ports.deployments.map((port) => `http://localhost:${port}`),
         ].join(','),
       },
       join(logs, 'minio.log'),
@@ -124,7 +136,7 @@ export default async function globalSetup(): Promise<() => Promise<void>> {
     await web.ready(`${app}/healthz`)
     await checkBuild(app)
     const binaries = { current: server, next: process.env.E2E_NEXT_SERVER_BIN ?? `${server}-next` }
-    publishStage({ app, storage, admin, serverLog: web.log, binaries, serverEnv })
+    publishStage({ app, storage, ports, admin, serverLog: web.log, binaries, serverEnv })
     return stop
   } catch (error) {
     await stop().catch(() => {}) // the first error says more
