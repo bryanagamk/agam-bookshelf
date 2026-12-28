@@ -5,7 +5,7 @@ import { cn } from '@/lib/utils'
 export function AccessField({
   isPrivate,
   onChange,
-  only = 'Hanya saya dan admin',
+  only = 'Hanya saya saja',
   disabled,
   className,
   children,
