@@ -396,6 +396,46 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
     }
   },
 
+  getAchievements: async ({ admin, reader, newUser }) => {
+    const { api } = await newUser()
+    const day = (days: number) => new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10)
+    // Of a series of two books, the first one is read to the end. So nothing that can be null is.
+    const books = [await upload(admin.api, sample()), await upload(admin.api, sample())]
+    const series = unique('Seri')
+    for (const [series_index, { id }] of books.entries())
+      await json(await admin.api.patch(`/api/books/${id}`, { data: { series, series_index } }))
+    const [{ id: book_id }] = books
+    for (const [ago, pages] of [[1, [1, 2]], [0, [3, 4, 5, 6]]] as const) {
+      const data = { book_id, day: day(-ago), pages }
+      expect((await api.post('/api/reading', { data })).status()).toBe(204)
+    }
+    const done = { status: 'finished', client_updated_at: new Date().toISOString() }
+    await json(await api.put(`/api/books/${book_id}/progress`, { data: done }))
+    const query = `today=${day(0)}`
+    const answer = await json<Record<string, unknown>>(await api.get(`/api/achievements?${query}`))
+    expect(answer).toMatchObject({ pages_today: 4, streak: 2, finished: { book: { id: book_id }, days: 2 } })
+    expect(answer).toMatchObject({ finished: { next_in_series: { id: books[1].id } } })
+    return {
+      success: [{ as: api, query }, { as: reader.api, query }],
+      errors: {
+        400: { query: 'today=%' },
+        422: [{ query: '' }, { query: `today=${day(-3)}` }, { query: `today=${day(3)}` }, { query: 'today=besok' }],
+      },
+    }
+  },
+  updateAchievements: async ({ newUser }) => {
+    const { api } = await newUser()
+    const today = new Date().toISOString().slice(0, 10)
+    const body = { goal: 30, goal_celebrated_on: today, celebrated_book_id: MISSING }
+    const calls = [{ goal: 5 }, { goal_celebrated_on: today }, { celebrated_book_id: MISSING }]
+    return {
+      success: [{ as: api, body, times: 2 }, ...calls.map((body) => ({ as: api, body }))],
+      errors: {
+        422: [{ body: {} }, { body: { goal: 7 } }, { body: { goal_celebrated_on: '2026-01-01' } }],
+      },
+    }
+  },
+
   // ---- Shelves ----
   listShelves: async () => ({ success: {} }),
   createShelf: async () => {

@@ -54,3 +54,87 @@ reading:
                 $ref: ../components/examples/achievements.yaml#/ReadingDayOutOfRange
               tooManyPages:
                 $ref: ../components/examples/achievements.yaml#/ReadingTooManyPages
+
+achievements:
+  get:
+    operationId: getAchievements
+    tags: [Achievements]
+    summary: Streak, goal of today and badges
+    description: |
+      Everything is worked out from the records of `recordReading` and the reading status, so a record
+      that arrives late can make numbers larger, for past days too, but never smaller. They also stay when a
+      book is deleted or becomes private. The exception is `current` of the badge `series` until it is
+      earned: it belongs to the series in `series`, which can become another one.
+
+      A book counts as finished when its status is `finished` **and** at least half of its pages were
+      recorded. Books that were `finished` before pages were recorded count as well (PRD D55).
+
+      Private books of others are neither counted in a series nor named. Never cached
+      (`Cache-Control: no-store`).
+    parameters:
+      - name: today
+        in: query
+        required: true
+        description: |
+          The date where the user is. It must be the date that it is now somewhere, from UTC-12 to
+          UTC+14.
+        schema:
+          type: string
+          format: date
+        example: '2026-12-26'
+    responses:
+      '200':
+        description: The achievements of the current user.
+        content:
+          application/json:
+            schema:
+              $ref: ../components/schemas/achievements.yaml#/Achievements
+            examples:
+              reading:
+                $ref: ../components/examples/achievements.yaml#/AchievementsReading
+              bookFinished:
+                $ref: ../components/examples/achievements.yaml#/AchievementsBookFinished
+              newUser:
+                $ref: ../components/examples/achievements.yaml#/AchievementsNewUser
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed
+  patch:
+    operationId: updateAchievements
+    tags: [Achievements]
+    summary: Change the goal, or mark a celebration as shown
+    description: |
+      At least one field; all or nothing. Marks are never taken back, so they may arrive in any order and
+      any number of times, from several devices. A book that does not exist, is private to
+      somebody else or is not finished is ignored without telling.
+    requestBody:
+      required: true
+      content:
+        application/json:
+          schema:
+            $ref: ../components/schemas/achievements.yaml#/AchievementsUpdate
+          examples:
+            goal:
+              $ref: ../components/examples/achievements.yaml#/AchievementsUpdateGoal
+            goalCelebrated:
+              $ref: ../components/examples/achievements.yaml#/AchievementsUpdateGoalCelebrated
+            bookCelebrated:
+              $ref: ../components/examples/achievements.yaml#/AchievementsUpdateBookCelebrated
+    responses:
+      '204':
+        description: Stored, or there was nothing to change.
+      '400':
+        $ref: ../components/responses.yaml#/BadRequest
+      '401':
+        $ref: ../components/responses.yaml#/Unauthorized
+      '403':
+        $ref: ../components/responses.yaml#/Forbidden
+      '413':
+        $ref: ../components/responses.yaml#/PayloadTooLarge
+      '415':
+        $ref: ../components/responses.yaml#/UnsupportedMediaType
+      '422':
+        $ref: ../components/responses.yaml#/ValidationFailed

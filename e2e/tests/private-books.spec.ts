@@ -181,6 +181,23 @@ test('a private book in a series is not counted for others, and its cover is not
     const { items: started } = await json<{ items: Started[] }>(await user.api.get('/api/series/continue'))
     expect(started).toEqual([expect.objectContaining(counts)])
     expect(started[0].next_book.id).toBe(inside[1].id)
+
+    // The celebration of the first book names the same next one.
+    const today = new Date().toISOString().slice(0, 10)
+    const data = { book_id: first.id, day: today, pages: [1, 2, 3, 4, 5, 6] }
+    expect((await user.api.post('/api/reading', { data })).status()).toBe(204)
+    const achievements = await user.api.get(`/api/achievements?today=${today}`)
+    const { finished } = await json<{ finished: { book: Book; next_in_series: Book } }>(achievements)
+    expect([finished.book.id, finished.next_in_series.id]).toEqual([first.id, inside[1].id])
+    expect((await achievements.text()).includes(secret.title)).toBe(user !== reader)
+
+    // Marking it says the same for any book.
+    for (const celebrated_book_id of [secret.id, MISSING, first.id]) {
+      const mark = await user.api.patch('/api/achievements', { data: { celebrated_book_id } })
+      expect([mark.status(), await mark.text()]).toEqual([204, ''])
+    }
+    const after = await user.api.get(`/api/achievements?today=${today}`)
+    expect((await json<{ finished: unknown }>(after)).finished).toBeNull()
   }
 })
 

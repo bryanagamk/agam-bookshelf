@@ -25,3 +25,175 @@ ReadingRecord:
         type: integer
         minimum: 1
         maximum: 100000
+
+ReadingGoal:
+  type: integer
+  description: Pages per day. New accounts have 20. It is independent of the streak.
+  enum: [5, 10, 20, 30, 50]
+
+BadgeId:
+  type: string
+  enum: [first_book, streak_7, pages_1000, series, streak_30, streak_100]
+
+WeekDay:
+  type: string
+  description: |
+    `read`: at least one page. `rest`: missed, but the current streak goes on. `none`: everything
+    else, such as days to come, today before the first page, and days before the streak.
+  enum: [read, rest, none]
+
+Badge:
+  type: object
+  required: [id, earned_on, current, target]
+  properties:
+    id:
+      $ref: '#/BadgeId'
+    earned_on:
+      type:
+        - string
+        - "null"
+      format: date
+      description: |
+        The day on which its condition was met, by the records at that time; `null` = not earned. Once
+        set it never changes, whatever happens to the books.
+    current:
+      type: integer
+      minimum: 0
+      description: |
+        Books, days of the current streak or pages so far. The same as `target` once it is earned.
+    target:
+      type:
+        - integer
+        - "null"
+      minimum: 1
+      description: |
+        For `series` the number of books in `Achievements.series`; `null` if there is no such series, and
+        1 once the badge is earned.
+
+BadgeSeries:
+  type: object
+  description: |
+    The series that lacks the fewest books for the badge `series`; then the one with the most
+    books read, then by name. A book counts here when it was really read, not when it is only marked
+    `finished`, so it can differ from `Series.finished_count`.
+  required: [name, next_book]
+  properties:
+    name:
+      type: string
+    next_book:
+      type: object
+      description: The first book by number that was not read to the end.
+      required: [id, title]
+      properties:
+        id:
+          $ref: ./common.yaml#/Id
+        title:
+          type: string
+
+FinishedBook:
+  type: object
+  required: [book, days, next_in_series]
+  properties:
+    book:
+      $ref: ./books.yaml#/Book
+    days:
+      type:
+        - integer
+        - "null"
+      minimum: 1
+      description: |
+        From the first day of reading it to the last, both included; `null` if it was begun before
+        days were recorded.
+    next_in_series:
+      description: |
+        The first book after it in the series whose status is not `finished`, or `null`.
+      oneOf:
+        - $ref: ./books.yaml#/Book
+        - type: "null"
+
+Achievements:
+  type: object
+  required:
+    - today
+    - goal
+    - pages_today
+    - goal_celebrated
+    - streak
+    - longest_streak
+    - week
+    - badges
+    - next_badge
+    - series
+    - finished
+  properties:
+    today:
+      type: string
+      format: date
+      description: As in the request.
+    goal:
+      $ref: '#/ReadingGoal'
+    pages_today:
+      type: integer
+      minimum: 0
+    goal_celebrated:
+      type: boolean
+      description: Reaching the goal was celebrated today, on any device.
+    streak:
+      type: integer
+      minimum: 0
+      description: |
+        Days with at least one page in the longest span of days that ends today and misses at most
+        one day of each week, Monday to Sunday. Today is not missed before it is over.
+    longest_streak:
+      type: integer
+      minimum: 0
+    week:
+      type: array
+      minItems: 7
+      maxItems: 7
+      description: The week of `today`, Monday to Sunday.
+      items:
+        $ref: '#/WeekDay'
+    badges:
+      type: array
+      minItems: 6
+      maxItems: 6
+      description: Always all six, in the order of `BadgeId`.
+      items:
+        $ref: '#/Badge'
+    next_badge:
+      description: |
+        The badge with the largest `current / target` that is not earned; `null` when all are. `series` without a
+        `target` comes last.
+      oneOf:
+        - $ref: '#/BadgeId'
+        - type: "null"
+    series:
+      description: |
+        For the badge `series`; `null` if that is earned, or the user sees no series of at least two
+        books.
+      oneOf:
+        - $ref: '#/BadgeSeries'
+        - type: "null"
+    finished:
+      description: |
+        The book finished last that was not celebrated yet, at most 7 days before `today`, or `null`.
+      oneOf:
+        - $ref: '#/FinishedBook'
+        - type: "null"
+
+AchievementsUpdate:
+  type: object
+  additionalProperties: false
+  minProperties: 1
+  properties:
+    goal:
+      $ref: '#/ReadingGoal'
+    goal_celebrated_on:
+      type: string
+      format: date
+      description: |
+        The day whose goal was celebrated, within the same limits as `ReadingRecord.day`. A day before the stored
+        one is ignored.
+    celebrated_book_id:
+      $ref: ./common.yaml#/Id

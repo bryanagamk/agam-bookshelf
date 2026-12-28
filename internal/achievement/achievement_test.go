@@ -86,8 +86,10 @@ func (a *api) exec(query string) {
 	})
 }
 
-func (a *api) post(body string) *httptest.ResponseRecorder {
-	r := httptest.NewRequest("POST", "/reading", strings.NewReader(body))
+func (a *api) post(body string) *httptest.ResponseRecorder { return a.do("POST", "/reading", body) }
+
+func (a *api) do(method, path, body string) *httptest.ResponseRecorder {
+	r := httptest.NewRequest(method, path, strings.NewReader(body))
 	r.Header.Set("Content-Type", "application/json")
 	rec := httptest.NewRecorder()
 	a.h.ServeHTTP(rec, r)

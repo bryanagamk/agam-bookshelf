@@ -1,0 +1,27 @@
+{
+  "about": "Cases for the streak (docs/rancangan-pencapaian.md, 5.4), for the server and the web app. In days, x is a day with reading and . one without, from the date in from.",
+  "cases": [
+    {"name": "design 12: a day off on Wednesday", "today": "2026-12-26", "from": "2026-12-14", "days": "xxxxxxxxx.xxx", "streak": 12, "longest_streak": 12, "week": ["read", "read", "rest", "read", "read", "read", "none"]},
+    {"name": "design 13: the same on the day of the badge for 7 days", "today": "2026-12-20", "from": "2026-12-14", "days": "xxxxxxx", "streak": 7, "longest_streak": 7, "week": ["read", "read", "read", "read", "read", "read", "read"]},
+    {"name": "design 12 with its longest streak of 21 days", "today": "2026-12-26", "from": "2026-11-09", "days": "xxxxxxxxxxxxxxxxxxxxx..............xxxxxxxxx.xxx", "streak": 12, "longest_streak": 21, "week": ["read", "read", "rest", "read", "read", "read", "none"]},
+    {"name": "Monday, Wednesday and Friday: the span starts after Tuesday", "today": "2026-12-25", "from": "2026-12-21", "days": "x.x.x", "streak": 2, "longest_streak": 2, "week": ["read", "none", "read", "rest", "read", "none", "none"]},
+    {"name": "missed on Sunday and Monday, in two weeks", "today": "2026-12-22", "from": "2026-12-14", "days": "xxxxxx..x", "streak": 7, "longest_streak": 7, "week": ["rest", "read", "none", "none", "none", "none", "none"]},
+    {"name": "missed on Monday and Tuesday, not read on Wednesday yet", "today": "2026-12-23", "from": "2026-12-14", "days": "xxxxxxx", "streak": 0, "longest_streak": 7, "week": ["none", "none", "none", "none", "none", "none", "none"]},
+    {"name": "the day before that", "today": "2026-12-22", "from": "2026-12-14", "days": "xxxxxxx", "streak": 7, "longest_streak": 7, "week": ["rest", "none", "none", "none", "none", "none", "none"]},
+    {"name": "missed on Saturday and Sunday", "today": "2026-12-23", "from": "2026-12-14", "days": "xxxxx..xxx", "streak": 3, "longest_streak": 5, "week": ["read", "read", "read", "none", "none", "none", "none"]},
+    {"name": "never read", "today": "2026-12-26", "from": "2026-12-26", "days": "", "streak": 0, "longest_streak": 0, "week": ["none", "none", "none", "none", "none", "none", "none"]},
+    {"name": "the first page today", "today": "2026-12-26", "from": "2026-12-26", "days": "x", "streak": 1, "longest_streak": 1, "week": ["none", "none", "none", "none", "none", "read", "none"]},
+    {"name": "read yesterday, not yet today", "today": "2026-12-26", "from": "2026-12-25", "days": "x", "streak": 1, "longest_streak": 1, "week": ["none", "none", "none", "none", "read", "none", "none"]},
+    {"name": "read yesterday and today, on a Monday", "today": "2026-12-28", "from": "2026-12-27", "days": "xx", "streak": 2, "longest_streak": 2, "week": ["read", "none", "none", "none", "none", "none", "none"]},
+    {"name": "a second start in the same week", "today": "2026-12-26", "from": "2026-12-21", "days": "x..x.x", "streak": 2, "longest_streak": 2, "week": ["read", "none", "none", "read", "rest", "read", "none"]},
+    {"name": "across the new year", "today": "2027-01-04", "from": "2026-12-28", "days": "xxxx.xxx", "streak": 7, "longest_streak": 7, "week": ["read", "none", "none", "none", "none", "none", "none"]},
+    {"name": "across the leap day", "today": "2028-03-01", "from": "2028-02-27", "days": "x.xx", "streak": 3, "longest_streak": 3, "week": ["rest", "read", "read", "none", "none", "none", "none"]},
+    {"name": "one day off in each of five weeks", "today": "2026-12-27", "from": "2026-11-23", "days": "xxxxxx.xxxxxx.xxxxxx.xxxxxx.xxxxxx", "streak": 30, "longest_streak": 30, "week": ["read", "read", "read", "read", "read", "read", "none"]},
+    {"name": "a hundred days without a day off", "today": "2026-12-26", "from": "2026-09-18", "days": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "streak": 100, "longest_streak": 100, "week": ["read", "read", "read", "read", "read", "read", "none"]},
+    {"name": "a long pause", "today": "2026-12-26", "from": "2025-12-20", "days": "xxx..............................................................................................................................................................................................................................................................................................................................................................................xxx", "streak": 3, "longest_streak": 3, "week": ["none", "none", "none", "read", "read", "read", "none"]},
+    {"name": "a page tomorrow, after a flight to the west: the streak goes on to there", "today": "2026-12-24", "from": "2026-12-21", "days": "xxx.x", "streak": 4, "longest_streak": 4, "week": ["read", "read", "read", "none", "read", "none", "none"]},
+    {"name": "a page tomorrow makes nothing smaller, although today would be missed twice", "today": "2026-12-24", "from": "2026-12-20", "days": "xx.x.x", "streak": 3, "longest_streak": 3, "week": ["read", "rest", "read", "none", "read", "none", "none"]},
+    {"name": "two days recorded late, before", "today": "2026-12-26", "from": "2026-12-21", "days": "xx..xx", "streak": 2, "longest_streak": 2, "week": ["read", "read", "none", "none", "read", "read", "none"]},
+    {"name": "two days recorded late, after the first arrived", "today": "2026-12-26", "from": "2026-12-21", "days": "xxx.xx", "streak": 5, "longest_streak": 5, "week": ["read", "read", "read", "rest", "read", "read", "none"]}
+  ]
+}

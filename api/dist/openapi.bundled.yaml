@@ -52,7 +52,7 @@ tags:
   - name: Reviews
     description: Rating and comment of the users per book, moderation. Owner track BE-1 (AB-046).
   - name: Achievements
-    description: Pages read per day. Owner track BE-2 (AB-060).
+    description: Pages read per day, streak, goal and badges. Owner track BE-2 (AB-060).
 paths:
   /healthz:
     get:
@@ -3273,6 +3273,91 @@ paths:
                   $ref: '#/components/examples/ReadingDayOutOfRange'
                 tooManyPages:
                   $ref: '#/components/examples/ReadingTooManyPages'
+  /api/achievements:
+    get:
+      operationId: getAchievements
+      tags:
+        - Achievements
+      summary: Streak, goal of today and badges
+      description: |
+        Everything is worked out from the records of `recordReading` and the reading status, so a record
+        that arrives late can make numbers larger, for past days too, but never smaller. They also stay when a
+        book is deleted or becomes private. The exception is `current` of the badge `series` until it is
+        earned: it belongs to the series in `series`, which can become another one.
+
+        A book counts as finished when its status is `finished` **and** at least half of its pages were
+        recorded. Books that were `finished` before pages were recorded count as well (PRD D55).
+
+        Private books of others are neither counted in a series nor named. Never cached
+        (`Cache-Control: no-store`).
+      parameters:
+        - name: today
+          in: query
+          required: true
+          description: |
+            The date where the user is. It must be the date that it is now somewhere, from UTC-12 to
+            UTC+14.
+          schema:
+            type: string
+            format: date
+          example: '2026-12-26'
+      responses:
+        '200':
+          description: The achievements of the current user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Achievements'
+              examples:
+                reading:
+                  $ref: '#/components/examples/AchievementsReading'
+                bookFinished:
+                  $ref: '#/components/examples/AchievementsBookFinished'
+                newUser:
+                  $ref: '#/components/examples/AchievementsNewUser'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
+    patch:
+      operationId: updateAchievements
+      tags:
+        - Achievements
+      summary: Change the goal, or mark a celebration as shown
+      description: |
+        At least one field; all or nothing. Marks are never taken back, so they may arrive in any order and
+        any number of times, from several devices. A book that does not exist, is private to
+        somebody else or is not finished is ignored without telling.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AchievementsUpdate'
+            examples:
+              goal:
+                $ref: '#/components/examples/AchievementsUpdateGoal'
+              goalCelebrated:
+                $ref: '#/components/examples/AchievementsUpdateGoalCelebrated'
+              bookCelebrated:
+                $ref: '#/components/examples/AchievementsUpdateBookCelebrated'
+      responses:
+        '204':
+          description: Stored, or there was nothing to change.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          $ref: '#/components/responses/ValidationFailed'
 components:
   securitySchemes:
     cookieAuth:
@@ -5337,6 +5422,195 @@ components:
             type: integer
             minimum: 1
             maximum: 100000
+    ReadingGoal:
+      type: integer
+      description: Pages per day. New accounts have 20. It is independent of the streak.
+      enum:
+        - 5
+        - 10
+        - 20
+        - 30
+        - 50
+    WeekDay:
+      type: string
+      description: |
+        `read`: at least one page. `rest`: missed, but the current streak goes on. `none`: everything
+        else, such as days to come, today before the first page, and days before the streak.
+      enum:
+        - read
+        - rest
+        - none
+    BadgeId:
+      type: string
+      enum:
+        - first_book
+        - streak_7
+        - pages_1000
+        - series
+        - streak_30
+        - streak_100
+    Badge:
+      type: object
+      required:
+        - id
+        - earned_on
+        - current
+        - target
+      properties:
+        id:
+          $ref: '#/components/schemas/BadgeId'
+        earned_on:
+          type:
+            - string
+            - 'null'
+          format: date
+          description: |
+            The day on which its condition was met, by the records at that time; `null` = not earned. Once
+            set it never changes, whatever happens to the books.
+        current:
+          type: integer
+          minimum: 0
+          description: |
+            Books, days of the current streak or pages so far. The same as `target` once it is earned.
+        target:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: |
+            For `series` the number of books in `Achievements.series`; `null` if there is no such series, and
+            1 once the badge is earned.
+    BadgeSeries:
+      type: object
+      description: |
+        The series that lacks the fewest books for the badge `series`; then the one with the most
+        books read, then by name. A book counts here when it was really read, not when it is only marked
+        `finished`, so it can differ from `Series.finished_count`.
+      required:
+        - name
+        - next_book
+      properties:
+        name:
+          type: string
+        next_book:
+          type: object
+          description: The first book by number that was not read to the end.
+          required:
+            - id
+            - title
+          properties:
+            id:
+              $ref: '#/components/schemas/Id'
+            title:
+              type: string
+    FinishedBook:
+      type: object
+      required:
+        - book
+        - days
+        - next_in_series
+      properties:
+        book:
+          $ref: '#/components/schemas/Book'
+        days:
+          type:
+            - integer
+            - 'null'
+          minimum: 1
+          description: |
+            From the first day of reading it to the last, both included; `null` if it was begun before
+            days were recorded.
+        next_in_series:
+          description: |
+            The first book after it in the series whose status is not `finished`, or `null`.
+          oneOf:
+            - $ref: '#/components/schemas/Book'
+            - type: 'null'
+    Achievements:
+      type: object
+      required:
+        - today
+        - goal
+        - pages_today
+        - goal_celebrated
+        - streak
+        - longest_streak
+        - week
+        - badges
+        - next_badge
+        - series
+        - finished
+      properties:
+        today:
+          type: string
+          format: date
+          description: As in the request.
+        goal:
+          $ref: '#/components/schemas/ReadingGoal'
+        pages_today:
+          type: integer
+          minimum: 0
+        goal_celebrated:
+          type: boolean
+          description: Reaching the goal was celebrated today, on any device.
+        streak:
+          type: integer
+          minimum: 0
+          description: |
+            Days with at least one page in the longest span of days that ends today and misses at most
+            one day of each week, Monday to Sunday. Today is not missed before it is over.
+        longest_streak:
+          type: integer
+          minimum: 0
+        week:
+          type: array
+          minItems: 7
+          maxItems: 7
+          description: The week of `today`, Monday to Sunday.
+          items:
+            $ref: '#/components/schemas/WeekDay'
+        badges:
+          type: array
+          minItems: 6
+          maxItems: 6
+          description: Always all six, in the order of `BadgeId`.
+          items:
+            $ref: '#/components/schemas/Badge'
+        next_badge:
+          description: |
+            The badge with the largest `current / target` that is not earned; `null` when all are. `series` without a
+            `target` comes last.
+          oneOf:
+            - $ref: '#/components/schemas/BadgeId'
+            - type: 'null'
+        series:
+          description: |
+            For the badge `series`; `null` if that is earned, or the user sees no series of at least two
+            books.
+          oneOf:
+            - $ref: '#/components/schemas/BadgeSeries'
+            - type: 'null'
+        finished:
+          description: |
+            The book finished last that was not celebrated yet, at most 7 days before `today`, or `null`.
+          oneOf:
+            - $ref: '#/components/schemas/FinishedBook'
+            - type: 'null'
+    AchievementsUpdate:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      properties:
+        goal:
+          $ref: '#/components/schemas/ReadingGoal'
+        goal_celebrated_on:
+          type: string
+          format: date
+          description: |
+            The day whose goal was celebrated, within the same limits as `ReadingRecord.day`. A day before the stored
+            one is ignored.
+        celebrated_book_id:
+          $ref: '#/components/schemas/Id'
   examples:
     LoginBudi:
       summary: Budi logged in
@@ -6889,6 +7163,210 @@ components:
           details:
             fields:
               pages: paling banyak 2.000 halaman per hari
+    AchievementsReading:
+      summary: After 12 days in a row, with a day off on Wednesday
+      value:
+        today: '2026-12-26'
+        goal: 20
+        pages_today: 12
+        goal_celebrated: false
+        streak: 12
+        longest_streak: 21
+        week:
+          - read
+          - read
+          - rest
+          - read
+          - read
+          - read
+          - none
+        badges:
+          - id: first_book
+            earned_on: '2026-12-04'
+            current: 1
+            target: 1
+          - id: streak_7
+            earned_on: '2026-12-20'
+            current: 7
+            target: 7
+          - id: pages_1000
+            earned_on: '2026-12-24'
+            current: 1000
+            target: 1000
+          - id: series
+            earned_on: null
+            current: 1
+            target: 2
+          - id: streak_30
+            earned_on: null
+            current: 12
+            target: 30
+          - id: streak_100
+            earned_on: null
+            current: 12
+            target: 100
+        next_badge: series
+        series:
+          name: Tetralogi Buru
+          next_book:
+            id: 3
+            title: Anak Semua Bangsa
+        finished: null
+    AchievementsBookFinished:
+      summary: A book was finished and waits for its celebration
+      value:
+        today: '2026-12-26'
+        goal: 20
+        pages_today: 38
+        goal_celebrated: true
+        streak: 12
+        longest_streak: 21
+        week:
+          - read
+          - read
+          - rest
+          - read
+          - read
+          - read
+          - none
+        badges:
+          - id: first_book
+            earned_on: '2026-12-04'
+            current: 1
+            target: 1
+          - id: streak_7
+            earned_on: '2026-12-20'
+            current: 7
+            target: 7
+          - id: pages_1000
+            earned_on: '2026-12-24'
+            current: 1000
+            target: 1000
+          - id: series
+            earned_on: null
+            current: 1
+            target: 2
+          - id: streak_30
+            earned_on: null
+            current: 12
+            target: 30
+          - id: streak_100
+            earned_on: null
+            current: 12
+            target: 100
+        next_badge: series
+        series:
+          name: Tetralogi Buru
+          next_book:
+            id: 3
+            title: Anak Semua Bangsa
+        finished:
+          book:
+            id: 2
+            title: Bumi Manusia
+            authors:
+              - Pramoedya Ananta Toer
+            tags:
+              - sastra
+              - sejarah
+            series: Tetralogi Buru
+            series_index: 1
+            language: id
+            published_year: 1980
+            page_count: 535
+            download_allowed: false
+            is_private: false
+            cover_url: /api/books/2/cover?v=20261206080000
+            progress:
+              book_id: 2
+              page: 535
+              percentage: 100
+              status: finished
+              client_updated_at: '2026-12-26T13:20:00Z'
+              updated_at: '2026-12-26T13:20:01Z'
+            created_at: '2026-12-06T08:00:00Z'
+            updated_at: '2026-12-06T08:00:00Z'
+          days: 9
+          next_in_series:
+            id: 3
+            title: Anak Semua Bangsa
+            authors:
+              - Pramoedya Ananta Toer
+            tags:
+              - sastra
+              - sejarah
+            series: Tetralogi Buru
+            series_index: 2
+            language: id
+            published_year: 1981
+            page_count: 539
+            download_allowed: false
+            is_private: false
+            cover_url: null
+            progress: null
+            created_at: '2026-12-06T08:05:00Z'
+            updated_at: '2026-12-06T08:05:00Z'
+    AchievementsNewUser:
+      summary: Nothing read yet
+      value:
+        today: '2026-12-26'
+        goal: 20
+        pages_today: 0
+        goal_celebrated: false
+        streak: 0
+        longest_streak: 0
+        week:
+          - none
+          - none
+          - none
+          - none
+          - none
+          - none
+          - none
+        badges:
+          - id: first_book
+            earned_on: null
+            current: 0
+            target: 1
+          - id: streak_7
+            earned_on: null
+            current: 0
+            target: 7
+          - id: pages_1000
+            earned_on: null
+            current: 0
+            target: 1000
+          - id: series
+            earned_on: null
+            current: 0
+            target: 2
+          - id: streak_30
+            earned_on: null
+            current: 0
+            target: 30
+          - id: streak_100
+            earned_on: null
+            current: 0
+            target: 100
+        next_badge: first_book
+        series:
+          name: Tetralogi Buru
+          next_book:
+            id: 2
+            title: Bumi Manusia
+        finished: null
+    AchievementsUpdateGoal:
+      summary: Another goal
+      value:
+        goal: 30
+    AchievementsUpdateGoalCelebrated:
+      summary: The goal of the day was celebrated
+      value:
+        goal_celebrated_on: '2026-12-26'
+    AchievementsUpdateBookCelebrated:
+      summary: A finished book was celebrated
+      value:
+        celebrated_book_id: 2
   responses:
     BadRequest:
       description: Malformed request (unparsable JSON, bad cursor, wrong parameter type).
