@@ -389,6 +389,122 @@ describe('a note', () => {
       await waitFor(() => expect(backend.data.highlights[0].note?.body).toBe('lama'))
     })
 
+    describe('when an earlier text was sent as well', () => {
+      const ONCE_MORE = ' Tekan Simpan sekali lagi.'
+      const WITHDRAWN =
+        'Tulisan yang Anda hapus sempat terkirim. Tulisan itu ditarik kembali begitu tersambung.'
+      const status = () => screen.queryAllByRole('status').map(({ textContent }) => textContent)
+      const stored = () => backend.data.highlights[0].note?.body
+      const type = async (text: string) => {
+        await userEvent.clear(field())
+        if (text) await userEvent.type(field(), text)
+      }
+      const reconnect = () => {
+        act(() => void window.dispatchEvent(new Event('offline')))
+        backend.failWhen(null)
+        act(() => void window.dispatchEvent(new Event('online')))
+      }
+      beforeEach(() => {
+        backend.data.highlights[0].is_public = true
+        backend.addNote(1, 'lama')
+        server.use(
+          http.get('*/api/auth/me', () => HttpResponse.json({ id: 1, display_name: 'Uji' })),
+        )
+      })
+
+      it('and is still being taken back', async () => {
+        await open()
+        await writeNote()
+        await type('rahasia1')
+        let answer = backend.holdAnswers()
+        await click('Simpan')
+        await waitFor(() => expect(stored()).toBe('rahasia1'))
+        await type('rahasia2')
+        // Taking it back starts with reading what is there.
+        let read = () => {}
+        const isRead = new Promise<void>((resolve) => (read = resolve))
+        server.use(
+          http.get(`*/api/books/${BOOK}/annotations`, async () => {
+            await isRead
+            return HttpResponse.json(backend.data)
+          }),
+        )
+        answer()
+        await screen.findByText(WITHDRAWN + ONCE_MORE)
+        answer = backend.holdAnswers()
+        await click('Simpan')
+        await waitFor(() => expect(stored()).toBe('rahasia2'))
+        await type('')
+        answer()
+        await screen.findByText(WITHDRAWN)
+        read()
+        await waitFor(() => expect(stored()).toBe('lama'))
+        expect(status()).toContain(WITHDRAWN)
+      })
+
+      it('and saving this one fails', async () => {
+        await open()
+        await writeNote()
+        await type('rahasia1')
+        const answer = backend.holdAnswers()
+        await click('Simpan')
+        await waitFor(() => expect(stored()).toBe('rahasia1'))
+        // The browser does not know that the connection is lost.
+        backend.failWhen(() => true)
+        await type('')
+        answer()
+        await screen.findByText(WITHDRAWN)
+        await type('rahasia2')
+        expect(status()).not.toContain(WITHDRAWN)
+        await click('Simpan')
+        await screen.findByText(/Tidak dapat terhubung/)
+        await type('')
+        expect(screen.queryByText(/Tidak dapat terhubung/)).toBeNull()
+        const texts: unknown[] = []
+        backend.onRequest = (_, body) => void texts.push(body)
+        reconnect()
+        await waitFor(() => expect(stored()).toBe('lama'))
+        expect(JSON.stringify(texts)).not.toContain('rahasia')
+      })
+
+      it('and is to stay', async () => {
+        await open()
+        await writeNote()
+        act(() => void window.dispatchEvent(new Event('offline')))
+        await type('menunggu')
+        await click('Simpan')
+        await screen.findByText(/^Tersimpan di perangkat ini/)
+        // It arrives, but its answer gets lost.
+        let hasLeft = false
+        backend.onRequest = (_, body) => void (hasLeft ||= body !== null)
+        backend.loseAnswers(true)
+        act(() => void window.dispatchEvent(new Event('online')))
+        await waitFor(() => expect(stored()).toBe('menunggu'))
+        expect(hasLeft).toBe(true)
+        backend.loseAnswers(false)
+        // What is there is read again, but the text still waits for its answer.
+        let isRead = false
+        backend.failWhen(({ method }) => {
+          isRead ||= method === 'GET'
+          return method !== 'GET'
+        })
+        act(() => void window.dispatchEvent(new Event('online')))
+        await waitFor(() => expect(isRead).toBe(true))
+        await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+        backend.failWhen(null)
+        await click(/^Highlight.*: kutipan 1/)
+        await click('Catatan')
+        await type('rahasia')
+        const answer = backend.holdAnswers()
+        await click('Simpan')
+        await waitFor(() => expect(stored()).toBe('rahasia'))
+        await type('')
+        answer()
+        await screen.findByText(WITHDRAWN)
+        await waitFor(() => expect(stored()).toBe('menunggu'))
+      })
+    })
+
     it.each([
       ['', /^Tulisan yang Anda hapus tidak disimpan\.$/],
       ['boleh', /disimpan sebagai draf/],

@@ -166,6 +166,8 @@ export interface NoteDraft {
    * is being undone. Shown like a note.
    */
   auto?: boolean
+  /** Of an `auto` text: only what was there before, instead of a change that was thrown away. */
+  isRestored?: boolean
   /** What was typed on top of an `auto` text, and not saved. */
   edit?: NoteText
   /** The note as the server had it when this was written: another device may change it meanwhile. */

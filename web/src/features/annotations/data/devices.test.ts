@@ -1451,6 +1451,222 @@ describe('a text that is thrown away right after saving it', () => {
     expect(waiting()).toEqual([])
   })
 
+  /**
+   * Every way that leads there: what was there before the user presses Simpan, how that goes, and when
+   * the text is thrown away. In the end the server must have what was there without it.
+   */
+  const BEFORE = [
+    'nothing',
+    'a text that waits',
+    'a text on its way',
+    'a text that arrived without an answer',
+    'the same, seen since',
+    'a text that is still to be taken back',
+  ] as const
+  const SAVING_IT = ['works', 'fails', 'loses the answer', 'loses the connection'] as const
+  const THROWN = ['before it is sent', 'on its way', 'afterwards'] as const
+  const CELLS = NOTES.flatMap(([kind, make]) =>
+    BEFORE.flatMap((before) =>
+      SAVING_IT.flatMap((saving) => THROWN.map((thrown) => ({ kind, before, saving, thrown, make }))),
+    ),
+  )
+  it.each(CELLS)('$kind, $before; saving $saving, thrown away $thrown', async ({ before, saving, thrown, make }) => {
+    const { target, page, left } = make()
+    const name = nameOf(target)
+    const isNew = left.length === 0
+    const tab = await open()
+    const { store } = tab
+    const quiet = async (of = store) => {
+      do await settle(6)
+      while (of.isBusy)
+    }
+    let release = () => {}
+    if (before === 'a text that is still to be taken back') {
+      release = await saveAndErase(tab, target, page, 'dibuang', true)
+      lose()
+      release()
+      await quiet()
+      reconnect()
+      expect(waiting()).toHaveLength(1)
+    } else if (before !== 'nothing') {
+      lose()
+      await store.saveNote(target, 'menunggu', false)
+      reconnect()
+    }
+    if (before === 'a text on its way') {
+      release = backend.holdAnswers()
+      void store.retryUnsaved(true)
+      await settle(12)
+      expect(everything()).toContain('menunggu')
+    }
+    if (before === 'a text that arrived without an answer' || before === 'the same, seen since') {
+      let hasLeft = false
+      backend.onRequest = (_, body) => void (hasLeft ||= body !== null)
+      backend.failWhen(({ method }) => method === 'GET' && hasLeft)
+      backend.loseAnswers(true)
+      await store.retryUnsaved(true)
+      expect(everything()).toContain('menunggu')
+      reconnect()
+      backend.loseAnswers(false)
+      if (before === 'the same, seen since') await tab.reload()
+    }
+
+    // Until that has gone, the new one is only kept here, and the user is told so. The form is closed then.
+    const isKept = isNew && target.kind === 'highlight' && before === 'a text that is still to be taken back'
+    const TEXT = 'rahasia'
+    let isThrown = false
+    /** Every text that is sent after it was thrown away. */
+    const late: string[] = []
+    const drop = () => {
+      if (isThrown) return
+      isThrown = true
+      store.dropDraft(target)
+    }
+    let hasLeft = false
+    let answer = () => {}
+    const isFailing = () => (saving === 'fails' || (saving === 'loses the answer' && hasLeft))
+    backend.onRequest = (_, body) => {
+      const isIt = JSON.stringify(body).includes(TEXT)
+      if (isIt && isThrown) late.push(JSON.stringify(body))
+      if (isIt && thrown === 'on its way' && !isKept) {
+        // There is no answer to wait for.
+        if (saving === 'fails') drop()
+        else if (!hasLeft) answer = backend.holdAnswers()
+      }
+      hasLeft ||= isIt
+    }
+    backend.failWhen(({ method }) => isFailing() && (saving === 'fails' || method === 'GET'))
+    let result: unknown
+    if (isKept) {
+      release()
+      result = await save(target, page, true)(tab, TEXT)
+      drop()
+      expect(result).toBe('kept')
+    } else if (thrown === 'before it is sent') {
+      if (saving === 'loses the connection') lose()
+      const free = before === 'a text on its way' ? release : hold(name)
+      // Without a connection, saving is done at once: then it is only typed.
+      if (saving === 'loses the connection') store.putDraft({ target, body: TEXT, is_public: true, page })
+      const saved = saving === 'loses the connection' ? undefined : save(target, page, true)(tab, TEXT)
+      await settle(6)
+      drop()
+      free()
+      result = await saved
+      if (saved) expect(result).toBe('dropped')
+    } else {
+      release()
+      if (saving === 'loses the connection' && thrown === 'afterwards') lose()
+      if (saving === 'loses the answer') backend.loseAnswers(true)
+      const saved = save(target, page, true)(tab, TEXT)
+      if (thrown === 'on its way') {
+        for (let i = 0; i < 60 && !hasLeft; i++) await settle(3)
+        // Without an answer to what is asked first, it is not sent at all.
+        if (saving === 'works' || saving === 'loses the connection') expect(hasLeft).toBe(true)
+        if (saving === 'loses the connection') lose()
+        if (saving !== 'fails') drop()
+      }
+      answer()
+      result = await saved
+      drop()
+      if (thrown === 'on its way') expect(result).not.toBe('saved')
+    }
+    const isStored = result === 'saved' || result === 'kept'
+    const isTold = thrown === 'afterwards' && (saving === 'works' || saving === 'loses the connection')
+    expect(isStored).toBe(isKept || isTold)
+    expect(store.hasTyped(target)).toBe(false)
+    await quiet()
+
+    const old = before === 'nothing' || before === 'a text that is still to be taken back'
+    const wanted = isStored ? [TEXT] : old ? (isNew ? [] : ['lama']) : ['menunggu']
+    const isPublic = target.kind === 'highlight' ? {} : { is_public: isStored }
+    const check = () => {
+      expect(notesThere()).toMatchObject(wanted.map((body) => ({ body, ...isPublic })))
+      expect(notesThere()).toHaveLength(wanted.length)
+      expect(waiting()).toEqual([])
+      if (!isStored) expect(late).toEqual([])
+    }
+    reconnect()
+    backend.loseAnswers(false)
+    await store.retryUnsaved(true)
+    await quiet()
+    check()
+    await reopened()
+    check()
+  })
+
+  it.each(['boleh', undefined])('does not put back what is still to be deleted (typed since: %s)', async (next) => {
+    const tab = await open()
+    const [key] = tab.store.addHighlights([words(1)], 'yellow')
+    await settle()
+    const release = await saveAndErase(tab, { kind: 'highlight', key }, 1, 'dibuang')
+    lose()
+    release()
+    await settle()
+    // The highlight has another key now, and what is to be deleted is not shown.
+    onlineManager.setOnline(true)
+    backend.failWhen(({ method }) => method !== 'GET')
+    const { store, view } = await open()
+    expect(view().highlights).toMatchObject([{ note: null }])
+    const target = { kind: 'highlight', key: view().highlights[0].key } as const
+    expect(target.key).not.toBe(key)
+    backend.failWhen(null)
+    const answer = backend.holdAnswers()
+    store.putDraft({ target, body: 'rahasia', is_public: false, page: 1 })
+    const result = store.saveNote(target, 'rahasia', false)
+    await settle()
+    // It waits for that, as the user is told.
+    if (next) await store.saveNote(target, next, false)
+    else store.removeHighlightNote(target.key)
+    answer()
+    expect(await result).toBe('kept')
+    await settle()
+    await reopened()
+    expect(notesThere()).toMatchObject(next ? [{ body: next }] : [])
+    expect(notesThere()).toHaveLength(next ? 1 : 0)
+    expect(waiting()).toEqual([])
+  })
+
+  it.each(NOTES)('is not called saved when another tab takes it back: %s', async (_, make) => {
+    const { target, page, left } = make()
+    const [tab, other] = [await open(), await open()]
+    const release = backend.holdAnswers()
+    const result = save(target, page, true)(tab, 'rahasia')
+    await settle()
+    lose()
+    other.store.dropDraft(target)
+    release()
+    expect(await result).toBe('withdrawn')
+    await reopened()
+    expect(notesThere()).toMatchObject(left)
+    expect(notesThere()).toHaveLength(left.length)
+    expect(waiting()).toEqual([])
+  })
+
+  it.each([
+    [{ is_public: false }, { body: 'lama', is_public: false }],
+    [{ body: 'dari laptop' }, { body: 'dari laptop', is_public: true }],
+  ])('what the laptop does after putting it back has lost its answer stays: %j', async (change, there) => {
+    const note = backend.addNote(null, 'lama', 4, true)
+    const target = { kind: 'note', id: note.id } as const
+    const tab = await open()
+    const release = await saveAndErase(tab, target, 4, 'rahasia')
+    lose()
+    release()
+    await settle()
+    // It is put back, but nobody hears so.
+    let hasLeft = false
+    backend.onRequest = (_, body) => void (hasLeft ||= body !== null)
+    onlineManager.setOnline(true)
+    backend.failWhen(({ method }) => method === 'GET' && hasLeft)
+    backend.loseAnswers(true)
+    await tab.store.retryUnsaved(true)
+    expect(backend.data.page_notes).toMatchObject([{ body: 'lama', is_public: true }])
+    Object.assign(note, change)
+    await reopened()
+    expect(backend.data.page_notes).toMatchObject([there])
+    expect(waiting()).toEqual([])
+  })
+
   it.each([false, true])('the label of a bookmark is not sent (the bookmark is new: %s)', async (isNew) => {
     if (!isNew) laptop.bookmark(5, 'lama')
     const { store, view } = await open()
@@ -1548,6 +1764,8 @@ const RUNS = [
   ...Array.from({ length: 20 }, (_, index) => [index + 1001, 44, DROPPING] as const),
   // Have found something.
   [532, 44, DELETING] as const,
+  ...[2017, 3059].map((seed) => [seed, 16, DROPPING] as const),
+  ...[3002, 4014, 4040].map((seed) => [seed, 44, DROPPING] as const),
   ...[168, 293, 800373, 800757].map((seed) => [seed, 44, TYPING] as const),
   ...[30203, 200158, 200521, 200743, 200856, 201276].map((seed) => [seed, 44, SAVING] as const),
 ]
@@ -1713,7 +1931,7 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
     /** The sheet is still open, so the text can be erased, and another one typed. */
     const saveAndDrop = async (): Promise<string> => {
       if (!onlineManager.isOnline()) return '-' // then the sheet is closed at once
-      const kind = roll(5)
+      let kind = roll(5)
       const bookmark = one(bookmarks)
       if (kind === 0 && bookmark) {
         store.setBookmarkLabel(bookmark.page, text)
@@ -1721,8 +1939,24 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
         store.setBookmarkLabel(bookmark.page, bookmark.label)
         return `label ${bookmark.page} ${text}, and back`
       }
-      const item = one(highlights)
-      const pageNote = kind === 3 ? one(pageNotes) : undefined
+      let item = one(highlights)
+      let pageNote = kind === 3 ? one(pageNotes) : undefined
+      // One whose text still waits to be sent, and then perhaps this one cannot be sent either.
+      const isWaiting = (name: string) => store.drafts.get(name)?.auto
+      const kept = roll(2)
+        ? one([
+            ...highlights.filter(({ key }) => isWaiting(key)),
+            ...pageNotes.filter(({ id, target }) => target ?? isWaiting(`n${id}`)),
+          ])
+        : undefined
+      if (kept) {
+        if ('quote' in kept) [kind, item, pageNote] = [2, kept, undefined]
+        else [kind, pageNote] = [3, kept]
+        if (roll(2)) {
+          isSteady = false
+          backend.failWhen(() => true)
+        }
+      }
       const free = one([1, 2, 3].filter((n) => !highlights.some(({ quote }) => quote === `kutipan ${n}`)))
       let page = 4 + roll(2)
       let target: NoteTarget
@@ -1789,11 +2023,19 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
       const said = `${JSON.stringify(target)} = ${text} (${time} ms, held: ${isHeld})`
       const draft = store.drafts.get(name)
       if (result || !draft) {
-        // Nothing is to be thrown away any more: it was saved, or could not be.
+        // Nothing is to be thrown away any more: it was saved.
         release()
         await saving
         isSaved()
-        return `${said} ${result}`
+        if (result !== ('failed' as string) || roll(3) === 0) return `${said} ${result}`
+        // It is still in the field, and is erased there.
+        const now = store.drafts.get(name)
+        if (!now) return `${said} ${result}`
+        if (now.auto) {
+          store.dropDraft(target)
+          throwAway(text)
+        } else drop(now)
+        return `${said} ${result}, then thrown away`
       }
       if (isHeld) unsent.add(text)
       if (draft.auto) {
