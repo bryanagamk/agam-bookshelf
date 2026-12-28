@@ -680,7 +680,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-069 · Nama pengunggah di halaman detail buku
 | Field | Isi |
 | :--- | :--- |
-| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-055 · **Status** `In Progress` |
+| **Track** | BE-2 + FE-1 · **Estimasi** S · **Depends on** AB-055 · **Status** `Done` |
 | **Deskripsi** | Permintaan pemilik 2026-12-28 (D56): halaman detail buku menampilkan nama pengunggahnya, supaya jelas buku mana yang bisa disembunyikan sendiri. Untuk pengunggahnya sendiri tertulis bahwa itu unggahannya. `contract-change`: menunggu persetujuan pemilik sebelum merge. |
 | **DoD** | • Semua yang boleh melihat bukunya melihat nama tampilan pengunggah; bukan email, id, atau perannya (test).<br>• Tanpa keterangan bila pengunggahnya tidak tercatat atau akunnya sudah dihapus.<br>• Tidak ada informasi baru tentang buku privat bagi orang lain (test).<br>• Tampilan disetujui pemilik. |
 
@@ -783,7 +783,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | To Do |
 | AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | To Do |
 | AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | In Progress |
-| AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | In Progress |
+| AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
 | AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | In Progress |
 
 ### Beban per Track (1 agent per track)
