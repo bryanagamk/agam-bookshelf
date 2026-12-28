@@ -82,6 +82,11 @@ export interface OutboxEntry extends Sent<Pick<Highlight, 'color' | 'is_public'>
   is_public: boolean
   /** Sent before: the answer may have been lost, so it may exist already. */
   tried: boolean
+  /**
+   * The key was used for something empty, because another device had marked the same words. That it is
+   * gone then does not mean that somebody has deleted this highlight.
+   */
+  used_up?: boolean
   /** Sent as public before, so others may see it whatever `is_public` says now. */
   sent_public?: boolean
   /** The highlight whose deletion this undoes. If it is still there, nothing is created. */

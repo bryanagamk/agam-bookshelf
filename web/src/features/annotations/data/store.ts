@@ -555,7 +555,10 @@ export class AnnotationStore {
     const stored = this.#storedNote(target)
     if (stored && wasSent(old.attempt, stored.body)) return
     const isSaving = this.#queues.has(name)
-    for (const [slot, change] of Object.entries(discardNote(name, old))) {
+    // What is shown as a note of its own stays: only the draft is thrown away.
+    const shown = this.#current().pageNotes.flatMap((note) => (note.target ? [] : note.id))
+    const attempt = { ...old.attempt, known: [...old.attempt.known, ...shown] }
+    for (const [slot, change] of Object.entries(discardNote(name, { ...old, attempt }))) {
       this.changes.put(slot, change)
       // No longer once it is saved.
       if (isSaving) this.#dropped.add(slot)
@@ -888,12 +891,7 @@ export class AnnotationStore {
   // ---- Bookmarks ------------------------------------------------------------------------------
 
   addBookmark(page: number, label = ''): void {
-    if (this.#isKept(`b${page}`)) {
-      // After a failure there may be one of another device by now.
-      const shown = this.#current().bookmarks.find((bookmark) => bookmark.page === page)
-      if (shown && (label === '' || shown.label !== '')) return this.#sendSoon()
-      return this.#keepBookmark(page, { present: true, label })
-    }
+    if (this.#isKept(`b${page}`)) return this.#keepBookmark(page, { present: true, label })
     const present = this.#data()?.bookmarks.find((bookmark) => bookmark.page === page)
     if (present) {
       if (label !== '' && present.label === '') this.setBookmarkLabel(page, label)
@@ -937,7 +935,7 @@ export class AnnotationStore {
     if (this.#isKept(`b${page}`)) {
       const old = this.#current().bookmarks.find((other) => other.page === page)
       if (!old) return
-      this.#keepBookmark(page, { present: false, label: '' })
+      this.#keepBookmark(page, { present: false, label: '' }, true)
       const run = () => this.addBookmark(page, old.label)
       const text = `Bookmark halaman ${page} dihapus.`
       return this.#onNotice({ tone: 'info', text, action: { label: 'Urungkan', run } })
@@ -963,7 +961,7 @@ export class AnnotationStore {
     if (this.#isKept(`b${page}`)) {
       // Deleted in another tab meanwhile.
       if (!this.#current().bookmarks.some((other) => other.page === page)) return
-      return this.#keepBookmark(page, { present: true, label })
+      return this.#keepBookmark(page, { present: true, label }, true)
     }
     const find = () => this.#data()?.bookmarks.find((bookmark) => bookmark.page === page)
     this.#change({
@@ -1074,17 +1072,20 @@ export class AnnotationStore {
     this.#keepChange({ was: item.color, ...kept, kind: 'color', id, value })
   }
 
-  #keepBookmark(page: number, value: BookmarkState): void {
+  /** `isShown`: the user changes the one that is shown, and does not set a new one. */
+  #keepBookmark(page: number, value: BookmarkState, isShown = false): void {
     const old = this.changes.get(`bookmark.b${page}`)
     const item = this.#data()?.bookmarks.find((other) => other.page === page)
     const kept = old?.kind === 'bookmark' ? old : undefined
-    // After a failure, what is shown is what the server has, and that is what the user changes.
-    const shown = kept?.failed && item
+    // After a failure that is what the server has.
+    const shown = isShown && kept?.failed && item
     this.#keepChange({
       was: { present: item !== undefined, label: item?.label ?? '' },
       // One that has come since `kept` is of another device, unless its key says otherwise.
       ...(kept ?? { id: item?.id, ...(!item && { idem: newIdem() }) }),
-      ...(shown && { id: shown.id, was: { present: false, label: shown.label } }),
+      ...(shown && {
+        ...{ id: shown.id, was: { present: true, label: shown.label }, removed: undefined },
+      }),
       failed: undefined,
       kind: 'bookmark',
       page,
@@ -1278,7 +1279,7 @@ export class AnnotationStore {
           // Changed since on another device: that stays, and a late request does no harm.
           if (note && note.body !== withdrawn(idem) && !wasSent(attempt, note.body)) note = undefined
         } else note = this.#discardedNote(data, change)
-        if (note && note.id !== keep) {
+        if (note && note.id !== keep && !draft.attempt?.known.includes(note.id)) {
           const { id } = note
           await this.#deleteNote(id)
           this.#dropNote(id)
@@ -1332,6 +1333,17 @@ export class AnnotationStore {
         return null
       })
     }
+    /** Withdraws the key, or gives the bookmark that it stands for already. */
+    const withdraw = async (key: string) => {
+      let isUsed = false
+      const made = await this.#postNote(key, emptyNote(key)).catch((error: unknown) => {
+        if (!isUsedOtherwise(error)) throw isRefused(error) ? networkError() : error
+        isUsed = true
+        return null
+      })
+      if (made) await this.#deleteNote(made.item.id)
+      return isUsed ? (await post(key))?.item : undefined
+    }
     if (!value.present) {
       mark({ tried: true, removed: true })
       // Another one, that somebody made on another device since, stays.
@@ -1339,16 +1351,8 @@ export class AnnotationStore {
         await this.#deleteBookmark(stored.id)
         stored = undefined
       }
-      if (idem && (await this.#knowsKeys())) {
-        let isUsed = false
-        const made = await this.#postNote(idem, emptyNote(idem)).catch((error: unknown) => {
-          if (!isUsedOtherwise(error)) throw isRefused(error) ? networkError() : error
-          isUsed = true
-          return null
-        })
-        if (made) await this.#deleteNote(made.item.id)
-        if (isUsed) ours = (await post(idem))?.item
-      } else if (tried) ours = stored
+      if (idem && (await this.#knowsKeys())) ours = await withdraw(idem)
+      else if (tried) ours = stored
       // On a page with a bookmark, sending ours has made none. Its label tells whose it is. And after
       // a failure nobody has asked to delete anything.
       if (ours && !change.failed && sent.includes(ours.label)) {
@@ -1360,7 +1364,11 @@ export class AnnotationStore {
       if (idem && tried) stored = (await post(idem))?.item ?? stored
     } else {
       // Unless it was deleted here, and set again before the server had answered.
-      if (was.present && id !== undefined && !removed) return this.#changeIsGone(slot, change)
+      if (was.present && id !== undefined && !removed) {
+        // Set here before that one was seen: it must not arrive now.
+        if (idem && tried && (await this.#knowsKeys())) stored = await withdraw(idem)
+        if (!stored) return this.#changeIsGone(slot, change)
+      }
       while (!stored) {
         idem ??= newIdem()
         // Without the label: there may be one of another device by now.
@@ -1787,9 +1795,12 @@ export class AnnotationStore {
       this.#requireStored(this.outbox.stored(key), idem)
       let made: Made<Highlight> | null = null
       if (!twin) made = await this.#postHighlight(idem, entry)
-      else if (await this.#knowsKeys())
+      else if (await this.#knowsKeys()) {
+        const before = this.outbox.get(key)
+        if (before) this.outbox.put(key, { ...before, used_up: true })
         // Ours, if it has arrived. Otherwise it is not needed any more.
         made = await this.#postHighlight(idem, emptyHighlight(idem))
+      }
       const now = this.outbox.get(key)
       if (made && isEmpty(made.item)) await this.#deleteHighlight(made.item.id)
       else if (made) {
@@ -1811,9 +1822,9 @@ export class AnnotationStore {
         return twin
       }
       // It is only made anew for the note that is waiting for it, or when it never was there.
-      if (!now || (!made && !this.drafts.get(key))) return null
+      if (!now || (!made && !now.used_up && !this.drafts.get(key))) return null
       idem = newIdem()
-      this.outbox.put(key, { ...now, idem, sent: [{ color, is_public }] })
+      this.outbox.put(key, { ...now, idem, used_up: undefined, sent: [{ color, is_public }] })
     }
   }
 

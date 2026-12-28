@@ -303,16 +303,186 @@ describe('after a bookmark could not be saved', () => {
     expect(waiting()).toEqual([])
   })
 
-  it('trying again leaves its label, and gives it ours if it has none', async () => {
+  it('trying again leaves its label, and says so, or gives it ours if it has none', async () => {
     for (const [label, expected] of [['dari laptop', 'dari laptop'], ['', 'ponsel']]) {
       const { again, id } = await failed(label, 'ponsel')
       backend.failWhen(null)
+      notices = []
       again()
       await settle()
       expect(backend.data.bookmarks).toMatchObject([{ id, label: expected }])
+      expect(notices.map(({ text }) => text).join()).toMatch(label ? /“dari laptop”.*“ponsel”/ : /^$/)
       expect(waiting()).toEqual([])
       backend.data.bookmarks = []
     }
+  })
+
+  it('trying again makes ours when that one is gone by now', async () => {
+    const { again } = await failed('dari laptop', 'ponsel')
+    backend.failWhen(null)
+    backend.data.bookmarks = []
+    again()
+    await settle()
+    expect(backend.data.bookmarks).toMatchObject([{ page: 5, label: 'ponsel' }])
+  })
+
+  it.each([false, true])('another label for that one does not bring it back when it is gone (tried to withdraw ours: %s)', async (isTried) => {
+    const tab = await open()
+    const arrive = backend.delayNext('/api/bookmarks')
+    tab.store.addBookmark(5)
+    await settle()
+    laptop.bookmark(5, 'dari laptop')
+    await tab.reload()
+    if (isTried) {
+      backend.failWhen(({ method }) => method === 'POST')
+      await tab.store.retryUnsaved(true)
+    }
+    lose()
+    tab.store.setBookmarkLabel(5, 'ponsel')
+    backend.data.bookmarks = []
+    reconnect()
+    await tab.store.retryUnsaved(true)
+    expect(notices.at(-1)?.text).toMatch(/Bookmark halaman 5.*sudah dihapus di perangkat lain/)
+    arrive()
+    expect(backend.data.bookmarks).toEqual([])
+    expect(tab.view().bookmarks).toEqual([])
+    expect(waiting()).toEqual([])
+  })
+})
+
+describe('a draft that is thrown away', () => {
+  /** Saved without an answer, and typed on. */
+  async function typedOn({ store, reload }: Tab, isPublic: boolean) {
+    const target = store.newPageNote(4)
+    const write = (body: string) => store.putDraft({ target, body, is_public: isPublic, page: 4 })
+    write('penting')
+    const arrive = backend.delayNext('/api/notes')
+    await expect(store.saveNote(target, 'penting', isPublic)).rejects.toMatchObject({ status: 0 })
+    write('penting, dan lagi')
+    return { arrive, target, reload }
+  }
+
+  it.each([
+    [false, 'the server knows keys'],
+    [true, 'the server knows keys'],
+    [false, 'an older server'],
+  ])('leaves the note that is shown next to it (public: %s; %s)', async (isPublic, kind) => {
+    if (kind === 'an older server') backend.ignoreKeys()
+    const tab = await open()
+    const { arrive, target, reload } = await typedOn(tab, isPublic)
+    arrive()
+    await reload()
+    expect(tab.view().pageNotes).toMatchObject([{ body: 'penting', is_public: isPublic }])
+    tab.store.dropDraft(target)
+    expect(tab.view().pageNotes).toMatchObject([{ body: 'penting' }])
+    await settle()
+    expect(backend.data.page_notes).toMatchObject([{ body: 'penting', is_public: isPublic }])
+    expect(tab.view().pageNotes).toMatchObject([{ body: 'penting' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('leaves both when the laptop has written the same', async () => {
+    const tab = await open()
+    const { arrive, target, reload } = await typedOn(tab, false)
+    backend.addNote(null, 'penting', 4)
+    arrive()
+    await reload()
+    expect(tab.view().pageNotes).toHaveLength(2)
+    tab.store.dropDraft(target)
+    await settle()
+    expect(backend.data.page_notes).toHaveLength(2)
+  })
+
+  it('does not come back when only the one of the laptop is shown', async () => {
+    const tab = await open()
+    const { arrive, target, reload } = await typedOn(tab, true)
+    const { id } = backend.addNote(null, 'penting', 4)
+    await reload()
+    tab.store.dropDraft(target)
+    await settle()
+    arrive()
+    expect(backend.data.page_notes).toMatchObject([{ id }])
+    expect(backend.data.page_notes).toHaveLength(1)
+  })
+})
+
+describe('page notes with the same text', () => {
+  const [one, two] = ['x1', 'x2'].map((draft): NoteTarget => ({ kind: 'page', page: 4, draft }))
+  const fail = async ({ store }: Tab, target: NoteTarget, body: string) => {
+    store.putDraft({ target, body, is_public: false, page: 4 })
+    const arrive = backend.delayNext('/api/notes')
+    await expect(store.saveNote(target, body, false)).rejects.toMatchObject({ status: 0 })
+    return arrive
+  }
+  const texts = () => backend.data.page_notes.map(({ body }) => body)
+
+  it('are not taken for each other while neither is confirmed', async () => {
+    const tab = await open()
+    await fail(tab, one, 'sama')
+    const arrive = await fail(tab, two, 'sama')
+    arrive()
+    await tab.reload()
+    for (const target of [one, two])
+      if (tab.store.draftOf(target)) await tab.store.saveNote(target, 'sama', false)
+    expect(texts()).toEqual(['sama', 'sama'])
+    expect(waiting()).toEqual([])
+  })
+
+  it('are not taken for each other after one was saved', async () => {
+    const tab = await open()
+    await fail(tab, one, 'sama')
+    await tab.store.saveNote(two, 'sama', false)
+    await tab.reload()
+    expect(tab.store.draftOf(one)).toMatchObject({ body: 'sama' })
+    await tab.store.saveNote(one, 'sama', false)
+    expect(texts()).toEqual(['sama', 'sama'])
+  })
+
+  it('are not taken for each other after one was recognised', async () => {
+    const tab = await open()
+    await fail(tab, one, 'lain')
+    const arrive = await fail(tab, two, 'sama')
+    arrive()
+    await tab.reload()
+    expect(tab.store.draftOf(two)).toBeUndefined()
+    await fail(tab, one, 'sama')
+    await tab.reload()
+    expect(tab.store.draftOf(one)).toMatchObject({ body: 'sama' })
+    await tab.store.saveNote(one, 'sama', false)
+    expect(texts()).toEqual(['sama', 'sama'])
+  })
+})
+
+describe('a highlight whose key was used up because the laptop had marked the same words', () => {
+  it.each([false, true])('is still made after the laptop has deleted its own (note: %s)', async (hasNote) => {
+    const { store } = await open()
+    backend.delayNext('/api/highlights')
+    const [key] = store.addHighlights([words(1)], 'red')
+    await settle()
+    if (hasNote) store.putDraft({ target: { kind: 'highlight', key }, body: 'teks', is_public: false, page: 1 })
+    const id = laptop.highlight(1)
+    // The empty one is made, but its answer is lost, and then the app is closed.
+    let isLost = false
+    backend.onRequest = (_, body) => {
+      if (!JSON.stringify(body).includes(EMPTY)) return
+      isLost = true
+      backend.loseAnswers(true)
+    }
+    backend.failWhen(({ method }) => isLost && method === 'GET')
+    await store.retryUnsaved(true)
+    expect(everything()).toContain(EMPTY)
+    backend.onRequest = () => {}
+    backend.loseAnswers(false)
+    backend.failWhen(null)
+    backend.data.highlights = backend.data.highlights.filter((other) => other.id !== id)
+    notices = []
+    const next = await open()
+    await settle()
+    expect(everything()).not.toContain(EMPTY)
+    await next.store.retryUnsaved(true)
+    expect(backend.data.highlights).toMatchObject([{ quote: 'kutipan 1', color: 'red' }])
+    expect(next.view().highlights).toHaveLength(1)
+    expect(notices).toEqual([])
   })
 })
 
