@@ -52,7 +52,7 @@ test('uploaded books get a cover; duplicates and locked files are recognised', a
 test('the search finds a book by its title', async ({ openAs, newUser, newBook }) => {
   const [wanted, other] = [await newBook(), await newBook()]
   const page = await openAs(await newUser())
-  await page.goto('/')
+  await page.goto('/catalog')
   const books = page.getByRole('list', { name: 'Buku' })
   await page.getByRole('searchbox', { name: 'Cari buku' }).fill(wanted.title.split(' ')[1])
   await expect(books.getByRole('listitem')).toHaveCount(1)

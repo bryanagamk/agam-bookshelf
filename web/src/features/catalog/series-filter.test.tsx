@@ -119,7 +119,8 @@ const fail = () =>
 
 function open(path = '/', element = <CatalogPage />) {
   const client = createQueryClient()
-  client.setDefaultOptions({ queries: { retry: false } })
+  const { queries } = client.getDefaultOptions()
+  client.setDefaultOptions({ queries: { ...queries, retry: false } })
   client.setQueryData(currentUserQuery.queryKey, { id: 2, role: 'reader' } as User)
   const router = createMemoryRouter([{ path: '/', element }], { initialEntries: [path] })
   render(
@@ -133,6 +134,40 @@ const row = async () => within(await screen.findByRole('radiogroup', { name: 'Se
 const chips = async () => (await row()).getAllByRole('radio').map((chip) => chip.textContent)
 const chip = async (name: string) => (await row()).findByRole('radio', { name })
 const isOn = (element: HTMLElement) => element.getAttribute('aria-checked') === 'true'
+
+describe('more series than one request brings', () => {
+  let asked: (string | null)[]
+  beforeEach(() => {
+    asked = []
+    const all = Array.from({ length: 60 }, (_, index) => ({
+      name: `Seri ${index + 1}`,
+      book_count: 60 - index,
+    }))
+    server.use(
+      http.get('*/api/series', ({ request }) => {
+        const search = new URL(request.url).searchParams
+        const start = Number(search.get('cursor') ?? 0)
+        const end = start + Number(search.get('limit'))
+        asked.push(search.get('limit'))
+        const next_cursor = end < all.length ? String(end) : null
+        return HttpResponse.json({ items: all.slice(start, end), next_cursor })
+      }),
+    )
+  })
+
+  it('shows the chosen one, however few books it has', async () => {
+    open('/?series=Seri+55')
+    expect(isOn(await chip('Seri 55'))).toBe(true)
+    expect(await chips()).toHaveLength(13)
+    await screen.findByRole('heading', { name: 'Seri 55' })
+    expect(asked).toEqual(['24'])
+    await userEvent.click(screen.getByRole('button', { name: 'Lihat semua seri' }))
+    const picker = within(await screen.findByRole('dialog', { name: 'Semua seri' }))
+    const chosen = await picker.findByRole('button', { name: 'Seri 55' })
+    expect(chosen.getAttribute('aria-pressed')).toBe('true')
+    expect(picker.getByRole('searchbox', { name: 'Cari seri' })).toBeTruthy()
+  })
+})
 
 describe('the row of series', () => {
   it('opens a series by number and lets go of it again, with the focus in place', async () => {

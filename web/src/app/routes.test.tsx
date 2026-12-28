@@ -54,7 +54,8 @@ const admin = getMe.responses[0]!.examples.admin as Record<string, unknown>
 
 describe('routes', () => {
   it.each([
-    ['/', 'Katalog'],
+    ['/', 'Beranda'],
+    ['/catalog', 'Katalog'],
     ['/books/1', 'Clean Architecture'],
     ['/shelves', 'Rak'],
     ['/shelves/1', 'Favorit'],
@@ -123,7 +124,7 @@ describe('routes', () => {
 
   it('moves focus to the main content after navigating', async () => {
     renderApp('/')
-    await screen.findByRole('heading', { level: 1, name: 'Katalog' })
+    await screen.findByRole('heading', { level: 1, name: 'Beranda' })
     await userEvent.click(screen.getAllByRole('link', { name: 'Rak' })[0]!)
     await screen.findByRole('heading', { level: 1, name: 'Rak' })
     await waitFor(() => expect(document.activeElement?.id).toBe('main'))
@@ -227,6 +228,65 @@ describe('expired session', () => {
   })
 })
 
+describe('links to the catalog from when it was at `/`', () => {
+  it.each([
+    '?q=kopi',
+    '?series=Juru+Peta&sort=title',
+    '?tag=novel&tag=a%2Cb',
+    '?min_rating=4',
+    '?author=A+%26+B&language=id&publisher=Media%2C+Inc.',
+  ])('%s opens the same there, and the way back still works', async (search) => {
+    const { router } = renderApp('/shelves')
+    await screen.findByRole('heading', { level: 1, name: 'Rak' })
+    await act(() => router.navigate(`/${search}`))
+    await screen.findByRole('heading', { level: 1, name: 'Katalog' })
+    expect(router.state.location).toMatchObject({ pathname: '/catalog', search })
+    await act(() => router.navigate(-1))
+    await screen.findByRole('heading', { level: 1, name: 'Rak' })
+  })
+
+  it('leaves other addresses alone', async () => {
+    const { router } = renderApp('/?utm_source=surat')
+    await screen.findByRole('heading', { level: 1, name: 'Beranda' })
+    expect(router.state.location.pathname).toBe('/')
+  })
+})
+
+describe('the menu at the bottom of a phone', () => {
+  const MAX = 5
+  const labels = () =>
+    within(screen.getAllByRole('navigation', { name: 'Navigasi utama' }).at(-1)!)
+      .getAllByRole('link')
+      .map((link) => link.textContent)
+
+  it.each([
+    ['reader', ['Beranda', 'Katalog', 'Rak', 'Anotasi']],
+    ['contributor', ['Beranda', 'Katalog', 'Rak', 'Anotasi', 'Unggah']],
+    ['admin', ['Beranda', 'Katalog', 'Rak', 'Anotasi', 'Unggah']],
+  ])('has at most five items, without the profile: %s', async (role, expected) => {
+    server.use(http.get('*/api/auth/me', () => HttpResponse.json({ ...admin, role })))
+    renderApp('/')
+    await screen.findByRole('heading', { level: 1, name: 'Beranda' })
+    expect(labels().length).toBeLessThanOrEqual(MAX)
+    expect(labels()).toEqual(expected)
+  })
+
+  it.each([
+    ['reader', false],
+    ['contributor', false],
+    ['admin', true],
+  ])('leaves the rest to the menu of the account: %s', async (role, manages) => {
+    server.use(http.get('*/api/auth/me', () => HttpResponse.json({ ...admin, role })))
+    renderApp('/')
+    await userEvent.click(await screen.findByRole('button', { name: 'Akun dan tema' }))
+    const menu = within(await screen.findByRole('menu'))
+    expect(menu.getByRole('menuitem', { name: 'Profil' }).getAttribute('href')).toBe('/profile')
+    expect(menu.getByRole('menuitem', { name: 'Keluar' })).toBeTruthy()
+    const manage = menu.queryByRole('menuitem', { name: 'Kelola' })
+    expect(manage?.getAttribute('href')).toBe(manages ? '/admin' : undefined)
+  })
+})
+
 describe('a page that fails', () => {
   /** Kerangka yang sebenarnya, dengan halaman pengganti. */
   function openBroken(page: RouteObject, path = '/shelves') {
@@ -256,7 +316,7 @@ describe('a page that fails', () => {
       },
       '/',
     )
-    await screen.findByRole('heading', { level: 1, name: 'Katalog' })
+    await screen.findByRole('heading', { level: 1, name: 'Beranda' })
     await userEvent.click(screen.getAllByRole('link', { name: 'Rak' })[0]!)
     await failed()
     expect(screen.getByText(/Muat ulang halaman ini\./)).toBeTruthy()

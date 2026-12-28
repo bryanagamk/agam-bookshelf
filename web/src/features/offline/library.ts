@@ -342,6 +342,12 @@ export const asBook = (book: ListedBook): BookDetail => ({
   progress: latestProgress(book),
 })
 
+type Sortable = Pick<BookDetail, 'title' | 'progress'>
+
+export const lastReadFirst = (a: Sortable, b: Sortable) =>
+  (b.progress?.client_updated_at ?? '').localeCompare(a.progress?.client_updated_at ?? '') ||
+  a.title.localeCompare(b.title, 'id')
+
 // ---- Membaca ------------------------------------------------------------------------------------
 
 /** Berkasnya untuk reader. Hanya satu potongan yang ditahan di memori. */

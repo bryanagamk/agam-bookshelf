@@ -51,11 +51,11 @@ test('opens without internet at any address, says so, and recovers by itself', a
 
   const context = first.context()
   await context.setOffline(true)
-  for (const address of ['/', '/shelves', '/annotations', `/books/${book.id}`, `/read/${book.id}`]) {
+  for (const address of ['/', '/catalog', '/shelves', '/annotations', `/books/${book.id}`, `/read/${book.id}`]) {
     const page = await context.newPage()
     await page.goto(address)
-    // The catalog has the books on this device instead.
-    const message = address === '/' ? page.getByText('Belum ada buku offline') : needsInternet(page)
+    // These have the books on this device instead.
+    const message = ['/', '/catalog'].includes(address) ? page.getByText('Belum ada buku offline') : needsInternet(page)
     await expect(message, address).toBeVisible()
     await expect(page.getByRole('button', { name: 'Coba lagi' }), address).toHaveCount(0)
     if (!address.startsWith('/read')) await expect(badge(page), address).toBeVisible()
@@ -121,7 +121,7 @@ test('a deploy reaches pages that are open, without a broken one', async ({
   const old = await stored(page)
   const other = await page.context().newPage()
   await other.goto(deployment.app)
-  await expect(heading(other, 'Katalog')).toBeVisible()
+  await expect(heading(other, 'Beranda')).toBeVisible()
 
   await deployment.deploy('next')
   // Everything that this page had not loaded yet is gone from the server.
@@ -164,7 +164,7 @@ test('a page that has nothing on the device takes the new version when its own i
   })
   const page = await context.newPage()
   await page.goto(deployment.app)
-  await expect(heading(page, 'Katalog')).toBeVisible()
+  await expect(heading(page, 'Beranda')).toBeVisible()
   await deployment.deploy('next')
   await page.evaluate(() => {
     history.pushState(null, '', '/profile')
@@ -359,7 +359,7 @@ test('a wrong word of the browser does not make the app blink when it is shown a
     Object.defineProperty(Navigator.prototype, 'onLine', { get: () => false }),
   )
   await page.goto('/')
-  await expect(heading(page, 'Katalog')).toBeVisible()
+  await expect(heading(page, 'Beranda')).toBeVisible()
   await expect(badge(page)).toHaveCount(0)
   const requests: string[] = []
   page.on('request', (request) => requests.push(new URL(request.url()).pathname))
@@ -487,7 +487,7 @@ test('repairs what the browser threw away', async ({ openAs, newUser }) => {
     for (const name of await caches.keys()) await caches.delete(name)
   })
   await page.reload()
-  await expect(heading(page, 'Katalog')).toBeVisible()
+  await expect(heading(page, 'Beranda')).toBeVisible()
   await expect.poll(async () => (await cached(page)).length).toBe(all)
 })
 

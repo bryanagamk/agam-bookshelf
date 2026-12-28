@@ -240,7 +240,7 @@ Kerjakan **sebelum** mengunggah buku sungguhan dalam jumlah banyak.
 - [ ] **1. Sehat.** `/healthz` memuat `"status":"ok"`. Bagian `version` seharusnya berisi kode commit yang di-deploy
   **[belum dicek]**.
 - [ ] **2. Masuk dari ponsel**, dengan kata sandi baru.
-- [ ] **3. Unggah PDF dari ponsel.** **Kelola** → **Unggah buku** → **Pilih PDF**. Buku muncul di **Katalog**, dan di
+- [ ] **3. Unggah PDF dari ponsel.** Menu bawah **Unggah** → **Pilih PDF**. Buku muncul di **Katalog**, dan di
   bucket buku ada berkas di folder `books/`.
 - [ ] **4. Sampul.** Sampul terlihat di katalog, dan ada berkas di folder `covers/`.
 - [ ] **5. Baca.** Tekan **Mulai membaca**, pindah beberapa halaman, tutup, buka lagi. Buku terbuka di halaman terakhir,

@@ -55,7 +55,7 @@ async function expectReadingAccepted(api: APIRequestContext, id: number) {
 }
 
 async function searchFor(page: Page, book: Sample) {
-  await page.goto(`/?q=${book.title.split(' ')[1]}`)
+  await page.goto(`/catalog?q=${book.title.split(' ')[1]}`)
 }
 
 async function setAccess(page: Page, book: Book, choice: (page: Page) => Locator, says: RegExp) {
@@ -104,7 +104,7 @@ test('a book uploaded for "only me and the admins" is never seen by anybody else
   await json(await uploader.api.patch(`/api/books/${id}`, { data: { authors: [author], tags: [tag], series } }))
   await searchFor(page, secret)
   await expect(catalog(page).getByRole('listitem')).toContainText('Privat')
-  await page.goto(`/?series=${series}`)
+  await page.goto(`/catalog?series=${series}`)
   await expect(page.getByText('0 dari 1 buku selesai')).toBeVisible()
 
   for (const user of [other, reader]) {
@@ -116,7 +116,7 @@ test('a book uploaded for "only me and the admins" is never seen by anybody else
     }
     const theirs = await openAs(user)
     // Not even with a link to it.
-    await theirs.goto(`/?series=${series}`)
+    await theirs.goto(`/catalog?series=${series}`)
     await expect(theirs.getByRole('heading', { name: 'Tidak ada buku yang cocok' })).toBeVisible()
     await expect(theirs.getByText(/dari \d+ buku selesai/)).toHaveCount(0)
     await searchFor(theirs, open)

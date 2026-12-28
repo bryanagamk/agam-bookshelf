@@ -1,6 +1,6 @@
 import { BookItems } from '@/features/catalog/BookItems'
 import type { CatalogView } from '@/features/catalog/catalog-view'
-import { asBook, isComplete, type ListedBook } from './library'
+import { asBook, isComplete, lastReadFirst, type ListedBook } from './library'
 import { OfflineMark } from './OfflineMark'
 import { useSaveState } from './saver'
 
@@ -19,11 +19,7 @@ export function OfflineBooks({
   const unfinished = new Map(books.filter((book) => !isComplete(book)).map((book) => [book.id, book]))
   const sorted = books
     .map(asBook)
-    .sort(
-      (a, b) =>
-        (b.progress?.client_updated_at ?? '').localeCompare(a.progress?.client_updated_at ?? '') ||
-        a.title.localeCompare(b.title, 'id'),
-    )
+    .sort(lastReadFirst)
   return (
     <BookItems
       books={sorted}
