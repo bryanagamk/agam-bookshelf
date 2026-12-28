@@ -10,7 +10,8 @@ import { BookCover } from '@/components/BookCover'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { shownPercent, type Book } from '@/features/book/book'
 import { server } from '@/mocks/node'
-import { readParams, writeParams } from './catalog-params'
+import { FILTERS, readParams, writeParams } from './catalog-params'
+import { CATALOG_KEYS } from './catalog-path'
 import { Component as CatalogPage } from './CatalogPage'
 
 function book(id: number, change: Partial<Book> = {}): Book {
@@ -65,7 +66,6 @@ beforeEach(() => {
     },
   )
   serve(() => page([book(1), book(2)]))
-  server.use(http.get('*/api/books/continue-reading', () => HttpResponse.json({ items: [] })))
 })
 afterEach(() => {
   vi.unstubAllGlobals()
@@ -178,62 +178,43 @@ describe('filters without a match', () => {
   })
 })
 
-describe('"Lanjutkan membaca" that is slow', () => {
-  const section = () => screen.queryByRole('region', { name: 'Lanjutkan membaca' })
+describe('series that are slow', () => {
   const wait = (ms: number) => act(() => new Promise((resolve) => setTimeout(resolve, ms)))
+  const list = () => screen.queryByRole('list', { name: 'Buku' })
   let answer: () => void
   beforeEach(() => {
     const held = new Promise<void>((resolve) => (answer = resolve))
     server.use(
-      http.get('*/api/books/continue-reading', async () => {
+      http.get('*/api/series', async () => {
         await held
-        return HttpResponse.json({ items: [book(1, { progress: progress(42) })] })
+        return HttpResponse.json({ items: [], next_cursor: null })
       }),
     )
   })
 
-  it('never pushes a visible catalog down; it shows up on the next visit', async () => {
-    const router = renderCatalog()
-    await books()
-    expect(section()).toBeNull()
-    act(() => answer())
-    await wait(200)
-    expect(section()).toBeNull()
-
-    await act(() => router.navigate('/books/1'))
-    await act(() => router.navigate('/'))
-    await books()
-    expect(section()).toBeTruthy()
-  })
-
-  it('starts the wait when the books arrive, however slow they are', async () => {
-    let sendBooks = () => {}
-    const held = new Promise<void>((resolve) => (sendBooks = resolve))
-    server.use(
-      http.get('*/api/books', async () => {
-        await held
-        return page([book(1)])
-      }),
-    )
+  it('are waited for, so that the books do not move when there are none', async () => {
     renderCatalog()
-    await wait(1200)
-    act(() => sendBooks())
+    await waitFor(() => expect(requests).toEqual(['']))
     await wait(300)
-    expect(screen.queryByRole('list', { name: 'Buku' })).toBeNull()
+    expect(list()).toBeNull()
     act(() => answer())
     await books()
-    expect(section()).toBeTruthy()
+    expect(screen.queryByText('Memuat seri…')).toBeNull()
   })
 
-  it('does not wait when going back to books that are already loaded', async () => {
+  it('do not hold up the books for long', async () => {
+    renderCatalog()
+    await books()
+    act(() => answer())
+  })
+
+  it('are not waited for when going back to books that are already loaded', async () => {
     const router = renderCatalog()
     await books()
     await act(() => router.navigate('/books/1'))
     await act(() => router.navigate(-1))
-    expect(screen.getByRole('list', { name: 'Buku' })).toBeTruthy()
+    expect(list()).toBeTruthy()
     act(() => answer())
-    await wait(200)
-    expect(section()).toBeNull()
   })
 })
 
@@ -655,30 +636,9 @@ describe('states', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Coba lagi' }))
     await books()
   })
-
-  it('shows the catalog even if "Lanjutkan membaca" fails', async () => {
-    server.use(http.get('*/api/books/continue-reading', () => error(500, 'internal_error')))
-    renderCatalog()
-    await books()
-    expect(screen.queryByText('Lanjutkan membaca')).toBeNull()
-  })
 })
 
 describe('progress', () => {
-  it('links "Lanjutkan membaca" to the reader and hides it while searching', async () => {
-    server.use(
-      http.get('*/api/books/continue-reading', () =>
-        HttpResponse.json({ items: [book(1, { progress: progress(42) })] }),
-      ),
-    )
-    const router = renderCatalog()
-    const section = within(await screen.findByRole('region', { name: 'Lanjutkan membaca' }))
-    expect(section.getByRole('link').getAttribute('href')).toBe('/read/1')
-    expect(section.getByText('42%')).toBeTruthy()
-    await act(() => router.navigate('/?q=buku'))
-    expect(screen.queryByRole('region', { name: 'Lanjutkan membaca' })).toBeNull()
-  })
-
   it('marks finished and started books', async () => {
     serve(() =>
       page([book(1, { progress: progress(100, 'finished') }), book(2, { progress: progress(30) })]),
@@ -689,20 +649,13 @@ describe('progress', () => {
     expect(list.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('30')
   })
 
-  it('marks private books, as covers, as a list, and in "Lanjutkan membaca"', async () => {
+  it('marks private books, as covers and as a list', async () => {
     const mine = [book(1, { is_private: true, progress: progress(30) }), book(2)]
     serve(() => page(mine))
-    server.use(
-      http.get('*/api/books/continue-reading', () =>
-        HttpResponse.json({ items: [mine[0], book(3, { is_private: true, progress: progress(5) })] }),
-      ),
-    )
     renderCatalog()
     const marked = async () =>
       (await books()).getAllByRole('listitem').map((item) => /Privat/.test(item.textContent))
     expect(await marked()).toEqual([true, false])
-    const section = within(await screen.findByRole('region', { name: 'Lanjutkan membaca' }))
-    expect(section.getAllByText('Privat')).toHaveLength(2)
     await userEvent.click(screen.getByRole('button', { name: 'Tampilan dan filter' }))
     await userEvent.click(await screen.findByRole('radio', { name: 'Daftar' }))
     expect(await marked()).toEqual([true, false])
@@ -735,6 +688,11 @@ describe('covers', () => {
 })
 
 describe('parameters', () => {
+  it('names every parameter for the links to `/` from before', () => {
+    expect([...CATALOG_KEYS].sort()).toEqual(['q', 'sort', ...FILTERS].sort())
+  })
+
+
   it.each([
     ['sort=asal', {}],
     ['sort=relevance', {}],

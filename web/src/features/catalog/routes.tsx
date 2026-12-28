@@ -1,3 +1,5 @@
 import type { RouteObject } from 'react-router'
 
-export const catalogRoutes: RouteObject[] = [{ index: true, lazy: () => import('./CatalogPage') }]
+export const catalogRoutes: RouteObject[] = [
+  { path: 'catalog', lazy: () => import('./CatalogPage') },
+]

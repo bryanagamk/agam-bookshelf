@@ -5,6 +5,7 @@ import { loginRoutes, profileRoutes } from '@/features/auth/routes'
 import { RequireAdmin, RequireUploader, RequireUser } from '@/features/auth/guards'
 import { bookRoutes } from '@/features/book/routes'
 import { catalogRoutes } from '@/features/catalog/routes'
+import { homeRoutes } from '@/features/home/routes'
 import { shelvesRoutes } from '@/features/shelves/routes'
 import { AppShell } from './AppShell'
 import { readerRoutes } from './reader-routes'
@@ -43,6 +44,7 @@ export const routes: RouteObject[] = [
               {
                 element: <RequireUser />,
                 children: [
+                  ...homeRoutes,
                   ...catalogRoutes,
                   ...bookRoutes,
                   ...shelvesRoutes,

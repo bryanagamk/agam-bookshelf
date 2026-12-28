@@ -19,6 +19,7 @@ import { useCurrentUser } from '@/features/auth/current-user'
 import { canUpload } from '@/features/auth/roles'
 import { useOffline } from '@/features/auth/use-offline'
 import type { FilterName } from '@/features/catalog/catalog-params'
+import { catalogPath, catalogWith } from '@/features/catalog/catalog-path'
 import { asBook, isComplete, useOfflineBooks } from '@/features/offline/library'
 import { savedIds } from '@/features/offline/saved'
 import { OFFLINE_SHELF } from '@/features/offline/shelf'
@@ -133,7 +134,7 @@ function Detail({ book, offline = false }: { book: BookDetail; offline?: boolean
                     <span className="inline-flex min-h-11 items-center break-words">{author}</span>
                   ) : (
                     <Link
-                      to={catalogPath('author', author)}
+                      to={catalogWith('author', author)}
                       className={cn(LINK, 'inline-flex min-h-11 items-center break-words')}
                     >
                       {author}
@@ -231,23 +232,22 @@ function Back({ id }: { id: number }) {
             ? 'Aktivitas pengguna'
             : from === OFFLINE_SHELF
               ? 'Rak Offline'
-              : undefined
+              : from === '/'
+                ? 'Beranda'
+                : undefined
   const isShelf = !page && (from?.startsWith('/shelves/') ?? false)
   const { data, isPending } = useQuery({ ...shelvesQuery, enabled: isShelf })
   // Sebelum daftar raknya ada, belum diketahui ke mana tombol ini menuju.
   const isUnknown = isShelf && isPending
   const shelf = isShelf && data?.find((item) => shelfPath(item.id) === from)
   const [to, label] =
-    from && page ? [from, page] : shelf ? [shelfPath(shelf.id), shelf.name] : ['/', 'Katalog']
+    from && page ? [from, page] : shelf ? [shelfPath(shelf.id), shelf.name] : [catalogPath, 'Katalog']
   return (
     <div className={cn('mb-4 md:mb-6', isUnknown && 'invisible')}>
       <BackLink to={to}>{label}</BackLink>
     </div>
   )
 }
-
-const catalogPath = (filter: FilterName, value: string) =>
-  `/?${new URLSearchParams({ [filter]: value }).toString()}`
 
 const LINK = 'underline decoration-border decoration-1 underline-offset-4 hover:decoration-current'
 
@@ -259,7 +259,7 @@ function Tags({ tags }: { tags: string[] }) {
       {tags.map((tag) => (
         <li key={tag} className="max-w-full">
           <Button asChild variant="secondary" className="max-w-full rounded-full px-4">
-            <Link to={catalogPath('tag', tag)}>
+            <Link to={catalogWith('tag', tag)}>
               <span className="truncate">{tag}</span>
             </Link>
           </Button>
@@ -311,7 +311,7 @@ function Facts({ book }: { book: BookDetail }) {
   const inCatalog = (filter: FilterName, value: string, label = value) => (
     // Area sentuhnya lebih tinggi daripada tulisannya.
     <Link
-      to={catalogPath(filter, value)}
+      to={catalogWith(filter, value)}
       className={cn(LINK, 'relative after:absolute after:-inset-x-2 after:-inset-y-3.5')}
     >
       {label}
@@ -388,7 +388,7 @@ function Loading({ id }: { id: number }) {
 function ToCatalog({ variant }: { variant?: 'secondary' }) {
   return (
     <Button asChild variant={variant} className="rounded-full">
-      <Link to="/">Kembali ke katalog</Link>
+      <Link to={catalogPath}>Kembali ke katalog</Link>
     </Button>
   )
 }

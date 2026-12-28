@@ -17,6 +17,7 @@ import {
 import { Skeleton } from '@/components/ui/skeleton'
 import { annotationsPath, bookAnnotationsPath } from '@/features/annotations-page/params'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { catalogPath } from '@/features/catalog/catalog-path'
 import { cameFromApp, fromApp, originOf } from '@/lib/came-from-app'
 import { editPath } from './book'
 import { matchesTitle, titleToType } from './confirm-title'
@@ -131,7 +132,7 @@ function DeleteBookDialog({
         if (originOf(state) === bookAnnotationsPath(book.id))
           return navigate(annotationsPath, { replace: true })
         // Kembali ke katalog dengan filter dan posisi gulir yang tadi, bila datang dari sana.
-        await (cameFromApp(state) ? navigate(-1) : navigate('/', { replace: true }))
+        await (cameFromApp(state) ? navigate(-1) : navigate(catalogPath, { replace: true }))
       }}
     >
       {impact ? (

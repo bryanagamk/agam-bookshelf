@@ -23,6 +23,7 @@ import type { BookDetail } from '@/features/book/queries'
 import { BookBrowser } from '@/features/catalog/BookBrowser'
 import { BookItemsSkeleton } from '@/features/catalog/BookItems'
 import { isFiltering, withSort, type CatalogParams } from '@/features/catalog/catalog-params'
+import { catalogPath } from '@/features/catalog/catalog-path'
 import { useCatalogView } from '@/features/catalog/catalog-view'
 import { Notice } from '@/features/catalog/Notice'
 import { useCatalogParams } from '@/features/catalog/use-catalog-params'
@@ -145,7 +146,7 @@ function ShelfContent({ shelf }: { shelf: Shelf }) {
         >
           {shelf.is_owner && (
             <Button asChild className="rounded-full">
-              <Link to="/">Buka katalog</Link>
+              <Link to={catalogPath}>Buka katalog</Link>
             </Button>
           )}
         </Notice>

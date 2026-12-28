@@ -42,21 +42,6 @@ export const seriesBooksQuery = (series: string) =>
     },
   })
 
-export const continueReadingQuery = queryOptions({
-  queryKey: ['books', 'continue'],
-  queryFn: ({ signal }) =>
-    unwrap(
-      api.GET('/api/books/continue-reading', {
-        params: { query: { limit: 3 } },
-        signal,
-      }),
-    ),
-  // Tambahan saja: bila gagal, katalog tampil tanpanya tanpa menunggu percobaan ulang.
-  retry: false,
-  // Selalu berubah setelah membaca, dan user biasanya baru kembali dari sana.
-  staleTime: 0,
-})
-
 const VALUE_PATHS = {
   language: '/api/languages',
   tag: '/api/tags',
@@ -65,13 +50,16 @@ const VALUE_PATHS = {
   series: '/api/series',
 } as const
 
+/** Seri membawa tiga buku pertamanya, jadi jawabannya jauh lebih besar per nama. */
+const valuesPerPage = (name: NameFilter) => (name === 'series' ? 24 : 100)
+
 /** Nilai yang bisa dipilih untuk satu filter; `q` mencocokkan awal nama. */
 export const filterValuesQuery = (name: NameFilter, q: string, sort?: 'book_count') =>
   infiniteQueryOptions({
     queryKey: ['books', 'filter-values', name, q, sort],
     queryFn: ({ pageParam, signal }) => {
       const init = {
-        params: { query: { q: q || undefined, sort, limit: 100, cursor: pageParam } },
+        params: { query: { q: q || undefined, sort, limit: valuesPerPage(name), cursor: pageParam } },
         signal,
       }
       return unwrap(api.GET(VALUE_PATHS[name], init))

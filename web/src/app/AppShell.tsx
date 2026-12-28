@@ -22,15 +22,7 @@ import { PasswordSuggestion } from '@/features/auth/PasswordSuggestion'
 import { canUpload } from '@/features/auth/roles'
 import { SidebarShelves } from '@/features/shelves/SidebarShelves'
 import { cn } from '@/lib/utils'
-import {
-  adminHub,
-  adminNav,
-  contributorNav,
-  mainNav,
-  profileNav,
-  uploadTab,
-  type NavItem,
-} from './nav'
+import { adminNav, bottomNav, contributorNav, mainNav, type NavItem } from './nav'
 import { OfflineBadge } from './OfflineBadge'
 import { useSidebarState } from './sidebar-state'
 import { UserAvatar, UserSummary } from './UserSummary'
@@ -46,12 +38,7 @@ const UserMenu = deferMenu(async () => (await import('./UserMenu')).UserMenu, {
  */
 export function AppShell() {
   const { data: user } = useCurrentUser()
-  const [manageNav, manageTab] =
-    user?.role === 'admin'
-      ? [adminNav, [adminHub]]
-      : canUpload(user)
-        ? [contributorNav, [uploadTab]]
-        : [null, []]
+  const manageNav = user?.role === 'admin' ? adminNav : canUpload(user) ? contributorNav : null
   const [open, setOpen] = useSidebarState()
   return (
     <SidebarProvider
@@ -119,7 +106,7 @@ export function AppShell() {
         </div>
       </SidebarInset>
 
-      <BottomNav items={[...mainNav, ...manageTab, profileNav]} />
+      <BottomNav items={bottomNav(user)} />
     </SidebarProvider>
   )
 }

@@ -12,6 +12,7 @@ import { TextField } from '@/components/TextField'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { catalogPath } from '@/features/catalog/catalog-path'
 import {
   accountProblems,
   INCOMPLETE_EMAIL,
@@ -98,7 +99,7 @@ function Invitation({ token }: { token: string }) {
         description={`Browser ini sudah masuk sebagai ${data.signedInAs}. Undangan ini belum terpakai, jadi linknya masih bisa diteruskan ke orang yang dituju.`}
       >
         <Button asChild size="lg" className="mt-6 w-full rounded-full">
-          <Link to="/" replace>
+          <Link to={catalogPath} replace>
             Buka katalog
           </Link>
         </Button>

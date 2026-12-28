@@ -1,14 +1,15 @@
 import {
   BookCopy,
   Highlighter,
+  House,
   LibraryBig,
   type LucideIcon,
-  Settings2,
   SquareLibrary,
   Upload,
-  UserRound,
   UsersRound,
 } from 'lucide-react'
+import { canUpload } from '@/features/auth/roles'
+import { catalogPath } from '@/features/catalog/catalog-path'
 
 export interface NavItem {
   to: string
@@ -19,7 +20,8 @@ export interface NavItem {
 }
 
 export const mainNav: NavItem[] = [
-  { to: '/', label: 'Katalog', icon: LibraryBig, end: true },
+  { to: '/', label: 'Beranda', icon: House, end: true },
+  { to: catalogPath, label: 'Katalog', icon: LibraryBig },
   { to: '/shelves', label: 'Rak', icon: SquareLibrary },
   { to: '/annotations', label: 'Anotasi', icon: Highlighter },
 ]
@@ -52,10 +54,9 @@ export const adminNav: AdminNavItem[] = [
   },
 ]
 
-/** Bottom-nav hanya muat ±5 item, jadi menu admin diringkas menjadi satu. */
-export const adminHub: NavItem = { to: '/admin', label: 'Kelola', icon: Settings2 }
-
-/** Di bottom-nav kontributor, menu itu langsung menggantikan Kelola. */
-export const uploadTab: NavItem = { ...uploadNav, label: 'Unggah' }
-
-export const profileNav: NavItem = { to: '/profile', label: 'Profil', icon: UserRound }
+/**
+ * Menu bawah ponsel: paling banyak 5 (D51), supaya tulisannya terbaca dan sasarannya cukup lebar.
+ * Profil dan Kelola ada di menu akun, di kanan atas.
+ */
+export const bottomNav = (user: Parameters<typeof canUpload>[0]): NavItem[] =>
+  canUpload(user) ? [...mainNav, { ...uploadNav, label: 'Unggah' }] : mainNav

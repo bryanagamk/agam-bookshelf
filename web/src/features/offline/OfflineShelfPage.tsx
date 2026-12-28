@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { useOffline } from '@/features/auth/use-offline'
 import { BookItemsSkeleton } from '@/features/catalog/BookItems'
+import { catalogPath } from '@/features/catalog/catalog-path'
 import { useCatalogView } from '@/features/catalog/catalog-view'
 import { Notice } from '@/features/catalog/Notice'
 import { openedFrom } from '@/lib/came-from-app'
@@ -64,7 +65,7 @@ export function Component() {
         >
           {!isOffline && (
             <Button asChild className="rounded-full">
-              <Link to="/">Buka katalog</Link>
+              <Link to={catalogPath}>Buka katalog</Link>
             </Button>
           )}
         </Notice>
