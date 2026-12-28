@@ -9,6 +9,12 @@ import { KEPT, MAX_NOTE_LENGTH as MAX_LENGTH, type AnnotationStore } from './dat
 import type { HighlightItem, Notice, NoteTarget, PageNoteItem } from './data/types'
 import { useKeyboardInset } from './useKeyboardInset'
 
+/** The text was thrown away while it was being saved. */
+const NOT_SAVED = {
+  dropped: 'Tulisan yang Anda hapus tidak disimpan.',
+  withdrawn: 'Tulisan yang Anda hapus sempat terkirim. Tulisan itu ditarik kembali begitu tersambung.',
+}
+
 /** What the note that is being written belongs to. */
 export interface NoteSubject {
   target: NoteTarget
@@ -67,8 +73,8 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
   const [conflict, setConflict] = useState<'duplicate' | 'gone' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
-  /** An earlier version is saved, but not what was typed since. */
-  const [partlySaved, setPartlySaved] = useState(false)
+  /** What became of saving, when that is not simply what the form shows. */
+  const [outcome, setOutcome] = useState<string | null>(null)
   /** For after the form is gone. */
   const state = useRef({ saving: false, closed: false, body, isPublic })
   useEffect(() => {
@@ -80,38 +86,38 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
   const resume = { label: 'Lanjutkan', run: () => onResume(subject) }
 
   const remember = (nextBody: string, nextPublic: boolean) => {
-    const changed = nextBody !== (existing ?? '') || nextPublic !== wasPublic
-    if (changed && nextBody.trim() !== '')
-      store.putDraft({ target, body: nextBody, is_public: nextPublic, page, quote })
-    else store.dropDraft(target)
+    const shown = { body: existing ?? '', is_public: wasPublic }
+    store.write({ target, body: nextBody, is_public: nextPublic, page, quote }, shown)
   }
   const change = (next: string) => {
     setBody(next)
     setError(null)
-    setPartlySaved(false)
+    setOutcome(null)
     remember(next, isPublic)
   }
 
+  /** Closing never throws text away; this says where it is. */
+  const tellDraft = () =>
+    onNotice(
+      store.drafts.isPersistent
+        ? {
+            tone: 'info',
+            text: 'Catatan disimpan sebagai draf di perangkat ini.',
+            action: resume,
+          }
+        : {
+            tone: 'error',
+            text: 'Catatan belum tersimpan, dan hilang bila halaman ini ditutup.',
+            action: resume,
+          },
+    )
   useEffect(() => {
     const current = state.current
     current.closed = false
     return () => {
       current.closed = true
-      // Closing never throws text away; this says where it is.
-      if (!current.saving && store.hasTyped(target))
-        onNotice(
-          store.drafts.isPersistent
-            ? {
-                tone: 'info',
-                text: 'Catatan disimpan sebagai draf di perangkat ini.',
-                action: resume,
-              }
-            : {
-                tone: 'error',
-                text: 'Catatan belum tersimpan, dan hilang bila halaman ini ditutup.',
-                action: resume,
-              },
-        )
+      store.close(target)
+      if (!current.saving && store.hasTyped(target)) tellDraft()
     }
     // Only when the form goes away.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -133,12 +139,20 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
         isPublic,
       )
       const now = state.current
-      if (!now.closed && (now.body !== body || now.isPublic !== isPublic)) {
+      if (now.closed && store.hasTyped(target)) return tellDraft()
+      if (!now.closed && (result === 'dropped' || result === 'withdrawn')) {
         setBusy(false)
-        setPartlySaved(true)
+        const text = NOT_SAVED[result]
+        setOutcome(store.hasTyped(target) ? `${text} Tekan Simpan sekali lagi.` : text)
         return
       }
-      onNotice({ tone: 'info', text: result === 'kept' ? KEPT : 'Catatan disimpan.' })
+      if (!now.closed && (now.body !== body || now.isPublic !== isPublic)) {
+        setBusy(false)
+        setOutcome('Tersimpan, kecuali yang Anda ubah barusan. Tekan Simpan sekali lagi.')
+        return
+      }
+      const text = { saved: 'Catatan disimpan.', kept: KEPT, ...NOT_SAVED }[result]
+      onNotice({ tone: 'info', text })
       if (!now.closed) onClose()
     } catch (cause) {
       setBusy(false)
@@ -179,9 +193,10 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
             className="rounded-full"
             onClick={() => {
               setRestored(false)
-              setPublic(wasPublic)
-              setBody(existing ?? '')
-              store.dropDraft(target)
+              const old = store.waitingText(target) ?? { body: existing ?? '', is_public: wasPublic }
+              setPublic(old.is_public)
+              setBody(old.body)
+              remember(old.body, old.is_public)
               field.current?.focus()
             }}
           >
@@ -267,7 +282,7 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
         {error}
       </p>
       <p role="status" className="shrink-0 text-sm empty:hidden">
-        {partlySaved && 'Tersimpan, kecuali yang Anda ubah barusan. Tekan Simpan sekali lagi.'}
+        {outcome}
       </p>
       <div className="flex shrink-0 gap-2">
         {existing !== undefined && conflict === null && (

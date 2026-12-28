@@ -72,6 +72,12 @@ export class LocalRecord<T extends object> {
     return this.#entries[name]
   }
 
+  /** Like `snapshot`, but with what another tab has written just now. */
+  all(): Readonly<Record<string, T>> {
+    this.#sync()
+    return this.#entries
+  }
+
   put(name: string, value: T): void {
     this.#sync()
     this.#write({ ...this.#entries, [name]: value })

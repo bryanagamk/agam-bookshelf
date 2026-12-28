@@ -74,6 +74,28 @@ class Unsettled extends ApiError {
   }
 }
 
+/** The text was thrown away before it was sent. */
+class Dropped extends Error {}
+
+/** A text that the user is saving, from pressing the button until the server has answered. */
+interface Save {
+  body: string
+  is_public: boolean
+  /** What was sent for it, if that is joined with the text of another device. */
+  joined?: string
+  isSent: boolean
+  /** Thrown away since. Then nothing more is sent. */
+  isStopped: boolean
+  /** Also, it was not sent before that, or what was sent is taken back. */
+  isDropped: boolean
+  /** The text that was waiting to be sent already, while this one has its place. */
+  before?: NoteDraft
+  /** That text as the user knew it: `before` also gets what another device has done since. */
+  was?: NoteText
+  /** The form was closed with this text in it, so the user counts on it: see `write`. */
+  isClosed?: boolean
+}
+
 /** What the server has for a key: `isKnown` when an earlier request had made it. */
 interface Made<T> {
   item: T
@@ -86,6 +108,36 @@ export const MAX_NOTE_LENGTH = 10_000
 /** The server trims the text and unifies its line ends. */
 const isSameBody = (a: string, b: string) =>
   a.replace(/\r\n?/g, '\n').trim() === b.replace(/\r\n?/g, '\n').trim()
+
+const isSameNote = (a: NoteText, b: NoteText) =>
+  isSameBody(a.body, b.body) && a.is_public === b.is_public
+
+/** This draft still has the text of that save. */
+const isAbout = (save: Save | undefined, { body }: NoteDraft) =>
+  save !== undefined && (save.joined ?? save.body) === body
+
+/** Another device has changed who sees the note: neither `base` nor what was sent since explains it. */
+const isChangedElsewhere = (
+  stored: NoteText,
+  base: NoteText | undefined,
+  sent: readonly NoteText[],
+) => {
+  if (base && isSameNote(stored, base)) return false
+  const same = sent.filter(({ body }) => isSameBody(body, stored.body))
+  if (same.length > 0) return same.every((old) => old.is_public !== stored.is_public)
+  return base !== undefined && isSameBody(stored.body, base.body)
+}
+
+/**
+ * Who sees the note was changed here, and is not to be. When that cannot be told, because another device
+ * has written another text since, it becomes private but not public: somebody might read it.
+ */
+const isUndone = (
+  stored: NoteText,
+  { is_public }: Pick<NoteText, 'is_public'>,
+  sent: readonly NoteText[],
+) =>
+  sent.some((old) => old.is_public !== is_public && (!is_public || isSameNote(old, stored)))
 
 /** Where the draft of a note is kept. */
 const draftName = (target: NoteTarget): string =>
@@ -175,8 +227,10 @@ export class AnnotationStore {
   readonly #noteIds = new Map<string, number>()
   /** Drafts that are being saved without the user. */
   readonly #restoring = new Set<string>()
-  /** In `changes`: drafts that were thrown away while they were being saved. */
-  readonly #dropped = new Set<string>()
+  /** By the name of their draft. */
+  readonly #saves = new Map<string, Set<Save>>()
+  /** The last that failed, if its text has taken the place of one that was waiting. */
+  readonly #failed = new Map<string, Save>()
   /** Deleted here, perhaps before the server had them. */
   readonly #removed = new Set<string>()
   /** The server is to be asked again, after an unclear answer. */
@@ -205,6 +259,8 @@ export class AnnotationStore {
       `agam.reader.notes.${userId}.${bookId}`,
       ({ target, body, page }) =>
         typeof target === 'object' && typeof body === 'string' && typeof page === 'number',
+      // Saved there, or taken back: what is shown here would be put back by the next that is.
+      () => void this.refresh(),
     )
     this.changes = new LocalRecord<Change>(
       userId,
@@ -531,9 +587,69 @@ export class AnnotationStore {
     return typedText(draft) ?? draft
   }
 
+  /**
+   * The text that waits to be sent, whatever has been typed since. When saving another one has just
+   * failed, that one is not to stay: then it is the text from before.
+   */
+  waitingText(target: NoteTarget): NoteText | undefined {
+    const place = (target.kind === 'note' && this.#waitingFor(target.id)) || target
+    const name = draftName(place)
+    const draft = this.drafts.get(name)
+    if (!draft?.auto) return undefined
+    const failed = this.#failed.get(name)
+    return (failed && !failed.isClosed && isAbout(failed, draft) && failed.was) || draft
+  }
+
   /** The user has typed something that is not saved. */
   hasTyped(target: NoteTarget): boolean {
     return typedText(this.drafts.get(draftName(target))) !== undefined
+  }
+
+  /**
+   * What the form shows now; `shown` is the note as it is shown outside of it. The rule: **in the end
+   * the server has what the form shows when it is closed**, as far as Simpan was pressed for it. So:
+   *
+   * - The text that Simpan was pressed for, once more: it stays saved, or being saved. Only what was
+   *   typed since is thrown away (`#dropTyped`).
+   * - Nothing, or what was there before Simpan was pressed: that is cancelled (`dropDraft`). What was
+   *   there before comes back.
+   * - Anything else is a draft, until Simpan is pressed for it (`putDraft`).
+   */
+  write(draft: NoteDraft, shown?: NoteText): void {
+    const { target } = draft
+    const isShown = (text?: NoteText) =>
+      text !== undefined &&
+      text.body === draft.body &&
+      (target.kind === 'highlight' || text.is_public === draft.is_public)
+    // Its text is kept there, see `saveNote`.
+    const place = (target.kind === 'note' && this.#waitingFor(target.id)) || target
+    const name = draftName(place)
+    const old = this.drafts.get(name)
+    const running = [...(this.#saves.get(name) ?? [])].findLast((save) => !save.isStopped)
+    const saving = running ?? this.#failed.get(name)
+    // Until it is the turn of that one, the draft still has the text from before.
+    const isWaiting = old?.auto && !(running && !running.before)
+    // While a text waits, that is what is shown.
+    const before = saving?.was ?? (isWaiting ? undefined : (shown ?? { body: '', is_public: false }))
+    if (draft.body.trim() === '') this.dropDraft(target)
+    else if (isShown(saving) || (isWaiting && isShown(old))) this.#dropTyped(draft, place)
+    else if (isShown(before)) this.dropDraft(target)
+    else this.putDraft(draft)
+  }
+
+  /** The form is closed. What comes back when a later text is cancelled is what it showed. */
+  close(target: NoteTarget): void {
+    const place = (target.kind === 'note' && this.#waitingFor(target.id)) || target
+    const failed = this.#failed.get(draftName(place))
+    if (failed) failed.isClosed = true
+  }
+
+  /** What was typed since Simpan was pressed. The text in `draft`, for which it was, stays. */
+  #dropTyped(draft: NoteDraft, place: NoteTarget): void {
+    const old = this.drafts.get(draftName(place))
+    if (old?.auto) this.#keep({ ...old, edit: undefined })
+    else this.putDraft({ ...draft, target: place })
+    if (place !== draft.target) this.drafts.remove(draftName(draft.target))
   }
 
   /** What the user is typing. False when it is only in memory. */
@@ -542,35 +658,103 @@ export class AnnotationStore {
     const { body, is_public } = draft
     if (old?.auto) this.#keep({ ...old, edit: { body, is_public } })
     else {
-      const { note_id, highlight_id, attempt, base } = old ?? {}
-      this.#keep({ ...draft, note_id, highlight_id, attempt, base })
+      const { note_id, highlight_id, attempt, base, sent } = old ?? {}
+      this.#keep({ ...draft, note_id, highlight_id, attempt, base, sent })
     }
     return this.drafts.isPersistent
   }
 
-  /** What is waiting to be sent stays. What was sent, but never confirmed, must not arrive later. */
+  /**
+   * Cancels saving, and throws away what was typed: see `write`.
+   * What is waiting to be sent stays. What is only about to be sent is not sent any more, and what was
+   * sent without being confirmed is taken back.
+   */
   dropDraft(target: NoteTarget): void {
     const name = draftName(target)
+    // Then it is saved as the new version of that one.
+    const waiting = target.kind === 'note' ? this.#waitingFor(target.id) : undefined
+    const key = waiting && draftName(waiting)
+    if (key && (this.#saves.has(key) || this.#failed.has(key))) this.dropDraft(waiting)
+    const saves = [...(this.#saves.get(name) ?? [])]
     const old = this.drafts.get(name)
-    if (old?.auto) {
-      if (old.edit) this.drafts.put(name, { ...old, edit: undefined })
-      return
+    const isTakenBack = old?.auto ? this.#putBack(old, saves) : old !== undefined && this.#takeBack(old)
+    for (const save of saves) {
+      save.isStopped = true
+      if (!save.isSent || isTakenBack) save.isDropped = true
     }
+    // Otherwise `saveNote` does it: an answer that is still to come is older than what is read now.
+    if (isTakenBack && saves.length === 0 && !this.#isAway) void this.retryUnsaved(true)
+  }
+
+  /** The text that was waiting before the user changed it. False when the change stays. */
+  #putBack(old: NoteDraft, saves: readonly Save[]): boolean {
+    const failed = this.#failed.get(draftName(old.target))
+    const running =
+      saves.find((save) => save.before) ?? (isAbout(failed, old) ? failed : undefined)
+    const before = running && this.#withoutChange(old, running)
+    if (before ?? old.edit) this.#keep({ ...(before ?? old), edit: undefined })
+    return before !== undefined
+  }
+
+  /** The draft with the text from before `save`: with what another device has done since, see `#merge`. */
+  #withoutChange(old: NoteDraft, { before, isSent }: Save): NoteDraft | undefined {
+    if (!before) return undefined
+    const { body, is_public, isRestored, base, sent } = before
+    return { ...old, body, is_public, isRestored, ...(!isSent && { base, sent }) }
+  }
+
+  /** Throws a draft away, and what may have arrived of it. False when there is no such thing. */
+  #takeBack(old: NoteDraft): boolean {
+    const { target, attempt, base, sent } = old
+    const name = draftName(target)
     this.drafts.remove(name)
-    if (!old?.attempt?.idem) return
-    // It did arrive: then it is a note like any other.
-    const stored = this.#storedNote(target)
-    if (stored && wasSent(old.attempt, stored.body)) return
-    const isSaving = this.#queues.has(name)
+    const stored = this.#storedNote(target, old)
+    // It did arrive, and is shown: then it is a note like any other.
+    const hasArrived = (text: NoteText) =>
+      stored !== null &&
+      isSameBody(stored.body, text.body) &&
+      (target.kind === 'highlight' || stored.is_public === text.is_public)
+    const isGone = stored === null && this.#data() !== undefined
+    const isEdited = !!base && !!sent?.length && !isGone && !hasArrived(sent.at(-1)!)
+    // The note as it was, unless another device has changed it since: see `#merge`.
+    if (isEdited) this.#restoreNote({ ...old, ...base }, sent)
+    const own = this.#storedNote(target)
+    if (!attempt?.idem || (own && wasSent(attempt, own.body))) return isEdited
     // What is shown as a note of its own stays: only the draft is thrown away.
     const shown = this.#current().pageNotes.flatMap((note) => (note.target ? [] : note.id))
-    const attempt = { ...old.attempt, known: [...old.attempt.known, ...shown] }
-    for (const [slot, change] of Object.entries(discardNote(name, { ...old, attempt }))) {
-      this.changes.put(slot, change)
-      // No longer once it is saved.
-      if (isSaving) this.#dropped.add(slot)
-    }
-    if (!isSaving && !this.#isAway) void this.retryUnsaved(true)
+    const known = [...attempt.known, ...shown]
+    const slots = discardNote(name, { ...old, attempt: { ...attempt, known } })
+    for (const [slot, change] of Object.entries(slots)) this.changes.put(slot, change)
+    return true
+  }
+
+  /** What was there replaces what was `sent`, unless a newer text for the same note does that. */
+  #restoreNote(was: NoteDraft, sent: NoteText[]): void {
+    const { target } = was
+    const highlight_id =
+      target.kind === 'highlight' ? (this.#idOf(target.key) ?? was.highlight_id) : undefined
+    // After opening the app again the highlight has another key, and a draft there goes with this one.
+    const place: NoteTarget =
+      highlight_id === undefined ? target : { kind: 'highlight', key: this.#keyOf(highlight_id) }
+    const noteId = target.kind === 'note' ? target.id : was.note_id
+    const isSameNote = ({ auto, target, note_id }: NoteDraft) =>
+      auto && noteId !== undefined && (target.kind === 'note' ? target.id : note_id) === noteId
+    const other =
+      this.drafts.get(draftName(place)) ?? Object.values(this.drafts.snapshot()).find(isSameNote)
+    const all = [...(other?.sent ?? []), ...sent]
+    if (other?.auto) return this.#keep({ ...other, sent: all })
+    const edit = other && { body: other.body, is_public: other.is_public }
+    const { attempt } = other ?? {}
+    this.#keep({
+      ...was,
+      target: place,
+      highlight_id,
+      attempt,
+      sent: all,
+      auto: true,
+      isRestored: true,
+      edit,
+    })
   }
 
   /** For a note about a page: goes on with one that was started here, or begins another. */
@@ -612,33 +796,89 @@ export class AnnotationStore {
     const orphan = this.asPageNote(target, page)
     // The key belongs to the note of the highlight.
     const attempt = target.kind === 'highlight' ? undefined : draft.attempt
-    this.drafts.put(draftName(target), { ...draft, attempt, target: orphan })
+    const none = { base: undefined, sent: undefined }
+    this.drafts.put(draftName(target), { ...draft, ...none, attempt, target: orphan })
     return orphan
   }
 
   /**
    * Saves a note, and drops its draft unless that has changed meanwhile. Rejects when saving fails:
    * the text must stay where the user is typing it. 409 `duplicate`: another device gave this
-   * highlight a note, now loaded. 404: the highlight is gone.
+   * highlight a note, now loaded. 404: the highlight is gone. `dropped`: it was thrown away meanwhile,
+   * and not sent. `withdrawn`: thrown away, but the server had it already. It is taken back, which
+   * waits for a connection.
    */
-  async saveNote(target: NoteTarget, body: string, isPublic: boolean): Promise<'saved' | 'kept'> {
+  async saveNote(
+    target: NoteTarget,
+    body: string,
+    isPublic: boolean,
+  ): Promise<'saved' | 'kept' | 'dropped' | 'withdrawn'> {
     const waiting = target.kind === 'note' ? this.#waitingFor(target.id) : undefined
     if (waiting) {
       const result = await this.saveNote(waiting, body, isPublic)
-      this.dropDraft(target)
+      // What was typed since is not saved.
+      const typed = this.drafts.get(draftName(target))
+      const isStored = result === 'saved' || result === 'kept'
+      if (typed?.body === body && typed.is_public === isPublic && isStored)
+        this.drafts.remove(draftName(target))
       return result
     }
+    const name = draftName(target)
+    const failed = this.#failed.get(name)
+    this.#failed.delete(name)
     if (this.#isAway || this.#isRemoving(target, body)) {
       this.#keepNote(target, body, isPublic)
       if (!this.#isAway) this.#sendSoon()
       return 'kept'
     }
-    await this.#saveDraft(target, () => {
-      const old = this.drafts.get(draftName(target))
-      if (old?.auto) this.#keep({ ...old, body, is_public: isPublic, edit: undefined })
-      return { body, is_public: isPublic }
-    })
-    return 'saved'
+    const save: Save = { body, is_public: isPublic, isSent: false, isStopped: false, isDropped: false }
+    const saves = this.#saves.get(name) ?? new Set()
+    this.#saves.set(name, saves.add(save))
+    try {
+      await this.#saveDraft(
+        target,
+        () => {
+          const old = this.drafts.get(name)
+          if (old?.auto) {
+            // The text of a save that failed was not to stay either.
+            const isOver = failed && !failed.isClosed && isAbout(failed, old)
+            save.before = (isOver && this.#withoutChange(old, failed)) || old
+            save.was = (isOver && failed.was) || { body: old.body, is_public: old.is_public }
+            // Typed on while this one had to wait for its turn.
+            const edit = old.edit && isSameNote(old.edit, { body, is_public: isPublic }) ? undefined : old.edit
+            this.#keep({ ...old, body, is_public: isPublic, isRestored: undefined, edit })
+          }
+          return { body, is_public: isPublic }
+        },
+        save,
+      )
+    } catch (error) {
+      if (!(error instanceof Dropped) && (save.isSent || !save.isDropped)) {
+        // It waits now, but the user is told that it is not saved, and may still throw it away.
+        if (save.before && !save.isDropped) this.#failed.set(name, { ...save, isSent: true })
+        throw error
+      }
+      // Another tab has thrown the draft away, or it was done with it because it is saved.
+      if (!save.isDropped && (await this.#isThere(target, body))) return 'saved'
+      return 'dropped'
+    } finally {
+      saves.delete(save)
+      if (saves.size === 0) this.#saves.delete(name)
+      if (save.isDropped && saves.size === 0 && !this.#isAway) void this.retryUnsaved(true)
+    }
+    if (!save.isDropped) return 'saved'
+    return save.isSent ? 'withdrawn' : 'dropped'
+  }
+
+  async #isThere(target: NoteTarget, body: string): Promise<boolean> {
+    const data = await this.#fetch().catch(() => null)
+    const notes =
+      target.kind === 'highlight'
+        ? data?.highlights.flatMap(({ id, note }) => (id === this.#idOf(target.key) && note) || [])
+        : data?.page_notes.filter(({ id, page }) =>
+            target.kind === 'note' ? id === target.id : page === target.page,
+          )
+    return notes?.some((note) => isSameBody(note.body, body)) ?? false
   }
 
   /** Saves a note as far as that goes without a connection. */
@@ -665,18 +905,21 @@ export class AnnotationStore {
       highlight_id:
         target.kind === 'highlight' ? (this.#idOf(target.key) ?? undefined) : undefined,
       auto: true,
+      isRestored: undefined,
       edit: undefined,
       base,
     })
   }
 
-  /** The note as the server has it, unless it was deleted here. */
-  #storedNote(target: NoteTarget): Note | null {
+  /** The note as the server has it, unless it was deleted here. `draft`: of a change that was sent. */
+  #storedNote(target: NoteTarget, draft?: NoteDraft): Note | null {
     const data = this.#data()
-    if (!data || target.kind === 'page') return null
+    const noteId = target.kind === 'note' ? target.id : draft?.sent && draft.note_id
+    if (!data || (target.kind === 'page' && noteId === undefined)) return null
     const now = overlay(data, this.changes.snapshot()).data
-    if (target.kind === 'note') return now.page_notes.find(({ id }) => id === target.id) ?? null
-    return now.highlights.find(({ id }) => this.#keyOf(id) === target.key)?.note ?? null
+    if (target.kind !== 'highlight') return now.page_notes.find(({ id }) => id === noteId) ?? null
+    const isIts = (id: number) => this.#keyOf(id) === target.key || id === draft?.highlight_id
+    return now.highlights.find(({ id }) => isIts(id))?.note ?? null
   }
 
   #newNote({ page, is_public }: NoteDraft): Note {
@@ -695,7 +938,7 @@ export class AnnotationStore {
   /** A note about a page that is still waiting to be sent, or the changes to it. */
   setWaitingNotePublic(target: NoteTarget, isPublic: boolean): void {
     const draft = this.drafts.get(draftName(target))
-    if (draft) this.#keep({ ...draft, is_public: isPublic })
+    if (draft) this.#keep({ ...draft, is_public: isPublic, isRestored: undefined })
   }
 
   removeWaitingNote(target: NoteTarget): void {
@@ -723,35 +966,65 @@ export class AnnotationStore {
   async #saveDraft(
     target: NoteTarget,
     read: () => Pick<NoteDraft, 'body' | 'is_public'> | undefined,
+    save: Save = { body: '', is_public: false, isSent: false, isStopped: false, isDropped: false },
   ): Promise<void> {
     const name = draftName(target)
     const queue = target.kind === 'highlight' ? target.key : name
-    const dropped = () => [...this.#dropped].filter((slot) => slot.endsWith(`.${name}`))
+    const hadDraft = this.drafts.get(name) !== undefined
+    /** Right before each request with the text. Another tab may have thrown it away as well. */
+    const beforeSending = () => {
+      if (save.isStopped || (hadDraft && !this.drafts.get(name))) throw new Dropped()
+      save.isSent = true
+    }
     await this.#enqueue(queue, () =>
       exclusive(this.#lockName(`note.${name}`), async () => {
+        if (save.isDropped || (hadDraft && !this.drafts.get(name))) throw new Dropped()
         const wanted = read()
         if (!wanted) return
         if (this.#isRemoving(target, wanted.body)) throw networkError()
+        const draft = this.drafts.get(name)
+        // Nothing is left of what was changed here, and another device has deleted the note.
+        if (draft?.auto && draft.base && isSameNote(draft.base, wanted) && this.#data())
+          if (!this.#storedNote(target, draft)) return this.#finishDraft(name)
         const { body, is_public } = this.#merge(target, wanted)
-        if (target.kind === 'highlight') await this.#saveHighlightNote(target.key, body)
-        else await this.#savePageNote(target, body, is_public)
+        const discards = this.#discardsOf(name)
+        if (target.kind === 'highlight')
+          await this.#saveHighlightNote(target.key, body, beforeSending)
+        else await this.#savePageNote(target, body, is_public, beforeSending)
         // Before the next tab has its turn: without the draft it has nothing to do.
         const now = this.drafts.get(name)
-        if (now?.body === body && now.is_public === is_public) this.#finishDraft(name)
-        else if (now?.base) this.#keep({ ...now, base: { body, is_public }, sent: undefined })
-        dropped().forEach((slot) => this.changes.remove(slot))
+        // Thrown away in another tab, which takes it back. With `keep`, that is not about this text.
+        const isDiscarded = this.#discardsOf(name).some(
+          ([slot, change]) => !('keep' in change) && !discards.some(([old]) => old === slot),
+        )
+        if (isDiscarded || (now?.isRestored && !draft?.isRestored)) save.isDropped = true
+        const isSame = now?.body === body && now.is_public === is_public
+        // After it was thrown away, the draft is what is to be there instead, and `sent` has the text
+        // that it replaces. Or it is the same text, written once more.
+        if (isSame && !save.isDropped) this.#finishDraft(name)
+        else if (now?.base && !(save.isDropped && now.sent))
+          // What still waits is about this one, see `#storedNote`.
+          this.#keep({
+            ...now,
+            base: { body, is_public },
+            sent: now.auto ? [{ body, is_public }] : undefined,
+          })
       }),
-    ).finally(() => {
-      const left = dropped()
-      left.forEach((slot) => this.#dropped.delete(slot))
-      if (left.some((slot) => this.changes.get(slot)) && !this.#isAway) void this.retryUnsaved(true)
-    })
+    )
   }
 
   /** The server has the text. What was typed since is not saved. */
   #finishDraft(name: string): void {
+    this.#failed.delete(name)
     const typed = typedText(this.drafts.get(name))
-    if (typed?.edit) this.#keep({ ...typed, auto: undefined, edit: undefined, base: undefined })
+    const none = {
+      auto: undefined,
+      isRestored: undefined,
+      edit: undefined,
+      base: undefined,
+      sent: undefined,
+    }
+    if (typed?.edit) this.#keep({ ...typed, ...none })
     else this.drafts.remove(name)
   }
 
@@ -762,21 +1035,40 @@ export class AnnotationStore {
   ): Pick<NoteDraft, 'body' | 'is_public'> {
     const name = draftName(target)
     const draft = this.drafts.get(name)
-    const stored = this.#storedNote(target)
+    const stored = this.#storedNote(target, draft)
     if (!draft?.auto || !stored) return wanted
     const { base, attempt, sent = [] } = draft
     let { body, is_public } = wanted
     // Only what was changed here, also when that has been undone since.
-    const isOurs = base?.is_public !== is_public || sent.some((old) => old.is_public !== is_public)
-    if (!isOurs) is_public = stored.is_public
+    // But what was only put back does not undo what another device has done since.
+    const isPutBack = draft.isRestored || (base !== undefined && isSameNote(base, wanted))
+    const isTheirs = isChangedElsewhere(stored, base, sent)
+    // The user has just switched that, and it was not sent yet: then it is the newest.
+    const { before } = [...(this.#saves.get(name) ?? [])].find((save) => save.before) ?? {}
+    const isSwitched = before !== undefined && before.is_public !== is_public
+    const isChosen = isSwitched || (!isPutBack && base?.is_public !== is_public)
+    const isNewer = isTheirs && (!isSwitched || sent.some((old) => isSameNote(old, wanted)))
+    if (isNewer || !(isChosen || isUndone(stored, wanted, sent))) is_public = stored.is_public
     const known = [base?.body ?? '', attempt?.body ?? '', body, ...sent.map((old) => old.body)]
     const isKnown = known.some((text) => isSameBody(stored.body, text))
-    if (!isKnown) body = joined(stored.body, body)
+    // Without a change here, theirs is all there is.
+    const add = (text: string, isPutBack: boolean) => (isPutBack ? stored.body : joined(stored.body, text))
+    if (!isKnown) body = add(body, isPutBack || isSameBody(base?.body ?? '', body))
     // On the disk before it is sent, so that it is not merged again after a lost answer.
     const next = { body: stored.body, is_public: stored.is_public }
     const isSent = sent.some((old) => old.body === body && old.is_public === is_public)
     const all = isSent ? sent : [...sent, { body, is_public }]
     this.#keep({ ...draft, body, is_public, base: next, sent: all })
+    // What another device has done stays when saving is cancelled.
+    for (const save of [...(this.#saves.get(name) ?? []), this.#failed.get(name)]) {
+      if (!save?.before) continue
+      const { before } = save
+      if (isTheirs) save.before = { ...before, is_public: stored.is_public, base: next }
+      if (isKnown) continue
+      const isPutBack = before.isRestored || isSameBody(before.base?.body ?? '', before.body)
+      save.before = { ...save.before, body: add(before.body, isPutBack), base: next }
+      if ((save.joined ?? save.body) === wanted.body) save.joined = body
+    }
     return { body, is_public }
   }
 
@@ -790,7 +1082,7 @@ export class AnnotationStore {
         auto && (target.kind === 'note' ? target.id : note_id) === id,
     )
     if (draft) {
-      this.#keep({ ...draft, is_public: isPublic })
+      this.#keep({ ...draft, is_public: isPublic, isRestored: undefined })
       return this.#sendSoon()
     }
     if (this.#isKept(`n${id}`)) return this.#keepPublic('n', id, isPublic)
@@ -987,6 +1279,7 @@ export class AnnotationStore {
           all.map((bookmark) => (bookmark.page === page ? { ...bookmark, label: next } : bookmark)),
         ),
       value: label,
+      isStillWanted: () => find()?.label === label,
       send: async () => {
         const bookmarkId = find()?.id
         if (bookmarkId === undefined) return
@@ -1025,18 +1318,28 @@ export class AnnotationStore {
     )
   }
 
+  /** Notes that were made from this draft, and are still to be deleted. */
+  #discardsOf(name: string): [string, Change][] {
+    return Object.entries(this.changes.all()).filter(
+      ([slot]) => slot.startsWith('discard-note') && slot.endsWith(`.${name}`),
+    )
+  }
+
   /** An earlier note in the same place is still to be deleted, and would be taken for this one. */
   #isRemoving(target: NoteTarget, body: string): boolean {
     const changes = this.changes.snapshot()
-    const isDiscarded = Object.keys(changes).some(
-      (slot) => slot.startsWith('discard-note') && slot.endsWith(`.${draftName(target)}`),
-    )
+    const isDiscarded = this.#discardsOf(draftName(target)).length > 0
     if (target.kind === 'highlight') {
-      const old = this.#data()?.highlights.find(({ id }) => this.#keyOf(id) === target.key)
+      const data = this.#data()
+      const old = data?.highlights.find(({ id }) => this.#keyOf(id) === target.key)
+      /** Also from before the app was opened again: the highlight had another key then. */
+      const isLeaving = (change: Change) =>
+        change.kind === 'discard-note' && this.#discardedNote(data!, change)?.id === old?.note?.id
       return (
         isDiscarded ||
         (old !== undefined && `delete.h${old.id}` in changes) ||
-        (old?.note != null && `delete.n${old.note.id}` in changes)
+        (old?.note != null &&
+          (`delete.n${old.note.id}` in changes || Object.values(changes).some(isLeaving)))
       )
     }
     const page = target.kind === 'page' ? target.page : undefined
@@ -1127,6 +1430,10 @@ export class AnnotationStore {
     const draft = this.drafts.get(options.draft)
     old.forEach(([slot]) => this.changes.remove(slot))
     if (draft?.auto) this.drafts.remove(options.draft)
+    if (draft?.edit) {
+      const { target, page, quote, highlight_id, edit } = draft
+      this.#keep({ target, page, quote, highlight_id, ...edit })
+    }
     const slots = Object.keys(options.changes)
     slots.forEach((slot) => this.changes.put(slot, options.changes[slot]))
     const undo = () => {
@@ -1397,6 +1704,11 @@ export class AnnotationStore {
     const { label } = value
     const isWanted = label !== was.label || sent.some((old) => old !== label)
     const isLate = change.failed && ours !== undefined && label !== ''
+    /** Then `#finishBookmark` leaves the new label to be sent. */
+    const isChangedSince = () => {
+      const now = this.changes.get(slot)
+      return now?.kind === 'bookmark' && now.value.label !== label
+    }
     if (stored && (value.present || isLate) && stored.label !== label && isWanted) {
       const known = [was.label, ...sent]
       // Of another device, and new here as well.
@@ -1404,7 +1716,7 @@ export class AnnotationStore {
       if (isTheirs && label !== '') {
         const text = `Bookmark halaman ${page} sudah berlabel “${stored.label}” dari perangkat lain. Label “${label}” tidak dipakai.`
         this.#tell({ tone: 'info', text })
-      } else if (!isTheirs && (sent.length === 0 || known.includes(stored.label))) {
+      } else if (!isTheirs && !isChangedSince() && (sent.length === 0 || known.includes(stored.label))) {
         const bookmarkId = stored.id
         mark({ tried: true, sent: withValue(sent, label) })
         await this.#send(() =>
@@ -1645,8 +1957,10 @@ export class AnnotationStore {
     idem: string,
     text: NoteText & { page: number },
     match: Note | undefined,
+    beforeSending: () => void,
   ): Promise<Made<Note> | null> {
     if (match && !(await this.#knowsKeys())) return { item: match, isKnown: true }
+    beforeSending()
     return this.#postNote(idem, text)
   }
 
@@ -1954,7 +2268,30 @@ export class AnnotationStore {
     if (draft) this.drafts.put(name, { ...draft, attempt: undefined, ...change })
   }
 
-  async #saveHighlightNote(key: string, body: string): Promise<void> {
+  /**
+   * The same for a change of a note that is there. Returns how to forget it. `#merge` has done it for
+   * what was waiting.
+   */
+  #rememberEdit(
+    name: string,
+    { body, is_public }: NoteText,
+    text: NoteText,
+    more: Partial<NoteDraft>,
+  ): () => void {
+    const draft = this.drafts.get(name)
+    if (!draft || draft.auto) return () => {}
+    const { base, sent } = draft
+    // Not what it was before an earlier attempt: this is what is shown, perhaps from another device.
+    const was = { body, is_public }
+    const others = sent?.filter((old) => !isSameNote(old, text)) ?? []
+    this.#keep({ ...draft, ...more, base: was, sent: [...others, text] })
+    return () => {
+      const now = this.drafts.get(name)
+      if (now && !now.auto) this.#keep({ ...now, base, sent })
+    }
+  }
+
+  async #saveHighlightNote(key: string, body: string, beforeSending: () => void): Promise<void> {
     const isNew = this.outbox.get(key) !== undefined
     const known = this.drafts.get(key)?.highlight_id
     const highlightId = (await this.#create(key)) ?? known
@@ -1969,7 +2306,15 @@ export class AnnotationStore {
         // Marked and noted on another device as well, which the user has not seen.
         if (isNew && !isSameBody(stored, body) && !(before && wasSent(before, stored)))
           throw duplicate('Highlight ini sudah diberi catatan di perangkat lain.')
+        beforeSending()
+        const forget = this.#rememberEdit(
+          key,
+          cached.note,
+          { body, is_public: false },
+          { highlight_id: highlightId },
+        )
         const note = await this.#patchNote(cached.note.id, { body }).catch((error: unknown) => {
+          if (!isUnclear(error)) forget()
           if (!hasStatus(error, 404)) throw error
           return null // the note was deleted on another device; the text is still wanted
         })
@@ -1992,6 +2337,7 @@ export class AnnotationStore {
       let sent = withSent(before?.idem ? before.sent : [], text)
       let note: Note | undefined
       while (!note) {
+        beforeSending()
         this.#rememberAttempt(
           { target, page, ...text },
           { body, known: [], idem, sent },
@@ -2009,6 +2355,7 @@ export class AnnotationStore {
         // Changed since on another device, and here too: as if that device had made it.
         if (!sent.some((old) => isSameBody(old.body, note!.body)))
           throw duplicate('Highlight ini sudah diberi catatan di perangkat lain.')
+        beforeSending()
         note = await this.#patchNote(note.id, { body })
       }
       this.#forgetAttempt(key)
@@ -2023,8 +2370,10 @@ export class AnnotationStore {
       // An earlier attempt of our own whose answer was lost.
       const isOurs = other && (isSameBody(other.body, body) || (before && wasSent(before, other.body)))
       if (!isOurs) throw error
-      if (!isSameBody(other.body, body))
+      if (!isSameBody(other.body, body)) {
+        beforeSending()
         this.#setHighlightNote(key, await this.#patchNote(other.id, { body }))
+      }
       this.#forgetAttempt(key)
     }
   }
@@ -2033,12 +2382,14 @@ export class AnnotationStore {
     target: Exclude<NoteTarget, { kind: 'highlight' }>,
     body: string,
     is_public: boolean,
+    beforeSending: () => void,
   ): Promise<void> {
     const name = draftName(target)
     const draft = this.drafts.get(name)
     // The key of a note belongs to its highlight, even if the text is now for the page.
     const attempt = draft?.target.kind === 'highlight' ? undefined : draft?.attempt
     const key = attempt?.idem
+    let idem = key ?? newIdem()
     const cached = (id: number) => this.#data()?.page_notes.find((note) => note.id === id)
     let id = target.kind === 'note' ? target.id : (draft?.note_id ?? this.#noteIds.get(name))
     const page =
@@ -2056,7 +2407,8 @@ export class AnnotationStore {
       ])
       this.#setDoubt(`n${note.id}`, false)
       this.#claim(note.id, name)
-      if (target.kind !== 'page') return
+      // Thrown away since, and still to be deleted: what is typed from now on is another note.
+      if (target.kind !== 'page' || this.changes.get(`discard-note${idem}.${name}`)) return
       // What is typed from now on changes this note.
       this.#noteIds.set(name, note.id)
       this.#forgetAttempt(name, { note_id: note.id })
@@ -2064,6 +2416,10 @@ export class AnnotationStore {
     /** Undefined when there is no such note: deleted on another device, but the text is still wanted. */
     const change = async (noteId: number, text: NoteText = { body, is_public }) => {
       let note: Note | undefined
+      beforeSending()
+      const was = cached(noteId)
+      // With a key, that tells what is to be taken back.
+      const forget = was && !key && noteId === id && this.#rememberEdit(name, was, text, { note_id: id })
       try {
         await this.#settle(
           async () => void (note = await this.#patchNote(noteId, text)),
@@ -2074,6 +2430,7 @@ export class AnnotationStore {
         )
       } catch (error) {
         const old = cached(noteId)
+        if (!isUnclear(error) && forget) forget()
         if (error instanceof Unsettled && old && old.is_public !== text.is_public)
           this.#setDoubt(`n${noteId}`, true)
         if (!hasStatus(error, 404)) throw error
@@ -2092,12 +2449,12 @@ export class AnnotationStore {
     let match = key ? findArrived(await this.#fetch(), page, attempt!) : undefined
     const known = key ? attempt!.known : (this.#data()?.page_notes.map((note) => note.id) ?? [])
     const text = { body, is_public }
-    let idem = key ?? newIdem()
     let sent = withSent(key ? attempt!.sent : [], text)
     try {
       for (;;) {
+        beforeSending()
         this.#rememberAttempt({ target, page, ...text }, { body, known, idem, sent })
-        const made = await this.#postPageNote(idem, { page, ...text }, match)
+        const made = await this.#postPageNote(idem, { page, ...text }, match, beforeSending)
         if (made) {
           const wanted = made.isKnown ? newest(made.item, text, sent) : made.item
           const isDone =
@@ -2129,7 +2486,7 @@ export class AnnotationStore {
 
   /** Notes that did arrive without us knowing: their drafts are done, or change them from now on. */
   #recogniseNotes(data: BookAnnotations): void {
-    for (const [name, draft] of Object.entries(this.drafts.snapshot())) {
+    for (const [name, draft] of Object.entries(this.drafts.all())) {
       const { target, attempt, body, is_public } = draft
       if (!attempt || this.#isRemoving(target, attempt.body)) continue
       if (target.kind === 'highlight') {
@@ -2212,6 +2569,8 @@ export class AnnotationStore {
     write: (value: T) => void
     value: T
     send: () => Promise<unknown>
+    /** Not when the user has chosen another value since: that one is sent after this. */
+    isStillWanted?: () => boolean
     /** The value in an answer of the server. */
     stored: (data: BookAnnotations) => T | undefined
     /** Key of the item whose visibility this is. */
@@ -2230,10 +2589,13 @@ export class AnnotationStore {
     if (!this.#confirmed.has(name)) this.#confirmed.set(name, old)
     write(value)
     setDoubt(value === false)
-    this.#enqueue(options.queue, () =>
-      this.#settle(options.send, (data) => options.stored(data) === value),
-    ).then(
-      () => {
+    this.#enqueue(options.queue, async () => {
+      if (options.isStillWanted?.() === false) return false
+      await this.#settle(options.send, (data) => options.stored(data) === value)
+      return true
+    }).then(
+      (isSent) => {
+        if (!isSent) return
         this.#confirmed.set(name, value)
         if (read() === value) setDoubt(false)
       },
@@ -2335,6 +2697,7 @@ export class AnnotationStore {
       const target = waiting()?.target
       if (target) await this.#saveDraft(target, waiting)
     } catch (error) {
+      if (error instanceof Dropped) return
       const draft = this.drafts.get(name)
       // Trying again would not help; it stays among the drafts.
       if (draft && isRefused(error))
@@ -2438,8 +2801,8 @@ const isChanged = (sent: readonly NoteText[], body: string): boolean =>
  */
 function newest(stored: NoteText, wanted: NoteText, sent: readonly NoteText[]): NoteText {
   const { body } = stored
-  const isPublicChanged = sent.some((old) => old.is_public !== wanted.is_public)
-  const is_public = isPublicChanged ? wanted.is_public : stored.is_public
+  const isOurs = isUndone(stored, wanted, sent) && !isChangedElsewhere(stored, undefined, sent)
+  const is_public = isOurs ? wanted.is_public : stored.is_public
   if (!isChanged(sent, wanted.body)) return { body, is_public }
   if (sent.some((old) => isSameBody(old.body, body))) return { body: wanted.body, is_public }
   // Joined before, when the answer got lost.

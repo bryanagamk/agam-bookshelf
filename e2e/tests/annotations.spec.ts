@@ -250,23 +250,24 @@ interface Stored {
   bookmarks: { id: number; label: string }[]
 }
 
-/** The requests to this address get lost, and arrive when `arrive` is called: nobody hears the answer. */
-async function loseRequests(page: Page, api: APIRequestContext, address: string, times?: number) {
+/**
+ * The first requests to this address get lost, and arrive when `arrive` is called: nobody hears the
+ * answer. The route stays: with the option `times`, Playwright stops intercepting right after the last
+ * one, and the next request of the page, to whatever address, sometimes never gets an answer.
+ */
+async function loseRequests(page: Page, api: APIRequestContext, address: string, times = Infinity) {
   const lost: (() => Promise<number>)[] = []
-  await page.route(
-    address,
-    (route) => {
-      const request = route.request()
-      const key = request.headers()['idempotency-key']
-      lost.push(async () => {
-        const data = request.postDataJSON() as object
-        const headers = { 'Idempotency-Key': key }
-        return (await api.post(new URL(request.url()).pathname, { data, headers })).status()
-      })
-      return route.abort('internetdisconnected')
-    },
-    { times },
-  )
+  await page.route(address, (route) => {
+    if (lost.length >= times) return route.fallback()
+    const request = route.request()
+    const key = request.headers()['idempotency-key']
+    lost.push(async () => {
+      const data = request.postDataJSON() as object
+      const headers = { 'Idempotency-Key': key }
+      return (await api.post(new URL(request.url()).pathname, { data, headers })).status()
+    })
+    return route.abort('internetdisconnected')
+  })
   return { arrive: () => Promise.all(lost.map((send) => send())) }
 }
 
@@ -387,4 +388,58 @@ test('what a withdrawal has left behind is deleted when the book is opened, and 
     highlights: [],
     page_notes: [{ body: `${text} dan tulisan saya` }],
   })
+})
+
+test('a note that is erased while saving it still has to wait is not sent, and others never see it', async ({
+  openAs,
+  newUser,
+  newBook,
+  read,
+}) => {
+  const [book, user, other] = [await newBook(), await newUser(), await newUser()]
+  const page = await openAs(user)
+  const reader = await read(page, book)
+  await reader.expectAt(1)
+  await highlight(reader, 1, 2, 5)
+  const quote = reader.quote(1, 2, 5)
+  const seen = async () => {
+    const path = `/api/books/${book.id}/annotations/public`
+    return (await json<Stored>(await other.api.get(path))).highlights.map(({ note }) => note)
+  }
+  const texts: string[] = []
+  page.on('request', (request) => texts.push(request.postData() ?? ''))
+
+  // Making it public is still on its way, and the note comes after that.
+  let release = () => {}
+  const held = new Promise<void>((resolve) => (release = resolve))
+  await page.route('**/api/highlights/*', async (route) => {
+    await held
+    await route.continue()
+  })
+  const card = await reader.openMark(quote)
+  await card.getByRole('button', { name: /^Privat/ }).click()
+  await page.getByRole('button', { name: 'Jadikan publik', exact: true }).click()
+  await card.getByRole('button', { name: 'Catatan' }).click()
+  const field = page.getByRole('textbox', { name: 'Isi catatan' })
+  await field.fill('rahasia saya')
+  await page.getByRole('button', { name: 'Simpan', exact: true }).click()
+  await field.fill('')
+  release()
+  await expect(page.getByText('Tulisan yang Anda hapus tidak disimpan.')).toBeVisible()
+  await expect(page.getByText(/Tersimpan|Catatan disimpan/)).toHaveCount(0)
+  expect(await seen()).toEqual([null])
+
+  // Nor after the app was opened again.
+  await page.reload()
+  await reader.expectAt(1)
+  await expect(reader.mark(quote)).toBeVisible()
+  expect(texts.join()).toContain('is_public')
+  expect(texts.join()).not.toContain('rahasia')
+  expect(await seen()).toEqual([null])
+  const others = await read(await openAs(other), book)
+  await others.expectAt(1)
+  await others.showPublic()
+  const shown = await others.openMark(quote)
+  await expect(shown.getByRole('region', { name: 'Isi catatan' })).toHaveCount(0)
+  await expect(others.page.getByText('rahasia saya')).toHaveCount(0)
 })

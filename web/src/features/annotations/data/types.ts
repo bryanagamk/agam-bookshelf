@@ -159,13 +159,15 @@ export interface NoteDraft {
   note_id?: number
   /** Sent, but no answer came: the server may have it. */
   attempt?: Attempt
-  /** Changes to an existing note that may have arrived without us knowing. */
+  /** Changes to an existing note that may have arrived without us knowing. With them, there is a `base`. */
   sent?: NoteText[]
   /**
    * To be saved without asking again: written without a connection, or it was there and deleting it
    * is being undone. Shown like a note.
    */
   auto?: boolean
+  /** Of an `auto` text: only what was there before, instead of a change that was thrown away. */
+  isRestored?: boolean
   /** What was typed on top of an `auto` text, and not saved. */
   edit?: NoteText
   /** The note as the server had it when this was written: another device may change it meanwhile. */

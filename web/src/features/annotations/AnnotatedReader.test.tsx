@@ -1,4 +1,4 @@
-import { QueryClientProvider } from '@tanstack/react-query'
+import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
 import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
@@ -122,7 +122,10 @@ beforeEach(() => {
   backend.reset()
   server.use(...backend.handlers)
 })
-afterEach(() => server.resetHandlers())
+afterEach(() => {
+  onlineManager.setOnline(true)
+  server.resetHandlers()
+})
 afterAll(() => server.close())
 
 describe('a link to an annotation', () => {
@@ -315,6 +318,377 @@ describe('a note', () => {
     await screen.findByText('Catatan disimpan.')
     expect(backend.data.page_notes).toMatchObject([{ body: 'satu dua' }])
     expect(JSON.stringify({ ...localStorage })).not.toContain('satu')
+  })
+
+  describe('says what became of it when it is erased while its highlight is being saved', () => {
+    const SECRET = 'rahasia'
+    async function erase() {
+      await open()
+      select([words('kutipan baru', 1)])
+      const answer = backend.holdAnswers()
+      await click('Catatan')
+      await userEvent.type(field(), SECRET)
+      await click('Simpan')
+      await userEvent.clear(field())
+      return answer
+    }
+    const texts = () => JSON.stringify([backend.data, { ...localStorage }])
+
+    it('in the form', async () => {
+      const answer = await erase()
+      answer()
+      expect((await screen.findByText(/^Tulisan yang Anda hapus/)).textContent).toBe(
+        'Tulisan yang Anda hapus tidak disimpan.',
+      )
+      expect(screen.queryByText(/^(Tersimpan|Catatan disimpan)/)).toBeNull()
+      expect(field().value).toBe('')
+      expect(texts()).not.toContain(SECRET)
+      await userEvent.type(field(), 'boleh')
+      expect(screen.queryByText(/^Tulisan yang Anda hapus/)).toBeNull()
+      await click('Simpan')
+      await screen.findByText('Catatan disimpan.')
+      expect(backend.data.highlights.at(-1)?.note?.body).toBe('boleh')
+    })
+
+    it('in the form, when something else was typed', async () => {
+      const answer = await erase()
+      await userEvent.type(field(), 'boleh')
+      answer()
+      await screen.findByText('Tulisan yang Anda hapus tidak disimpan. Tekan Simpan sekali lagi.')
+      expect(field().value).toBe('boleh')
+      expect(texts()).not.toContain(SECRET)
+    })
+
+    it.each([
+      ['', false],
+      ['boleh', false],
+      ['', true],
+    ])('when it was sent, and has to be taken back later (typed since: "%s", closed: %s)', async (typed, isClosed) => {
+      backend.addNote(1, 'lama')
+      server.use(http.get('*/api/auth/me', () => HttpResponse.json({ id: 1, display_name: 'Uji' })))
+      await open()
+      await writeNote()
+      await userEvent.clear(field())
+      await userEvent.type(field(), SECRET)
+      const answer = backend.holdAnswers()
+      await click('Simpan')
+      await waitFor(() => expect(JSON.stringify(backend.data)).toContain(SECRET))
+      act(() => void window.dispatchEvent(new Event('offline')))
+      backend.failWhen(() => true)
+      await userEvent.clear(field())
+      if (typed) await userEvent.type(field(), typed)
+      if (isClosed) await userEvent.keyboard('{Escape}')
+      answer()
+      expect((await screen.findByText(/^Tulisan yang Anda hapus/)).textContent).toBe(
+        'Tulisan yang Anda hapus sempat terkirim. Tulisan itu ditarik kembali begitu tersambung.' +
+          (typed && ' Tekan Simpan sekali lagi.'),
+      )
+      expect(JSON.stringify(backend.data)).toContain(SECRET)
+      backend.failWhen(null)
+      act(() => void window.dispatchEvent(new Event('online')))
+      await waitFor(() => expect(backend.data.highlights[0].note?.body).toBe('lama'))
+    })
+
+    describe('when an earlier text was sent as well', () => {
+      const ONCE_MORE = ' Tekan Simpan sekali lagi.'
+      const WITHDRAWN =
+        'Tulisan yang Anda hapus sempat terkirim. Tulisan itu ditarik kembali begitu tersambung.'
+      const status = () => screen.queryAllByRole('status').map(({ textContent }) => textContent)
+      const stored = () => backend.data.highlights[0].note?.body
+      const type = async (text: string) => {
+        await userEvent.clear(field())
+        if (text) await userEvent.type(field(), text)
+      }
+      const reconnect = () => {
+        act(() => void window.dispatchEvent(new Event('offline')))
+        backend.failWhen(null)
+        act(() => void window.dispatchEvent(new Event('online')))
+      }
+      beforeEach(() => {
+        backend.data.highlights[0].is_public = true
+        backend.addNote(1, 'lama')
+        server.use(
+          http.get('*/api/auth/me', () => HttpResponse.json({ id: 1, display_name: 'Uji' })),
+        )
+      })
+
+      it('and is still being taken back', async () => {
+        await open()
+        await writeNote()
+        await type('rahasia1')
+        let answer = backend.holdAnswers()
+        await click('Simpan')
+        await waitFor(() => expect(stored()).toBe('rahasia1'))
+        await type('rahasia2')
+        // Taking it back starts with reading what is there.
+        let read = () => {}
+        const isRead = new Promise<void>((resolve) => (read = resolve))
+        server.use(
+          http.get(`*/api/books/${BOOK}/annotations`, async () => {
+            await isRead
+            return HttpResponse.json(backend.data)
+          }),
+        )
+        answer()
+        await screen.findByText(WITHDRAWN + ONCE_MORE)
+        answer = backend.holdAnswers()
+        await click('Simpan')
+        await waitFor(() => expect(stored()).toBe('rahasia2'))
+        await type('')
+        answer()
+        await screen.findByText(WITHDRAWN)
+        read()
+        await waitFor(() => expect(stored()).toBe('lama'))
+        expect(status()).toContain(WITHDRAWN)
+      })
+
+      it('and saving this one fails', async () => {
+        await open()
+        await writeNote()
+        await type('rahasia1')
+        const answer = backend.holdAnswers()
+        await click('Simpan')
+        await waitFor(() => expect(stored()).toBe('rahasia1'))
+        // The browser does not know that the connection is lost.
+        backend.failWhen(() => true)
+        await type('')
+        answer()
+        await screen.findByText(WITHDRAWN)
+        await type('rahasia2')
+        expect(status()).not.toContain(WITHDRAWN)
+        await click('Simpan')
+        await screen.findByText(/Tidak dapat terhubung/)
+        await type('')
+        expect(screen.queryByText(/Tidak dapat terhubung/)).toBeNull()
+        const texts: unknown[] = []
+        backend.onRequest = (_, body) => void texts.push(body)
+        reconnect()
+        await waitFor(() => expect(stored()).toBe('lama'))
+        expect(JSON.stringify(texts)).not.toContain('rahasia')
+      })
+
+      it('and is to stay', async () => {
+        await open()
+        await writeNote()
+        act(() => void window.dispatchEvent(new Event('offline')))
+        await type('menunggu')
+        await click('Simpan')
+        await screen.findByText(/^Tersimpan di perangkat ini/)
+        // It arrives, but its answer gets lost.
+        let hasLeft = false
+        backend.onRequest = (_, body) => void (hasLeft ||= body !== null)
+        backend.loseAnswers(true)
+        act(() => void window.dispatchEvent(new Event('online')))
+        await waitFor(() => expect(stored()).toBe('menunggu'))
+        expect(hasLeft).toBe(true)
+        backend.loseAnswers(false)
+        // What is there is read again, but the text still waits for its answer.
+        let isRead = false
+        backend.failWhen(({ method }) => {
+          isRead ||= method === 'GET'
+          return method !== 'GET'
+        })
+        act(() => void window.dispatchEvent(new Event('online')))
+        await waitFor(() => expect(isRead).toBe(true))
+        await act(() => new Promise((resolve) => setTimeout(resolve, 100)))
+        backend.failWhen(null)
+        await click(/^Highlight.*: kutipan 1/)
+        await click('Catatan')
+        await type('rahasia')
+        const answer = backend.holdAnswers()
+        await click('Simpan')
+        await waitFor(() => expect(stored()).toBe('rahasia'))
+        await type('')
+        answer()
+        await screen.findByText(WITHDRAWN)
+        await waitFor(() => expect(stored()).toBe('menunggu'))
+      })
+    })
+
+    it.each([
+      ['', /^Tulisan yang Anda hapus tidak disimpan\.$/],
+      ['boleh', /disimpan sebagai draf/],
+    ])('after the form was closed (typed since: "%s")', async (typed, message) => {
+      const answer = await erase()
+      if (typed) await userEvent.type(field(), typed)
+      await userEvent.keyboard('{Escape}')
+      answer()
+      await screen.findByText(message)
+      expect(screen.queryByText('Catatan disimpan.')).toBeNull()
+      expect(texts()).not.toContain(SECRET)
+      expect(backend.data.highlights.at(-1)?.note).toBeNull()
+    })
+  })
+
+  /** The rule in `AnnotationStore.write`. */
+  describe('is in the end what the form showed when it was closed', () => {
+    const goOffline = () => act(() => void window.dispatchEvent(new Event('offline')))
+    const goOnline = () => act(() => void window.dispatchEvent(new Event('online')))
+    const pause = () => act(() => new Promise((resolve) => setTimeout(resolve, 60)))
+    const type = async (text: string) => {
+      await userEvent.clear(field())
+      if (text) await userEvent.type(field(), text)
+    }
+    const flip = () => userEvent.click(screen.getByRole('switch', { name: 'Catatan publik' }))
+    const said = () =>
+      ['status', 'alert'].flatMap((role) => screen.queryAllByRole(role).map((item) => item.textContent)).join()
+    beforeEach(() =>
+      server.use(http.get('*/api/auth/me', () => HttpResponse.json({ id: 1, display_name: 'Uji' }))),
+    )
+
+    /** What the user does after pressing Simpan, and whether the text for which it was stays. */
+    const WAYS = [
+      ['a letter is typed and deleted', true],
+      ['the switch is turned and turned back', true],
+      ['more is typed, and thrown away after opening it again', true],
+      ['it is erased', false],
+      ['the text from before is typed', false],
+    ] as const
+    const FORMS = (['highlight', 'page'] as const).flatMap((kind) =>
+      (['fails', 'is on its way'] as const).flatMap((saving) =>
+        WAYS.filter(([how]) => kind === 'page' || !how.includes('switch')).map(([how, stays]) => ({
+          ...{ kind, saving, how, stays },
+        })),
+      ),
+    )
+    it.each(FORMS)('note of a $kind, saving $saving, $how', async ({ kind, saving, how, stays }) => {
+      const note = kind === 'page' ? backend.addNote(null, 'lama', 1, true) : backend.addNote(1, 'lama')
+      if (kind === 'page') backend.data.highlights = []
+      const write = async () => {
+        if (kind === 'highlight') return writeNote()
+        await userEvent.click(await screen.findByRole('button', { name: /catatan halaman$/i }))
+        await click('Ubah')
+      }
+      await open()
+      await write()
+      goOffline()
+      backend.failWhen(() => true)
+      await type('menunggu')
+      if (kind === 'page') await flip()
+      await click('Simpan')
+      await screen.findByText(/^Tersimpan di perangkat ini/)
+      goOnline() // but the server cannot be reached
+      await pause()
+      await write()
+      await type('penting')
+      let answer = () => {}
+      if (saving === 'is on its way') {
+        backend.failWhen(null)
+        answer = backend.holdAnswers()
+      }
+      await click('Simpan')
+      if (saving === 'fails') await screen.findByText(/Tidak dapat terhubung/)
+      else await waitFor(() => expect(note.body).toBe('penting'))
+
+      if (how.startsWith('a letter')) await userEvent.type(field(), 'x{Backspace}')
+      if (how.startsWith('the switch')) {
+        await flip()
+        await flip()
+      }
+      if (how.startsWith('more')) {
+        await userEvent.type(field(), ' abc')
+        await userEvent.keyboard('{Escape}')
+        answer()
+        await screen.findByText(/disimpan sebagai draf/)
+        await click('Lanjutkan')
+        expect(field().value).toBe('penting abc')
+        await click('Buang draf')
+      }
+      if (how === 'it is erased') await type('')
+      if (how.startsWith('the text from')) await type('menunggu')
+      if (stays) expect(field().value).toBe('penting')
+      if (kind === 'page') expect(screen.getByRole('switch').getAttribute('aria-checked')).toBe('false')
+      answer()
+      await pause()
+      if (stays) expect(said()).not.toContain('Tulisan yang Anda hapus')
+      else if (saving === 'is on its way') expect(said()).toContain('ditarik kembali')
+      else expect(said()).not.toContain('disimpan.')
+      if (screen.queryByLabelText('Isi catatan')) await userEvent.keyboard('{Escape}')
+      backend.failWhen(null)
+      goOffline()
+      await pause()
+      goOnline()
+      await waitFor(() => expect(localStorage.getItem('agam.reader.notes.1.7')).toBeNull())
+      expect(note.body).toBe(stays ? 'penting' : 'menunggu')
+      if (kind === 'page') expect(note.is_public).toBe(false)
+    })
+
+    const openNote = async (kind: 'highlight' | 'page') => {
+      const note = kind === 'page' ? backend.addNote(null, 'lama', 1, true) : backend.addNote(1, 'lama')
+      if (kind === 'page') backend.data.highlights = []
+      const write = async () => {
+        if (kind === 'highlight') return writeNote()
+        await userEvent.click(await screen.findByRole('button', { name: /catatan halaman$/i }))
+        await click('Ubah')
+      }
+      await open()
+      await write()
+      return note
+    }
+
+    it.each(['highlight', 'page'] as const)('after "Buang draf" when saving has failed twice: %s', async (kind) => {
+      const note = await openNote(kind)
+      backend.failWhen(() => true) // but the browser does not know that
+      await type('salah')
+      await click('Simpan')
+      await screen.findByText(/Tidak dapat terhubung/)
+      await type('')
+      await type('kedua')
+      await userEvent.keyboard('{Escape}')
+      await screen.findByText(/disimpan sebagai draf/)
+      await click('Lanjutkan')
+      expect(field().value).toBe('kedua')
+      await click('Simpan')
+      await screen.findByText(/Tidak dapat terhubung/)
+      await click('Buang draf')
+      expect(field().value).toBe('lama')
+      await userEvent.keyboard('{Escape}')
+      const texts: unknown[] = []
+      backend.onRequest = (_, body) => void texts.push(body)
+      backend.failWhen(null)
+      goOffline()
+      goOnline()
+      await waitFor(() => expect(localStorage.getItem('agam.reader.notes.1.7')).toBeNull())
+      expect(note).toMatchObject({ body: 'lama', is_public: kind === 'page' })
+      expect(JSON.stringify(texts)).not.toMatch(/salah|kedua/)
+    })
+
+    it.each(['highlight', 'page'] as const)('with a draft of what was typed while Simpan had to wait: %s', async (kind) => {
+      const note = await openNote(kind)
+      backend.failWhen(({ method }) => method !== 'GET')
+      await type('salah')
+      await click('Simpan')
+      await screen.findByText(/Tidak dapat terhubung/)
+      backend.failWhen(null)
+      // Taking it back takes long, and fails.
+      let fail = () => {}
+      const hangs = new Promise<void>((resolve) => (fail = resolve))
+      let count = 0
+      server.use(
+        http.patch('*/api/notes/*', async () => {
+          if (count++ > 0) return undefined
+          await hangs
+          return HttpResponse.error()
+        }),
+      )
+      await type('')
+      await waitFor(() => expect(count).toBe(1))
+      await type('benar')
+      await click('Simpan')
+      await userEvent.type(field(), ' sekali')
+      expect(count).toBe(1)
+      // Nor can it be read what the server has now, so that taking it back still waits.
+      backend.failWhen(({ method }) => method === 'GET')
+      fail()
+      await waitFor(() => expect(note.body).toBe('benar'))
+      await pause()
+      expect(field().value).toBe('benar sekali')
+      await userEvent.keyboard('{Escape}')
+      await screen.findByText(/disimpan sebagai draf/)
+      await click('Lanjutkan')
+      expect(field().value).toBe('benar sekali')
+      expect(note.body).toBe('benar')
+    })
   })
 
   it('is not called a draft when it could not be stored', async () => {
