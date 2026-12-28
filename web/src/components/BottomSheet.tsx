@@ -4,7 +4,7 @@ import { cn } from '@/lib/utils'
 
 interface BottomSheetProps extends Pick<
   ComponentProps<typeof SheetContent>,
-  'overlay' | 'onOpenAutoFocus' | 'onCloseAutoFocus'
+  'overlay' | 'onOpenAutoFocus' | 'onCloseAutoFocus' | 'aria-describedby'
 > {
   open: boolean
   onClose: () => void

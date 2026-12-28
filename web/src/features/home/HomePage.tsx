@@ -15,6 +15,7 @@ import { BookCover } from '@/components/BookCover'
 import { LoadFailed } from '@/components/LoadFailed'
 import { PrivateMark } from '@/components/PrivateMark'
 import { Button } from '@/components/ui/button'
+import { Celebrations } from '@/features/achievements/Celebrations'
 import { useAchievements } from '@/features/achievements/queries'
 import { TodayCard } from '@/features/achievements/TodayCard'
 import { useCurrentUser } from '@/features/auth/current-user'
@@ -79,6 +80,7 @@ function HomePage() {
       ) : (
         <OnlineHome />
       )}
+      <Celebrations />
     </>
   )
 }

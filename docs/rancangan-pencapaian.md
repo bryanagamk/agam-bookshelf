@@ -397,6 +397,11 @@ Sebelum tersambung, bacaan perangkat lain belum terlihat; angkanya dikoreksi beg
 * Ditampilkan di Beranda, seperti latar gambar 09 dan 11. Bila keduanya menunggu, buku dulu; target pada kunjungan Beranda berikutnya.
 * Ditandai (`PATCH`) saat **ditampilkan**, bukan saat ditutup, dan diingat juga di perangkat. Tanpa koneksi, tandanya
   diantrekan. Dua perangkat bisa sama-sama merayakan hanya bila keduanya membuka Beranda sebelum tandanya sampai.
+* Satu kunjungan = sejak Beranda dibuka, atau sejak aplikasinya tampil lagi. Paling banyak satu perayaan per kunjungan, dan
+  tidak ada bila pengguna sudah mengetuk, menggulir, atau menekan tombol sebelum jawabannya datang: ia menunggu kunjungan berikutnya.
+* Saat tersambung hanya memakai jawaban server dari kunjungan itu, tanpa catatan yang belum terkirim. Offline: hanya target.
+* Tiap tanda dikirim sendiri. Yang gagal dikirim lagi bersama catatan bacaan (saat tersambung, sebelum keluar akun) atau pada kunjungan berikutnya; yang ditolak (`422`) dibuang.
+* Bila angkanya diturunkan, aplikasi menanyakan dulu halaman hari ini ke server, karena yang tampil bisa lebih lama.
 * Target: hanya untuk hari ini. Buku: paling lama 7 hari setelah selesai, supaya kiriman lama tidak dirayakan terlambat.
 * Dari gambar 11 tidak ada layar untuk buku tanpa buku berikutnya. Bagian "Berikutnya di seri ini" dan tombolnya hilang
   bila `next_in_series` `null`, menyisakan satu tombol tutup. Perlu dilihat pemilik di PR 6.

@@ -102,6 +102,9 @@ export function useAchievements() {
   const last = query.data ?? (isOffline ? keptAchievements(user) : null)
   return {
     data: last ? advance(last, today, unsentPerDay) : query.data,
+    /** Dari server, tanpa yang belum terkirim, dan kapan ia menjawab; 0 bila belum untuk hari ini. */
+    answer: query.data,
+    answeredAt: query.dataUpdatedAt,
     isOffline,
     error: query.error,
     isFetching: query.isFetching,
@@ -113,19 +116,29 @@ export function useAchievements() {
 export function useSaveGoal({ goal: old, pages_today, today }: Achievements) {
   const client = useQueryClient()
   return useMutation({
-    mutationFn: (goal: Goal) => {
+    mutationFn: async (goal: Goal) => {
+      // Yang tampil bisa lebih lama dari yang dibaca di perangkat lain.
+      const latest =
+        goal < old ? await client.fetchQuery(achievementsQuery(today)).catch(() => null) : null
+      const pages = Math.max(pages_today, latest?.pages_today ?? 0)
       // Tercapai karena angkanya diturunkan: itu tidak perlu dirayakan.
-      const isReached = pages_today < old && pages_today >= goal
+      const isReached = pages < (latest?.goal ?? old) && pages >= goal
       const body = { goal, ...(isReached && { goal_celebrated_on: today }) }
-      return unwrap(api.PATCH('/api/achievements', { body }))
+      await unwrap(api.PATCH('/api/achievements', { body }))
+      return isReached
     },
-    onSuccess: async (_, goal) => {
+    onSuccess: async (isReached, goal) => {
+      const update = (data: Achievements): Achievements => ({
+        ...data,
+        goal,
+        goal_celebrated: data.goal_celebrated || (isReached && data.today === today),
+      })
       await client.cancelQueries({ queryKey })
-      client.setQueriesData<Achievements | null>({ queryKey }, (data) => data && { ...data, goal })
+      client.setQueriesData<Achievements | null>({ queryKey }, (data) => data && update(data))
       // Juga bila tersambungnya putus sebelum jawaban yang baru datang.
       const user = client.getQueryData(currentUserQuery.queryKey)?.id
       const kept = keptAchievements(user)
-      if (user !== undefined && kept) keepAchievements(user, { ...kept, goal })
+      if (user !== undefined && kept) keepAchievements(user, update(kept))
       void client.invalidateQueries({ queryKey })
     },
   })

@@ -6,7 +6,7 @@ import { weekdayOf, type Achievements } from './streak'
 import { badgeProgress, badgeWords, type Badge } from './words'
 
 /** Lingkaran yang terisi; isinya di tengah. Ukurannya dari `className`. */
-function Ring({
+export function Ring({
   value,
   label,
   stroke,

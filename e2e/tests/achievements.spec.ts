@@ -18,6 +18,11 @@ async function readTo({ api }: User, { id }: Book, page: number, minutesAgo = 1)
   const data = { page, percentage: (page / 6) * 100, client_updated_at }
   await json(await api.put(`/api/books/${id}/progress`, { data }))
 }
+/** Its celebration would be above the page; see celebrations.spec.ts. */
+async function celebrated({ api }: User, { id }: Book) {
+  const answer = await api.patch('/api/achievements', { data: { celebrated_book_id: id } })
+  expect(answer.status()).toBe(204)
+}
 const card = (page: Page) => page.getByRole('region', { name: 'Pencapaian', exact: true })
 const editGoal = (page: Page) => page.getByRole('button', { name: 'Ubah target harian' })
 const beyond = (page: Page, fontSize: string) =>
@@ -46,6 +51,7 @@ test('shows what was read, and what is missing for the next badge', async ({
   await record(user, first, [1, 2, 3, 4, 5, 6], 1)
   await record(user, second, [1, 2])
   await readTo(user, first, 6, 5)
+  await celebrated(user, first)
   await readTo(user, second, 2)
 
   const page = await openAs(user)
@@ -184,6 +190,7 @@ test('stays within a narrow screen, also with long names and large letters', asy
   const user = await newUser()
   await record(user, first, [1, 2, 3, 4, 5, 6])
   await readTo(user, first, 6, 5)
+  await celebrated(user, first)
   await record(user, second, [1])
   await readTo(user, second, 1)
   const page = await openAs(user)

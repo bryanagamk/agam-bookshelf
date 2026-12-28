@@ -14,9 +14,11 @@ export function useReturnFocus() {
     if (event.defaultPrevented) return
     event.preventDefault()
     const target = resolveOpener(opener.current)
-    target?.focus()
+    // Setelah berpindah halaman, fokusnya ada di seluruh isi halaman: itu bukan alasan untuk menggulir.
+    target?.focus({ preventScroll: target.id === 'main' })
     // Pembuka sudah hilang (mis. baris yang dihapus): jangan jatuhkan fokus ke <body>.
-    if (!target || document.activeElement !== target) document.getElementById('main')?.focus()
+    if (!target || document.activeElement !== target)
+      document.getElementById('main')?.focus({ preventScroll: true })
   }, [])
   return { remember, restore }
 }

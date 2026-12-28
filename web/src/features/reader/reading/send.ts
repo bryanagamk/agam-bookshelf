@@ -1,6 +1,7 @@
 import { onlineManager, type QueryClient } from '@tanstack/react-query'
 import { api, unwrap } from '@/api/client'
 import { ApiError } from '@/api/errors'
+import { sendCelebrated } from '@/features/achievements/celebrated'
 import { exclusive } from '@/features/annotations/data/exclusive'
 import { waitingReads, type ReadPages } from '@/lib/read-pages'
 import { dropWaiting, markSent, moveToToday } from '@/lib/read-queue'
@@ -22,12 +23,17 @@ const daysBetween = (from: string, to: string) => (Date.parse(to) - Date.parse(f
 
 /**
  * Sends the pages that wait on this device; true when the server took any. Sending a page twice
- * changes nothing there, so a lost answer does no harm.
+ * changes nothing there, so a lost answer does no harm. What was celebrated here goes along: other
+ * devices need not wait for the next visit to the first page.
  */
-export const sendReads = (client: QueryClient, user: number): Promise<boolean> =>
-  waitingReads(user).length === 0
-    ? Promise.resolve(false)
-    : exclusive(`read.${user}`, () => sendReadsNow(client, user))
+export async function sendReads(client: QueryClient, user: number): Promise<boolean> {
+  const marks = sendCelebrated(client, user)
+  const isAnySent =
+    waitingReads(user).length > 0 &&
+    (await exclusive(`read.${user}`, () => sendReadsNow(client, user)))
+  await marks
+  return isAnySent
+}
 
 /** Without waiting for other tabs: the page may be about to close. */
 export async function sendReadsNow(client: QueryClient, user: number): Promise<boolean> {
