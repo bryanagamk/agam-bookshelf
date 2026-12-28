@@ -135,7 +135,7 @@ func (h handlers) get(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u, _ := auth.CurrentUser(r.Context())
-	a, err := get(r.Context(), h.DB, u.ID, today)
+	a, err := get(r.Context(), h.DB, h.Logger, u.ID, today)
 	switch {
 	case err == nil:
 		w.Header().Set("Cache-Control", "no-store") // another device may write at any time

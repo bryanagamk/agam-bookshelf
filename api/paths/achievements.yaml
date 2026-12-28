@@ -63,7 +63,8 @@ achievements:
     description: |
       Everything is worked out from the records of `recordReading` and the reading status, so a record
       that arrives late can make numbers larger, for past days too, but never smaller. They also stay when a
-      book is deleted or becomes private.
+      book is deleted or becomes private. The exception is `current` of the badge `series` until it is
+      earned: it belongs to the series in `series`, which can become another one.
 
       A book counts as finished when its status is `finished` **and** at least half of its pages were
       recorded. Books that were `finished` before pages were recorded count as well (PRD D55).

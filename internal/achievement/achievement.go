@@ -111,7 +111,8 @@ func save(ctx context.Context, d *db.DB, log *slog.Logger, userID int64, r recor
 			userID, r.day, r.bookID, formatPages(pages), len(pages)); err != nil {
 			return err
 		}
-		tryEvaluate(ctx, tx, log, userID, 0)
+		// Only this book can be finished by the record, and all other writers wait.
+		tryEvaluate(ctx, tx, log, userID, func() error { return evaluate(ctx, tx, userID, r.bookID) })
 		return nil
 	})
 }

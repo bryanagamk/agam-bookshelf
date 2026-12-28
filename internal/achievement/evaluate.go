@@ -216,20 +216,33 @@ func earnedBadges(ctx context.Context, q db.Queryer, userID int64, h history, s 
 }
 
 // evaluate stores which books the user has finished by now and which badges are
-// earned. Nothing that it has stored changes later. If it is for one book, not 0,
-// and that is not a new finish, nothing else can be new either.
+// earned. Nothing that it has stored changes later. With a bookID other than 0 it looks
+// only at that book for a new finish, but always at all badges.
 func evaluate(ctx context.Context, tx *sql.Tx, userID, bookID int64) error {
-	finishes, err := newFinishes(ctx, tx, userID, bookID)
-	if err != nil || bookID != 0 && len(finishes) == 0 {
+	if _, err := markFinishes(ctx, tx, userID, bookID); err != nil {
 		return err
+	}
+	return addBadges(ctx, tx, userID)
+}
+
+// markFinishes stores the newFinishes and returns how many there are.
+func markFinishes(ctx context.Context, tx *sql.Tx, userID, bookID int64) (int, error) {
+	finishes, err := newFinishes(ctx, tx, userID, bookID)
+	if err != nil {
+		return 0, err
 	}
 	for _, f := range finishes {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO book_reads (user_id, book_id, finished_day, days) VALUES (?, ?, ?, ?)
 			ON CONFLICT (user_id, book_id) DO UPDATE SET finished_day = excluded.finished_day, days = excluded.days WHERE finished_day IS NULL`,
 			userID, f.bookID, f.day, f.days); err != nil {
-			return err
+			return 0, err
 		}
 	}
+	return len(finishes), nil
+}
+
+// addBadges stores the badges that are earned by now.
+func addBadges(ctx context.Context, tx *sql.Tx, userID int64) error {
 	h, err := loadHistory(ctx, tx, userID)
 	if err != nil {
 		return err
@@ -250,18 +263,24 @@ func evaluate(ctx context.Context, tx *sql.Tx, userID, bookID int64) error {
 	return nil
 }
 
-// tryEvaluate is evaluate for a transaction that stores something else, which must
-// not fail with it. Whatever is missing then, the next getAchievements adds.
-func tryEvaluate(ctx context.Context, tx *sql.Tx, log *slog.Logger, userID, bookID int64) {
-	if err := db.Savepoint(ctx, tx, func() error { return evaluate(ctx, tx, userID, bookID) }); err != nil && ctx.Err() == nil {
+// tryEvaluate runs fn in a transaction that stores something else, which must not
+// fail with it. Whatever is missing then, the next getAchievements adds.
+func tryEvaluate(ctx context.Context, tx *sql.Tx, log *slog.Logger, userID int64, fn func() error) {
+	if err := db.Savepoint(ctx, tx, fn); err != nil && ctx.Err() == nil {
 		log.ErrorContext(ctx, "achievements were not evaluated", "user_id", userID, "err", err)
 	}
 }
 
 // Finished is for package progress to call after it stored the status finished: what
-// was read of the book can be there already.
+// was read of the book can be there already. If that is no new finish, no badge can be
+// new either.
 func Finished(ctx context.Context, tx *sql.Tx, log *slog.Logger, userID, bookID int64) {
-	tryEvaluate(ctx, tx, log, userID, bookID)
+	tryEvaluate(ctx, tx, log, userID, func() error {
+		if n, err := markFinishes(ctx, tx, userID, bookID); err != nil || n == 0 {
+			return err
+		}
+		return addBadges(ctx, tx, userID)
+	})
 }
 
 // each calls fn for every row.

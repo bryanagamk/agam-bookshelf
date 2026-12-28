@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"slices"
 	"time"
 
@@ -66,9 +67,10 @@ type finishedState struct {
 
 // get returns the achievements of the current user, for whom it is today. It writes
 // only if something was reached that is not stored yet: that of a user from before
-// there were achievements, or after a change of a series. The error can be
+// there were achievements, or after a change of a series. If that fails, the answer
+// is what was worked out, and the next request tries again. The error can be
 // auth.ErrNoUser.
-func get(ctx context.Context, d *db.DB, userID int64, today string) (a achievements, err error) {
+func get(ctx context.Context, d *db.DB, log *slog.Logger, userID int64, today string) (a achievements, err error) {
 	var missing bool
 	read := func(tx *sql.Tx) (err error) {
 		a, missing, err = load(ctx, tx, userID, today)
@@ -83,7 +85,11 @@ func get(ctx context.Context, d *db.DB, userID int64, today string) (a achieveme
 		}
 		return evaluate(ctx, tx, userID, 0)
 	}); err != nil {
-		return a, err
+		if errors.Is(err, auth.ErrNoUser) || ctx.Err() != nil {
+			return a, err
+		}
+		log.ErrorContext(ctx, "achievements were not stored", "user_id", userID, "err", err)
+		return a, nil
 	}
 	return a, d.View(ctx, read)
 }

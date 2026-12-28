@@ -628,3 +628,91 @@ func TestRecordDespiteErrors(t *testing.T) {
 	a.wantUpdate(500, `{"goal":5}`, `"internal_error"`)
 	a.exec("ALTER TABLE people RENAME TO users")
 }
+
+// badgesStored returns what is in the table, without asking getAchievements, which would
+// add what is missing.
+func (a *api) badgesStored() (list string) {
+	a.Helper()
+	if err := a.db.Read().QueryRowContext(a.Context(), "SELECT coalesce(group_concat(badge || ' ' || day, '; '), '') FROM (SELECT * FROM badges ORDER BY badge)").Scan(&list); err != nil {
+		a.Fatal(err)
+	}
+	return list
+}
+
+// A record looks only at its own book for a new finish, however many others are marked
+// as finished, because all other writers wait for it. The badges are for everything.
+func TestRecordLooksAtItsBookOnly(t *testing.T) {
+	a := newAPI(t)
+	others := a.addBooks("Biru", "B1", "B2", "B3")
+	for _, book := range others {
+		a.status(book, "finished")
+		// Whoever reads this row fails.
+		a.exec(fmt.Sprintf("INSERT INTO reading_days VALUES (1, '2026-12-01', %d, '9-1', 1)", book))
+	}
+	done := a.addBooks("Cokelat", "C1", "C2")
+	for _, book := range done { // the badge for them is missing, as after a change of the series
+		a.exec(fmt.Sprintf("INSERT INTO book_reads (user_id, book_id, finished_day, celebrated) VALUES (1, %d, '2026-12-10', 1)", book))
+	}
+	for day := 20; day <= 25; day++ {
+		a.want(204, reading(noBook, fmt.Sprintf("2026-12-%d", day), pageList(1, 100)), "")
+	}
+	if got, want := a.badgesStored(), "first_book 2026-12-10; series 2026-12-10"; got != want {
+		t.Errorf("stored %q, want %q", got, want)
+	}
+	a.want(204, reading(noBook, today, pageList(1, 400)), "") // the seventh day, and 1,003 pages
+	if got, want := a.badgesStored(), "first_book 2026-12-10; pages_1000 2026-12-26; series 2026-12-10; streak_7 2026-12-26"; got != want {
+		t.Errorf("stored %q, want %q", got, want)
+	}
+	// Its own book is still looked at.
+	a.status(short, "finished")
+	a.want(204, reading(short, today, pageList(1, 10)), "")
+	if a.log.Len() > 0 {
+		t.Errorf("log: %s", a.log.String())
+	}
+	a.exec("UPDATE reading_days SET pages = '1-9', page_count = 9 WHERE pages = '9-1'")
+	finished := func() (n int) {
+		if err := a.db.Read().QueryRowContext(t.Context(), "SELECT count(*) FROM book_reads WHERE finished_day IS NOT NULL").Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := finished(); n != 3 {
+		t.Errorf("%d books are finished, want 3", n)
+	}
+	a.get(today) // adds the others
+	if n := finished(); n != 6 {
+		t.Errorf("%d books are finished, want 6", n)
+	}
+}
+
+// What was worked out is answered even if it cannot be stored.
+func TestGetDespiteFailedWrite(t *testing.T) {
+	a := newAPI(t)
+	a.exec(`INSERT INTO book_reads (user_id, book_id, finished_day, celebrated) VALUES (1, 1, '2026-12-01', 1);
+		INSERT INTO reading_days VALUES (1, '2026-12-26', 1, '1-3', 3);
+		CREATE TRIGGER stop BEFORE INSERT ON badges BEGIN SELECT raise(ABORT, 'no'); END`)
+	if got := a.get(today); got.earned() != "first_book 2026-12-01" || got.PagesToday != 3 || got.Streak != 1 {
+		t.Errorf("%+v", got)
+	}
+	if !strings.Contains(a.log.String(), "achievements were not stored") {
+		t.Errorf("log: %s", a.log.String())
+	}
+	a.log.Reset()
+	a.exec("DROP TRIGGER stop")
+
+	// A client that is gone while it waits for another writer is not such an error.
+	a.write(func(ctx context.Context, _ *sql.Tx) error {
+		gone, cancel := context.WithTimeout(ctx, 200*time.Millisecond)
+		defer cancel()
+		rec := httptest.NewRecorder()
+		a.h.ServeHTTP(rec, httptest.NewRequestWithContext(gone, "GET", "/achievements?today="+today, nil))
+		if rec.Code == 200 || strings.Contains(a.log.String(), "ERROR") {
+			t.Errorf("%d %s, log %s", rec.Code, rec.Body, a.log.String())
+		}
+		return nil
+	})
+	a.wantEarned("first_book 2026-12-01")
+	if got := a.badgesStored(); got != "first_book 2026-12-01" {
+		t.Errorf("stored %q", got)
+	}
+}
