@@ -409,10 +409,10 @@ test('series fit on every screen, also with long names', async ({ openAs, newUse
   const page = await openAs(await newUser())
   for (const width of [320, 390, 768, 1280, 1440]) {
     await page.setViewportSize({ width, height: 800 })
-    for (const path of ['/', `/?${new URLSearchParams({ series: long })}`]) {
+    for (const path of ['/catalog', `/catalog?${new URLSearchParams({ series: long })}`]) {
       await page.goto(path)
       await expect(page.getByRole('heading', { name: 'Seri', exact: true })).toBeVisible()
-      if (path !== '/') {
+      if (path !== '/catalog') {
         const start = page.getByRole('link', { name: 'Mulai #1,5' })
         await expect(start).toBeInViewport({ ratio: 1 })
         expect((await start.boundingBox())!.width, `${width}`).toBeGreaterThan(80)

@@ -640,7 +640,8 @@ test('books on the device are named in every list, and have a shelf of their own
 }) => {
   const user = await newUser()
   const long = 'Sejarah panjang jalur rempah dan pelabuhan tua di kepulauan Nusantara'
-  const [one, two, three] = [await newBook(sample(`${long} ${Date.now()}`)), await newBook(), await newBook()]
+  // In this order, because positions of the same second are ordered by the number of the book.
+  const [three, two, one] = [await newBook(), await newBook(), await newBook(sample(`${long} ${Date.now()}`))]
   for (const [index, book] of [three, two, one].entries()) {
     const client_updated_at = new Date(Date.now() - 60_000 * (3 - index)).toISOString()
     const data = { page: 2, percentage: 30, client_updated_at }
