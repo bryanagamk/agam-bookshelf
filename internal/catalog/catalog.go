@@ -71,8 +71,10 @@ func ServeBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, shelfID int
 	if q.Sort != "" && !q.Sort.valid() {
 		p.invalid("sort", "harus relevance, newest, title, last_read, atau series")
 	}
-	if shelfID == 0 { // listShelfBooks does not have it
+	var mine *bool
+	if shelfID == 0 { // listShelfBooks does not have these
 		q.DownloadAllowed = p.boolean("download_allowed")
+		mine = p.boolean("uploaded_by_me")
 	}
 	var refused error
 	respond(w, r, d, p, func(ctx context.Context, tx *sql.Tx, userID int64) (any, error) {
@@ -82,6 +84,9 @@ func ServeBooks(w http.ResponseWriter, r *http.Request, d *app.Deps, shelfID int
 			}
 		}
 		q.Viewer, q.UserID = access.Viewer(userID), userID
+		if mine != nil && *mine {
+			q.UploadedBy = userID
+		}
 		return List(ctx, tx, q)
 	})
 	return refused

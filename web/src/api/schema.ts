@@ -3945,6 +3945,11 @@ export interface operations {
                 /** @description Only books whose PDF readers may (`true`) or may not (`false`) download. */
                 download_allowed?: boolean;
                 /**
+                 * @description `true`: only books that the current user uploaded, private or not. `false` is the same as
+                 *     leaving it out. The uploads of somebody else cannot be asked for.
+                 */
+                uploaded_by_me?: boolean;
+                /**
                  * @description Opaque cursor copied from a previous response's `next_cursor`. Omit for the first page.
                  *     Cursors are only valid with the same filters/sort they were issued for; a malformed or
                  *     mismatched cursor yields `400 bad_request`.

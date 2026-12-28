@@ -14,12 +14,14 @@ import { useOfflineBooks } from '@/features/offline/library'
 import { useSavedIds } from '@/features/offline/saved'
 import { OFFLINE_SHELF } from '@/features/offline/shelf'
 import { fromApp } from '@/lib/came-from-app'
+import { MY_BOOKS, MY_BOOKS_SHELF, useMyBooksShelf } from './my-books'
 import { shelfPath, shelvesQuery, type Shelf } from './queries'
 
 const ShelfDialog = lazy(() => import('./ShelfDialog'))
 
 export function Component() {
-  const { data: shelves, error, isFetching, refetch } = useQuery(shelvesQuery)
+  const { data: shelves, ...list } = useQuery(shelvesQuery)
+  const myBooks = useMyBooksShelf()
   const isOffline = useOffline()
   const user = useCurrentUser().data?.id
   const saved = useSavedIds(user).size
@@ -27,8 +29,15 @@ export function Component() {
   const isUnreadable = useOfflineBooks(saved > 0 ? user : undefined) === 'unreadable'
   const navigate = useNavigate()
   const [creating, setCreating] = useState<boolean | null>(null)
-  const own = shelves?.filter((shelf) => shelf.is_owner) ?? []
-  const others = shelves?.filter((shelf) => !shelf.is_owner) ?? []
+  const own = [
+    ...(myBooks.exists
+      ? [{ to: MY_BOOKS_SHELF, name: MY_BOOKS, details: 'Semua buku yang Anda unggah' }]
+      : []),
+    ...(shelves ?? []).filter((shelf) => shelf.is_owner).map(toRow),
+  ]
+  const others = (shelves ?? []).filter((shelf) => !shelf.is_owner).map(toRow)
+  // Keduanya ditunggu, supaya daftarnya tidak bergeser dan tidak ada rak yang hilang diam-diam.
+  const error = (!shelves && list.error) || myBooks.error
   const createButton = (
     <Button className="rounded-full" onClick={() => setCreating(true)}>
       <Plus aria-hidden />
@@ -38,7 +47,7 @@ export function Component() {
 
   return (
     <>
-      <PageHeader title="Rak" actions={!isOffline && own.length > 0 && createButton} />
+      <PageHeader title="Rak" actions={!isOffline && shelves && own.length > 0 && createButton} />
       {/* Tidak menunggu server: sudah pasti ada, juga saat rak lain gagal dimuat. */}
       {saved > 0 && <OfflineShelf count={saved} isUnreadable={isUnreadable} />}
       {isOffline ? (
@@ -54,10 +63,10 @@ export function Component() {
             description="Rak Anda muncul lagi begitu tersambung. Supaya ada buku yang bisa dibaca tanpa internet, buka sebuah buku saat tersambung lalu ketuk “Simpan untuk offline”."
           />
         )
-      ) : shelves ? (
+      ) : shelves && !error && !myBooks.isLoading ? (
         <div className="grid max-w-3xl grid-cols-[minmax(0,1fr)] gap-10">
           {own.length > 0 ? (
-            <ShelfList label="Rak saya" shelves={own} />
+            <ShelfList label="Rak saya" rows={own} />
           ) : (
             <Notice
               icon={SquareLibrary}
@@ -67,14 +76,17 @@ export function Component() {
               {createButton}
             </Notice>
           )}
-          {others.length > 0 && <ShelfList label="Dari pembaca lain" shelves={others} />}
+          {others.length > 0 && <ShelfList label="Dari pembaca lain" rows={others} />}
         </div>
       ) : error ? (
         <LoadFailed
           title="Rak gagal dimuat"
           error={error}
-          isFetching={isFetching}
-          onRetry={() => void refetch()}
+          isFetching={list.isFetching || myBooks.isFetching}
+          onRetry={() => {
+            if (list.error) void list.refetch()
+            if (myBooks.error) void myBooks.refetch()
+          }}
         />
       ) : (
         <SkeletonGroup label="Memuat rak…" className="max-w-3xl divide-y">
@@ -120,30 +132,40 @@ const OfflineShelf = ({ count, isUnreadable }: { count: number; isUnreadable: bo
   </section>
 )
 
-function ShelfList({ label, shelves }: { label: string; shelves: Shelf[] }) {
+interface Row {
+  to: string
+  name: string
+  details: string
+}
+
+const toRow = (shelf: Shelf): Row => ({
+  to: shelfPath(shelf.id),
+  name: shelf.name,
+  details: [
+    `${shelf.book_count} buku`,
+    shelf.is_owner ? shelf.is_public && 'Publik' : shelf.owner.display_name,
+  ]
+    .filter(Boolean)
+    .join(' · '),
+})
+
+function ShelfList({ label, rows }: { label: string; rows: Row[] }) {
   return (
     <section aria-label={label}>
       <h2 className="mb-1 text-sm font-semibold text-muted-foreground">{label}</h2>
       <ul className="divide-y">
-        {shelves.map((shelf) => (
-          <li key={shelf.id}>
+        {rows.map(({ to, name, details }) => (
+          <li key={to}>
             <Link
-              to={shelfPath(shelf.id)}
+              to={to}
               state={fromApp}
               className="group flex min-h-16 items-center gap-4 rounded-md py-3"
             >
               <span className="min-w-0 flex-1">
                 <span className="line-clamp-2 font-semibold break-words group-hover:underline">
-                  {shelf.name}
+                  {name}
                 </span>
-                <span className="block text-sm break-words text-muted-foreground">
-                  {[
-                    `${shelf.book_count} buku`,
-                    shelf.is_owner ? shelf.is_public && 'Publik' : shelf.owner.display_name,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ')}
-                </span>
+                <span className="block text-sm break-words text-muted-foreground">{details}</span>
               </span>
               <ChevronRight aria-hidden className="size-5 shrink-0 text-muted-foreground" />
             </Link>

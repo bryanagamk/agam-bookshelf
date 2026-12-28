@@ -39,6 +39,9 @@ type Query struct {
 	UserID  int64         // whose progress is shown and sorted by
 	ShelfID int64         // only books on this shelf; the caller checks access to it
 	Opened  bool          // only books of which the user has progress
+	// UploadedBy is 0, or the user whose uploads alone are listed. Never take it from the
+	// request: only the uploader may ask for this list.
+	UploadedBy int64
 
 	Text string // words to search for
 	// Exact names, of which a book needs one per filter. Empty ones are ignored.
@@ -66,6 +69,9 @@ func (q Query) fingerprint(order Sort, searching bool, match string) string {
 	}
 	if q.Opened {
 		parts = append(parts, "opened", strconv.FormatInt(q.UserID, 10))
+	}
+	if q.UploadedBy != 0 {
+		parts = append(parts, "uploaded", strconv.FormatInt(q.UploadedBy, 10))
 	}
 	return fingerprint(parts...)
 }
@@ -167,6 +173,9 @@ func List(ctx context.Context, tx db.Queryer, q Query) (Page, error) {
 	}
 	if q.ShelfID != 0 {
 		f.add("b.id IN (SELECT book_id FROM shelf_books WHERE shelf_id = ?)", q.ShelfID)
+	}
+	if q.UploadedBy != 0 {
+		f.add("b.uploaded_by = ?", q.UploadedBy)
 	}
 	if q.Opened {
 		f.add("EXISTS (SELECT 1 FROM reading_progress o WHERE o.user_id = ? AND o.book_id = b.id)", q.UserID)

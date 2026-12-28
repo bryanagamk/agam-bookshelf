@@ -21,6 +21,12 @@ const GRID =
   'grid grid-cols-2 gap-x-5 gap-y-7 min-[26rem]:gap-x-6 sm:grid-cols-3 sm:gap-x-7 lg:grid-cols-4 xl:gap-y-10 @min-[56rem]:grid-cols-5 @min-[56rem]:gap-x-8'
 /** Kira-kira yang muat di layar pertama. */
 const EAGER = 6
+/** Dengan mouse baru terlihat saat bukunya ditunjuk; di layar sentuh selalu terlihat. */
+export const CARD_MENU_BUTTON =
+  'rounded-full text-muted-foreground transition-opacity dense:not-group-hover/item:not-focus-visible:not-data-[state=open]:opacity-0'
+
+/** `true`: menu rak. Atau menu lain untuk buku itu. */
+export type BookMenu = boolean | ((book: Book) => ReactNode)
 
 export function BookItems({
   books,
@@ -36,8 +42,8 @@ export function BookItems({
   shelf?: Shelf
   /** `state` tautan ke buku; menentukan tulisan tombol kembali di sana. */
   linkState?: object
-  /** Menu rak di tiap buku; butuh internet. */
-  menu?: boolean
+  /** Menu di tiap buku; butuh internet. */
+  menu?: BookMenu
   /** Pengganti tanda offline yang biasa. */
   markOf?: (book: Book) => ReactNode
   /** Seri yang sedang dibuka: bukunya diberi nomor. */
@@ -72,7 +78,7 @@ interface ItemProps {
   linkState: object
   /** Tersimpan di perangkat ini, atau sedang disimpan. */
   mark: ReactNode
-  menu: boolean
+  menu: BookMenu
   series?: string
 }
 
@@ -121,7 +127,7 @@ function Card({ book, eager, shelf, linkState, mark, menu, series }: ItemProps) 
             isReading ? 'top-[calc(150cqw+0.75rem)]' : 'top-[calc(150cqw-0.125rem)]',
           )}
         >
-          <CardMenu book={book} shelf={shelf} />
+          {typeof menu === 'function' ? menu(book) : <CardMenu book={book} shelf={shelf} />}
         </div>
       )}
     </li>
@@ -167,18 +173,19 @@ function Row({ book, eager, shelf, linkState, mark, menu }: ItemProps) {
           </span>
         )}
       </Link>
-      {menu && <CardMenu book={book} shelf={shelf} />}
+      {typeof menu === 'function'
+        ? menu(book)
+        : menu && <CardMenu book={book} shelf={shelf} />}
     </li>
   )
 }
 
-/** Dengan mouse baru terlihat saat bukunya ditunjuk; di layar sentuh selalu terlihat. */
 const CardMenu = ({ book, shelf }: { book: Book; shelf?: Shelf }) => (
   <ShelfMenu book={book} shelf={shelf}>
     <Button
       variant="ghost"
       size="icon"
-      className="rounded-full text-muted-foreground transition-opacity dense:not-group-hover/item:not-focus-visible:not-data-[state=open]:opacity-0"
+      className={CARD_MENU_BUTTON}
       aria-label={`Simpan “${book.title}” ke rak`}
     >
       <Ellipsis aria-hidden />

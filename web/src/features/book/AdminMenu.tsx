@@ -19,30 +19,39 @@ import { annotationsPath, bookAnnotationsPath } from '@/features/annotations-pag
 import { useCurrentUser } from '@/features/auth/current-user'
 import { catalogPath } from '@/features/catalog/catalog-path'
 import { cameFromApp, fromApp, originOf } from '@/lib/came-from-app'
+import { useTapMenu } from '@/lib/use-tap-menu'
 import { editPath } from './book'
 import { matchesTitle, titleToType } from './confirm-title'
 import { useAllowDownload } from './bulk-queries'
 import { deleteImpactQuery, useDeleteBook, type BookDetail } from './queries'
 
+type ManagedBook = Pick<BookDetail, 'id' | 'title' | 'download_allowed'>
+
 /** Tindakan atas satu buku untuk yang boleh mengelolanya (`can_edit`). */
 export function AdminMenu({
   book,
-  defaultOpen,
+  defaultOpen = false,
+  onDeleted,
   children,
 }: {
-  book: BookDetail
+  book: ManagedBook
   defaultOpen?: boolean
+  /** Bila menunya di sebuah daftar: tetap di sana. Tanpa ini, halaman buku itu ditinggalkan. */
+  onDeleted?: () => void
   children: ReactElement
 }) {
   const allow = useAllowDownload()
   const isAdmin = useCurrentUser().data?.role === 'admin'
+  const { menu, trigger } = useTapMenu(defaultOpen)
   const [deleting, setDeleting] = useState(false)
   /** Dampaknya dihitung ulang setiap kali dialog dibuka; angka lama tidak ditampilkan dulu. */
   const [attempt, setAttempt] = useState(0)
   return (
     <>
-      <DropdownMenu defaultOpen={defaultOpen}>
-        <DropdownMenuTrigger asChild>{children}</DropdownMenuTrigger>
+      <DropdownMenu {...menu}>
+        <DropdownMenuTrigger asChild {...trigger}>
+          {children}
+        </DropdownMenuTrigger>
         <DropdownMenuContent align="end" className="min-w-44">
           <DropdownMenuItem asChild>
             <Link to={editPath(book.id)} state={fromApp}>
@@ -76,6 +85,7 @@ export function AdminMenu({
         attempt={attempt}
         open={deleting}
         onClose={() => setDeleting(false)}
+        onDeleted={onDeleted}
       />
     </>
   )
@@ -87,11 +97,13 @@ function DeleteBookDialog({
   attempt,
   open,
   onClose,
+  onDeleted,
 }: {
-  book: BookDetail
+  book: ManagedBook
   attempt: number
   open: boolean
   onClose: () => void
+  onDeleted?: () => void
 }) {
   const navigate = useNavigate()
   const { state } = useLocation()
@@ -128,6 +140,7 @@ function DeleteBookDialog({
       onConfirm={async () => {
         await deleteBook()
         toast.success('Buku dihapus')
+        if (onDeleted) return onDeleted()
         // Halaman anotasi buku ini ikut hilang.
         if (originOf(state) === bookAnnotationsPath(book.id))
           return navigate(annotationsPath, { replace: true })

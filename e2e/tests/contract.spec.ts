@@ -243,6 +243,7 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
       { query: 'limit=1' },
       { query: 'min_rating=1&limit=1' },
       { query: 'sort=series&limit=1' },
+      { query: 'uploaded_by_me=true&limit=1' },
       { query: 'language=id&language=en&tag=kontrak&tag=lain&author=Penulis%20Kontrak&publisher=Penerbit' },
     ],
     errors: { 422: { query: 'tag=a&'.repeat(21) } },

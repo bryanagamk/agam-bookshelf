@@ -5,14 +5,14 @@ import { withSort, type CatalogParams, type NameFilter } from './catalog-params'
 
 const PAGE_SIZE = 48
 
-/** Semua key katalog diawali `['books']`: invalidate yang itu setelah buku atau progres berubah. */
-export const booksQuery = (params: CatalogParams) =>
+/** `uploaded_by_me`: hanya unggahan sendiri. Semua key katalog diawali `['books']`: invalidate yang itu setelah buku atau progres berubah. */
+export const booksQuery = (params: CatalogParams, uploaded_by_me?: true) =>
   infiniteQueryOptions({
-    queryKey: ['books', 'list', params],
+    queryKey: ['books', 'list', params, uploaded_by_me],
     queryFn: ({ pageParam, signal }) =>
       unwrap(
         api.GET('/api/books', {
-          params: { query: { ...withSort(params), limit: PAGE_SIZE, cursor: pageParam } },
+          params: { query: { ...withSort(params), uploaded_by_me, limit: PAGE_SIZE, cursor: pageParam } },
           signal,
         }),
       ),

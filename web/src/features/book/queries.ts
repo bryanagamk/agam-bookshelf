@@ -3,6 +3,7 @@ import { api, unwrap } from '@/api/client'
 import { ApiError, errorMessage } from '@/api/errors'
 import type { components, operations } from '@/api/schema'
 import { toast } from '@/components/toast'
+import { currentUserQuery } from '@/features/auth/current-user'
 
 export type BookDetail = components['schemas']['BookDetail']
 export type ReadingStatus = components['schemas']['ReadingStatus']
@@ -98,6 +99,9 @@ export function useDeleteBook(bookId: number) {
     try {
       await unwrap(api.DELETE('/api/books/{bookId}', path(bookId)))
     } catch (error) {
+      // Tidak lagi menjadi kontributor.
+      if (error instanceof ApiError && error.status === 403)
+        void client.invalidateQueries({ queryKey: currentUserQuery.queryKey })
       // Admin lain lebih dulu menghapusnya: hasilnya sama.
       if (!(error instanceof ApiError && error.status === 404)) throw error
     }
