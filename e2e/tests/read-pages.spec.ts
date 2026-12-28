@@ -145,7 +145,7 @@ test('the card in one window follows what is read in another, and never goes bac
   await goHome(home)
   await expect(card(home)).toContainText('0 dari 20 halaman hari ini')
   await home.evaluate(() => {
-    const seen: number[] = ((window as unknown as { seen: number[] }).seen = [])
+    const seen: number[] = ((window as unknown as { seen: number[] }).seen = [0])
     new MutationObserver(() => {
       const [, count] = /(\d) dari 20 halaman hari ini/.exec(document.body.textContent) ?? []
       if (count && Number(count) !== seen.at(-1)) seen.push(Number(count))
@@ -166,7 +166,7 @@ test('the card in one window follows what is read in another, and never goes bac
   }
   await expect(card(home)).toContainText('3 dari 20 halaman hari ini')
   await expect(card(home)).toContainText('Runtut 1 hari')
-  expect(await home.evaluate(() => (window as unknown as { seen: number[] }).seen)).toEqual([1, 2, 3])
+  expect(await home.evaluate(() => (window as unknown as { seen: number[] }).seen)).toEqual([0, 1, 2, 3])
 })
 
 test('what the server took just before the connection was lost still counts', async ({
