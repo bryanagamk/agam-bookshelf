@@ -157,6 +157,16 @@ export function currentPageAt(layout: Layout, scrollTop: number, viewportHeight:
   return best
 }
 
+/** The pages of which at least half is visible, or which fill at least half of the view. */
+export function shownPages(layout: Layout, scrollTop: number, viewportHeight: number): number[] {
+  const { first, last } = visiblePages(layout, scrollTop, viewportHeight)
+  return Array.from({ length: last - first + 1 }, (_, index) => first + index).filter((page) => {
+    const { top, height } = layout.pages[page - 1]
+    const visible = Math.min(top + height, scrollTop + viewportHeight) - Math.max(top, scrollTop)
+    return visible >= Math.min(height, viewportHeight) / 2
+  })
+}
+
 /** Of the view: scrolling less than this after a jump is only adjusting the view. */
 const STAY_SHARE = 0.25
 

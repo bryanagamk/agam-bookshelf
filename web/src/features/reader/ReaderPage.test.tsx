@@ -9,8 +9,9 @@ import { TooltipProvider } from '@/components/ui/tooltip'
 import { beginBook, removeUser, writeChunk } from '@/features/offline/library'
 import { savedIds } from '@/features/offline/saved'
 import type { BookDetail } from '@/features/book/queries'
-import { currentUserQuery, startSession, type User } from '@/features/auth/current-user'
+import { confirmSession, currentUserQuery, startSession, type User } from '@/features/auth/current-user'
 import { writeSessionMarker } from '@/features/auth/session-marker'
+import { setSessionCheck } from '@/api/client'
 import { openedFrom } from '@/lib/came-from-app'
 import { mockOperations } from '@/mocks/handlers.generated'
 import { server } from '@/mocks/node'
@@ -18,7 +19,7 @@ import type { PdfReaderHandle } from './DocumentView'
 import type { PdfReaderProps } from './PdfReader'
 import { progressQueue } from './progress/queue'
 import { isReading, sendQueued } from './progress/send'
-import { readServerClock } from './progress/serverClock'
+import { localDay, readServerClock } from './progress/serverClock'
 import { Component as ReaderPage } from './ReaderPage'
 
 /** `open`: the document is there; without it there is nothing to go to a page in. */
@@ -603,4 +604,113 @@ it.each([
   await userEvent.click(link)
   await screen.findByText('Halaman lain')
   expect(router.state.location.pathname + router.state.location.search).toBe(`${from}?q=laut`)
+})
+
+describe('the pages that are read', () => {
+  let records: { book_id: number; day: string; pages: number[] }[]
+  let fail: number | null
+  const show = (...pages: number[]) => act(() => props().onPagesShown!(pages))
+  const pass = (seconds: number) => act(() => vi.advanceTimersByTimeAsync(seconds * 1000))
+  const hide = (state: 'hidden' | 'visible') =>
+    act(async () => {
+      Object.defineProperty(document, 'visibilityState', { configurable: true, value: state })
+      document.dispatchEvent(new Event('visibilitychange'))
+    })
+  const pagesRead = () => records.map(({ pages }) => pages.join())
+  beforeEach(() => {
+    records = []
+    fail = null
+    server.use(
+      http.post('*/api/reading', async ({ request }) => {
+        records.push((await request.json()) as (typeof records)[number])
+        return new HttpResponse(null, { status: fail ?? 204 })
+      }),
+      http.get('*/api/achievements', () => HttpResponse.json(example('getAchievements'))),
+    )
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+  })
+  afterEach(() => {
+    vi.useRealTimers()
+    Reflect.deleteProperty(document, 'visibilityState')
+  })
+  async function openAt(page: number) {
+    const view = renderPage()
+    await screen.findByText('Halaman awal 87')
+    show(page)
+    return view
+  }
+
+  it('are sent when the reader closes, and the position is saved as before', async () => {
+    const { router } = await openAt(87)
+    await pass(21)
+    act(() => props().onPageChange!(88, 320))
+    show(88)
+    await pass(11)
+    expect(records).toEqual([])
+    await act(() => router.navigate('/'))
+    await waitFor(() => expect(records).toEqual([{ book_id: 42, day: localDay(), pages: [87, 88] }]))
+    expect(requests.filter((request) => request.startsWith('PUT'))).toEqual(['PUT 42 88'])
+    expect(vi.getTimerCount()).toBeLessThan(10)
+  })
+
+  it('are sent when the tab is hidden, and time stops until it is shown again', async () => {
+    await openAt(87)
+    await pass(21)
+    await hide('hidden')
+    await act(async () => void window.dispatchEvent(new Event('pagehide')))
+    await waitFor(() => expect(pagesRead()).toEqual(['87']))
+    show(88)
+    await pass(30)
+    await hide('hidden')
+    expect(pagesRead()).toEqual(['87'])
+    await hide('visible')
+    await pass(11)
+    await hide('hidden')
+    await waitFor(() => expect(pagesRead()).toEqual(['87', '88']))
+  })
+
+  it('wait on the device when the server fails, and the position does not', async () => {
+    fail = 500
+    const { router } = await openAt(87)
+    await pass(21)
+    act(() => props().onPageChange!(88, 320))
+    await act(() => router.navigate('/'))
+    await waitFor(() => expect(records).toHaveLength(1))
+    await waitFor(() => expect(stored.page).toBe(88))
+    expect(localStorage.getItem(`agam.reader.read.${user.id}`)).toContain('"waiting":[87]')
+  })
+
+  it('count only while there is a sign of the user', async () => {
+    const { router } = await openAt(87)
+    const move = (screenX: number) =>
+      act(() => {
+        const event = new MouseEvent('pointermove', { screenX, screenY: 5 })
+        window.dispatchEvent(event)
+      })
+    move(5)
+    await pass(61)
+    show(88) // by another device
+    await pass(61)
+    // The mouse lies still; the browser reports it because the page moved.
+    move(5)
+    await pass(61)
+    act(() => props().onUserScroll!())
+    await pass(11)
+    await act(() => router.navigate('/'))
+    await waitFor(() => expect(pagesRead()).toEqual(['87,88']))
+  })
+
+  it('are never sent for another account', async () => {
+    const { client } = await openAt(87)
+    // As in app/session.ts.
+    const stopChecking = setSessionCheck(() => confirmSession(client))
+    await pass(21)
+    server.use(http.get('*/api/auth/me', () => HttpResponse.json({ ...user, id: 999 })))
+    act(() => writeSessionMarker(999))
+    await hide('hidden')
+    await pass(1)
+    stopChecking()
+    expect(records).toEqual([])
+    expect(localStorage.getItem(`agam.reader.read.${user.id}`)).toContain('"waiting":[87]')
+  })
 })

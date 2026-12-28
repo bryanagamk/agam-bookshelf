@@ -8,11 +8,14 @@ import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { bookQuery, type BookDetail } from '@/features/book/queries'
 import { progressQueue } from '@/features/reader/progress/queue'
 import { sendQueued } from '@/features/reader/progress/send'
-import { goneBooks, pendingTotal } from '@/lib/pending'
+import { localDay } from '@/features/reader/progress/serverClock'
+import { goneBooks, pendingTotal, readKey } from '@/lib/pending'
+import { waitingReads } from '@/lib/read-pages'
+import { addRead, forgetReads } from '@/lib/read-queue'
 import { server } from '@/mocks/node'
 import { transact } from './db'
 import { dropPending, unsentText, useGoneBooks } from './gone'
-import { beforeLeaving, wipe } from './leave'
+import { beforeLeaving, finishLeaving, queueState, wipe } from './leave'
 import {
   beginBook,
   booksOf,
@@ -59,6 +62,12 @@ let asked: number[]
 let trouble: ((bytes: Uint8Array<ArrayBuffer>) => Response)[]
 let positions: { book: number; page: number }[]
 let highlights: Record<string, unknown>[]
+/** What arrived, in this order. */
+let arrived: string[]
+/** Of the pages that were read. */
+let readingStatus: number
+const read = (user: number, book: number, ...pages: number[]) =>
+  addRead(user, { day: localDay(), book, pages }, localDay())
 
 const notFound = () =>
   HttpResponse.json({ error: { code: 'not_found', message: 'Tidak ada.' } }, { status: 404 })
@@ -116,7 +125,18 @@ beforeEach(() => {
   trouble = []
   positions = []
   highlights = []
+  arrived = []
+  readingStatus = 204
   server.use(
+    http.get('*/api/achievements', () => {
+      arrived.push('achievements')
+      return HttpResponse.json({})
+    }),
+    http.post('*/api/reading', async ({ request }) => {
+      const { book_id, pages } = (await request.json()) as { book_id: number; pages: number[] }
+      arrived.push(`pages ${book_id}: ${pages.join()}`)
+      return new HttpResponse(null, { status: readingStatus })
+    }),
     http.get('*/api/books/:id', ({ params }) => {
       const book = books.get(Number(params.id))
       return book ? HttpResponse.json(book) : notFound()
@@ -136,6 +156,7 @@ beforeEach(() => {
       const book = Number(params.id)
       if (!books.has(book)) return notFound()
       positions.push({ book, page: body.page })
+      arrived.push(`position ${book}: ${body.page}`)
       return HttpResponse.json({ book_id: book, status: 'reading', applied: true, ...body })
     }),
     http.get('*/api/books/:id/file', ({ params, request }) => {
@@ -161,6 +182,7 @@ afterEach(async () => {
   Reflect.deleteProperty(navigator, 'storage')
   for (const user of [BUDI, SITI]) {
     stopSaving(user)
+    forgetReads(user)
     await removeUser(user)
   }
   localStorage.clear()
@@ -578,6 +600,88 @@ describe('when the server can be reached', () => {
     sync(client)
     await new Promise((resolve) => setTimeout(resolve, 100))
     expect(await booksOf(BUDI)).toHaveLength(1)
+  })
+})
+
+describe('pages that were read', () => {
+  const position = { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' }
+
+  it('are sent before the position, also of a book that is gone, and then counted again', async () => {
+    await save()
+    read(BUDI, BOOK, 4, 5)
+    read(BUDI, 99, 1)
+    progressQueue(BUDI).put(BOOK, position)
+    sync()
+    await vi.waitFor(() => expect(arrived.at(-1)).toBe('achievements'))
+    expect(arrived).toEqual(['pages 7: 4,5', 'pages 99: 1', 'position 7: 5', 'achievements'])
+    expect(goneBooks(BUDI).size).toBe(0)
+    expect(pendingTotal(BUDI).changes).toBe(0)
+  })
+
+  it('do not hold up the rest when the server refuses to take them', async () => {
+    readingStatus = 500
+    read(BUDI, BOOK, 4)
+    progressQueue(BUDI).put(BOOK, position)
+    sync()
+    await vi.waitFor(() => expect(positions).toHaveLength(1))
+    expect(waitingReads(BUDI)).toHaveLength(1)
+  })
+
+  it('stay when the book is gone and the user drops what was written about it', async () => {
+    readingStatus = 503
+    queueNote(BUDI, BOOK, 'Buang')
+    read(BUDI, BOOK, 4)
+    books.delete(BOOK)
+    sync()
+    await vi.waitFor(() => expect(goneBooks(BUDI).has(BOOK)).toBe(true))
+    dropPending(BUDI, BOOK)
+    expect(waitingReads(BUDI)).toHaveLength(1)
+  })
+
+  it('are sent once a minute while reading, without looking at all books', async () => {
+    await save()
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] })
+    try {
+      sync()
+      await new Promise((resolve) => setTimeout(resolve, 200))
+      arrived = []
+      const asks = vi.spyOn(IDBDatabase.prototype, 'transaction')
+      read(BUDI, BOOK, 4)
+      vi.advanceTimersByTime(59_000)
+      read(BUDI, BOOK, 5)
+      vi.advanceTimersByTime(1000)
+      await vi.waitFor(() => expect(arrived).toEqual(['pages 7: 4,5', 'achievements']))
+      vi.advanceTimersByTime(180_000)
+      await new Promise((resolve) => setTimeout(resolve, 50))
+      expect(arrived).toHaveLength(2)
+      expect(asks).not.toHaveBeenCalled()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('are sent before leaving, or counted as lost', async () => {
+    read(BUDI, BOOK, 4, 5)
+    read(BUDI, 8, 1)
+    readingStatus = 503
+    expect(await beforeLeaving(signIn(), BUDI)).toMatchObject({ changes: 2 })
+    readingStatus = 204
+    expect(await beforeLeaving(signIn(), BUDI)).toMatchObject({ changes: 0 })
+    expect(arrived).not.toContain('achievements')
+  })
+
+  it('are removed with the account, and stay when they were read after the question', async () => {
+    read(BUDI, BOOK, 4)
+    read(SITI, BOOK, 4)
+    const queue = queueState(BUDI)
+    read(BUDI, BOOK, 5)
+    await finishLeaving({ user: BUDI, queue })
+    expect(waitingReads(BUDI)).toHaveLength(1)
+    await finishLeaving({ user: BUDI, queue: queueState(BUDI) })
+    // Not even by a check that was still to come.
+    await new Promise((resolve) => setTimeout(resolve, 300))
+    expect(localStorage.getItem(readKey(BUDI))).toBeNull()
+    expect(waitingReads(SITI)).toHaveLength(1)
   })
 })
 

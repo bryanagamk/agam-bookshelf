@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from 'react'
+import { waitingReads } from './read-pages'
 
 /**
  * Yang belum sampai di server, menurut penyimpanan perangkat ini. Satu entri per buku untuk posisi
@@ -7,6 +8,8 @@ import { useSyncExternalStore } from 'react'
  */
 export const QUEUE_KEY = /^agam\.reader\.(highlights|notes|changes)\.(\d+)\.(\d+)$/
 export const progressKey = (userId: number) => `agam.reader.progress.${userId}`
+/** Halaman yang dibaca per hari; isinya di read-pages.ts. */
+export const readKey = (userId: number) => `agam.reader.read.${userId}`
 /** Yang diketahui perangkat ini tentang posisi di server; bukan antrean. */
 export const positionsKey = (userId: number) => `agam.reader.positions.${userId}`
 
@@ -71,8 +74,9 @@ export function read(key: string): Record<string, Entry> {
   }
 }
 
+/** Yang hilang bila akunnya keluar. Halaman yang dibaca dihitung satu per buku. */
 export function pendingTotal(userId: number): Pending {
-  const total = { changes: 0, drafts: 0 }
+  const total = { changes: new Set(waitingReads(userId).map(({ book }) => book)).size, drafts: 0 }
   for (const { changes, drafts } of pendingBooks(userId).values()) {
     total.changes += changes
     total.drafts += drafts

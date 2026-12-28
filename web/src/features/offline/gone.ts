@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { progressQueue } from '@/features/reader/progress/queue'
+import { forgetReads } from '@/lib/read-queue'
 import {
   goneBooks,
   goneKey,
@@ -74,6 +75,7 @@ export function dropAccount(userId: number): void {
       key === positionsKey(userId) ||
       key === goneKey(userId),
   )
+  forgetReads(userId)
   pendingChanged()
 }
 
