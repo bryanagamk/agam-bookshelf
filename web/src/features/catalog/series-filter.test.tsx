@@ -119,7 +119,8 @@ const fail = () =>
 
 function open(path = '/', element = <CatalogPage />) {
   const client = createQueryClient()
-  client.setDefaultOptions({ queries: { retry: false } })
+  const { queries } = client.getDefaultOptions()
+  client.setDefaultOptions({ queries: { ...queries, retry: false } })
   client.setQueryData(currentUserQuery.queryKey, { id: 2, role: 'reader' } as User)
   const router = createMemoryRouter([{ path: '/', element }], { initialEntries: [path] })
   render(
@@ -159,7 +160,7 @@ describe('more series than one request brings', () => {
     expect(isOn(await chip('Seri 55'))).toBe(true)
     expect(await chips()).toHaveLength(13)
     await screen.findByRole('heading', { name: 'Seri 55' })
-    expect(new Set(asked)).toEqual(new Set(['24']))
+    expect(asked).toEqual(['24'])
     await userEvent.click(screen.getByRole('button', { name: 'Lihat semua seri' }))
     const picker = within(await screen.findByRole('dialog', { name: 'Semua seri' }))
     const chosen = await picker.findByRole('button', { name: 'Seri 55' })
