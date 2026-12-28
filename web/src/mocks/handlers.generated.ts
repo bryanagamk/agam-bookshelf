@@ -8365,5 +8365,123 @@ export const mockOperations: MockOperation[] = [
         }
       }
     ]
+  },
+  {
+    "operationId": "recordReading",
+    "method": "post",
+    "path": "/api/reading",
+    "mswPath": "*/api/reading",
+    "defaultStatus": 204,
+    "responses": [
+      {
+        "status": 204,
+        "contentType": null,
+        "headers": {},
+        "examples": {}
+      },
+      {
+        "status": 400,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "bad_request",
+              "message": "Permintaan tidak valid."
+            }
+          }
+        }
+      },
+      {
+        "status": 401,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unauthorized",
+              "message": "Silakan login terlebih dahulu."
+            }
+          }
+        }
+      },
+      {
+        "status": 403,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "forbidden": {
+            "error": {
+              "code": "forbidden",
+              "message": "Anda tidak memiliki akses untuk tindakan ini."
+            }
+          },
+          "origin_mismatch": {
+            "error": {
+              "code": "origin_mismatch",
+              "message": "Origin permintaan tidak diizinkan."
+            }
+          }
+        }
+      },
+      {
+        "status": 413,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "payload_too_large",
+              "message": "Data yang dikirim terlalu besar.",
+              "details": {
+                "max_bytes": 16384
+              }
+            }
+          }
+        }
+      },
+      {
+        "status": 415,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "default": {
+            "error": {
+              "code": "unsupported_media_type",
+              "message": "Tipe konten tidak didukung."
+            }
+          }
+        }
+      },
+      {
+        "status": 422,
+        "contentType": "application/json",
+        "headers": {},
+        "examples": {
+          "dayOutOfRange": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "day": "harus antara 2026-09-27 dan 2026-12-27"
+                }
+              }
+            }
+          },
+          "tooManyPages": {
+            "error": {
+              "code": "validation_failed",
+              "message": "Beberapa field tidak valid.",
+              "details": {
+                "fields": {
+                  "pages": "paling banyak 2.000 halaman per hari"
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
   }
 ]

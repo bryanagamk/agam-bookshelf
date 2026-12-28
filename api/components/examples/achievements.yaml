@@ -1,0 +1,28 @@
+# Examples for reading achievements. Owner: BE-2 (AB-060).
+
+ReadingRecordThreePages:
+  summary: Three pages of book 1
+  value:
+    book_id: 1
+    day: '2026-12-26'
+    pages: [121, 122, 123]
+
+ReadingDayOutOfRange:
+  summary: The clock of the device is wrong, or the day is too long ago
+  value:
+    error:
+      code: validation_failed
+      message: Beberapa field tidak valid.
+      details:
+        fields:
+          day: harus antara 2026-09-27 dan 2026-12-27
+
+ReadingTooManyPages:
+  summary: More than 2,000 pages on that day
+  value:
+    error:
+      code: validation_failed
+      message: Beberapa field tidak valid.
+      details:
+        fields:
+          pages: paling banyak 2.000 halaman per hari

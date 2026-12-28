@@ -192,6 +192,8 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | Catalog filters: `language`, `tag`, `author` and `publisher` may be repeated, up to 20 values each: OR within a filter, AND between filters. `min_rating` compares with the average rounded to one decimal; books without reviews never match | `listBooks`, `listShelfBooks` |
 | Series: `finished_count` is of the current user; `first_books` are the first three by number, with what a cover needs. Order in a series: `series_index` as a number, then title, books without a number last (PRD D46) | `listSeries` |
 | Series to go on with: at least one book `finished`, not all, and none `reading` (that one is in `listContinueReading`). `next_book` is the first that is not `finished`. Latest `client_updated_at` of a finished book first, then by name; there is no time of finishing, so reading in a finished book again counts too. All counts, next books and covers leave out private books of others (§8) | `listContinueSeries` |
+| Pages read: a **set** of pages per user, day and book, so the same record may arrive any number of times and in any order, without `Idempotency-Key`. `day` is the date where the user was: from 90 days ago (UTC) to the date that it is at UTC+14. 1–500 pages per request, each 1–100,000 and ≤ `page_count` if the user can see the book; at most 2,000 per user and day over all books, else `422` for `pages` and nothing of the request is stored | `recordReading` |
+| `recordReading` never answers `404`: a deleted book, a private one of somebody else (§8) and one that never existed are all accepted alike, and what was read stays when the book goes. A `404` from this address means a server without it, so the client keeps what it wanted to send (PRD D55) | `recordReading` |
 | Import ≤ 5 MB (`413`), matched by `book_sha256`, merge + partial, imported items private & owned by importer | `importAnnotations` |
 
 ### Sending a creation again (PRD D53)
@@ -238,7 +240,7 @@ kept forever in `annotation_keys` in the same transaction as the annotation.
   `Book.cover_url` is a same-origin URL with a version token (`?v=…`) that changes when the cover
   changes; `null` = no cover.
 * Private books (`is_private`, PRD D48) exist only for their uploader and admins. For everybody else every
-  operation answers as for an id that does not exist, and counts, lists, searches and shelves leave them out. The
+  operation answers as for an id that does not exist (`404`, except `recordReading`, which accepts any id), and counts, lists, searches and shelves leave them out. The
   one rule for this is in `internal/access`; `TestPrivateBooksPerOperation` in `internal/server` fails for an
   operation that has no check. Making a book private works at once, except that a presigned URL already handed out
   works until it expires (15 min) and a cover already in a browser cache can be shown for up to 10 min.
