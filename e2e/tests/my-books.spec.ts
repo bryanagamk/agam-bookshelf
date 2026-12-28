@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import { ignoreOffline } from '../support/guard.ts'
 import { json, sample, type Sample, unique, upload, type User } from '../support/library.ts'
+import { stored } from '../support/pwa.ts'
 import { expect, test } from '../support/test.ts'
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true })
@@ -12,11 +13,11 @@ const inSidebar = (page: Page) =>
   page.getByRole('list', { name: 'Rak saya' }).getByRole('link', { name: 'Buku Saya', exact: true })
 const manage = (page: Page, { title }: Sample) => page.getByRole('button', { name: `Kelola “${title}”` })
 
-/** The page of the shelves has loaded, and has no such shelf. */
+/** The page of the shelves has loaded, without this one. Public shelves of others may have any name. */
 async function expectNoShelf(page: Page) {
   await page.goto('/shelves')
   await expect(page.getByRole('heading', { name: 'Belum ada rak' })).toBeVisible()
-  await expect(page.getByText('Buku Saya', { exact: true })).toHaveCount(0)
+  await expect(page.locator('a[href="/shelves/mine"]')).toHaveCount(0)
 }
 
 async function remove(page: Page, book: Sample) {
@@ -140,19 +141,12 @@ test('nobody sees the uploads of somebody else there', async ({ openAs, newUser 
 
   for (const user of [reader, admin]) {
     const theirs = await openAs(user)
-    await expectNoOwnShelf(theirs)
+    await expectNoShelf(theirs)
     await theirs.goto('/shelves/mine')
     await expect(theirs.getByRole('heading', { name: 'Khusus kontributor' })).toBeVisible()
     await expect(theirs.getByText(open.title)).toHaveCount(0)
   }
 })
-
-/** Public shelves of others may have any name. */
-async function expectNoOwnShelf(page: Page) {
-  await page.goto('/shelves')
-  await expect(page.getByRole('heading', { name: 'Belum ada rak' })).toBeVisible()
-  await expect(page.locator('a[href="/shelves/mine"]')).toHaveCount(0)
-}
 
 test('the shelf follows the role', async ({ openAs, newUser, root }) => {
   const user = await newUser('contributor')
@@ -171,7 +165,7 @@ test('the shelf follows the role', async ({ openAs, newUser, root }) => {
   await expect(page.getByText(/Khusus kontributor|Dampak penghapusan gagal dimuat/).first()).toBeVisible()
   await page.reload()
   await expect(page.getByRole('heading', { name: 'Khusus kontributor' })).toBeVisible()
-  await expectNoOwnShelf(page)
+  await expectNoShelf(page)
 
   await become('contributor')
   await page.reload()
@@ -195,6 +189,7 @@ test('the shelf fits on a narrow screen and needs the internet', async ({ openAs
   await expect(page.getByRole('menuitem', { name: /Hapus buku/ })).toBeInViewport({ ratio: 1 })
   await page.keyboard.press('Escape')
 
+  await stored(page)
   await page.context().setOffline(true)
   await expect(page.getByRole('link', { name: 'Unggah buku' })).toHaveCount(0)
   await expect(manage(page, book)).toHaveCount(0)
