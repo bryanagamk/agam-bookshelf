@@ -86,10 +86,8 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
   const resume = { label: 'Lanjutkan', run: () => onResume(subject) }
 
   const remember = (nextBody: string, nextPublic: boolean) => {
-    const changed = nextBody !== (existing ?? '') || nextPublic !== wasPublic
-    if (changed && nextBody.trim() !== '')
-      store.putDraft({ target, body: nextBody, is_public: nextPublic, page, quote })
-    else store.dropDraft(target)
+    const shown = { body: existing ?? '', is_public: wasPublic }
+    store.write({ target, body: nextBody, is_public: nextPublic, page, quote }, shown)
   }
   const change = (next: string) => {
     setBody(next)
@@ -118,6 +116,7 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
     current.closed = false
     return () => {
       current.closed = true
+      store.close(target)
       if (!current.saving && store.hasTyped(target)) tellDraft()
     }
     // Only when the form goes away.
@@ -194,9 +193,10 @@ function NoteForm(props: NoteSheetProps & { subject: NoteSubject }) {
             className="rounded-full"
             onClick={() => {
               setRestored(false)
-              setPublic(wasPublic)
-              setBody(existing ?? '')
-              store.dropDraft(target)
+              const old = store.waitingText(target) ?? { body: existing ?? '', is_public: wasPublic }
+              setPublic(old.is_public)
+              setBody(old.body)
+              remember(old.body, old.is_public)
               field.current?.focus()
             }}
           >

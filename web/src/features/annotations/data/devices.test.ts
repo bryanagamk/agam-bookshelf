@@ -1,4 +1,4 @@
-import { onlineManager } from '@tanstack/react-query'
+import { onlineManager, QueryObserver } from '@tanstack/react-query'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
 import { startSession, type User } from '@/features/auth/current-user'
@@ -39,7 +39,7 @@ async function open() {
     })
   await reload()
   const view = () => store.view(client.getQueryData(store.queryKey)!, store.outbox.snapshot())
-  return { store, view, reload }
+  return { client, store, view, reload }
 }
 type Tab = Awaited<ReturnType<typeof open>>
 
@@ -1301,6 +1301,105 @@ describe('a text that is thrown away right after saving it', () => {
     expect(waiting()).toEqual([])
   })
 
+  it.each(OLD_NOTES)('is saved when it was seen there before it was erased: %s', async (_, make) => {
+    const { target, page } = make()
+    const tab = await open()
+    const release = backend.holdAnswers()
+    const result = save(target, page)(tab, 'baru')
+    await settle()
+    // Read again, before the answer comes: now it is a note like any other.
+    tab.client.setQueryData(tab.store.queryKey, structuredClone(backend.data))
+    tab.store.dropDraft(target)
+    release()
+    expect(await result).toBe('saved')
+    await reopened()
+    expect(notesThere()).toMatchObject([{ body: 'baru' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('does not come back in a tab that has not heard that the other one has sent it', async () => {
+    const tab = await open()
+    tab.store.putDraft({ target: PAGE, body: 'baru', is_public: false, page: 4 })
+    // Tried once, so that it can be recognised, and waiting since.
+    backend.failWhen(() => true)
+    await expect(tab.store.saveNote(PAGE, 'baru', false)).rejects.toMatchObject({ status: 0 })
+    lose()
+    expect(await tab.store.saveNote(PAGE, 'baru', false)).toBe('kept')
+    reconnect()
+    const other = await open()
+    expect(other.view().pageNotes).toMatchObject([{ id: 0, body: 'baru' }])
+    await tab.store.retryUnsaved(true)
+    expect(notesThere()).toMatchObject([{ body: 'baru' }])
+    expect(waiting()).toEqual([])
+    await other.reload()
+    expect(waiting()).toEqual([])
+  })
+
+  it.each(OLD_NOTES)('is taken back by typing what was there, whatever the laptop has done since: %s', async (_, make) => {
+    const { target, page } = make()
+    const tab = await open()
+    lose()
+    await tab.store.saveNote(target, 'menunggu', false)
+    notesThere()[0].body = 'dari laptop'
+    reconnect()
+    await tab.reload()
+    const release = backend.holdAnswers()
+    const result = tab.store.saveNote(target, 'rahasia', false)
+    await settle()
+    expect(notesThere()[0].body).toContain('rahasia')
+    tab.store.write({ target, body: 'menunggu', is_public: false, page })
+    release()
+    expect(await result).toBe('withdrawn')
+    await reopened()
+    expect(notesThere()[0].body).toBe('dari laptop\n\nmenunggu')
+    expect(waiting()).toEqual([])
+  })
+
+  it('is private when the laptop says so before it is thrown away, but after saving it has failed', async () => {
+    const note = backend.addNote(null, 'lama', 4, true)
+    const target = { kind: 'note', id: note.id } as const
+    const page = 4
+    const tab = await open()
+    lose()
+    await tab.store.saveNote(target, 'menunggu', true)
+    // Saving fails, and only a later attempt sees what the laptop has done.
+    onlineManager.setOnline(true)
+    expect(await save(target, page, true)(tab, 'rahasia')).toMatchObject({ status: 0 })
+    note.is_public = false
+    backend.failWhen(({ method }) => method !== 'GET')
+    await tab.store.retryUnsaved(true)
+    tab.store.dropDraft(target)
+    await reopened()
+    expect(notesThere()).toMatchObject([{ body: 'menunggu', is_public: false }])
+  })
+
+  it.each([
+    [true, false],
+    [true, true],
+    [false, false],
+    [false, true],
+  ])('is as the user says after it was put back (arrived: %s, public: %s)', async (arrives, isPublic) => {
+    const { store, view } = await open()
+    store.putDraft({ target: PAGE, body: 'A', is_public: !isPublic, page: 4 })
+    const release = backend.holdAnswers()
+    const first = store.saveNote(PAGE, 'A', !isPublic)
+    await settle()
+    store.putDraft({ target: PAGE, body: 'A rahasia', is_public: !isPublic, page: 4 })
+    release()
+    expect(await first).toBe('saved')
+    backend.loseAnswers(arrives)
+    backend.failWhen(({ method }) => method === 'GET' || !arrives)
+    await expect(store.saveNote(PAGE, 'A rahasia', !isPublic)).rejects.toMatchObject({ status: 0 })
+    lose()
+    store.dropDraft(PAGE)
+    const [{ target, id }] = view().pageNotes
+    if (target) store.setWaitingNotePublic(target, isPublic)
+    else store.setPageNotePublic(id, isPublic)
+    backend.loseAnswers(false)
+    await reopened()
+    expect(backend.data.page_notes).toMatchObject([{ body: 'A', is_public: isPublic }])
+  })
+
   it('is not sent as a new note after the laptop has deleted the old one', async () => {
     for (const [, make] of OLD_NOTES)
       for (const next of [undefined, 'baru']) {
@@ -1465,13 +1564,32 @@ describe('a text that is thrown away right after saving it', () => {
   ] as const
   const SAVING_IT = ['works', 'fails', 'loses the answer', 'loses the connection'] as const
   const THROWN = ['before it is sent', 'on its way', 'afterwards'] as const
+  /** Who sees the note before, and with the text that is thrown away: `is_public` of both. */
+  const SEEN = [
+    [false, true],
+    [true, true],
+    [true, false],
+  ] as const
+  /** What the laptop does with the note right before the text is thrown away, not seen here yet. */
+  const LAPTOP = ['nothing', 'the text', 'who sees it'] as const
   const CELLS = NOTES.flatMap(([kind, make]) =>
     BEFORE.flatMap((before) =>
-      SAVING_IT.flatMap((saving) => THROWN.map((thrown) => ({ kind, before, saving, thrown, make }))),
+      SAVING_IT.flatMap((saving) =>
+        THROWN.flatMap((thrown) =>
+          (kind.includes('highlight') ? SEEN.slice(0, 1) : SEEN).flatMap(([wasPublic, isPublic]) =>
+            LAPTOP.filter((changes) =>
+              changes === 'who sees it' ? !kind.includes('highlight') : !(wasPublic && isPublic),
+            ).map((changes) => ({ kind, before, saving, thrown, wasPublic, isPublic, changes, make })),
+          ),
+        ),
+      ),
     ),
   )
-  it.each(CELLS)('$kind, $before; saving $saving, thrown away $thrown', async ({ before, saving, thrown, make }) => {
+  const CELL =
+    '$kind, $before; saving $saving, thrown away $thrown; public: $wasPublic, then $isPublic; the laptop changes $changes'
+  it.each(CELLS)(CELL, async ({ before, saving, thrown, wasPublic, isPublic, changes, make }) => {
     const { target, page, left } = make()
+    for (const note of backend.data.page_notes) note.is_public = wasPublic
     const name = nameOf(target)
     const isNew = left.length === 0
     const tab = await open()
@@ -1482,7 +1600,7 @@ describe('a text that is thrown away right after saving it', () => {
     }
     let release = () => {}
     if (before === 'a text that is still to be taken back') {
-      release = await saveAndErase(tab, target, page, 'dibuang', true)
+      release = await saveAndErase(tab, target, page, 'dibuang', isPublic)
       lose()
       release()
       await quiet()
@@ -1490,7 +1608,7 @@ describe('a text that is thrown away right after saving it', () => {
       expect(waiting()).toHaveLength(1)
     } else if (before !== 'nothing') {
       lose()
-      await store.saveNote(target, 'menunggu', false)
+      await store.saveNote(target, 'menunggu', wasPublic)
       reconnect()
     }
     if (before === 'a text on its way') {
@@ -1515,11 +1633,20 @@ describe('a text that is thrown away right after saving it', () => {
     const isKept = isNew && target.kind === 'highlight' && before === 'a text that is still to be taken back'
     const TEXT = 'rahasia'
     let isThrown = false
+    /** The note as the laptop has left it. */
+    let change: { body: string; is_public: boolean } | undefined
     /** Every text that is sent after it was thrown away. */
     const late: string[] = []
     const drop = () => {
       if (isThrown) return
       isThrown = true
+      // Not an earlier one that is still to be deleted.
+      const note = notesThere().find(({ body }) => body !== 'dibuang')
+      if (note && !isKept && changes !== 'nothing') {
+        if (changes === 'the text') note.body = 'dari laptop'
+        else note.is_public = !note.is_public
+        change = { ...note }
+      }
       store.dropDraft(target)
     }
     let hasLeft = false
@@ -1539,15 +1666,15 @@ describe('a text that is thrown away right after saving it', () => {
     let result: unknown
     if (isKept) {
       release()
-      result = await save(target, page, true)(tab, TEXT)
+      result = await save(target, page, isPublic)(tab, TEXT)
       drop()
       expect(result).toBe('kept')
     } else if (thrown === 'before it is sent') {
       if (saving === 'loses the connection') lose()
       const free = before === 'a text on its way' ? release : hold(name)
       // Without a connection, saving is done at once: then it is only typed.
-      if (saving === 'loses the connection') store.putDraft({ target, body: TEXT, is_public: true, page })
-      const saved = saving === 'loses the connection' ? undefined : save(target, page, true)(tab, TEXT)
+      if (saving === 'loses the connection') store.putDraft({ target, body: TEXT, is_public: isPublic, page })
+      const saved = saving === 'loses the connection' ? undefined : save(target, page, isPublic)(tab, TEXT)
       await settle(6)
       drop()
       free()
@@ -1557,7 +1684,7 @@ describe('a text that is thrown away right after saving it', () => {
       release()
       if (saving === 'loses the connection' && thrown === 'afterwards') lose()
       if (saving === 'loses the answer') backend.loseAnswers(true)
-      const saved = save(target, page, true)(tab, TEXT)
+      const saved = save(target, page, isPublic)(tab, TEXT)
       if (thrown === 'on its way') {
         for (let i = 0; i < 60 && !hasLeft; i++) await settle(3)
         // Without an answer to what is asked first, it is not sent at all.
@@ -1578,10 +1705,24 @@ describe('a text that is thrown away right after saving it', () => {
 
     const old = before === 'nothing' || before === 'a text that is still to be taken back'
     const wanted = isStored ? [TEXT] : old ? (isNew ? [] : ['lama']) : ['menunggu']
-    const isPublic = target.kind === 'highlight' ? {} : { is_public: isStored }
     const check = () => {
-      expect(notesThere()).toMatchObject(wanted.map((body) => ({ body, ...isPublic })))
-      expect(notesThere()).toHaveLength(wanted.length)
+      const notes = notesThere()
+      if (change && changes === 'the text') {
+        // Newer than what was there before. That stays as well if the server never had it.
+        expect(notes).toHaveLength(1)
+        expect(notes[0].body).toContain('dari laptop')
+        if (!isStored) expect(notes[0].body).not.toContain(TEXT)
+        if (!isStored && before === 'a text that waits') expect(notes[0].body).toContain('menunggu')
+      } else expect(notes.map(({ body }) => body)).toEqual(wanted)
+      // Together with another text of the laptop, it cannot always be told who has made it public. Then
+      // it is private; and a new note that is not wanted any more stays as the laptop has left it.
+      const isUnclear = change !== undefined && changes === 'the text'
+      if (target.kind !== 'highlight' && notes.length > 0) {
+        const seen = isStored ? isPublic : wasPublic
+        if (change && (changes === 'who sees it' || wanted.length === 0))
+          expect(notes[0].is_public).toBe(change.is_public)
+        else if (!isUnclear || !seen) expect(notes[0].is_public).toBe(seen)
+      }
       expect(waiting()).toEqual([])
       if (!isStored) expect(late).toEqual([])
     }
@@ -2390,4 +2531,207 @@ it.each(RUNS)('two devices and a reader, in any order (%i, %i steps, %i actions)
     const most = 1 + onLaptop.filter((other) => other === quote).length
     expect(count, `${quote} twice: ${said}`).toBeLessThanOrEqual(most)
   }
+})
+
+/**
+ * One note, two tabs of the phone and the laptop. The user does everything through the form, which
+ * the rule in `AnnotationStore.write` is about: in the end the server has what it showed.
+ */
+const TABS = [
+  ...Array.from({ length: 100 }, (_, index) => index + 1),
+  // Have found something.
+  ...[171, 582, 614, 634, 10036, 10111, 10322, 20014, 20018, 20093, 20256, 31114],
+]
+describe('the form in two tabs', () => {
+  const leave: (() => void)[] = []
+  afterEach(() => leave.splice(0).forEach((stop) => stop()))
+  /** As in the reader: it listens to the other tab, and reads again when that is done with a text. */
+  async function watch(): Promise<Tab> {
+    const tab = await open()
+    const { client, store } = tab
+    const observer = new QueryObserver(client, {
+      queryKey: store.queryKey,
+      queryFn: () => store.load(),
+      staleTime: Infinity,
+      retry: false,
+      networkMode: 'always',
+    })
+    const records = [store.drafts, store.changes, store.outbox]
+    leave.push(...[observer, ...records].map((each) => each.subscribe(() => {})))
+    return tab
+  }
+  beforeEach(() => {
+    for (const name of ['setItem', 'removeItem'] as const) {
+      const write = Storage.prototype[name] as (key: string, value?: string) => void
+      vi.spyOn(Storage.prototype, name).mockImplementation(function (this: Storage, key: string, value?: string) {
+        const change = { key, oldValue: this.getItem(key), newValue: value ?? null }
+        write.call(this, key, value)
+        if (change.oldValue === change.newValue) return
+        setTimeout(() => window.dispatchEvent(new StorageEvent('storage', change)))
+      })
+    }
+  })
+
+  it.each(TABS)('ends with what it showed (%i)', async (seed) => {
+    const roll = dice(seed * 7919)
+    const isPage = roll(3) > 0
+    if (!isPage) laptop.highlight(1, 'lama', true)
+    const note = isPage
+      ? backend.addNote(null, 'lama', 4, roll(2) === 1)
+      : backend.data.highlights[0].note!
+    const page = isPage ? 4 : 1
+    const tabs = [await watch(), await watch()]
+    const target: NoteTarget = isPage
+      ? { kind: 'note', id: note.id }
+      : { kind: 'highlight', key: tabs[0].view().highlights[0].key }
+    const draftOf = target.kind === 'note' ? `n${note.id}` : tabs[0].view().highlights[0].key
+    const quiet = async () => {
+      do await settle(4)
+      while (tabs.some(({ store, client }) => store.isBusy || client.isFetching()))
+    }
+    const trace: string[] = []
+    let count = 0
+    /** What the note must say. `isUnclear`: it cannot be told who has made it public, see `isUndone`. */
+    const texts = new Set(['lama'])
+    let isPublic = note.is_public
+    let isUnclear = false
+    const thrown = new Set<string>()
+    const check = (when: string) => {
+      const said = `${when}\n${trace.join('\n')}\n${everything()}`
+      expect(waiting(), said).toEqual([])
+      const now = isPage ? backend.data.page_notes[0] : backend.data.highlights[0].note!
+      expect(backend.data.page_notes, said).toHaveLength(isPage ? 1 : 0)
+      for (const text of texts) expect(now.body, said).toContain(text)
+      for (const text of thrown) expect(now.body, `${text}: ${said}`).not.toContain(text)
+      if (isPage && (!isUnclear || !isPublic)) expect(now.is_public, said).toBe(isPublic)
+    }
+
+    let isSeen = true
+    /** Before what the user is doing now. */
+    let isWaiting = false
+    /** The laptop. What the phone saves without having seen it takes its place. */
+    const change = () => {
+      isSeen = false
+      if (isPage && roll(2)) {
+        note.is_public = !note.is_public
+        isPublic = note.is_public
+        isUnclear = false
+        trace.push(`laptop: ${isPublic ? 'public' : 'private'}`)
+      } else {
+        const text = (note.body = `L${++count}.`)
+        // What waits here is added to it, but not what is only put back.
+        if (!isWaiting) texts.clear()
+        texts.add(text)
+        isUnclear = true
+        trace.push(`laptop: ${text}`)
+      }
+    }
+
+    for (let step = 0; step < 6; step++) {
+      const tab = tabs[roll(2)]
+      const { store } = tab
+      const other = tabs[1 - tabs.indexOf(tab)]
+      const shown = () => {
+        const { highlights, pageNotes } = tab.view()
+        const item = isPage ? pageNotes.find(({ id }) => id === note.id) : highlights[0].note
+        return { body: item?.body ?? '', is_public: isPage ? (item?.is_public ?? false) : false }
+      }
+      const form = { ...shown(), ...(store.draftOf(target) as object | undefined) } as NoteDraft
+      const text = `t${++count}.`
+      const wants = isPage && roll(3) === 0 ? !form.is_public : isPage && form.is_public
+      const write = (body: string, is_public = wants) =>
+        store.write({ target, body, is_public, page }, shown())
+      const isToggled = isPage && wants !== form.is_public
+      const isSaved = () => {
+        texts.clear()
+        texts.add(text)
+        // What only waited may be older than what the laptop has done.
+        if (isToggled || !draft?.auto) isPublic = wants
+      }
+      const action = roll(8)
+      const draft = store.drafts.snapshot()[draftOf]
+      isWaiting = draft?.auto === true && !draft.isRestored
+      if (action === 0) {
+        lose()
+        write(text)
+        expect(await store.saveNote(target, text, wants)).toBe('kept')
+        isSaved()
+        trace.push(`${tabs.indexOf(tab)} offline ${text} ${wants}`)
+        isWaiting = true
+        if (roll(3) === 0) change()
+      } else if (action === 1) {
+        // What the user has seen of the laptop is not lost, and what only waits is joined with it.
+        if (!store.draftOf(target)) change()
+      } else if (action > 1) {
+        const before = store.waitingText(target) ?? shown()
+        const breaks = roll(4)
+        let hasLeft = false
+        backend.onRequest = (_, body) => void (hasLeft ||= body !== null)
+        backend.loseAnswers(breaks === 1)
+        if (breaks === 1) backend.failWhen(({ method }) => method === 'GET' && hasLeft)
+        if (breaks === 2) backend.failWhen(({ method }) => method !== 'GET')
+        const release = roll(2) ? backend.holdAnswers() : () => {}
+        write(text)
+        const saving = store.saveNote(target, text, wants).catch(() => 'failed')
+        await settle(roll(3) * roll(8))
+        const said = `${tabs.indexOf(tab)} ${text} ${wants} (${breaks}, waiting: ${isWaiting})`
+        if (roll(3) === 0) {
+          // Typed on, and undone.
+          if (roll(2)) write(`${text} abc`)
+          else if (isPage) write(text, !wants)
+          write(text)
+          release()
+          const result = await saving
+          trace.push(`${said} ${result}, typed and undone`)
+          if (result !== 'failed' || store.draftOf(target)?.auto) isSaved()
+          else {
+            write('')
+            thrown.add(text)
+          }
+        } else {
+          let result: string | undefined
+          void saving.then((value) => (result = value))
+          await settle(0)
+          const isDone = result !== undefined && result !== 'failed'
+          if (!isDone && note.body === text && roll(3) === 0) change()
+          const how = roll(4)
+          if (how === 0 && store.draftOf(target) && !draft && result === undefined)
+            other.store.dropDraft(target)
+          else if (how <= 1) write('')
+          else write(before.body, before.is_public)
+          release()
+          result = await saving
+          trace.push(`${said} ${result}, erased (${how}, done: ${isDone})`)
+          if (isDone) {
+            isSaved()
+            // Going back to what was there is another change, which is not saved.
+            store.dropDraft(target)
+          } else if (result !== 'saved') thrown.add(text)
+          else {
+            // Only when it was joined with a text of the laptop, which must not go with it.
+            if (note.body !== text) expect(note.body, trace.join('\n')).toContain('L')
+            isSaved()
+          }
+        }
+      }
+      // What was typed and not saved is another matter.
+      if (store.hasTyped(target)) write('')
+      store.close(target)
+      await quiet()
+      trace.push(`  ${JSON.stringify([note.body, note.is_public, isPublic, store.drafts.snapshot()])}`)
+      reconnect()
+      backend.loseAnswers(false)
+      // Not in here: a tab that could not read again after the other one was done with a text. It shows,
+      // and puts back, what was there before that.
+      for (const { client, store: each, reload } of tabs)
+        if (!isSeen || client.getQueryState(each.queryKey)?.isInvalidated) await reload()
+      await quiet()
+      isSeen = true
+      if (step < 5 && roll(2)) continue
+      for (const { store: each } of tabs) await each.retryUnsaved(true)
+      await quiet()
+      check(`after step ${step}`)
+      if (note.body.includes('\n\n')) thrown.clear()
+    }
+  })
 })
