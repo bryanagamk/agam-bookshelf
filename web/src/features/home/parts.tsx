@@ -49,6 +49,30 @@ export function Section({
   )
 }
 
+/** Tanpa judul sendiri: isinya sudah mengatakannya. */
+export const TodaySection = ({ children }: { children: ReactNode }) => (
+  <section aria-label="Pencapaian" tabIndex={-1} className="min-w-0 outline-none">
+    {children}
+  </section>
+)
+
+/** Paling atas: buku, lalu kartu hari ini di bawahnya, atau di sebelahnya di layar lebar. */
+export function Top({ lead, today }: { lead: ReactNode; today: ReactNode }) {
+  if (!lead && !today) return null
+  return (
+    <div
+      className={cn(
+        'grid grid-cols-1 gap-x-10 gap-y-7',
+        lead && today && 'lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start',
+        !lead && 'lg:max-w-88',
+      )}
+    >
+      {lead}
+      {today}
+    </div>
+  )
+}
+
 /** Isi satu bagian yang gagal dimuat; bagian lain tetap tampil. */
 export function SectionFailed({
   text,
@@ -60,12 +84,17 @@ export function SectionFailed({
   onRetry: () => void
 }) {
   const row = useRef<HTMLParagraphElement>(null)
-  // Berhasil dimuat: tombolnya hilang, dan fokusnya pindah ke bagian yang kini berisi.
+  // Berhasil dimuat: tombolnya hilang, dan fokusnya pindah ke bagian yang kini berisi. Bila ternyata
+  // kosong, bagiannya sendiri ikut hilang.
   useLayoutEffect(() => {
     const element = row.current
     const section = element?.closest('section')
     return () => {
-      if (element?.contains(document.activeElement)) section?.focus({ preventScroll: true })
+      if (!element?.contains(document.activeElement)) return
+      section?.focus({ preventScroll: true })
+      queueMicrotask(() => {
+        if (!section?.isConnected) document.getElementById('main')?.focus({ preventScroll: true })
+      })
     }
   }, [])
   return (
@@ -99,8 +128,13 @@ export function Hero({ book, isSaved }: { book: Book; isSaved: boolean }) {
         {isSaved && <OfflineMark className="absolute bottom-2 left-2 z-1" />}
       </Link>
       <div className="flex min-w-0 flex-1 flex-col">
-        <h3 className="text-lg leading-snug font-semibold break-words md:text-2xl">
-          <Link to={bookPath(book.id)} state={fromHome} className="line-clamp-3 hover:underline">
+        <h3 className="relative text-lg leading-snug font-semibold break-words md:text-2xl">
+          {/* Sasaran sentuhnya lebih ke bawah: di atasnya ada "Lihat semua". */}
+          <Link
+            to={bookPath(book.id)}
+            state={fromHome}
+            className="line-clamp-3 after:absolute after:inset-x-0 after:-top-1 after:-bottom-4 hover:underline"
+          >
             {book.title}
           </Link>
         </h3>

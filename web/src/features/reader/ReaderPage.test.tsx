@@ -494,12 +494,14 @@ it('loads "Lanjutkan membaca" for the catalog once the last position is saved', 
   await client.fetchQuery({ queryKey: ['books', 'continue'], queryFn: load })
   const list = vi.fn(async () => ({ items: [] }))
   await client.fetchQuery({ queryKey: ['books', 'list'], queryFn: list })
+  client.setQueryData(['achievements', '2026-12-26'], null)
   act(() => props().onPageChange?.(88, 320))
   await act(() => router.navigate('/'))
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   expect(requests.slice(-2)).toEqual(['PUT 42 88', 'GET continue'])
   expect(list).toHaveBeenCalledOnce() // only when it is shown again
   expect(client.getQueryState(['books', 'list'])?.isInvalidated).toBe(true)
+  expect(client.getQueryState(['achievements', '2026-12-26'])?.isInvalidated).toBe(true)
 })
 
 it('loads "Lanjutkan membaca" after the first saved position, while the book is still open', async () => {
@@ -510,6 +512,25 @@ it('loads "Lanjutkan membaca" after the first saved position, while the book is 
   act(() => props().onPageChange?.(88, 320))
   await waitFor(() => expect(load).toHaveBeenCalledTimes(2))
   expect(requests.at(-1)).toBe('PUT 42 88')
+})
+
+it('has the numbers of the series loaded again when a position that was left over is sent', async () => {
+  const client = createQueryClient()
+  startSession(client, user)
+  const keys = [
+    ['books', 'filter-values', 'series', '', 'book_count'],
+    ['books', 'series', 'Juru Peta'],
+    ['books', 'filter-values', 'tag', '', 'book_count'],
+    ['books', 'list'],
+  ]
+  for (const key of keys) client.setQueryData(key, [])
+  progressQueue(user.id).put(42, {
+    page: 320,
+    percentage: 100,
+    client_updated_at: '2026-12-06T10:00:00Z',
+  })
+  await sendQueued(client, user.id, 42)
+  expect(keys.map((key) => client.getQueryState(key)?.isInvalidated)).toEqual([true, true, false, false])
 })
 
 it('asks once, not for every time the tab is shown', async () => {

@@ -8,6 +8,7 @@ import {
   Upload,
   UsersRound,
 } from 'lucide-react'
+import { achievementsPath } from '@/features/achievements/path'
 import { canUpload } from '@/features/auth/roles'
 import { catalogPath } from '@/features/catalog/catalog-path'
 
@@ -17,10 +18,12 @@ export interface NavItem {
   icon: LucideIcon
   /** Aktif hanya bila path persis sama. */
   end?: boolean
+  /** Halaman lain yang termasuk menu ini. */
+  includes?: string
 }
 
 export const mainNav: NavItem[] = [
-  { to: '/', label: 'Beranda', icon: House, end: true },
+  { to: '/', label: 'Beranda', icon: House, end: true, includes: achievementsPath },
   { to: catalogPath, label: 'Katalog', icon: LibraryBig },
   { to: '/shelves', label: 'Rak', icon: SquareLibrary },
   { to: '/annotations', label: 'Anotasi', icon: Highlighter },

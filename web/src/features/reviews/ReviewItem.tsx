@@ -1,6 +1,6 @@
 import { useId, useState, type ReactNode } from 'react'
 import { Button } from '@/components/ui/button'
-import { formatDate } from '@/features/admin/format-date'
+import { formatDate } from '@/lib/format-date'
 import { cn } from '@/lib/utils'
 import type { Review } from './queries'
 import { Stars } from './Stars'

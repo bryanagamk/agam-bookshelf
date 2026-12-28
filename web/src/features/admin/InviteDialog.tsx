@@ -17,7 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { lengthOf } from '@/features/auth/account-fields'
 import { useCreateInvitation, type NewInvitation } from './invitation-queries'
-import { formatDate } from './format-date'
+import { formatDate } from '@/lib/format-date'
 
 const LABEL_MAX = 50
 

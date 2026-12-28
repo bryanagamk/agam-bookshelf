@@ -142,6 +142,49 @@ test('the menu of a phone has five items at most, and the account has the rest',
   }
 })
 
+test('has room for the finger and for the outline of the focus', async ({
+  openAs,
+  newUser,
+  newBook,
+  librarian,
+  isMobile,
+}) => {
+  const series = unique('Seri')
+  const [first, second, other] = [await newBook(), await newBook(), await newBook()]
+  for (const [index, { id }] of [first, second].entries())
+    await json(await librarian.patch(`/api/books/${id}`, { data: { series, series_index: index + 1 } }))
+  const user = await newUser()
+  await readTo(user, first, 6, 5)
+  await readTo(user, other, 2, 2)
+  const page = await openAs(user)
+  await page.goto('/')
+  await expect(part(page, 'Baru ditambahkan')).toBeVisible()
+  for (const [name, title] of [
+    ['Lanjutkan membaca', other.title],
+    ['Lanjutkan seri', second.title],
+  ]) {
+    const link = part(page, name).getByRole('link', { name: title, exact: true })
+    // From where a tap still reaches the link, straight up and down.
+    const height = await link.evaluate((element) => {
+      element.scrollIntoView({ block: 'center' })
+      const { left, top } = element.getBoundingClientRect()
+      const reaches = (y: number) => element.contains(document.elementFromPoint(left + 20, y))
+      let [from, to] = [top + 10, top + 10]
+      while (reaches(from - 1)) from--
+      while (reaches(to + 1)) to++
+      return to - from
+    })
+    expect(height, name).toBeGreaterThanOrEqual(43) // whole pixels within 44
+  }
+  if (!isMobile) return
+  for (const name of ['Seri buku', 'Baru ditambahkan']) {
+    const room = await part(page, name)
+      .getByRole('list')
+      .evaluate((list) => list.querySelector('a')!.getBoundingClientRect().top - list.getBoundingClientRect().top)
+    expect(room, name).toBeGreaterThanOrEqual(6) // its distance and its width
+  }
+})
+
 test('stays within a narrow screen, also with long names and large letters', async ({
   openAs,
   newUser,

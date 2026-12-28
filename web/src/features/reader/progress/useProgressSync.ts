@@ -92,13 +92,14 @@ async function inTime<T>(answer: Promise<T>): Promise<T> {
   }
 }
 
-/** The catalog and the detail page show the progress as well. */
+/** The catalog and the detail page show the progress as well, and the badges count finished books. */
 function showProgress(client: QueryClient) {
   void client.invalidateQueries({
     queryKey: ['books'],
     predicate: ({ queryKey }) => !isContinueReading(queryKey),
   })
   refreshContinueReading(client)
+  void client.invalidateQueries({ queryKey: ['achievements'] })
 }
 
 interface Options {
@@ -137,7 +138,7 @@ export function useProgressSync({
       save: async (position) => {
         const state = await save(queryClient, userId, bookId, position)
         // From the first saved position on the book belongs in "Lanjutkan membaca". Asking for that
-        // only when the reader closes is too late for the catalog behind it.
+        // only when the reader closes is too late for "Beranda" behind it.
         if (!isListed && sync.current === current) refreshContinueReading(queryClient)
         isListed = true
         return state

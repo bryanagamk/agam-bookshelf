@@ -4,7 +4,7 @@ import { errorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
-import { formatDate } from './format-date'
+import { formatDate } from '@/lib/format-date'
 import { invitationsQuery, useWithdrawInvitation, type Invitation } from './invitation-queries'
 
 const nameOf = ({ label }: Invitation) => label || 'Tanpa catatan'

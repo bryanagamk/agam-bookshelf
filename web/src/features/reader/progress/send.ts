@@ -71,16 +71,25 @@ export async function sendQueued(client: QueryClient, userId: number, bookId: nu
     },
     save: (body) => save(client, userId, bookId, body),
   })
-  if (state) refreshContinueReading(client)
+  if (state) {
+    refreshContinueReading(client)
+    // The book may be finished now, which the numbers of its series and the badges tell.
+    void client.invalidateQueries({
+      queryKey: ['books'],
+      predicate: ({ queryKey }) => isSeries(queryKey),
+    })
+    void client.invalidateQueries({ queryKey: ['achievements'] })
+  }
   return state
 }
 
 export const isContinueReading = (key: readonly unknown[]) => key[1] === 'continue'
 
-/**
- * Now, although nobody may be looking at it: the catalog does not insert "Lanjutkan membaca" once
- * it is shown, so it has to be there before.
- */
+/** See `filterValuesQuery` and `seriesBooksQuery` in features/catalog/queries.ts. */
+const isSeries = (key: readonly unknown[]) =>
+  key[1] === 'series' || (key[1] === 'filter-values' && key[2] === 'series')
+
+/** Now, although nobody may be looking at it: "Beranda" then shows the right book at once. */
 export function refreshContinueReading(client: QueryClient) {
   void client.invalidateQueries({
     queryKey: ['books'],

@@ -15,6 +15,8 @@ import { BookCover } from '@/components/BookCover'
 import { LoadFailed } from '@/components/LoadFailed'
 import { PrivateMark } from '@/components/PrivateMark'
 import { Button } from '@/components/ui/button'
+import { useAchievements } from '@/features/achievements/queries'
+import { TodayCard } from '@/features/achievements/TodayCard'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { useOffline } from '@/features/auth/use-offline'
 import { bookPath, readerPath, seriesNumber, type Book } from '@/features/book/book'
@@ -31,7 +33,7 @@ import { useSavedIds } from '@/features/offline/saved'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
 import { fromHome } from './from-home'
-import { Hero, PercentBar, Section, SectionFailed } from './parts'
+import { Hero, PercentBar, Section, SectionFailed, TodaySection, Top } from './parts'
 import {
   continueReadingQuery,
   continueSeriesQuery,
@@ -39,7 +41,7 @@ import {
   newestQuery,
   READING_SHOWN,
 } from './queries'
-import { GridSkeleton, HeroSkeleton, HomeSkeleton, RowSkeleton } from './skeletons'
+import { GridSkeleton, HeroSkeleton, HomeSkeleton, RowSkeleton, TodaySkeleton } from './skeletons'
 
 type StartedSeries = components['schemas']['StartedSeries']
 type Series = components['schemas']['Series']
@@ -89,6 +91,7 @@ function OnlineHome() {
   const series = useInfiniteQuery({ ...mostUsedQuery('series'), retry: false })
   const newest = useQuery(newestQuery)
   const saved = useSavedIds(useCurrentUser().data?.id)
+  const today = useAchievements()
   const isLate = useIsLate()
 
   const current = reading.data?.items ?? []
@@ -109,7 +112,7 @@ function OnlineHome() {
         title="Beranda gagal dimuat"
         error={newest.error ?? networkError()}
         isFetching={all.some(({ isFetching }) => isFetching)}
-        onRetry={() => all.forEach(({ refetch }) => void refetch())}
+        onRetry={() => [...all, today].forEach(({ refetch }) => void refetch())}
       />
     )
   }
@@ -123,38 +126,54 @@ function OnlineHome() {
       onRetry={() => void query.refetch()}
     />
   )
-  const parts: Part[] = [
-    {
-      // Kartu target hari ini (AB-060) masuk di sebelah bagian ini: di bawahnya di ponsel, dan mulai `lg`
-      // di kolom kanan (`grid gap-x-10 gap-y-7 lg:grid-cols-[minmax(0,1fr)_22rem] lg:items-start`).
-      name: 'reading',
-      isReady: isSettled(reading) && (!mayBeNew || (isSettled(started) && isSettled(newest))),
-      skeleton: <HeroSkeleton />,
-      title: suggested ? 'Mulai membaca' : 'Lanjutkan membaca',
-      link: current.length > READING_SHOWN && {
-        to: recentlyReadPath,
-        label: 'buku yang terakhir dibaca di Katalog',
-      },
-      content: isFailed(reading)
-        ? failed(reading, 'Bacaan Anda gagal dimuat.')
-        : hero && (
-            <>
-              <Hero book={hero} isSaved={saved.has(hero.id)} />
-              {current.slice(1, READING_SHOWN).map((book) => (
-                <SmallBook key={book.id} book={book} isSaved={saved.has(book.id)} />
-              ))}
-            </>
-          ),
+  const readingPart: Part = {
+    name: 'reading',
+    isReady: isSettled(reading) && (!mayBeNew || (isSettled(started) && isSettled(newest))),
+    skeleton: <HeroSkeleton />,
+    title: suggested ? 'Mulai membaca' : 'Lanjutkan membaca',
+    link: current.length > READING_SHOWN && {
+      to: recentlyReadPath,
+      label: 'buku yang terakhir dibaca di Katalog',
     },
-    {
-      name: 'started',
-      isReady: isSettled(started),
-      skeleton: <RowSkeleton />,
-      title: 'Lanjutkan seri',
-      content: isFailed(started)
-        ? failed(started, 'Seri Anda gagal dimuat.')
-        : started.data?.items[0] && <NextInSeries series={started.data.items} />,
-    },
+    content: isFailed(reading)
+      ? failed(reading, 'Bacaan Anda gagal dimuat.')
+      : hero && (
+          <>
+            <Hero book={hero} isSaved={saved.has(hero.id)} />
+            {current.slice(1, READING_SHOWN).map((book) => (
+              <SmallBook key={book.id} book={book} isSaved={saved.has(book.id)} />
+            ))}
+          </>
+        ),
+  }
+  const startedPart: Part = {
+    name: 'started',
+    isReady: isSettled(started),
+    skeleton: <RowSkeleton />,
+    title: 'Lanjutkan seri',
+    content: isFailed(started)
+      ? failed(started, 'Seri Anda gagal dimuat.')
+      : started.data?.items[0] && <NextInSeries series={started.data.items} />,
+  }
+  const todayPart: Part = {
+    name: 'today',
+    isReady: isSettled(today),
+    skeleton: <TodaySkeleton />,
+    content: today.data ? (
+      <TodayCard data={today.data} book={current[0]} />
+    ) : (
+      today.data !== null && (
+        <div className="rounded-2xl border bg-card px-4 py-2">
+          {failed(today, 'Pencapaian gagal dimuat.')}
+        </div>
+      )
+    ),
+  }
+  // Tidak sedang membaca apa pun: seri berikutnya yang di atas, di sebelah kartunya.
+  const isIdle = readingPart.isReady && !readingPart.content
+  const top = isIdle ? [startedPart, todayPart] : [readingPart, todayPart]
+  const rest: Part[] = [
+    ...(isIdle ? [] : [startedPart]),
     {
       name: 'series',
       isReady: isSettled(series),
@@ -179,10 +198,10 @@ function OnlineHome() {
         : added[0] && <Newest books={added} saved={saved} />,
     },
   ]
-  return <Parts parts={parts} isLate={isLate} />
+  return <Parts top={top} rest={rest} isLate={isLate} />
 }
 
-interface Part extends Pick<ComponentProps<typeof Section>, 'title' | 'link'> {
+interface Part extends Partial<Pick<ComponentProps<typeof Section>, 'title' | 'link'>> {
   name: string
   isReady: boolean
   skeleton: ReactNode
@@ -193,22 +212,30 @@ interface Part extends Pick<ComponentProps<typeof Section>, 'title' | 'link'> {
 /**
  * Tampil berurutan dari atas: yang sudah tampil tidak pernah bergeser karena bagian di atasnya baru
  * berisi, atau ternyata kosong. Bila ada yang sangat lambat, sisanya tidak menunggunya lagi.
+ * `top`: buku dan kartu hari ini, yang bersebelahan di layar lebar.
  */
-function Parts({ parts, isLate }: { parts: Part[]; isLate: boolean }) {
-  const firstPending = parts.findIndex(({ isReady }) => !isReady)
+function Parts({ top, rest, isLate }: { top: Part[]; rest: Part[]; isLate: boolean }) {
+  const firstPending = [...top, ...rest].findIndex(({ isReady }) => !isReady)
   const isDone = firstPending === -1
+  const show = ({ isReady, skeleton, content, title, link }: Part, index: number) => {
+    if (!isReady || !(isDone || isLate || index < firstPending)) return skeleton
+    if (!content) return null
+    if (!title) return <TodaySection>{content}</TodaySection>
+    return (
+      <Section title={title} link={link}>
+        {content}
+      </Section>
+    )
+  }
   return (
     <>
       <p role="status" className="sr-only">
         {!isDone && 'Memuat beranda…'}
       </p>
       <div>
-        {parts.map(({ name, isReady, skeleton, content, ...section }, index) => (
-          <Fragment key={name}>
-            {isReady && (isDone || isLate || index < firstPending)
-              ? content && <Section {...section}>{content}</Section>
-              : skeleton}
-          </Fragment>
+        <Top lead={show(top[0]!, 0)} today={show(top[1]!, 1)} />
+        {rest.map((part, index) => (
+          <Fragment key={part.name}>{show(part, top.length + index)}</Fragment>
         ))}
       </div>
     </>
@@ -288,8 +315,12 @@ const SeriesRow = ({ series }: { series: StartedSeries }) => {
       {/* Dengan huruf besar di layar sempit, tombolnya turun ke bawah tulisannya. */}
       <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-4 gap-y-3">
         <div className="min-w-0 flex-[1_1_7rem]">
-          <h3 className="leading-snug font-semibold break-words">
-            <Link to={bookPath(book.id)} state={fromHome} className="line-clamp-2 hover:underline">
+          <h3 className="relative leading-snug font-semibold break-words">
+            <Link
+              to={bookPath(book.id)}
+              state={fromHome}
+              className="line-clamp-2 after:absolute after:inset-x-0 after:-inset-y-3 hover:underline"
+            >
               {book.title}
             </Link>
           </h3>
@@ -311,9 +342,9 @@ const SeriesRow = ({ series }: { series: StartedSeries }) => {
   )
 }
 
-/** Menggulir ke samping di ponsel sampai ke tepi layar; grid biasa di layar lebar. */
+/** Menggulir ke samping di ponsel sampai ke tepi layar, dengan ruang untuk garis fokus dan bayangan; grid biasa di layar lebar. */
 const SCROLLER =
-  'relative -mx-4 -mb-5 flex snap-x scroll-px-4 overflow-x-auto px-4 pb-5 [scrollbar-width:none] md:mx-0 md:mb-0 md:grid md:overflow-visible md:px-0 md:pb-0'
+  'relative -mx-4 -mt-2 -mb-5 flex snap-x scroll-px-4 overflow-x-auto px-4 pt-2 pb-5 [scrollbar-width:none] md:mx-0 md:mt-0 md:mb-0 md:grid md:overflow-visible md:px-0 md:pt-0 md:pb-0'
 
 /** Dua baris penuh, dengan tiga maupun empat kolom. */
 const SERIES_SHOWN = 8
