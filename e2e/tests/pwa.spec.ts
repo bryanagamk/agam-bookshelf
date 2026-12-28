@@ -438,7 +438,7 @@ test.describe('switched off from the server', () => {
 
   plain('the service worker goes, and comes back', async ({ deployment, device, viewport }) => {
     const page = await device.open(deployment.app, viewport)
-    await expect.poll(() => titleOf(page)).toBe('Katalog')
+    await expect.poll(() => titleOf(page)).toBe('Beranda')
     await stored(page)
     await page.evaluate(() => caches.open('milik-fitur-lain').then(() => {}))
 
@@ -454,13 +454,13 @@ test.describe('switched off from the server', () => {
 
     await deployment.deploy('current')
     await page.goto(deployment.app)
-    await expect.poll(() => titleOf(page)).toBe('Katalog')
+    await expect.poll(() => titleOf(page)).toBe('Beranda')
     await stored(page)
   })
 
   plain('it goes with other tabs open, and stays away', async ({ deployment, device, viewport }) => {
     const old = await device.open(deployment.app, viewport)
-    await expect.poll(() => titleOf(old)).toBe('Katalog')
+    await expect.poll(() => titleOf(old)).toBe('Beranda')
     await stored(old)
     await old.evaluate(() => caches.open('milik-fitur-lain').then(() => {}))
 
