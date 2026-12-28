@@ -326,24 +326,29 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
       errors: { 429: { as: api, body: file, times: 31 } },
     }
   },
-  completeUpload: async ({ admin, newUser }) => {
+  completeUpload: async ({ newUser }) => {
+    // Not the admin of all tests: each user may only send 30 of these requests per minute.
+    const uploader = await newUser('admin')
     const book = sample()
     const [first, again] = [
-      await startUpload(admin.api, book, COVER),
-      await startUpload(admin.api, book),
+      await startUpload(uploader.api, book, COVER),
+      await startUpload(uploader.api, book),
     ]
     const { upload_id: empty } = await json<{ upload_id: string }>(
-      await admin.api.post('/api/uploads', { data: { filename: 'buku.pdf', size_bytes: 1000 } }),
+      await uploader.api.post('/api/uploads', { data: { filename: 'buku.pdf', size_bytes: 1000 } }),
     )
     const { api } = await newUser('admin')
     // The same file is already there, as a private book of somebody else.
-    const hidden = await upload(admin.api, sample(), undefined, true)
+    const hidden = await upload(uploader.api, sample(), undefined, true)
     const { api: contributor } = await newUser('contributor')
     const refused = await startUpload(contributor, hidden)
     return {
-      success: [{ path: { uploadId: first } }, { path: { uploadId: again }, body: {} }],
+      success: [
+        { as: uploader.api, path: { uploadId: first } },
+        { as: uploader.api, path: { uploadId: again }, body: {} },
+      ],
       errors: {
-        409: { path: { uploadId: empty } },
+        409: { as: uploader.api, path: { uploadId: empty } },
         422: { as: contributor, path: { uploadId: refused } },
         429: { as: api, path: { uploadId: randomUUID() }, times: 31 },
       },
