@@ -52,7 +52,7 @@ tags:
   - name: Reviews
     description: Rating and comment of the users per book, moderation. Owner track BE-1 (AB-046).
   - name: Achievements
-    description: Pages read per day. Owner track BE-2 (AB-060).
+    description: Pages read per day, streak, goal and badges. Owner track BE-2 (AB-060).
 
 paths:
   # ---- System (paths/system.yaml) ----
@@ -185,6 +185,8 @@ paths:
   # ---- Achievements (paths/achievements.yaml) ----
   /api/reading:
     $ref: ./paths/achievements.yaml#/reading
+  /api/achievements:
+    $ref: ./paths/achievements.yaml#/achievements
 
 components:
   securitySchemes:

@@ -19,7 +19,7 @@ api/
 │   ├── shelves.yaml             # /api/shelves*
 │   ├── annotations.yaml         # /api/books/{bookId}/annotations*, /api/annotations*, /api/bookmarks*, /api/highlights*, /api/notes*
 │   ├── reviews.yaml             # /api/books/{bookId}/reviews*, /api/reviews*
-│   └── achievements.yaml        # /api/reading
+│   └── achievements.yaml        # /api/reading, /api/achievements
 ├── components/
 │   ├── parameters.yaml          # shared params (ids, cursor, limit, q, catalog filters)
 │   ├── responses.yaml           # shared error responses (400/401/403/404/409/413/415/422/429/503)
@@ -159,8 +159,10 @@ Every endpoint named in tickets AB-004 and AB-013…AB-023. `A` = `x-required-ro
 | AB-046 | `DELETE /api/reviews/{reviewId}` | `deleteReview` | `x-moderation`, audit log |
 | AB-059 | `GET /api/series/continue` | `listContinueSeries` | "Lanjutkan seri", with the next book |
 | AB-060 | `POST /api/reading` | `recordReading` | pages read per day, never 404 |
+| AB-060 | `GET /api/achievements` | `getAchievements` | streak, goal, badges, book to celebrate |
+| AB-060 | `PATCH /api/achievements` | `updateAchievements` | goal, celebrations shown |
 
-Total: **76 operations**. Ticket paths use `{id}`; the spec uses descriptive names (`{bookId}`,
+Total: **78 operations**. Ticket paths use `{id}`; the spec uses descriptive names (`{bookId}`,
 `{shelfId}`, …) — the URLs are identical.
 
 ## Sample dataset (shared by all examples / MSW seed)

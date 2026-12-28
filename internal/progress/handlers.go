@@ -94,7 +94,7 @@ func (h handlers) save(w http.ResponseWriter, r *http.Request) (p Progress, appl
 		httpx.WriteValidationError(w, invalid)
 		return p, false, false
 	}
-	p, applied, err := save(r.Context(), h.DB, u.ID, id, up, h.now())
+	p, applied, err := save(r.Context(), h.DB, h.Logger, u.ID, id, up, h.now())
 	if err != nil {
 		h.fail(w, r, err)
 		return p, false, false

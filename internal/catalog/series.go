@@ -36,8 +36,8 @@ type SeriesPage struct {
 
 const maxFirstBooks = 3
 
-// inSeriesOrder is the order of the books of one series: that of bySeries.
-var inSeriesOrder = strings.Join(seriesKeys[1:], ", ")
+// InSeriesOrder is the order of the books b of one series, in SQL: that of bySeries.
+var InSeriesOrder = strings.Join(seriesKeys[1:], ", ")
 
 // describeSeries adds to a page of names what the user has read of these series,
 // and their first books. It reads only the books of this page: the catalog asks
@@ -78,7 +78,7 @@ func describeSeries(ctx context.Context, tx db.Queryer, userID int64, names Name
 		return nil
 	}, `SELECT b.series, b.id, b.title, coalesce(b.cover_key, ''), p.book_id IS NOT NULL
 		FROM books b LEFT JOIN reading_progress p ON p.user_id = ? AND p.book_id = b.id AND p.status = 'finished'`+
-		f.where()+" ORDER BY "+inSeriesOrder, append([]any{userID}, f.args...)...)
+		f.where()+" ORDER BY "+InSeriesOrder, append([]any{userID}, f.args...)...)
 	if err != nil {
 		return SeriesPage{}, err
 	}
@@ -121,7 +121,7 @@ func ContinueSeries(ctx context.Context, tx db.Queryer, userID int64, limit int)
 	}, `SELECT s.series, s.books, s.finished, (
 			SELECT b.id FROM books b LEFT JOIN reading_progress p ON p.user_id = ?1 AND p.book_id = b.id
 			WHERE b.series = s.series AND p.status IS NOT 'finished' AND `+access.Visible(viewer, "b.id")+`
-			ORDER BY `+inSeriesOrder+` LIMIT 1)
+			ORDER BY `+InSeriesOrder+` LIMIT 1)
 		FROM (
 			SELECT b.series AS series, count(*) AS books, count(*) FILTER (WHERE p.status = 'finished') AS finished,
 				max(p.client_updated_at) FILTER (WHERE p.status = 'finished') AS last
