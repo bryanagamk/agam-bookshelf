@@ -1468,6 +1468,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/reading": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Record the pages that were read on a day
+         * @description The client decides which pages count as read, and on which date where the user is.
+         *
+         *     The server keeps the **set** of pages per user, day and book. So the same request may arrive
+         *     any number of times, from several devices and in any order: a page counts once per day. It
+         *     needs no `Idempotency-Key`.
+         *
+         *     **Never answers `404`.** A book that was deleted, is private to somebody else or never existed
+         *     is accepted like any other: what was read offline is not lost, and the answer does not tell
+         *     whether the book is there. A `404` from this address therefore comes from a server that does
+         *     not have it yet; the client must keep what it wanted to send.
+         *
+         *     At most 2,000 pages per user and day, of all books together. A request that would exceed that
+         *     gets `422` for `pages`, and nothing of it is stored.
+         */
+        post: operations["recordReading"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2396,6 +2428,21 @@ export interface components {
         ReviewSave: {
             rating: components["schemas"]["Rating"];
             comment?: components["schemas"]["ReviewComment"];
+        };
+        /** @description Pages of one book that were read on one day. */
+        ReadingRecord: {
+            book_id: components["schemas"]["Id"];
+            /**
+             * Format: date
+             * @description The date where the user was when reading. Not before 90 days ago (UTC), and not after the
+             *     date that it is now at UTC+14.
+             */
+            day: string;
+            /**
+             * @description In any order; repeated numbers count once. Not above the `page_count` of the book, if the
+             *     user can see the book.
+             */
+            pages: number[];
         };
     };
     responses: {
@@ -6010,6 +6057,45 @@ export interface operations {
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];
+        };
+    };
+    recordReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReadingRecord"];
+            };
+        };
+        responses: {
+            /** @description Stored, or it was there already. */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            400: components["responses"]["BadRequest"];
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            413: components["responses"]["PayloadTooLarge"];
+            415: components["responses"]["UnsupportedMediaType"];
+            /**
+             * @description Not valid, nothing was stored. `details.fields` names `book_id`, `day` or `pages`. The page
+             *     count of a book is only checked, and told, if the user can see the book.
+             */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Error"];
+                };
+            };
         };
     };
 }

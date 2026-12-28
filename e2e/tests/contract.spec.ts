@@ -367,6 +367,35 @@ const CASES: Record<string, (tools: Tools) => Promise<Case>> = {
     return { success: [{ path, body }, { path, body: JSON.stringify(body), type: 'text/plain' }] }
   },
 
+  // ---- Achievements ----
+  recordReading: async ({ book, newUser }) => {
+    const { api } = await newUser()
+    const now = Date.now()
+    const day = (days: number) => new Date(now + days * 86_400_000).toISOString().slice(0, 10)
+    const body = { book_id: book.id, day: day(0), pages: [1, 2, 2] }
+    const many = Array.from({ length: 500 }, (_, i) => i + 1)
+    for (const book_id of [1, 2, 3, 4]) {
+      const data = { book_id: MISSING + book_id, day: day(0), pages: many }
+      expect((await api.post('/api/reading', { data })).status()).toBe(204)
+    }
+    return {
+      success: [
+        { body, times: 2 },
+        { body: { ...body, day: day(-89) } },
+        { body: { ...body, book_id: MISSING, pages: [100_000] } }, // never 404
+      ],
+      errors: {
+        422: [
+          { body: { ...body, day: day(3) } },
+          { body: { ...body, day: day(-92) } },
+          { body: { ...body, pages: [] } },
+          { body: { ...body, pages: [99_999] } }, // beyond the end of the book
+          { as: api, body }, // the day is full
+        ],
+      },
+    }
+  },
+
   // ---- Shelves ----
   listShelves: async () => ({ success: {} }),
   createShelf: async () => {

@@ -18,7 +18,8 @@ api/
 │   ├── progress.yaml            # /api/books/{bookId}/progress
 │   ├── shelves.yaml             # /api/shelves*
 │   ├── annotations.yaml         # /api/books/{bookId}/annotations*, /api/annotations*, /api/bookmarks*, /api/highlights*, /api/notes*
-│   └── reviews.yaml             # /api/books/{bookId}/reviews*, /api/reviews*
+│   ├── reviews.yaml             # /api/books/{bookId}/reviews*, /api/reviews*
+│   └── achievements.yaml        # /api/reading
 ├── components/
 │   ├── parameters.yaml          # shared params (ids, cursor, limit, q, catalog filters)
 │   ├── responses.yaml           # shared error responses (400/401/403/404/409/413/415/422/429/503)
@@ -76,7 +77,7 @@ Handlers match any origin (`*/api/...`) and are registered by segment specificit
 | File(s) | Owner track |
 | :--- | :--- |
 | `paths/{auth,users,progress,annotations,reviews,system}.yaml`, `components/{schemas,examples}/{users,progress,annotations,reviews,system}.yaml` | BE-1 |
-| `paths/{books,uploads}.yaml`, `components/{schemas,examples}/{books,uploads}.yaml` | BE-2 |
+| `paths/{books,uploads,achievements}.yaml`, `components/{schemas,examples}/{books,uploads,achievements}.yaml` | BE-2 |
 | `paths/shelves.yaml`, `components/schemas/shelves.yaml` | OPS |
 | `openapi.yaml`, `components/parameters.yaml`, `components/responses.yaml`, `components/schemas/common.yaml`, `redocly.yaml`, `.redocly.lint-ignore.yaml` | shared |
 
@@ -157,8 +158,9 @@ Every endpoint named in tickets AB-004 and AB-013…AB-023. `A` = `x-required-ro
 | AB-046 | `PUT /api/books/{bookId}/reviews/mine` | `saveMyReview` | upsert, 403 for admins |
 | AB-046 | `DELETE /api/reviews/{reviewId}` | `deleteReview` | `x-moderation`, audit log |
 | AB-059 | `GET /api/series/continue` | `listContinueSeries` | "Lanjutkan seri", with the next book |
+| AB-060 | `POST /api/reading` | `recordReading` | pages read per day, never 404 |
 
-Total: **75 operations**. Ticket paths use `{id}`; the spec uses descriptive names (`{bookId}`,
+Total: **76 operations**. Ticket paths use `{id}`; the spec uses descriptive names (`{bookId}`,
 `{shelfId}`, …) — the URLs are identical.
 
 ## Sample dataset (shared by all examples / MSW seed)

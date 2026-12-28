@@ -16,8 +16,8 @@ id=ab-012-restore-$$
 sqlite_image=python:3.13-alpine@sha256:2dafa4c95926379dcc636436837cce19e084c7c42cf65f141e011529febca06e
 
 cat >"$tmp/data.py" <<'PY'
-"""data.py write N: add N books, highlights and notes, with their keys. data.py
-check: verify the database and print a fingerprint of everything in it."""
+"""data.py write N: add N books, highlights and notes, with their keys, and N rows
+in each table of the achievements. data.py check: verify the database and print a fingerprint of everything in it."""
 import hashlib, sqlite3, sys
 
 # mode=rw: never create a database that the restore should have created.
@@ -39,6 +39,9 @@ if sys.argv[1] == "write":
                   (i, i, i, f"catatan {i}"))
         for kind in ("highlight", "note"):
             c.execute("INSERT INTO annotation_keys (user_id, key, kind, item_id) VALUES (1, ?, ?, ?)", (f"{kind}-{i}", kind, i))
+        c.execute("INSERT INTO reading_days (user_id, day, book_id, pages, page_count) VALUES (1, '2026-12-26', ?, '1-3,9', 4)", (i,))
+        c.execute("INSERT INTO book_reads (user_id, book_id, pages_before) VALUES (1, ?, 2)", (i,))
+        c.execute("INSERT INTO badges (user_id, badge, day) VALUES (1, ?, '2026-12-26')", (f"badge-{i}",))
         for t, cols in FTS.items():
             c.execute(f"INSERT INTO {t}_fts (rowid, {cols}) SELECT id, {cols} FROM {t} WHERE id = ?", (i,))
         c.execute("COMMIT")
@@ -51,6 +54,8 @@ else:
         c.execute(f"INSERT INTO {t}_fts ({t}_fts, rank) VALUES ('integrity-check', 1)")
         assert one(f"SELECT count(*) FROM {t}_fts WHERE {t}_fts MATCH ?", word) == n, f"search in {t}"
     assert one("SELECT count(*) FROM annotation_keys") == 2 * n, "annotation_keys"
+    for t in ("reading_days", "book_reads", "badges"):
+        assert one(f"SELECT count(*) FROM {t} WHERE user_id = 1") == n, t
     h = hashlib.sha256()
     for t, columns, without_rowid in c.execute("SELECT s.name, l.ncol, l.wr FROM sqlite_schema s, pragma_table_list(s.name) l"
                                                " WHERE s.type = 'table' AND l.schema = 'main' ORDER BY s.name").fetchall():

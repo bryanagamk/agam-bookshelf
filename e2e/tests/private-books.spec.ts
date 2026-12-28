@@ -36,6 +36,24 @@ async function expectMissing(api: APIRequestContext, id: number) {
   }
 }
 
+/** What was read is accepted for any book, with nothing that tells whether it is there. */
+async function expectReadingAccepted(api: APIRequestContext, id: number) {
+  const day = new Date().toISOString().slice(0, 10)
+  for (const [page, status] of [
+    [1, 204],
+    [99_999, 204], // beyond the end of the book
+    [100_001, 422],
+  ]) {
+    const [hidden, missing] = [
+      await api.post('/api/reading', { data: { book_id: id, day, pages: [page] } }),
+      await api.post('/api/reading', { data: { book_id: MISSING, day, pages: [page] } }),
+    ]
+    expect(hidden.status(), `page ${page}`).toBe(status)
+    expect(missing.status(), `page ${page}`).toBe(status)
+    expect(await hidden.text(), `page ${page}`).toBe(await missing.text())
+  }
+}
+
 async function searchFor(page: Page, book: Sample) {
   await page.goto(`/?q=${book.title.split(' ')[1]}`)
 }
@@ -91,6 +109,7 @@ test('a book uploaded for "only me and the admins" is never seen by anybody else
 
   for (const user of [other, reader]) {
     await expectMissing(user.api, id)
+    await expectReadingAccepted(user.api, id)
     for (const path of [`authors?q=${author}`, `tags?q=${tag}`, `series?q=${series}`, `books?q=${author}`]) {
       const { items } = await json<{ items: unknown[] }>(await user.api.get(`/api/${path}`))
       expect(items, path).toEqual([])
@@ -112,6 +131,14 @@ test('a book uploaded for "only me and the admins" is never seen by anybody else
       await expect(theirs.getByRole('heading', { name: NOT_FOUND }), path).toBeVisible()
     }
     await expect(theirs.getByText(secret.title)).toHaveCount(0)
+  }
+
+  // Who sees the book is told where it ends.
+  const beyond = { book_id: id, day: new Date().toISOString().slice(0, 10), pages: [99_999] }
+  for (const user of [uploader, admin]) {
+    const answer = await user.api.post('/api/reading', { data: beyond })
+    expect(answer.status()).toBe(422)
+    expect(await answer.text()).toContain('harus antara 1 dan')
   }
 
   const office = await openAs(admin)
@@ -245,6 +272,7 @@ test('a book made private leaves everybody else at once, and comes back with all
   await expect(page.getByText('Hanya terlihat oleh Anda dan admin')).toBeVisible()
   for (const user of [other, reader]) {
     await expectMissing(user.api, book.id)
+    await expectReadingAccepted(user.api, book.id)
     expect(await countFor(user)).toBe(0)
   }
   expect((await admin.api.get(`/api/books/${book.id}`)).ok()).toBe(true)

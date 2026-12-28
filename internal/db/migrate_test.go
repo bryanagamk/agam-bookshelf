@@ -349,3 +349,56 @@ func TestMigrateAnnotationKeysLate(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// 0108 on a library that was in use before (docs/rancangan-pencapaian.md, §4 and §5.9).
+func TestMigrateAchievements(t *testing.T) {
+	pool, ctx := migrationPool(t), context.Background()
+	all, err := fs.Sub(embedded, "migrations")
+	if err != nil {
+		t.Fatal(err)
+	}
+	list, err := loadMigrations(all)
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := fstest.MapFS{}
+	for _, m := range list {
+		if m.name != "0108_achievements.sql" {
+			before[m.name] = &fstest.MapFile{Data: []byte(m.sql)}
+		}
+	}
+	if err := migrate(ctx, pool, before, discard); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := pool.Exec(`INSERT INTO users (id, email, password_hash) VALUES (1, 'a', 'h'), (2, 'b', 'h');
+		INSERT INTO books (id, title, storage_key, file_size_bytes, file_sha256, page_count) VALUES (1, 'Satu', 'k', 1, '1', 90), (2, 'Dua', 'k', 1, '2', 90), (3, 'Tiga', 'k', 1, '3', 90);
+		INSERT INTO reading_progress (user_id, book_id, page, percentage, status, client_updated_at, updated_at) VALUES
+			(1, 1, 90, 100, 'finished', '2026-11-30 17:00:00', '2026-12-20 10:00:00'), -- midnight in western Indonesia
+			(1, 2, 45, 50, 'reading', '2026-12-01 10:00:00', '2026-12-01 10:00:00'),
+			(1, 3, 1, 0, 'unread', '2026-12-01 10:00:00', '2026-12-01 10:00:00'),
+			(2, 1, 1, 0, 'finished', '2026-11-30 16:59:59', '2026-12-01 10:00:00')`); err != nil {
+		t.Fatal(err)
+	}
+	const (
+		others   = "SELECT name || sql AS name FROM sqlite_schema WHERE sql IS NOT NULL AND name NOT IN ('users', 'reading_days', 'book_reads', 'badges') ORDER BY name"
+		progress = "SELECT concat_ws(' ', user_id, book_id, page, percentage, status, client_updated_at, updated_at) AS name FROM reading_progress ORDER BY user_id, book_id"
+	)
+	schema, rows := names(t, pool, others), names(t, pool, progress)
+	for range 2 {
+		if err := migrate(ctx, pool, all, discard); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if names(t, pool, others) != schema || names(t, pool, progress) != rows {
+		t.Error("the migration changed other tables")
+	}
+	for query, want := range map[string]string{
+		"SELECT concat_ws('/', user_id, book_id, pages_before, coalesce(finished_day, 'null'), coalesce(days, 'null'), celebrated) AS name FROM book_reads ORDER BY user_id, book_id": "1/1/90/2026-12-01/null/1 1/2/45/null/null/0 2/1/1/2026-11-30/null/1",
+		"SELECT concat_ws('/', id, email, role, reading_goal, coalesce(goal_celebrated_day, 'null')) AS name FROM users ORDER BY id":                                                  "1/a/reader/20/null 2/b/reader/20/null",
+		"SELECT day AS name FROM reading_days UNION ALL SELECT day FROM badges":                                                                                                       "",
+	} {
+		if got := names(t, pool, query); got != want {
+			t.Errorf("%s:\n got %q\nwant %q", query, got, want)
+		}
+	}
+}
