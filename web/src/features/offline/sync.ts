@@ -11,7 +11,7 @@ import { isReading, sendQueued } from '@/features/reader/progress/send'
 import { sendReads } from '@/features/reader/reading/send'
 import { goneBooks, pendingBooks } from '@/lib/pending'
 import { waitingReads } from '@/lib/read-pages'
-import { markGone, unmarkGone } from './gone'
+import { dropOldPositions, markGone, unmarkGone } from './gone'
 import {
   booksOf,
   findBook,
@@ -75,6 +75,7 @@ export async function sendAll(client: QueryClient, user: number): Promise<{ read
  * sampai.
  */
 async function sendBooks(client: QueryClient, user: number): Promise<void> {
+  dropOldPositions(user)
   const waiting = [...pendingBooks(user)].filter(([, { changes }]) => changes > 0).map(([id]) => id)
   for (const id of new Set([...waiting, ...goneBooks(user).keys()])) {
     const wasGone = goneBooks(user).has(id)

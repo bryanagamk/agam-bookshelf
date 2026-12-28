@@ -1,9 +1,9 @@
 import { QueryClient } from '@tanstack/react-query'
 import { createMemoryRouter } from 'react-router'
-import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { guardLogout } from '@/lib/logout-guard'
 import { setUnsavedWork } from '@/lib/unsaved-work'
-import { followUpdates } from './updates'
+import { followUpdates, registerServiceWorker } from './updates'
 
 const page = (build: string) => `<meta name="agam-build" content="${build}" />`
 let deployed: string
@@ -192,4 +192,61 @@ it('keeps an upload that is running when a page of the old version is gone', asy
   await new Promise((resolve) => setTimeout(resolve, 10))
   release()
   expect(reload).not.toHaveBeenCalled()
+})
+
+describe('the registration of the service worker', () => {
+  class Worker extends EventTarget {
+    state: string
+    postMessage = vi.fn()
+    constructor(state: string) {
+      super()
+      this.state = state
+    }
+    become(state: string) {
+      this.state = state
+      this.dispatchEvent(new Event('statechange'))
+    }
+  }
+  /** `ready` never comes, as after SERVICE_WORKER=off. */
+  function browser(registration: object, more: object = {}) {
+    const container = {
+      controller: null,
+      ready: new Promise(() => {}),
+      register: vi.fn(async () => registration),
+      getRegistration: async () => undefined,
+      ...more,
+    }
+    vi.stubGlobal('navigator', { serviceWorker: container })
+    return container
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10))
+
+  it('asks the worker that is active to take over the page', async () => {
+    const active = new Worker('activated')
+    browser({ active })
+    registerServiceWorker()
+    await vi.waitFor(() => expect(active.postMessage).toHaveBeenCalledExactlyOnceWith('claim'))
+  })
+
+  it('waits for the first one to become active', async () => {
+    const installing = new Worker('installing')
+    browser({ active: null, waiting: null, installing })
+    registerServiceWorker()
+    await settle()
+    installing.become('installed')
+    await settle()
+    expect(installing.postMessage).not.toHaveBeenCalled()
+    installing.become('activating')
+    await vi.waitFor(() => expect(installing.postMessage).toHaveBeenCalledExactlyOnceWith('claim'))
+  })
+
+  it('is tried again when the first one failed, but not when it was switched off', async () => {
+    const failed = browser({ active: null, waiting: null, installing: null })
+    start()
+    await learn()
+    expect(failed.register).toHaveBeenCalledOnce()
+    const off = browser({}, { controller: new Worker('activated') })
+    await learn()
+    expect(off.register).not.toHaveBeenCalled()
+  })
 })

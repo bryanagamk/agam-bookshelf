@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react'
-import { progressQueue } from '@/features/reader/progress/queue'
+import { progressQueue, timeOf } from '@/features/reader/progress/queue'
+import { serverNow } from '@/features/reader/progress/serverClock'
 import { forgetReads } from '@/lib/read-queue'
 import {
   goneBooks,
@@ -64,6 +65,22 @@ export function dropPending(userId: number, book: number): void {
   const position = queue.get(book)
   if (position) queue.remove(book, position)
   unmarkGone(userId, book)
+}
+
+/** Buku privat bisa terlihat lagi, tetapi buku yang dihapus tidak akan pernah. */
+const KEEP_POSITION_MS = 180 * 24 * 60 * 60_000
+
+/**
+ * Melepas posisi baca yang sudah selama itu menunggu buku yang tidak ada lagi, supaya buku itu tidak
+ * ditanyakan ke server selamanya. Tulisan pengguna tetap menunggu sampai ia sendiri menghapusnya.
+ */
+export function dropOldPositions(userId: number): void {
+  const queue = progressQueue(userId)
+  for (const id of goneBooks(userId).keys()) {
+    const position = queue.get(id)
+    if (position && serverNow() - timeOf(position) > KEEP_POSITION_MS) queue.remove(id, position)
+    if (!queue.get(id) && !pendingBooks(userId).has(id)) unmarkGone(userId, id)
+  }
 }
 
 /** Semua yang belum terkirim milik akun itu, setelah ia keluar. */

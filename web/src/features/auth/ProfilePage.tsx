@@ -8,6 +8,7 @@ import { PasswordField } from '@/components/PasswordField'
 import { TextField } from '@/components/TextField'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
+import { useSavedIds } from '@/features/offline/saved'
 import { lengthOf, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, serverFieldErrors } from './account-fields'
 import { useCurrentUser, type User } from './current-user'
 import { InstallSection } from './InstallSection'
@@ -18,9 +19,25 @@ import { useSetUser } from './use-set-user'
 const OfflineSection = lazy(() =>
   import('@/features/offline/OfflineSection').then(
     ({ OfflineSection }) => ({ default: OfflineSection }),
-    () => ({ default: () => null }),
+    () => ({ default: OfflineSectionFailure }),
   ),
 )
+
+/** Tanpa pesan, buku yang tersimpan tampak seperti hilang. */
+function OfflineSectionFailure({ user }: { user: number }) {
+  if (useSavedIds(user).size === 0) return null
+  return (
+    <Section
+      id="buku-offline"
+      title="Buku offline"
+      description="Bagian ini gagal dimuat. Buku Anda tetap tersimpan di perangkat ini."
+    >
+      <Button variant="secondary" className="rounded-full" onClick={() => window.location.reload()}>
+        Muat ulang
+      </Button>
+    </Section>
+  )
+}
 
 export function Component() {
   const { data: user } = useCurrentUser()
