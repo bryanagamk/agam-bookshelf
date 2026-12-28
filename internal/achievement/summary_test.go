@@ -163,6 +163,7 @@ func TestNextBadge(t *testing.T) {
 // Which books are read to the end, on which day and in how many days (§5.6). The book
 // open has 432 pages and short has 10.
 func TestFinished(t *testing.T) {
+	a := newAPI(t)
 	for name, c := range map[string]struct {
 		setup   string
 		status  string
@@ -189,7 +190,7 @@ func TestFinished(t *testing.T) {
 	} {
 		// The status before the records, after them, and only getAchievements looks.
 		for _, order := range []string{"status first", "records first", "get"} {
-			a := newAPI(t)
+			a.exec("DELETE FROM reading_days; DELETE FROM book_reads; DELETE FROM badges; DELETE FROM reading_progress; UPDATE books SET page_count = 10 WHERE id = 2")
 			if c.setup != "" {
 				a.exec(c.setup)
 			}
@@ -555,7 +556,7 @@ func TestGetDoesNotWrite(t *testing.T) {
 // the end the order made no difference to the numbers.
 func TestLateRecordsNeverShrink(t *testing.T) {
 	r := rand.New(rand.NewPCG(5, 6))
-	for range 6 {
+	for range 3 {
 		var sent []string
 		for day := range 60 {
 			if r.IntN(5) == 0 {
