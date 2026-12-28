@@ -11,6 +11,7 @@ import { profileRoutes } from '@/features/auth/routes'
 import { bookRoutes } from '@/features/book/routes'
 import type { BookDetail } from '@/features/book/queries'
 import { catalogRoutes } from '@/features/catalog/routes'
+import { homeRoutes } from '@/features/home/routes'
 import { shelvesRoutes } from '@/features/shelves/routes'
 import { SidebarProvider } from '@/components/ui/sidebar'
 import { SidebarShelves } from '@/features/shelves/SidebarShelves'
@@ -90,7 +91,7 @@ function open(path: string, extra?: React.ReactNode) {
   const client = createQueryClient()
   client.setDefaultOptions({ queries: { retry: false } })
   client.setQueryData(currentUserQuery.queryKey, { id: ME, display_name: 'Agam', role: 'reader' } as User)
-  const children = [...catalogRoutes, ...bookRoutes, ...shelvesRoutes, ...profileRoutes]
+  const children = [...homeRoutes, ...catalogRoutes, ...bookRoutes, ...shelvesRoutes, ...profileRoutes]
   const router = createMemoryRouter(
     [{ path: '/', children: extra ? [{ path: '*', element: extra }] : children }],
     { initialEntries: [path] },
@@ -119,7 +120,7 @@ const marked = (scope: HTMLElement) =>
 describe('the mark of a book on this device', () => {
   it.each(['grid', 'list'])('is written in the catalog (%s), and follows at once', async (view) => {
     localStorage.setItem('agam.catalog-view', view)
-    open('/')
+    open('/catalog')
     const list = await screen.findByRole('list', { name: 'Buku' })
     expect(marked(list)).toEqual([])
     await act(() => save(PETA))
@@ -138,7 +139,9 @@ describe('the mark of a book on this device', () => {
     localStorage.setItem(savedKey(ME), '[2,1]')
     open('/')
     const section = await screen.findByRole('region', { name: 'Lanjutkan membaca' })
-    expect(marked(section)).toEqual(['Laut Biru', 'Peta Rempah'])
+    expect(marked(section)).toEqual(['Peta Rempah'])
+    expect(within(section).getAllByText('Offline')).toHaveLength(2)
+    expect(within(section).getByRole('heading', { name: 'Laut Biru' })).toBeTruthy()
   })
 })
 
@@ -298,7 +301,7 @@ describe('the shelf itself', () => {
     await screen.findByRole('list', { name: 'Buku' })
     await act(() => forgetBook(ME, PETA.id))
     await waitFor(() => expect(screen.getByText('Belum ada buku offline')).toBeTruthy())
-    expect(screen.getByRole('link', { name: 'Buka katalog' }).getAttribute('href')).toBe('/')
+    expect(screen.getByRole('link', { name: 'Buka katalog' }).getAttribute('href')).toBe('/catalog')
     expect(screen.getByRole('link', { name: 'Rak' })).toBeTruthy()
     expect(screen.queryByRole('link', { name: /^Kelola/ })).toBeNull()
   })
@@ -354,7 +357,8 @@ describe('storage that cannot be read for a while', () => {
   })
 
   it.each([
-    ['the catalog', '/', 'Peta Rempah'],
+    ['the catalog', '/catalog', 'Peta Rempah'],
+    ['Beranda', '/', 'Peta Rempah'],
     ['a book', '/books/1', 'Peta Rempah'],
   ])('is said by %s without internet', async (_, path, title) => {
     await savedBefore()

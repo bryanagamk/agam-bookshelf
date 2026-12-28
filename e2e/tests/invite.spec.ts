@@ -25,7 +25,7 @@ test('somebody who was invited creates an account; the link works once', async (
   await page.getByLabel('Nama').fill(name)
   await page.getByLabel('Kata sandi', { exact: true }).fill(unique('sandi-'))
   await page.getByRole('button', { name: 'Buat akun' }).click()
-  await expect(page.getByRole('heading', { name: 'Katalog' })).toBeVisible()
+  await expect(page.getByRole('heading', { name: 'Beranda' })).toBeVisible()
   expect(new URL(page.url()).hash).toBe('')
   expect(await (await page.request.get('/api/auth/me')).json()).toMatchObject({
     email,

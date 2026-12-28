@@ -79,7 +79,7 @@ export const NO_FILTERS: Partial<CatalogParams> = Object.fromEntries(
   FILTERS.map((name) => [name, undefined]),
 )
 
-/** Halaman lain boleh menautkan ke `/?author=…`, `/?tag=…`, dan seterusnya. */
+/** Halaman lain boleh menautkan ke `/catalog?author=…`, `?tag=…`, dan seterusnya. */
 export function readParams(search: URLSearchParams): CatalogParams {
   const params: CatalogParams = {}
   const q = search.get('q')?.slice(0, Q_MAX).trim()

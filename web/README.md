@@ -17,7 +17,7 @@ terkunci sampai halaman dimuat ulang. Skenario lain (error, contoh bernama) dipi
 header `x-mock-status` / `x-mock-example`, lihat [`api/README.md`](../api/README.md).
 Contoh semua komponen dasar ada di `/_komponen` (hanya dev).
 
-Isi katalog dipilih dengan `/?mock_books=`: `biasa` (60 buku, sengaja tidak rapi), `kosong`, `satu`,
+Isi perpustakaan dipilih dengan `/?mock_books=`: `biasa` (60 buku, sengaja tidak rapi), `kosong`, `satu`,
 `banyak` (600), atau `gagal` (halaman kedua gagal sampai "Coba lagi" ditekan).
 
 ## Menambah halaman
@@ -203,10 +203,19 @@ Hanya ada di dev server, dengan data contoh dan tanpa API: `/_desain/katalog` (j
 bila MSW, data mock, atau `src/app/dev` ikut ter-bundle (`scripts/bundle-budget.ts`). File huruf
 tidak termasuk hitungan itu.
 
+### Beranda
+
+- `features/home`: halaman pertama. Setiap bagian punya query dan "Coba lagi" sendiri, dan tidak ditampilkan bila kosong.
+  Bagian tampil berurutan dari atas, supaya yang sudah tampil tidak bergeser.
+- Query yang harus segar setelah membaca memakai key berawalan `['books', 'continue']`.
+- Tautan ke halaman buku dan reader memakai `state={fromHome}`, supaya "kembali" menuju ke sini lagi.
+- Menu bawah ponsel (`bottomNav` di `app/nav.ts`) paling banyak 5. Selebihnya masuk ke menu akun (`UserMenu`).
+
 ### Katalog
 
-- `/?q=&language=&tag=&author=&publisher=&series=&sort=` bisa ditautkan dari halaman lain
-  (`features/catalog/catalog-params.ts`). Selain `series`, filternya boleh berulang (`?tag=a&tag=b`, paling
+- `/catalog?q=&language=&tag=&author=&publisher=&series=&sort=` bisa ditautkan dari halaman lain
+  (`features/catalog/catalog-params.ts`); buat tautannya dengan `catalogWith`. Tautan lama `/?q=…` dipindahkan ke
+  sana (`movedToCatalog`), jadi jangan memakai nama parameter itu di Beranda. Selain `series`, filternya boleh berulang (`?tag=a&tag=b`, paling
   banyak 20): dalam satu filter berarti ATAU, antarfilter DAN.
 - Mulai 1280px katalog menampilkan `FilterPanel` di kanan; tombol "Tampilan dan filter" lalu hanya berisi
   tampilan, urutan, dan seri. Di layar lebih sempit, dan di halaman rak, semua filter ada di tombol itu.

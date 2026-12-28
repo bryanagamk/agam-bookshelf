@@ -78,7 +78,7 @@ describe('session in <App />', () => {
     await renderApp('/login?next=//evil.example/x')
     await heading('Masuk')
     await logIn()
-    await heading('Katalog')
+    await heading('Beranda')
     expect(here()).toBe('/')
   })
 
@@ -110,7 +110,7 @@ describe('session in <App />', () => {
     const { api: appApi } = await import('@/api/client')
     const late = appApi.GET('/api/tags')
     await logIn()
-    await heading('Katalog')
+    await heading('Beranda')
     // Tanpa ini halaman login akan langsung meneruskan user kembali, dan salah keluar tidak terlihat.
     server.use(http.get('*/api/auth/me', UNAUTHORIZED))
     await act(async () => {
@@ -119,7 +119,7 @@ describe('session in <App />', () => {
       await delay(200)
     })
     expect(here()).toBe('/')
-    expect(screen.getByRole('heading', { level: 1, name: 'Katalog' })).toBeTruthy()
+    expect(screen.getByRole('heading', { level: 1, name: 'Beranda' })).toBeTruthy()
 
     // Pembanding: 401 dari request yang dimulai setelah login tetap mengeluarkan user.
     await act(() => appApi.GET('/api/tags'))
@@ -394,7 +394,7 @@ describe('account switched outside this tab', () => {
     await heading('Masuk')
     expect(localStorage.getItem('agam.session')).toBe('')
     await logIn()
-    await heading('Katalog')
+    await heading('Beranda')
     expect(localStorage.getItem('agam.session')).toBe('2')
   })
 })

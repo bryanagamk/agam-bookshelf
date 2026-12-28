@@ -66,12 +66,13 @@ function open(path = '/books/1', role: User['role'] = 'reader', state: object = 
   book.can_edit = role === 'admin'
   const router = createMemoryRouter(
     [
-      { path: '/', element: <h1>Katalog</h1> },
+      { path: '/', element: <h1>Beranda</h1> },
+      { path: '/catalog', element: <h1>Katalog</h1> },
       { path: '/books/:bookId', element: <BookDetailPage /> },
       { path: '/read/:bookId', element: <h1>Reader</h1> },
       { path: '/annotations', element: <h1>Anotasi</h1> },
     ],
-    { initialEntries: ['/?q=peta', { pathname: path, state }], initialIndex: 1 },
+    { initialEntries: ['/catalog?q=peta', { pathname: path, state }], initialIndex: 1 },
   )
   render(
     <QueryClientProvider client={client}>
@@ -252,17 +253,18 @@ describe('the way back', () => {
     ['/admin/upload', 'admin', 'Unggah buku', '/admin/upload'],
     ['/admin/upload', 'contributor', 'Unggah buku', '/admin/upload'],
     ['/admin/books', 'admin', 'Koleksi', '/admin/books'],
-    ['/admin/books', 'contributor', 'Katalog', '/'],
+    ['/admin/books', 'contributor', 'Katalog', '/catalog'],
     // Riwayat browser dari sebelum ganti akun.
-    ['/admin/upload', 'reader', 'Katalog', '/'],
+    ['/admin/upload', 'reader', 'Katalog', '/catalog'],
     ['/annotations/1', 'reader', 'Anotasi', '/annotations/1'],
-    ['/annotations/2', 'reader', 'Katalog', '/'],
+    ['/', 'reader', 'Beranda', '/'],
+    ['/annotations/2', 'reader', 'Katalog', '/catalog'],
   ])('from %s as %s is "%s"', async (from, role, name, to) => {
     const { router } = open('/books/1', role, openedFrom(from))
     await title()
     const back = screen.getByRole('link', { name })
     expect(back.getAttribute('href')).toBe(to)
-    if (to === '/') return
+    if (to === '/catalog') return
     await userEvent.click(back)
     // Mundur di riwayat, bukan halaman baru.
     await waitFor(() => expect(router.state.location.search).toBe('?q=peta'))
@@ -506,11 +508,11 @@ describe('content', () => {
     open()
     const href = async (name: string) =>
       (await screen.findByRole('link', { name })).getAttribute('href')
-    expect(await href('A & B')).toBe('/?author=A+%26+B')
-    expect(await href('puisi')).toBe('/?tag=puisi')
-    expect(await href('Pesisir')).toBe('/?series=Pesisir')
-    expect(await href('Media, Inc.')).toBe('/?publisher=Media%2C+Inc.')
-    expect(await href('Inggris')).toBe('/?language=en')
+    expect(await href('A & B')).toBe('/catalog?author=A+%26+B')
+    expect(await href('puisi')).toBe('/catalog?tag=puisi')
+    expect(await href('Pesisir')).toBe('/catalog?series=Pesisir')
+    expect(await href('Media, Inc.')).toBe('/catalog?publisher=Media%2C+Inc.')
+    expect(await href('Inggris')).toBe('/catalog?language=en')
   })
 
   it('shortens a very long description until asked', async () => {

@@ -18,6 +18,7 @@ import { Skeleton } from '@/components/ui/skeleton'
 import { Textarea } from '@/components/ui/textarea'
 import { serverFieldErrors } from '@/features/auth/account-fields'
 import { useCurrentUser } from '@/features/auth/current-user'
+import { catalogPath } from '@/features/catalog/catalog-path'
 import { cameFromApp } from '@/lib/came-from-app'
 import { AccessField } from './AccessField'
 import { bookPath } from './book'
@@ -507,7 +508,7 @@ const NotFound = () => (
     description="Buku ini mungkin sudah dihapus atau tidak lagi dibagikan."
   >
     <Button asChild className="rounded-full">
-      <Link to="/">Kembali ke katalog</Link>
+      <Link to={catalogPath}>Kembali ke katalog</Link>
     </Button>
   </StatusMessage>
 )

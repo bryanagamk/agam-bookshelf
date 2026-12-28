@@ -6,6 +6,7 @@ import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { catalogPath } from '@/features/catalog/catalog-path'
 import { useCurrentUser } from './current-user'
 import { canUpload } from './roles'
 
@@ -70,7 +71,7 @@ function Refused({ title, description }: { title: string; description: string })
   return (
     <StatusMessage icon={ShieldAlert} title={title} description={description}>
       <Button asChild className="rounded-full">
-        <Link to="/">Kembali ke katalog</Link>
+        <Link to={catalogPath}>Kembali ke katalog</Link>
       </Button>
     </StatusMessage>
   )

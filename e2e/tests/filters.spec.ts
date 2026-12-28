@@ -88,7 +88,7 @@ test('readers find books by language, tag, author and publisher', async ({
       ? toggleInOptions(page, filter, value)
       : toggle(page.getByRole('region', { name: filter, exact: true }), value)
 
-  await page.goto(`/?q=${word}`)
+  await page.goto(`/catalog?q=${word}`)
   await expectBooks(page, word, 'satu', 'dua', 'tiga')
   await pick('Bahasa', 'Swahili')
   await expectBooks(page, word, 'satu', 'tiga')
@@ -138,7 +138,7 @@ test('readers find books by rating', async ({ openAs, newUser, newBook, libraria
     await page.getByRole('dialog', { name: 'Tampilan dan filter' }).getByRole('button', { name }).click()
     await page.keyboard.press('Escape')
   }
-  await page.goto(`/?q=${word}`)
+  await page.goto(`/catalog?q=${word}`)
   await expectBooks(page, word, 'satu', 'dua', 'tiga')
   await pick(3)
   await expectBooks(page, word, 'satu', 'dua') // the third has no reviews
@@ -168,10 +168,16 @@ test('links with a filter work, also those of a book', async ({ openAs, newUser,
     ['author', authors[0], 'satu', 'dua'],
     ['series', series, 'dua'],
   ] as const) {
-    await page.goto(`/?${new URLSearchParams({ [name]: value })}`)
+    const search = `?${new URLSearchParams({ [name]: value })}`
+    await page.goto('/shelves')
+    // The catalog was at `/` before there was a Beranda, and people have kept such links.
+    await page.goto(`/${search}`)
+    await expect(page).toHaveURL(`/catalog${search}`)
     await expectBooks(page, word, ...found)
     if (name === 'series') await expect(page.getByRole('heading', { name: value })).toBeVisible()
     else await expect(chips(page)).toContainText([value])
+    await page.goBack()
+    await expect(page).toHaveURL('/shelves')
   }
 
   await page.goto(`/books/${books.satu.id}`)
@@ -180,7 +186,7 @@ test('links with a filter work, also those of a book', async ({ openAs, newUser,
   await page.goto(`/books/${books.dua.id}`)
   await page.getByRole('link', { name: 'Islandia' }).click()
   await expect(chips(page)).toHaveText(/Bahasa: Islandia/)
-  await expect(page).toHaveURL('/?language=is')
+  await expect(page).toHaveURL('/catalog?language=is')
   await expect(page.getByRole('list', { name: 'Buku' })).toContainText(`${word} dua`)
 })
 
@@ -220,7 +226,7 @@ test('a series is in the order of its numbers', async ({ openAs, newUser, newBoo
 
   await page.goto(`/books/${books.dua!.id}`)
   await page.getByRole('link', { name: series, exact: true }).click()
-  await expect(page).toHaveURL(`/?series=${series}`)
+  await expect(page).toHaveURL(`/catalog?series=${series}`)
   await inOrder(...byNumber)
 
   // Another order is possible, and stays.
@@ -230,13 +236,13 @@ test('a series is in the order of its numbers', async ({ openAs, newUser, newBoo
   await inOrder(...byTitle)
   await change('Judul A–Z', 'Nomor seri')
   await inOrder(...byNumber)
-  await expect(page).toHaveURL(`/?series=${series}`)
+  await expect(page).toHaveURL(`/catalog?series=${series}`)
 
   // The order of the whole catalog, or of a shelf, does not come along into a series.
-  await page.goto('/?sort=title')
+  await page.goto('/catalog?sort=title')
   await pickSeries(page, series)
   await inOrder(...byNumber)
-  await expect(page).toHaveURL(`/?series=${series}`)
+  await expect(page).toHaveURL(`/catalog?series=${series}`)
   const openInShelf = async () => {
     await optionsButton(page).click()
     await options.getByRole('radio', { name: 'Judul A–Z' }).click()
@@ -289,7 +295,7 @@ test('the panel is there only if it fits, and is not needed for the catalog', as
   const page = await openAs(await newUser())
   const panel = page.getByRole('complementary', { name: 'Filter' })
   await page.setViewportSize({ width: 1279, height: 800 })
-  await page.goto(`/?q=${word}`)
+  await page.goto(`/catalog?q=${word}`)
   await expectBooks(page, word, 'satu', 'dua', 'tiga')
   await expect(panel).toBeHidden()
 
@@ -304,7 +310,7 @@ test('the panel is there only if it fits, and is not needed for the catalog', as
   await expect(page.getByRole('dialog').getByRole('tab')).toHaveCount(0)
 
   await page.route(/\/api\/(tags|authors)\?/, (route) => route.fulfill({ status: 400, json: {} }))
-  await page.goto(`/?q=${word}`)
+  await page.goto(`/catalog?q=${word}`)
   await expectBooks(page, word, 'satu', 'dua', 'tiga')
   await expect(panel.getByRole('button', { name: 'Coba lagi' })).toHaveCount(2)
   await page.getByRole('link', { name: books.satu.title }).click()
@@ -348,7 +354,7 @@ test('a series is picked without opening a menu, and shows what to read next', a
   if (!isMobile) await page.setViewportSize({ width: 1440, height: 900 })
   const action = page.getByRole('link', { name: /^(Mulai|Lanjutkan) ?(#|:)/ })
 
-  await page.goto('/')
+  await page.goto('/catalog')
   await pickSeries(page, series)
   await expectBooks(page, word, 'satu', 'dua', 'akhir')
   await expect(page.getByRole('heading', { name: series })).toBeVisible()
@@ -368,7 +374,7 @@ test('a series is picked without opening a menu, and shows what to read next', a
   await action.click()
   await expect(page).toHaveURL(`/read/${second!.id}`)
   await setStatus(second!, 6, 'finished')
-  await page.goto(`/?series=${series}`)
+  await page.goto(`/catalog?series=${series}`)
   await expect(action).toHaveText(`Mulai: ${last!.title}`)
   await setStatus(last!, 6, 'finished')
   await page.reload()
@@ -376,12 +382,12 @@ test('a series is picked without opening a menu, and shows what to read next', a
   await expect(action).toBeHidden()
 
   // Two changes at almost the same time: both count.
-  await page.goto(`/?series=${series}`)
+  await page.goto(`/catalog?series=${series}`)
   await expectBooks(page, word, 'satu', 'dua', 'akhir')
   await page.getByRole('searchbox', { name: 'Cari buku' }).fill(word)
   await pickSeries(page, series)
   await expectBooks(page, word, 'satu', 'dua', 'akhir', 'lain')
-  await expect(page).toHaveURL(`/?q=${word}`)
+  await expect(page).toHaveURL(`/catalog?q=${word}`)
 })
 
 test('series fit on every screen, also with long names', async ({ openAs, newUser, newBook, librarian, isMobile }) => {

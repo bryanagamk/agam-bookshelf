@@ -169,7 +169,7 @@ function newClient() {
 function openWithClient(path: string | Location, client = newClient()) {
   const router = createMemoryRouter(
     [
-      { path: '/', element: <CatalogPage /> },
+      { path: '/catalog', element: <CatalogPage /> },
       { path: '/books/:bookId', element: <BookDetailPage /> },
       { path: '/shelves', element: <ShelvesPage /> },
       { path: '/shelves/:shelfId', element: <ShelfPage /> },
@@ -199,7 +199,7 @@ const heading = (name: string) => screen.findByRole('heading', { level: 1, name 
 
 describe('saving a book from the catalog', () => {
   it('ticks only own shelves, before the server answers', async () => {
-    open('/')
+    open('/catalog')
     await saveMenu('Laut Biru')
     expect(await checked('Favorit')).toBe('true')
     expect(await checked('Bacaan malam')).toBe('false')
@@ -215,7 +215,7 @@ describe('saving a book from the catalog', () => {
   })
 
   it('unticks it again and says so when it fails', async () => {
-    open('/')
+    open('/catalog')
     await saveMenu('Laut Biru')
     refuse = fail(500, 'internal')
     const release = hold()
@@ -229,7 +229,7 @@ describe('saving a book from the catalog', () => {
   })
 
   it('sends quick changes in order', async () => {
-    open('/')
+    open('/catalog')
     await saveMenu('Laut Biru')
     const release = hold()
     await userEvent.click(await choice('Bacaan malam'))
@@ -244,7 +244,7 @@ describe('saving a book from the catalog', () => {
   })
 
   it('saves into a new shelf', async () => {
-    open('/')
+    open('/catalog')
     await saveMenu('Kota Lama')
     await click('menuitem', 'Rak baru…')
     await userEvent.type(await screen.findByLabelText('Nama rak'), 'Sejarah')

@@ -7,6 +7,7 @@ import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { catalogPath } from '@/features/catalog/catalog-path'
 import { focusMain } from '@/lib/focus-main'
 import { confirmReload, mayReload, mayReloadOnce } from '@/lib/unsaved-work'
 import { CHUNK_FAILED } from './chunk-failed'
@@ -19,7 +20,7 @@ export function NotFoundPage() {
       description="Alamat ini salah atau halamannya sudah dipindahkan."
     >
       <Button asChild className="rounded-full">
-        <Link to="/">Kembali ke katalog</Link>
+        <Link to={catalogPath}>Kembali ke katalog</Link>
       </Button>
     </StatusMessage>
   )
@@ -66,7 +67,7 @@ export function PageError() {
         </Button>
         {/* Muat penuh, bukan <Link>: chunk yang dirujuk tab ini mungkin sudah tidak ada. */}
         <Button variant="outline" asChild className="rounded-full">
-          <a href="/" onClick={(event) => !confirmReload() && event.preventDefault()}>
+          <a href={catalogPath} onClick={(event) => !confirmReload() && event.preventDefault()}>
             Ke katalog
           </a>
         </Button>

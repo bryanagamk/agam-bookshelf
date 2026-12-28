@@ -37,7 +37,7 @@ export function OfflineCatalog({ view }: { view: CatalogView }) {
   )
 }
 
-const NoOfflineBooks = () => (
+export const NoOfflineBooks = () => (
   <Notice
     icon={CloudOff}
     title="Belum ada buku offline"
