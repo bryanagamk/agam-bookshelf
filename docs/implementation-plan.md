@@ -608,7 +608,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-059 · Halaman Beranda
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 + BE-2 · **Estimasi** L · **Depends on** AB-058 · **Status** `In Review` |
+| **Track** | FE-1 + BE-2 · **Estimasi** L · **Depends on** AB-058 · **Status** `Done` |
 | **Deskripsi** | Halaman pertama setelah masuk, supaya Katalog hanya untuk mencari dan menelusuri (D51). Kontrak API disetujui pemilik (D54). Tiga PR: bundel awal, API, lalu halamannya. |
 | **Rancangan** | Disetujui pemilik 2026-12-27: branch `ab-059-home-design` (gambar di `docs/rancangan/beranda/`, kode pratinjau di `web/src/app/dev/desain/beranda/`), arah 1 "buku dulu", gambar 01, 02, 05–08, 16, 21. **Belum ada di API:** buku berikutnya per seri dan jumlah selesai; tiga sampul pertama dan jumlah selesai per seri. **Bundel:** menu baru saja menaikkan bundel awal ke 200,6 KB (batas 200 KB), jadi langkah pertama adalah mengurangi kerangka atau `UserMenu` ±0,6 KB; panel dimuat saat dibuka. |
 | **DoD** | • Beranda menjadi halaman pertama, dan "Lanjutkan membaca" pindah ke sana.<br>• Tautan katalog lama, termasuk yang memuat pencarian dan filter, tetap membuka hasil yang sama (test).<br>• Saat offline, Beranda menampilkan buku yang tersimpan di perangkat.<br>• Setiap bagian bisa ditindaklanjuti; bagian tanpa isi tidak ditampilkan.<br>• Hasilnya sesuai rancangan yang disetujui, dan tampilan akhirnya disetujui pemilik sebelum merge. |
@@ -745,7 +745,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-056 | Rak Offline saat penyimpanan gagal dibaca | FE-2 | 3 | S | 052 | Done |
 | AB-057 | Baca ulang info PDF untuk buku lama | BE-2 | 3 | M | 054 | Done |
 | AB-058 | Filter seri yang mudah ditemukan | FE-1 | 3 | S | 053, 055, 056, 057 | Done |
-| AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | In Review |
+| AB-059 | Halaman Beranda | FE-1 + BE-2 | 3 | L | 058 | Done |
 | AB-060 | Pencapaian membaca | BE-2 + FE-1 | 3 | L | 059 | In Progress |
 | AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Done |
 | AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | In Progress |
