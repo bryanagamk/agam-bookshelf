@@ -162,8 +162,6 @@ test('the shelf follows the role', async ({ openAs, newUser, root }) => {
   await books(page).hover()
   await manage(page, book).click()
   await page.getByRole('menuitem', { name: /Hapus buku/ }).click()
-  await expect(page.getByText(/Khusus kontributor|Dampak penghapusan gagal dimuat/).first()).toBeVisible()
-  await page.reload()
   await expect(page.getByRole('heading', { name: 'Khusus kontributor' })).toBeVisible()
   await expectNoShelf(page)
 
