@@ -1,0 +1,27 @@
+# Reading achievements. Owner: BE-2 (AB-060).
+
+ReadingRecord:
+  type: object
+  additionalProperties: false
+  required: [book_id, day, pages]
+  description: Pages of one book that were read on one day.
+  properties:
+    book_id:
+      $ref: ./common.yaml#/Id
+    day:
+      type: string
+      format: date
+      description: |
+        The date where the user was when reading. Not before 90 days ago (UTC), and not after the
+        date that it is now at UTC+14.
+    pages:
+      type: array
+      minItems: 1
+      maxItems: 500
+      description: |
+        In any order; repeated numbers count once. Not above the `page_count` of the book, if the
+        user can see the book.
+      items:
+        type: integer
+        minimum: 1
+        maximum: 100000

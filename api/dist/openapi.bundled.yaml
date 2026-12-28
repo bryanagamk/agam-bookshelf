@@ -51,6 +51,8 @@ tags:
     description: Bookmarks, highlights, notes, public layer, moderation, search, Markdown export/import. Owner track BE-1 (AB-021, AB-022, AB-023).
   - name: Reviews
     description: Rating and comment of the users per book, moderation. Owner track BE-1 (AB-046).
+  - name: Achievements
+    description: Pages read per day. Owner track BE-2 (AB-060).
 paths:
   /healthz:
     get:
@@ -3216,6 +3218,61 @@ paths:
           $ref: '#/components/responses/Forbidden'
         '404':
           $ref: '#/components/responses/NotFound'
+  /api/reading:
+    post:
+      operationId: recordReading
+      tags:
+        - Achievements
+      summary: Record the pages that were read on a day
+      description: |
+        The client decides which pages count as read, and on which date where the user is.
+
+        The server keeps the **set** of pages per user, day and book. So the same request may arrive
+        any number of times, from several devices and in any order: a page counts once per day. It
+        needs no `Idempotency-Key`.
+
+        **Never answers `404`.** A book that was deleted, is private to somebody else or never existed
+        is accepted like any other: what was read offline is not lost, and the answer does not tell
+        whether the book is there. A `404` from this address therefore comes from a server that does
+        not have it yet; the client must keep what it wanted to send.
+
+        At most 2,000 pages per user and day, of all books together. A request that would exceed that
+        gets `422` for `pages`, and nothing of it is stored.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ReadingRecord'
+            examples:
+              threePages:
+                $ref: '#/components/examples/ReadingRecordThreePages'
+      responses:
+        '204':
+          description: Stored, or it was there already.
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '415':
+          $ref: '#/components/responses/UnsupportedMediaType'
+        '422':
+          description: |
+            Not valid, nothing was stored. `details.fields` names `book_id`, `day` or `pages`. The page
+            count of a book is only checked, and told, if the user can see the book.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+              examples:
+                dayOutOfRange:
+                  $ref: '#/components/examples/ReadingDayOutOfRange'
+                tooManyPages:
+                  $ref: '#/components/examples/ReadingTooManyPages'
 components:
   securitySchemes:
     cookieAuth:
@@ -5252,6 +5309,34 @@ components:
           $ref: '#/components/schemas/Rating'
         comment:
           $ref: '#/components/schemas/ReviewComment'
+    ReadingRecord:
+      type: object
+      additionalProperties: false
+      required:
+        - book_id
+        - day
+        - pages
+      description: Pages of one book that were read on one day.
+      properties:
+        book_id:
+          $ref: '#/components/schemas/Id'
+        day:
+          type: string
+          format: date
+          description: |
+            The date where the user was when reading. Not before 90 days ago (UTC), and not after the
+            date that it is now at UTC+14.
+        pages:
+          type: array
+          minItems: 1
+          maxItems: 500
+          description: |
+            In any order; repeated numbers count once. Not above the `page_count` of the book, if the
+            user can see the book.
+          items:
+            type: integer
+            minimum: 1
+            maximum: 100000
   examples:
     LoginBudi:
       summary: Budi logged in
@@ -6777,6 +6862,33 @@ components:
         comment: Padat, tetapi contohnya jelas.
         created_at: '2026-12-20T08:00:00Z'
         updated_at: '2026-12-21T09:30:00Z'
+    ReadingRecordThreePages:
+      summary: Three pages of book 1
+      value:
+        book_id: 1
+        day: '2026-12-26'
+        pages:
+          - 121
+          - 122
+          - 123
+    ReadingDayOutOfRange:
+      summary: The clock of the device is wrong, or the day is too long ago
+      value:
+        error:
+          code: validation_failed
+          message: Beberapa field tidak valid.
+          details:
+            fields:
+              day: harus antara 2026-09-27 dan 2026-12-27
+    ReadingTooManyPages:
+      summary: More than 2,000 pages on that day
+      value:
+        error:
+          code: validation_failed
+          message: Beberapa field tidak valid.
+          details:
+            fields:
+              pages: paling banyak 2.000 halaman per hari
   responses:
     BadRequest:
       description: Malformed request (unparsable JSON, bad cursor, wrong parameter type).

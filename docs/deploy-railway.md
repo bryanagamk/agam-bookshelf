@@ -382,6 +382,11 @@ Rollback **tidak** mengembalikan database. Server lama tetap bisa start dengan d
 > bisa tersimpan dua kali atau muncul lagi setelah dihapus. Kuncinya juga tidak dicatat, jadi catatan halaman yang
 > terkirim tepat sebelum kembali ke versi baru, tanpa jawaban yang sampai, bisa menjadi dua. Hapus saja salah satunya.
 
+> **Perhatian, pencapaian membaca:** versi sebelum AB-060 tidak mencatat halaman yang dibaca, tetapi yang sudah tercatat
+> tetap ada, dan menghapus buku atau pengguna tetap benar. Aplikasi yang sudah mencatat menyimpan bacaannya di perangkat
+> dan mengirimnya setelah versi baru kembali, selama penggunanya tidak keluar akun dan jaraknya tidak lebih dari 90 hari.
+> Yang bisa hilang dari pencapaian: buku yang selesai dibaca lalu dihapus selama versi lama berjalan.
+
 ### Berhenti memakai
 
 Hapus deployment yang aktif (**Remove**). Volume dan kedua bucket tetap ada, dan volume tetap ditagih. Untuk hidup lagi,
