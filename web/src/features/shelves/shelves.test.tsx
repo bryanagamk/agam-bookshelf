@@ -109,6 +109,7 @@ beforeEach(() => {
           .filter(({ owner, books }) => owner === ME && books.includes(Number(params.id)))
           .map(({ id }) => id),
         can_edit: false,
+        uploader: null,
       }),
     ),
     http.get('*/api/shelves', () => HttpResponse.json({ items: shelves.map(shown) })),

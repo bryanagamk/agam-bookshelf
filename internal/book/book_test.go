@@ -330,7 +330,7 @@ func TestDetail(t *testing.T) {
 	}
 	slices.Sort(names)
 	want := strings.Fields(`authors can_edit cover_url created_at description download_allowed file_sha256 file_size_bytes id is_private isbn language my_annotation_counts my_shelf_ids
-		page_count progress published_year publisher series series_index tags title updated_at`)
+		page_count progress published_year publisher series series_index tags title updated_at uploader`)
 	if !slices.Equal(names, want) {
 		t.Errorf("fields %v, want %v", names, want)
 	}

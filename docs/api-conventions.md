@@ -179,6 +179,7 @@ network: one client usually has a whole /64 and could otherwise use a new addres
 | Bookmarks: one per (user, book, page); `createBookmark` is an idempotent upsert (`201` new / `200` existing); toggle = create/delete; always private | `createBookmark` |
 | Optional header `Idempotency-Key` on the creation of highlights, notes and bookmarks: see below | `IdempotencyKey` |
 | `display_name` 1–50 chars after trim; default = email local part truncated to 50 chars; editable by the user (`updateMe`) and admins (`updateUser`) | `DisplayName` |
+| `uploader` has only the display name and whether it is the current user, for everybody who may see the book (§8); `null` for books without a recorded uploader or whose uploader was deleted (PRD D56) | `BookDetail` |
 | Upload duplicates (same SHA-256) → `200 status: skipped_duplicate` + `existing_book_id`, nothing created | `UploadResult` |
 | User-password PDFs → `422 password_protected`; too many objects or pages, or 3 attempts out of time or memory → `422 pdf_too_complex` | `completeUpload` |
 | New books get the info of a provider without asking (`completeUpload`, `info_source`): papers from Crossref by the DOI in the file name, metadata or `first_page_text`; everything else from the providers of Fetch Info, but only if the ISBN in the file name or metadata is the same, or title and author match. Otherwise, or if the providers fail, the book keeps the metadata of the PDF | `completeUpload` |

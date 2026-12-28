@@ -107,6 +107,7 @@ BookDetail:
         - my_annotation_counts
         - my_shelf_ids
         - can_edit
+        - uploader
       properties:
         description:
           type: string
@@ -132,6 +133,24 @@ BookDetail:
           description: |
             Whether the current user may edit and delete the book: admins every book, contributors
             those they uploaded.
+        uploader:
+          description: |
+            Who uploaded the book (PRD D56), for everybody who may see it; `null` when that was not recorded or the
+            account was deleted.
+          anyOf:
+            - $ref: '#/BookUploader'
+            - type: "null"
+
+BookUploader:
+  type: object
+  description: Only the name that the uploader shows to others, never their id, email or role.
+  required: [display_name, is_you]
+  properties:
+    display_name:
+      $ref: ./users.yaml#/DisplayName
+    is_you:
+      type: boolean
+      description: Whether the current user is the uploader.
 
 AnnotationCounts:
   type: object

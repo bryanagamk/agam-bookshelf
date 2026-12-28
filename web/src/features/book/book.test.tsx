@@ -120,6 +120,29 @@ it('says nothing about who can see any other book', async () => {
   expect(screen.queryByText(/Privat|Hanya terlihat/)).toBeNull()
 })
 
+it.each([
+  ['Siti Rahma', { display_name: 'Siti Rahma', is_you: false }],
+  ['Anda', { display_name: 'Budi', is_you: true }],
+])('names the uploader: %s', async (name, uploader) => {
+  book.uploader = uploader
+  open()
+  await title()
+  const label = screen.getByText('Diunggah oleh')
+  expect(label.nextElementSibling!.textContent).toBe(name)
+  expect(within(label.parentElement!).queryByRole('link')).toBeNull()
+})
+
+it.each([
+  ['nobody is recorded', null],
+  ['the server is older than this app', undefined],
+])('says nothing about the uploader when %s', async (_, uploader) => {
+  book.uploader = uploader as null
+  open()
+  await title()
+  expect(screen.getByText('Ukuran PDF')).toBeTruthy()
+  expect(screen.queryByText('Diunggah oleh')).toBeNull()
+})
+
 describe('reading', () => {
   it('starts a new book without writing progress', async () => {
     const { router } = open()
@@ -496,6 +519,7 @@ describe('content', () => {
       description: '',
       cover_url: null,
       my_annotation_counts: { bookmarks: 0, highlights: 0, notes: 0 },
+      uploader: null,
     }
     open()
     await title()
