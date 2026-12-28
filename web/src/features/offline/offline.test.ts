@@ -659,6 +659,16 @@ describe('pages that were read', () => {
       expect(pendingTotal(BUDI).changes).toBe(0)
     }, 15_000)
 
+    it('are waited for before leaving when the answer comes after the rest was sent', async () => {
+      const timer = setTimeout(answer, 5500)
+      const leaving = beforeLeaving(signIn(), BUDI)
+      await vi.waitFor(() => expect(positions).toEqual([{ book: 8, page: 5 }]), { timeout: 5000 })
+      expect(waitingReads(BUDI)).toHaveLength(1)
+      expect(await leaving).toMatchObject({ changes: 0 })
+      expect(arrived).toEqual(['pages 7: 4', 'position 8: 5'])
+      clearTimeout(timer)
+    }, 15_000)
+
     it('are all that is counted as lost before leaving', async () => {
       expect(await beforeLeaving(signIn(), BUDI)).toMatchObject({ changes: 1 })
       expect(positions).toEqual([{ book: 8, page: 5 }])
