@@ -480,6 +480,69 @@ describe('the marks', () => {
     await expectNone(app)
   })
 
+  describe('when the storage is full', () => {
+    const yesterday = () => goalMark(localDay(Date.now() - 86_400_000))
+    const fill = () =>
+      vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+        throw new DOMException('full', 'QuotaExceededError')
+      })
+
+    it('are sent once, and the numbers are not asked for again and again', async () => {
+      markCelebrated(ME, yesterday())
+      fill()
+      stored.goal_celebrated = true
+      finished = [{ book: book(6), days: 1, next_in_series: null }]
+      let asked = 0
+      server.use(
+        http.get('*/api/achievements', () => {
+          asked++
+          return HttpResponse.json({ ...stored, finished: finished[0] ?? null })
+        }),
+      )
+      // Something keeps waiting, so the answers stay of interest.
+      finished.push({ book: book(7), days: 1, next_in_series: null })
+      open()
+      await finish()
+      await act(() => new Promise((resolve) => setTimeout(resolve, 500)))
+      expect(updates).toHaveLength(2)
+      expect(asked).toBeLessThanOrEqual(4)
+    })
+
+    it('are not sent again after they arrived', async () => {
+      markCelebrated(ME, yesterday())
+      fill()
+      expect(await sendCelebrated(client(), ME)).toBe(true)
+      expect(await sendCelebrated(client(), ME)).toBe(false)
+      expect(updates).toHaveLength(1)
+    })
+
+    it('do not come back once they are removed', async () => {
+      const future = goalMark(localDay(Date.now() + 30 * 86_400_000))
+      markCelebrated(ME, future)
+      fill()
+      failWith = 422
+      await sendCelebrated(client(), ME)
+      expect(isCelebrated(ME, goalMark(localDay()))).toBe(false)
+      markCelebrated(ME, 'book:6')
+      expect(isCelebrated(ME, goalMark(localDay()))).toBe(false)
+      forgetCelebrated(ME)
+      expect(isCelebrated(ME, 'book:6')).toBe(false)
+    })
+  })
+
+  it('are not sent again only because the same answer comes again', async () => {
+    failWith = 500
+    const { client } = open()
+    await goal()
+    await waitFor(() => expect(updates).toHaveLength(1))
+    for (let time = 0; time < 3; time++) {
+      await act(() => new Promise((resolve) => setTimeout(resolve, 5)))
+      await act(() => client.invalidateQueries({ queryKey: ['achievements'] }))
+    }
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)))
+    expect(updates).toHaveLength(1)
+  })
+
   it('survive a broken storage', () => {
     localStorage.setItem('agam.celebrated.1', '{"goal:x":true,"book:6":"ya","__proto__":1}')
     expect(isCelebrated(ME, 'book:6')).toBe(true)

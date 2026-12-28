@@ -17,8 +17,8 @@ const markKey = (user: number) => `agam.celebrated.${user}`
 const SENT_KEPT = 20
 const TIMEOUT = 30_000
 
-/** Bila penyimpanan penuh atau diblokir: selama tab ini terbuka. */
-const memory = new Map<number, Marks>()
+/** Bila penyimpanan penuh atau diblokir: selama tab ini terbuka. `null`: dihapus. */
+const memory = new Map<number, Record<string, boolean | null>>()
 
 function read(user: number): Marks {
   let stored: unknown
@@ -27,25 +27,33 @@ function read(user: number): Marks {
   } catch {
     // Rusak atau diblokir.
   }
-  const marks = typeof stored === 'object' && stored !== null ? Object.entries(stored) : []
-  return {
-    ...memory.get(user),
-    ...Object.fromEntries(
-      marks
-        .filter(([mark]) => /^(goal:\d{4}-\d\d-\d\d|book:[1-9]\d*)$/.test(mark))
-        .map(([mark, isSent]) => [mark, isSent === true]),
-    ),
+  const entries = typeof stored === 'object' && stored !== null ? Object.entries(stored) : []
+  const marks: Marks = Object.fromEntries(
+    entries
+      .filter(([mark]) => /^(goal:\d{4}-\d\d-\d\d|book:[1-9]\d*)$/.test(mark))
+      .map(([mark, isSent]) => [mark, isSent === true]),
+  )
+  // Yang tersimpan bisa lebih lama, atau baru ditulis tab lain.
+  for (const [mark, isSent] of Object.entries(memory.get(user) ?? {})) {
+    if (isSent === null) delete marks[mark]
+    else marks[mark] = isSent || marks[mark] === true
   }
+  return marks
 }
 
-function write(user: number, marks: Marks): void {
+function write(user: number, marks: Marks, removed?: string): void {
   const sent = Object.keys(marks).filter((mark) => marks[mark])
   for (const mark of sent.slice(0, -SENT_KEPT)) delete marks[mark]
   try {
     localStorage.setItem(markKey(user), JSON.stringify(marks))
     memory.delete(user)
   } catch {
-    memory.set(user, marks)
+    const gone = Object.entries(memory.get(user) ?? {}).filter(([, isSent]) => isSent === null)
+    memory.set(user, {
+      ...Object.fromEntries(gone),
+      ...marks,
+      ...(removed !== undefined && { [removed]: null }),
+    })
   }
 }
 
@@ -110,7 +118,9 @@ export async function sendCelebrated(client: QueryClient, user: number): Promise
     }
     // Selama itu akunnya bisa saja keluar, dan tandanya dihapus.
     const { [mark]: known, ...others } = read(user)
-    if (known !== undefined) write(user, isFuture ? others : { ...others, [mark]: true })
+    if (known === undefined) continue
+    if (isFuture) write(user, others, mark)
+    else write(user, { ...others, [mark]: true })
   }
   return isAnySent
 }

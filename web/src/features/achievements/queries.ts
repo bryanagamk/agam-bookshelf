@@ -92,6 +92,14 @@ const achievementsQuery = (today: string) =>
     staleTime: 0,
   })
 
+/** Tanpa waktunya: jawaban yang isinya sama lalu tetap objek yang sama, dan efek yang memakainya tidak berulang. */
+function withoutTime(answer: Achievements | null): Achievements | null {
+  if (!answer) return null
+  const shown = { ...answer }
+  delete shown.askedAt
+  return shown
+}
+
 /** Setelah bacaan terkirim. Juga bila tidak sedang tampil: jawabannya disimpan untuk saat offline. */
 export function refreshAchievements(client: QueryClient): void {
   void client.invalidateQueries({ queryKey })
@@ -122,7 +130,11 @@ export function useAchievements() {
   const user = useCurrentUser().data?.id
   const isOffline = useOffline()
   const today = useSyncExternalStore(onNewDay, () => localDay())
-  const query = useQuery({ ...achievementsQuery(today), enabled: !isOffline })
+  const query = useQuery({
+    ...achievementsQuery(today),
+    select: withoutTime,
+    enabled: !isOffline,
+  })
   useNewerAnswer(user, today)
   const last = query.data ?? (isOffline ? keptAchievements(user) : null)
   const unsent = useSyncExternalStore(subscribePending, () => unsentReads(user, last?.covered))
