@@ -98,6 +98,14 @@ type Detail struct {
 	MyShelfIDs         []int64          `json:"my_shelf_ids"`
 	// CanEdit tells whether requireEditor lets the user change the book.
 	CanEdit bool `json:"can_edit"`
+	// Uploader is nil if nobody was recorded or the account was deleted.
+	Uploader *Uploader `json:"uploader"`
+}
+
+// Uploader is what everybody who sees a book may know about who uploaded it (PRD D56).
+type Uploader struct {
+	DisplayName string `json:"display_name"`
+	IsYou       bool   `json:"is_you"`
 }
 
 // AnnotationCounts counts the annotations of one user on a book.
@@ -118,16 +126,23 @@ func Get(ctx context.Context, tx db.Queryer, userID, id int64) (Detail, error) {
 		return Detail{}, sql.ErrNoRows
 	}
 	b := Detail{Book: cards[0], MyShelfIDs: []int64{}}
+	var uploader sql.NullString
+	var isYou bool
 	err = tx.QueryRowContext(ctx, `SELECT coalesce(description, ''), coalesce(isbn, ''), coalesce(publisher, ''), file_size_bytes, file_sha256,
 			(SELECT count(*) FROM bookmarks WHERE user_id = ?1 AND book_id = ?2),
 			(SELECT count(*) FROM highlights WHERE user_id = ?1 AND book_id = ?2),
 			(SELECT count(*) FROM notes WHERE user_id = ?1 AND book_id = ?2),
-			EXISTS (SELECT 1 FROM users u WHERE u.id = ?1 AND (u.role = 'admin' OR u.role = 'contributor' AND u.id = books.uploaded_by))
-		FROM books WHERE id = ?2`, userID, id).
+			EXISTS (SELECT 1 FROM users u WHERE u.id = ?1 AND (u.role = 'admin' OR u.role = 'contributor' AND u.id = books.uploaded_by)),
+			up.display_name, up.id IS ?1
+		FROM books LEFT JOIN users up ON up.id = books.uploaded_by WHERE books.id = ?2`, userID, id).
 		Scan(&b.Description, &b.ISBN, &b.Publisher, &b.FileSizeBytes, &b.FileSHA256,
-			&b.MyAnnotationCounts.Bookmarks, &b.MyAnnotationCounts.Highlights, &b.MyAnnotationCounts.Notes, &b.CanEdit)
+			&b.MyAnnotationCounts.Bookmarks, &b.MyAnnotationCounts.Highlights, &b.MyAnnotationCounts.Notes, &b.CanEdit,
+			&uploader, &isYou)
 	if err != nil {
 		return Detail{}, err
+	}
+	if uploader.Valid {
+		b.Uploader = &Uploader{uploader.String, isYou}
 	}
 	rows, err := tx.QueryContext(ctx, `SELECT s.id FROM shelves s JOIN shelf_books sb ON sb.shelf_id = s.id
 		WHERE s.user_id = ? AND sb.book_id = ? ORDER BY s.id`, userID, id)

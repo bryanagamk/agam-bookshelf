@@ -155,6 +155,7 @@ function detail(item: Book, my_shelf_ids: number[] = []): BookDetail {
     my_annotation_counts: { bookmarks: marked, highlights: marked * 3, notes: marked },
     my_shelf_ids,
     can_edit: false,
+    uploader: bare ? null : { display_name: 'Siti Rahma', is_you: false },
   }
 }
 

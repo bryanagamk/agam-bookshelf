@@ -41,6 +41,7 @@ const BOOK: BookDetail = {
   my_annotation_counts: { bookmarks: 0, highlights: 0, notes: 0 },
   my_shelf_ids: [],
   can_edit: true,
+  uploader: null,
 }
 /** Hampir tanpa metadata, seperti banyak PDF hasil pindai. */
 const BARE = { ...BOOK, authors: [], tags: [], series: null, series_index: null, publisher: '' }
