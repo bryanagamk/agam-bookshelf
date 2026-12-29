@@ -272,7 +272,7 @@ const SmallBook = ({ book, isSaved }: { book: Book; isSaved: boolean }) => (
     <BookCover book={book} eager className="w-10 shrink-0 rounded-sm" />
     <span className="min-w-0 flex-1">
       {/* Tandanya di luar yang dipotong: Safari di iPhone ikut memotong bawahnya. */}
-      <span className="flex items-center gap-1.75">
+      <span className="flex items-center gap-1.75 overflow-x-clip">
         {book.is_private && <PrivateMark />}{' '}
         <span className="line-clamp-1 font-medium break-all group-hover:underline">{book.title}</span>
       </span>

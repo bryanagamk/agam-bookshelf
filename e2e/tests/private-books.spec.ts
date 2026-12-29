@@ -377,6 +377,7 @@ test('the marks "Privat" and "Offline" do not cover each other', async ({ openAs
  * they stand side by side, and how much what cuts off is higher than one line. In pixels.
  * Safari on an iPhone cuts off more than Chromium when the mark makes the line higher, which cannot be
  * measured here. So the mark has to be outside of what cuts off: `isMarkInside`.
+ * `covered`: the other texts and controls of `item` that the visible part of the mark lies on.
  */
 const besideMark = (item: Locator, text: string) =>
   item.evaluate((element, wanted) => {
@@ -405,7 +406,37 @@ const besideMark = (item: Locator, text: string) =>
     const line = range.getClientRects()[0]!
     const box = mark.getBoundingClientRect()
     const clip = words.parentElement!.getBoundingClientRect()
+    /** What is left of `rect` after everything around `node` that cuts off, each direction by itself. */
+    const visible = (node: Node, rect: DOMRect) => {
+      let { left, right, top, bottom } = rect
+      for (let box = node.parentElement; box && element.contains(box); box = box.parentElement) {
+        const [style, clip] = [getComputedStyle(box), box.getBoundingClientRect()]
+        if (style.overflowX !== 'visible') [left, right] = [Math.max(left, clip.left), Math.min(right, clip.right)]
+        if (style.overflowY !== 'visible') [top, bottom] = [Math.max(top, clip.top), Math.min(bottom, clip.bottom)]
+      }
+      return { left, right, top, bottom }
+    }
+    const seen = visible(mark, box)
+    const isOnMark = (node: Node, rect: DOMRect) => {
+      const other = visible(node, rect)
+      return (
+        Math.min(seen.right, other.right) - Math.max(seen.left, other.left) > 0.5 &&
+        Math.min(seen.bottom, other.bottom) - Math.max(seen.top, other.top) > 0.5
+      )
+    }
+    const covered: string[] = []
+    for (const control of element.querySelectorAll('button, [role="progressbar"]'))
+      if (isOnMark(control, control.getBoundingClientRect()))
+        covered.push(control.getAttribute('aria-label') ?? control.outerHTML)
+    const texts = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+    while (texts.nextNode()) {
+      const node = texts.currentNode
+      range.selectNodeContents(node)
+      if (!mark.contains(node) && [...range.getClientRects()].some((rect) => isOnMark(node, rect)))
+        covered.push(node.nodeValue!)
+    }
     return {
+      covered,
       isMarkInside: cutting(mark).length > 0,
       cutMark: beyond(mark, box),
       cutText: beyond(words, line),
@@ -415,7 +446,7 @@ const besideMark = (item: Locator, text: string) =>
     }
   }, text)
 
-test('the mark "Privat" and the line it is in are not cut off', async ({ openAs, newUser, isMobile }) => {
+test('the mark "Privat" and the line it is in are not cut off, and cover nothing', async ({ openAs, newUser, isMobile }) => {
   const admin = await newUser('admin')
   const long = 'yang panjang supaya pinggirnya terpotong gapyjq '.repeat(4).trim()
   const book = await upload(admin.api, sample(`Buku ${unique('gapyjq')} ${long}`), undefined, true)
@@ -431,14 +462,15 @@ test('the mark "Privat" and the line it is in are not cut off', async ({ openAs,
 
   const expectWhole = async (item: Locator, text: string, where: string) => {
     await expect(item.getByText('Privat', { exact: true })).toBeVisible()
-    for (const width of isMobile ? [320, 390] : [1280]) {
+    for (const width of isMobile ? [320, 360, 390] : [1280]) {
       await page.setViewportSize({ width, height: 800 })
-      for (const size of ['100%', '150%']) {
+      for (const size of ['100%', '150%', '200%']) {
         await page.evaluate((fontSize) => {
           document.documentElement.style.fontSize = fontSize
         }, size)
         const found = await besideMark(item, text)
         const at = `${where}, ${width} at ${size}: ${JSON.stringify(found)}`
+        expect.soft(found.covered, at).toEqual([])
         expect.soft(found.isMarkInside, at).toBe(false)
         expect.soft(found.cutMark, at).toBeLessThanOrEqual(0.5)
         expect.soft(found.cutText, at).toBeLessThanOrEqual(0.5)
