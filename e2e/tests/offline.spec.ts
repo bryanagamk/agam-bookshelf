@@ -772,14 +772,16 @@ test('logging out sends what it can, warns about the rest, and removes everythin
   const first = await openAs(user)
   await saveOffline(first, book)
   await stored(first)
+  // The server takes the position, but not the highlight. From here on, and not just before the
+  // connection is back: a request that is with the service worker while the first route is added never
+  // leaves the browser, and that can be the one with the position.
+  await first.context().route('**/api/highlights', (route) => route.abort())
   let page = await openOffline(first.context())
   const reader = await readFromHome(page, book, isMobile)
   await reader.expectAt(1)
   await mark(reader, 1, 2, 5)
   await reader.goTo(4)
 
-  // The server takes the position, but not the highlight.
-  await page.context().route('**/api/highlights', (route) => route.abort())
   await page.context().setOffline(false)
   await expect.poll(() => pageOf(user.api, book)).toBe(4)
   await page.goto('/')

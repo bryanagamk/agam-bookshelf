@@ -7,7 +7,7 @@ import type { BookAnnotations } from '@/features/annotations/data/types'
 import { currentUserQuery } from '@/features/auth/current-user'
 import type { BookDetail } from '@/features/book/queries'
 import { refreshAchievements } from '@/features/achievements/queries'
-import { isReading, sendQueued } from '@/features/reader/progress/send'
+import { ANSWER_TIMEOUT, isReading, sendQueued } from '@/features/reader/progress/send'
 import { sendReads } from '@/features/reader/reading/send'
 import { goneBooks, pendingBooks } from '@/lib/pending'
 import { waitingReads } from '@/lib/read-pages'
@@ -43,14 +43,38 @@ function signedIn(client: QueryClient): number | undefined {
   return user && !user.unverified ? user.id : undefined
 }
 
+const download = () => AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
 const getDetail = (id: number) =>
-  unwrap(api.GET('/api/books/{bookId}', { params: { path: { bookId: id } } }))
+  unwrap(
+    api.GET('/api/books/{bookId}', {
+      params: { path: { bookId: id } },
+      signal: AbortSignal.timeout(ANSWER_TIMEOUT),
+    }),
+  )
 
 /** Kapan salinannya terakhir dicocokkan dengan server. */
 const checkedAt = new Map<string, number>()
 
 /** Bacaan yang belum terjawab selama ini tidak menahan posisi dan catatan. */
 const READS_TIMEOUT_MS = 4000
+/**
+ * Sampul dan semua anotasi satu buku: jauh lebih besar dari sebuah posisi. Tanpa batas, satu yang
+ * macet menghentikan sinkronisasi di tab ini untuk seterusnya.
+ */
+const DOWNLOAD_TIMEOUT_MS = 120_000
+
+/** Menunggu paling lama selama ini. Pekerjaannya tidak dihentikan. */
+async function waitFor(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms)
+  })
+  try {
+    await Promise.race([work, timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /**
  * Mengirim semua yang dibuat saat offline. Halaman yang dibaca lebih dulu, dan tanpa menanyakan
@@ -60,12 +84,7 @@ const READS_TIMEOUT_MS = 4000
 export async function sendAll(client: QueryClient, user: number): Promise<{ reads: Promise<boolean> }> {
   const reads =
     signedIn(client) === user ? sendReads(client, user).catch(() => false) : Promise.resolve(false)
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, READS_TIMEOUT_MS)
-  })
-  await Promise.race([reads, timeout])
-  clearTimeout(timer)
+  await waitFor(reads, READS_TIMEOUT_MS)
   await sendBooks(client, user)
   return { reads }
 }
@@ -86,8 +105,12 @@ async function sendBooks(client: QueryClient, user: number): Promise<void> {
       if (wasGone) unmarkGone(user, id)
       // Buku yang sedang terbuka mengirim posisinya sendiri.
       if (!isReading(id)) await sendQueued(client, user, id)
-      await annotationStore(client, user, id).retryUnsaved(true)
-      checkedAt.delete(`${user}/${id}`)
+      const sent = annotationStore(client, user, id).retryUnsaved(true)
+      // Yang macet di buku ini tidak menahan posisi di buku berikutnya.
+      await waitFor(
+        sent.then(() => checkedAt.delete(`${user}/${id}`)),
+        ANSWER_TIMEOUT,
+      )
     } catch (error) {
       if (isUnreachable(error)) return
       if (!wasGone && error instanceof ApiError && error.status === 404) await bookIsGone(user, id)
@@ -139,9 +162,9 @@ async function refreshBooks(client: QueryClient, user: number): Promise<void> {
         continue
       }
       if (detail.cover_url !== book.detail.cover_url)
-        await putCover(user, id, await loadCover(detail, new AbortController().signal))
-      const path = { params: { path: { bookId: id } } }
-      const annotations = await unwrap(api.GET('/api/books/{bookId}/annotations', path))
+        await putCover(user, id, await loadCover(detail, download()))
+      const options = { params: { path: { bookId: id } }, signal: download() }
+      const annotations = await unwrap(api.GET('/api/books/{bookId}/annotations', options))
       if (signedIn(client) !== user) return
       await keepDetail(user, id, detail)
       await keepAnnotations(user, id, annotations)

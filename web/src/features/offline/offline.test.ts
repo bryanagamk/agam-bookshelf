@@ -7,7 +7,7 @@ import { toast } from '@/components/toast'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { bookQuery, type BookDetail } from '@/features/book/queries'
 import { progressQueue } from '@/features/reader/progress/queue'
-import { sendQueued } from '@/features/reader/progress/send'
+import { ANSWER_TIMEOUT, sendQueued } from '@/features/reader/progress/send'
 import { localDay, readServerClock, serverNow } from '@/features/reader/progress/serverClock'
 import { goneBooks, pendingTotal, readKey } from '@/lib/pending'
 import { waitingReads } from '@/lib/read-pages'
@@ -892,6 +892,65 @@ describe('pages that were read', () => {
     expect(localStorage.getItem(readKey(BUDI))).toBeNull()
     expect(waitingReads(SITI)).toHaveLength(1)
   })
+})
+
+describe('a request that gets no answer', () => {
+  const position = { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' }
+  const { setTimeout: realTimeout } = globalThis
+  /** The time that is given to it passes in no time. */
+  function hurry() {
+    const short = (ms = 0) => (ms === ANSWER_TIMEOUT ? 300 : ms)
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) =>
+      realTimeout(run, short(ms))) as typeof setTimeout)
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      realTimeout(() => controller.abort(new DOMException('', 'TimeoutError')), short(ms))
+      return controller.signal
+    })
+  }
+  const never = () => new Promise<never>(() => {})
+
+  it.each([
+    ['about the book', 'get', '*/api/books/7'],
+    ['about its position', 'get', '*/api/books/7/progress'],
+    ['with its position', 'put', '*/api/books/7/progress'],
+  ] as const)('%s does not stop the next attempt', async (_, method, address) => {
+    hurry()
+    const asks = vi.fn(never)
+    server.use(http[method](address, asks, { once: true }))
+    progressQueue(BUDI).put(BOOK, position)
+    progressQueue(BUDI).put(8, position)
+    sync()
+    await vi.waitFor(() => expect(asks).toHaveBeenCalledOnce())
+    await new Promise((resolve) => realTimeout(resolve, 600))
+    expect(positions).toEqual([])
+    window.dispatchEvent(new Event('online'))
+    await vi.waitFor(() => expect(positions).toHaveLength(2))
+    expect(pendingTotal(BUDI).changes).toBe(0)
+  })
+
+  it('with a note does not hold up the position in the next book', async () => {
+    hurry()
+    const asks = vi.fn(never)
+    server.use(http.post('*/api/notes', asks))
+    queueNote(BUDI, BOOK, 'Macet')
+    progressQueue(BUDI).put(8, position)
+    sync()
+    await vi.waitFor(() => expect(asks).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(positions).toEqual([{ book: 8, page: 5 }]))
+    expect(pendingTotal(BUDI).changes).toBe(1)
+  })
+
+  it('does not keep the user from leaving, and what waits is counted', async () => {
+    server.use(http.put('*/api/books/7/progress', never, { once: true }))
+    progressQueue(BUDI).put(BOOK, position)
+    const startedAt = Date.now()
+    expect(await beforeLeaving(signIn(), BUDI)).toMatchObject({ changes: 1 })
+    expect(Date.now() - startedAt).toBeLessThan(9000)
+    // The user stays, and tries again.
+    expect(await beforeLeaving(signIn(), BUDI)).toMatchObject({ changes: 0 })
+    expect(positions).toEqual([{ book: BOOK, page: 5 }])
+  }, 20_000)
 })
 
 describe('leaving', () => {
