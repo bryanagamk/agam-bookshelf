@@ -6,6 +6,8 @@ import { mayReload, mayReloadOnce } from '@/lib/unsaved-work'
 type AppRouter = ReturnType<typeof createBrowserRouter>
 
 const CHECK_EVERY_MS = 5 * 60_000
+/** Kegagalan berikutnya ikut menunggu pemeriksaan yang sedang berjalan. */
+const CHECK_TIMEOUT_MS = 10_000
 const READER = /^\/read\//
 
 const buildIn = (html: string) => /<meta name="agam-build" content="(\w+)"/.exec(html)?.[1]
@@ -36,7 +38,10 @@ export function followUpdates(
     if (!force && Date.now() - checkedAt < CHECK_EVERY_MS) return
     checkedAt = Date.now()
     try {
-      const response = await fetch('/', { cache: 'no-cache' })
+      const response = await fetch('/', {
+        cache: 'no-cache',
+        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+      })
       const build = response.ok ? buildIn(await response.text()) : undefined
       newer = build && build !== own ? build : undefined
       const registration = await navigator.serviceWorker?.getRegistration()

@@ -65,8 +65,6 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
 
     useEffect(() => {
       if (!held) return
-      // Sisa tekanan sebelumnya jangan mengakhiri tekanan ini.
-      clearTimeout(release.current)
       const letGo = () => {
         clearTimeout(release.current)
         release.current = setTimeout(() => setHeld(false), CLICK_MS)
@@ -76,6 +74,11 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
       return () => events.forEach((name) => window.removeEventListener(name, letGo))
     }, [held])
 
+    function hold() {
+      // Sisa tekanan sebelumnya, juga yang meleset dari tombolnya, jangan mengakhiri tekanan ini.
+      clearTimeout(release.current)
+      setHeld(true)
+    }
     function press() {
       wanted.current = true
       setPressed(true)
@@ -99,11 +102,11 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
       ...(look && menuProps),
       // Sebentar lagi mungkin ditekan.
       onPointerEnter: () => void loadOnce().catch(() => {}),
-      onPointerDown: () => setHeld(true),
+      onPointerDown: hold,
       onKeyDown: (event: KeyboardEvent) => {
         // Enter yang ditahan menjadi banyak klik, yang bergantian membuka dan membatalkan.
         if (look && event.key === 'Enter' && event.repeat) event.preventDefault()
-        if (event.key === 'Enter' || event.key === ' ') setHeld(true)
+        if (event.key === 'Enter' || event.key === ' ') hold()
         if (look && event.key === 'ArrowDown') {
           event.preventDefault()
           if (!event.repeat) press()

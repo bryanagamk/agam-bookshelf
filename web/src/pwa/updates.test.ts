@@ -191,6 +191,24 @@ it('asks the server once for all that fails at the same time', async () => {
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
+it('does not wait forever for an answer that never comes', async () => {
+  const timeout = new AbortController()
+  const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal)
+  vi.mocked(fetch).mockImplementationOnce(
+    (_, init) =>
+      new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(new Error('TimeoutError'))),
+      ),
+  )
+  const { router, reload } = start()
+  window.dispatchEvent(new Event('vite:preloadError'))
+  timeout.abort()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  limit.mockRestore()
+  await router.navigate('/broken')
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+})
+
 it('does not reload for a page that fails in the same version', async () => {
   deployed = 'lama'
   const { router, reload } = start()

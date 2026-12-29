@@ -133,3 +133,14 @@ it('tells about a page that failed too', async () => {
   await preload(load, ['assets/rusak.js'])
   expect(requests()).toEqual(['/assets/rusak.js'])
 })
+
+it('asks for a style as a style only: as a module it would fail', async () => {
+  const loading = start(load, ['assets/gaya.css', 'assets/bergaya.js'])
+  const links = [...document.head.querySelectorAll('link')]
+  expect(links.map((link) => [link.rel, link.getAttribute('href')])).toEqual([
+    ['modulepreload', '/assets/bergaya.js'],
+    ['stylesheet', '/assets/gaya.css'],
+  ])
+  links[1]!.dispatchEvent(new Event('load'))
+  await expect(loading).resolves.toBe('modul')
+})
