@@ -18,17 +18,29 @@ async function openPlain(browser: Browser, user: User, problems: string[]) {
 }
 
 const alert = (page: Page, text: string) => page.getByRole('alert').filter({ hasText: text })
+const cards = (page: Page) => page.getByRole('region', { name: /^Notifikasi/ }).getByRole('listitem')
 const FAILED =
   'Bagian ini gagal dimuat. Periksa koneksi internet Anda lalu coba lagi, atau muat ulang halaman ini.'
 
-/** Answers 404 for these files, as after a deploy. `requests`: how often it did. */
+/**
+ * Answers 404 for these files, as after a deploy, until `restore`. `requests`: how often it did.
+ * `restore` does not use `unroute`: a request that is on its way at that moment is then never answered,
+ * and the page waits for it forever.
+ */
 async function lose(page: Page, files: RegExp) {
   const requests: string[] = []
+  let isLost = true
   await page.route(files, (route) => {
+    if (!isLost) return route.continue()
     requests.push(route.request().url())
     return route.fulfill({ status: 404 })
   })
-  return { requests, restore: () => page.unroute(files) }
+  return {
+    requests,
+    restore: () => {
+      isLost = false
+    },
+  }
 }
 
 interface Case {
@@ -90,14 +102,16 @@ for (const [name, { path, heading, file, button, dialog, before, after }] of Obj
     await expect(title).toBeVisible()
     await before?.(page)
     const opener = page.getByRole('button', { name: button, exact: true })
-    for (const times of [2, 3]) {
+    for (const messages of [1, 2]) {
+      const asked = lost.requests.length
       await opener.click()
+      await expect(cards(page)).toHaveCount(messages)
       await expect(alert(page, FAILED)).toHaveCount(1)
-      expect(lost.requests).toHaveLength(times)
+      expect(lost.requests.length).toBeGreaterThan(asked)
       await expect(opener).toBeFocused()
       await expect(title).toBeVisible()
     }
-    await lost.restore()
+    lost.restore()
     await opener.click()
     await expect(page.getByRole('dialog', { name: dialog })).toBeVisible()
     await page.keyboard.press('Escape')
@@ -119,8 +133,34 @@ test('a menu, and a file that it shares with others, are asked for again too', a
   await opener.click()
   await expect(alert(page, 'Menu gagal dimuat.')).toHaveCount(1)
   await expect(opener).toBeFocused()
-  await lost.restore()
+  lost.restore()
   await opener.click()
+  await expect(page.getByRole('menu')).toBeVisible()
+  await page.context().close()
+})
+
+test('pressing again is not answered by a request of before that fails later', async ({
+  browser,
+  newUser,
+  problems,
+}) => {
+  const page = await openPlain(browser, await newUser('admin'), problems)
+  let isLost = true
+  let fail = () => {}
+  const failing = new Promise<void>((resolve) => (fail = resolve))
+  await page.route(/\/assets\/(UserActions|dropdown-menu)-.*\.js$/, async (route) => {
+    if (!isLost) return route.continue()
+    if (route.request().url().includes('/dropdown-menu-')) await failing
+    await route.fulfill({ status: 404 })
+  })
+  await page.goto('/admin/users')
+  const opener = page.getByRole('list', { name: 'Pengguna' }).getByRole('button').first()
+  await opener.click()
+  await expect(alert(page, 'Menu gagal dimuat.')).toHaveCount(1)
+  isLost = false
+  await opener.click()
+  await expect(opener).toHaveAttribute('aria-expanded', 'true')
+  fail()
   await expect(page.getByRole('menu')).toBeVisible()
   await page.context().close()
 })
@@ -134,7 +174,7 @@ test('without internet the message says so, and the dialog comes when it is back
   const lost = await lose(page, /\/assets\/UserDialog-.*\.js$/)
   await page.goto('/admin/users')
   await expect.poll(() => lost.requests.length).toBe(1)
-  await lost.restore()
+  lost.restore()
   ignoreOffline(problems)
   await page.context().setOffline(true)
   const opener = page.getByRole('button', { name: 'Tambah pengguna' })
@@ -165,7 +205,7 @@ test('after a deploy that took the dialog away, the next page brings the new ver
     await page.goto(`${deployment.app}/admin/users`)
     await expect.poll(() => lost.requests.length).toBe(1)
     await deployment.deploy('next')
-    await lost.restore()
+    lost.restore()
     const loads: string[] = []
     page.on('load', () => loads.push(page.url()))
     const checked = page.waitForResponse(`${deployment.app}/`)

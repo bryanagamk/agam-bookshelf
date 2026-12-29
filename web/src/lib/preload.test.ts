@@ -43,6 +43,31 @@ it.each([
   expect(failed).toHaveBeenCalledOnce()
 })
 
+// Seperti menekan lagi setelah satu berkas gagal, selagi berkas lainnya masih akan gagal.
+it('does not fail because of a request that was already on its way', async () => {
+  let end = () => {}
+  server.mockImplementation((url) =>
+    url === '/assets/cepat.js'
+      ? Promise.resolve(new Response('', { status: 404 }))
+      : new Promise((resolve) => (end = () => resolve(new Response('', { status: 404 })))),
+  )
+  const files = ['assets/cepat.js', 'assets/lama.js']
+  await expect(preload(load, files)).rejects.toThrow('cepat.js')
+  server.mockClear()
+  server.mockImplementation(async () => new Response('kode'))
+  const again = Promise.all([preload(load, files), preload(load, files)])
+  end()
+  await expect(again).resolves.toEqual(['modul', 'modul'])
+  expect(requests()).toEqual(['/assets/cepat.js', '/assets/lama.js'])
+})
+
+it('asks at most once more for a file that is gone, however many wait for it', async () => {
+  server.mockImplementation(async () => new Response('', { status: 404 }))
+  const all = Array.from({ length: 48 }, () => preload(load, ['assets/tiada.js']))
+  for (const { status } of await Promise.allSettled(all)) expect(status).toBe('rejected')
+  expect(server).toHaveBeenCalledTimes(2)
+})
+
 it('asks for a file once, and not for what the page itself has', async () => {
   document.head.innerHTML = '<link rel="modulepreload" href="/assets/kerangka.js">'
   const files = ['assets/kerangka.js', 'assets/bersama.js']

@@ -1,13 +1,16 @@
 /** Yang sudah selesai atau sedang berjalan. Yang gagal tidak dicatat, jadi diminta lagi. */
 const done = new Map<string, Promise<unknown>>()
 
-function once(name: string, start: () => Promise<unknown>): Promise<unknown> {
-  let work = done.get(name)
-  if (!work) {
-    work = start()
-    done.set(name, work)
-    work.catch(() => done.delete(name))
-  }
+/**
+ * Yang ikut menunggu permintaan orang lain, dan itu gagal, meminta sekali lagi: permintaan itu mungkin
+ * dari sebelum tekanan ini, mis. sisa percobaan yang sudah gagal karena berkas lain.
+ */
+function once(name: string, start: () => Promise<unknown>, mayJoin = true): Promise<unknown> {
+  const running = done.get(name)
+  if (running) return mayJoin ? running.catch(() => once(name, start, false)) : running
+  const work = start()
+  done.set(name, work)
+  work.catch(() => done.delete(name))
   return work
 }
 

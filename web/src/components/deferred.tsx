@@ -65,6 +65,8 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
 
     useEffect(() => {
       if (!held) return
+      // Sisa tekanan sebelumnya jangan mengakhiri tekanan ini.
+      clearTimeout(release.current)
       const letGo = () => {
         clearTimeout(release.current)
         release.current = setTimeout(() => setHeld(false), CLICK_MS)
