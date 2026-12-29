@@ -666,7 +666,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-067 · Dialog yang gagal dimuat tidak mengganti halaman
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-060 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-060 · **Status** `In Review` |
 | **Deskripsi** | Dari review PR #65: bila berkas dialog yang dimuat belakangan gagal diunduh di latar belakang, membukanya mengganti seluruh halaman dengan "Halaman gagal dimuat". Terjadi di halaman Pencapaian (`AchievementsPage.tsx`, "Ubah target harian"), dan `UsersPage.tsx` memakai pola yang sama. "Muat ulang" memulihkannya. |
 | **DoD** | • Kegagalan memuat dialog menampilkan pesan singkat dan halamannya tetap ada, seperti `deferMenu`; menekan lagi mencoba ulang.<br>• Berlaku untuk semua dialog yang dimuat belakangan, dan komentar "dicoba lagi saat dibuka" sesuai kenyataan. |
 
@@ -788,7 +788,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | Done |
 | AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | In Progress |
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | In Review |
-| AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | In Progress |
+| AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | In Review |
 | AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | Done |
 | AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
 | AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | Done |
