@@ -705,6 +705,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Laporan pemilik 2026-12-29 (iPhone): di "Lanjutkan membaca", baris buku kedua yang berlabel "Privat" terpotong di bagian bawah, baik labelnya maupun huruf judulnya (g, p). |
 | **DoD** | • Label dan judul utuh, sejajar, dan judul panjang tetap dipotong dengan "…" di 320, 390, dan desktop, juga dengan ukuran teks besar.<br>• Tempat lain yang menaruh label di dalam judul satu baris diperiksa dan diperbaiki dengan cara yang sama.<br>• Test yang gagal sebelum perbaikan. |
 
+#### AB-073 · Lambang dan tanda memuat langsung tampil saat dibuka
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-071 · **Status** `In Progress` |
+| **Deskripsi** | Laporan pemilik 2026-12-29 (iPhone, LTE): sesudah AB-071, aplikasi dari layar utama masih putih kosong 2–3 detik sebelum lambang dan tanda memuat tampil. Pemilik ingin keduanya langsung tampil, walaupun setelah itu memuatnya lama. Sebab: putihnya `#ffffff`, bukan `#fdfefd` milik halaman, jadi HTML-nya sendiri belum sampai; `sw.js` menunggu server sampai 4 detik sebelum memberi halaman yang sudah tersimpan. |
+| **DoD** | • Dengan salinan lengkap di perangkat, layar pembuka tampil tanpa menunggu server: server lambat, tidak menjawab, dan offline.<br>• Versi baru tetap sampai dengan sendirinya, tanpa membuang tulisan yang belum tersimpan dan tanpa berputar memuat ulang; `SERVICE_WORKER=off` tetap berlaku (uji ulang AB-062).<br>• Salinan yang tidak lengkap atau rusak tidak mengunci aplikasi; perubahan header (CSP) tetap sampai.<br>• Test yang gagal sebelum perbaikan, dan waktu tampil sebelum dan sesudah diukur. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -801,6 +808,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | Done |
 | AB-071 | Tampilan memuat saat aplikasi dibuka | FE-1 | 3 | S | 050 | Done |
 | AB-072 | Judul buku privat di Beranda terpotong | FE-1 | 3 | XS | 059 | In Review |
+| AB-073 | Lambang dan tanda memuat langsung tampil saat dibuka | FE-1 | 3 | S | 071 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
