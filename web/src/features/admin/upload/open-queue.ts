@@ -40,14 +40,11 @@ export function openQueue(client: QueryClient, userId: number): UploadQueue {
     },
     put,
     createUpload: (body, signal) => unwrap(api.POST('/api/uploads', { body, signal })),
-    completeUpload: (uploadId, body) =>
-      unwrap(
-        api.POST('/api/uploads/{uploadId}/complete', {
-          params: { path: { uploadId } },
-          body,
-          signal: AbortSignal.timeout(COMPLETE_TIMEOUT_MS),
-        }),
-      ),
+    completeUpload: (uploadId, body) => {
+      const signal = AbortSignal.timeout(COMPLETE_TIMEOUT_MS)
+      const params = { path: { uploadId } }
+      return unwrap(api.POST('/api/uploads/{uploadId}/complete', { params, body, signal }), signal)
+    },
     isCurrentUser: () => client.getQueryData(currentUserQuery.queryKey)?.id === userId,
     onForbidden: () => {
       tellNotAllowed()

@@ -86,11 +86,19 @@ api.use(errorMiddleware)
 /**
  * Mengambil `data` atau melempar `ApiError`, sesuai kebutuhan TanStack Query:
  * `queryFn: ({ signal }) => unwrap(api.GET('/api/books', { signal }))`.
+ *
+ * Yang memberi batas waktu mengirim `signal`-nya juga ke sini. Bila header-nya sampai tetapi isinya
+ * macet, `onError` tidak melihatnya, dan galat dari Chromium sama dengan pembatalan: `AbortError`.
  */
 export async function unwrap<T>(
   call: Promise<{ data?: T; error?: unknown; response: Response }>,
+  signal?: AbortSignal,
 ): Promise<T> {
-  const { data, error, response } = await call
+  const { data, error, response } = await call.catch((reason: unknown) => {
+    const isLate = (signal?.reason as Error | undefined)?.name === 'TimeoutError'
+    if (isLate && !(reason instanceof ApiError)) throw networkError()
+    throw reason
+  })
   if (!response.ok) throw toApiError(response, error)
   return data as T
 }

@@ -86,6 +86,33 @@ test('the position is saved by a beacon when the tab is closed', async ({
   await expect.poll(stored).toBe(5)
 })
 
+test('a request that never gets an answer does not hold up the position', async ({
+  openAs,
+  newUser,
+  newBook,
+  read,
+}) => {
+  const [book, user] = [await newBook(), await newUser()]
+  await json(await user.api.put(`/api/books/${book.id}/progress`, { data: START }))
+  const page = await openAs(user)
+  // As when the phone changes networks: the connection is gone, and nobody tells the browser.
+  const sent: number[] = []
+  await page.route(`**/api/books/${book.id}/progress`, async (route) => {
+    if (route.request().method() !== 'PUT') return route.continue()
+    sent.push((route.request().postDataJSON() as { page: number }).page)
+    if (sent.length > 1) await route.continue()
+  })
+  const reader = await read(page, book)
+  await reader.expectAt(2)
+  await reader.goTo(3)
+  await expect.poll(() => sent).toEqual([3])
+  await reader.goTo(5)
+  // After ANSWER_TIMEOUT, see features/reader/progress/send.ts.
+  await expect.poll(() => storedPage(user, book), { timeout: 45_000 }).toBe(5)
+  expect(sent).toEqual([3, 5])
+  await reader.expectAt(5)
+})
+
 test('an image in JPEG 2000 is drawn by the WebAssembly decoder', async ({
   openAs,
   newUser,
