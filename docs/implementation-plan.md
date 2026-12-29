@@ -645,7 +645,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-064 · Test aktivitas pengguna terganggu test lain
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** XS · **Depends on** AB-049 · **Status** `In Progress` |
+| **Track** | OPS · **Estimasi** XS · **Depends on** AB-049 · **Status** `Done` |
 | **Deskripsi** | `e2e/tests/user-activity.spec.ts:38` membandingkan daftar rak sebelum dan sesudah, termasuk rak publik milik test lain yang berjalan bersamaan, jadi sesekali gagal saat `book_count` rak itu berubah. |
 | **DoD** | • `stateOf` hanya membandingkan data milik pengguna test itu, tanpa melonggarkan pemeriksaannya.<br>• Gagal bila halaman admin benar-benar mengubah data pengguna itu. |
 
@@ -778,7 +778,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Done |
 | AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | In Review |
 | AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | Done |
-| AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | In Progress |
+| AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | Done |
 | AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | In Progress |
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | In Progress |
 | AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | In Progress |
