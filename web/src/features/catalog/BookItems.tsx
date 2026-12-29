@@ -152,9 +152,9 @@ function Row({ book, eager, shelf, linkState, mark, menu }: ItemProps) {
           <span className="line-clamp-2 leading-snug font-semibold break-words group-hover:underline">
             {book.title}
           </span>
-          <span className="line-clamp-1 text-sm break-all text-muted-foreground">
-            {book.is_private && <PrivateMark className="mr-1 align-top" />}{' '}
-            {book.authors.join(', ')}
+          <span className="flex items-center gap-1.5 text-sm text-muted-foreground">
+            {book.is_private && <PrivateMark />}{' '}
+            <span className="line-clamp-1 break-all">{book.authors.join(', ')}</span>
           </span>
           <span className="mt-1 flex items-center gap-2 text-[0.8125rem] text-muted-foreground">
             {mark}

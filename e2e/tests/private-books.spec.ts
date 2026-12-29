@@ -371,3 +371,97 @@ test('the marks "Privat" and "Offline" do not cover each other', async ({ openAs
   await page.goto('/')
   await expectApart(page.getByRole('region', { name: 'Lanjutkan membaca' }), 'Lanjutkan membaca')
 })
+
+/**
+ * How far the mark and the first line of `text` stick out above or below what cuts them off, whether
+ * they stand side by side, and how much what cuts off is higher than one line. In pixels.
+ * Safari on an iPhone cuts off more than Chromium when the mark makes the line higher, which cannot be
+ * measured here. So the mark has to be outside of what cuts off: `isMarkInside`.
+ */
+const besideMark = (item: Locator, text: string) =>
+  item.evaluate((element, wanted) => {
+    const range = document.createRange()
+    /** The visible one: small covers have the title too, but hidden. */
+    const textNode = (value: string) => {
+      const walker = document.createTreeWalker(element, NodeFilter.SHOW_TEXT)
+      while (walker.nextNode()) {
+        range.selectNodeContents(walker.currentNode)
+        if (walker.currentNode.nodeValue!.trim() === value && range.getClientRects().length > 0)
+          return walker.currentNode
+      }
+      throw new Error(`no text “${value}”`)
+    }
+    const cutting = (node: Node) => {
+      const boxes: DOMRect[] = []
+      for (let box = node.parentElement; box && element.contains(box); box = box.parentElement)
+        if (getComputedStyle(box).overflowY !== 'visible') boxes.push(box.getBoundingClientRect())
+      return boxes
+    }
+    const beyond = (node: Node, { top, bottom }: DOMRect) =>
+      Math.max(0, ...cutting(node).flatMap((clip) => [clip.top - top, bottom - clip.bottom]))
+    const mark = textNode('Privat').parentElement!
+    const words = textNode(wanted) // and `range` is around it
+    // As high as the letters of the font reach, with the tails of g, p and y.
+    const line = range.getClientRects()[0]!
+    const box = mark.getBoundingClientRect()
+    const clip = words.parentElement!.getBoundingClientRect()
+    return {
+      isMarkInside: cutting(mark).length > 0,
+      cutMark: beyond(mark, box),
+      cutText: beyond(words, line),
+      apart: Math.abs((box.top + box.bottom) / 2 - (line.top + line.bottom) / 2),
+      gap: line.left - box.right,
+      grown: clip.height - parseFloat(getComputedStyle(words.parentElement!).lineHeight),
+    }
+  }, text)
+
+test('the mark "Privat" and the line it is in are not cut off', async ({ openAs, newUser, isMobile }) => {
+  const admin = await newUser('admin')
+  const long = 'yang panjang supaya pinggirnya terpotong gapyjq '.repeat(4).trim()
+  const book = await upload(admin.api, sample(`Buku ${unique('gapyjq')} ${long}`), undefined, true)
+  const current = await upload(admin.api, sample())
+  const authors = [`Penggagas ${long}`.slice(0, 190).trim()]
+  await json(await admin.api.patch(`/api/books/${book.id}`, { data: { authors } }))
+  for (const [{ id }, minutesAgo] of [[book, 2], [current, 1]] as const) {
+    const client_updated_at = new Date(Date.now() - minutesAgo * 60_000).toISOString()
+    const data = { page: 2, percentage: 30, client_updated_at }
+    await json(await admin.api.put(`/api/books/${id}/progress`, { data }))
+  }
+  const page = await openAs(admin)
+
+  const expectWhole = async (item: Locator, text: string, where: string) => {
+    await expect(item.getByText('Privat', { exact: true })).toBeVisible()
+    for (const width of isMobile ? [320, 390] : [1280]) {
+      await page.setViewportSize({ width, height: 800 })
+      for (const size of ['100%', '150%']) {
+        await page.evaluate((fontSize) => {
+          document.documentElement.style.fontSize = fontSize
+        }, size)
+        const found = await besideMark(item, text)
+        const at = `${where}, ${width} at ${size}: ${JSON.stringify(found)}`
+        expect.soft(found.isMarkInside, at).toBe(false)
+        expect.soft(found.cutMark, at).toBeLessThanOrEqual(0.5)
+        expect.soft(found.cutText, at).toBeLessThanOrEqual(0.5)
+        expect.soft(found.apart, at).toBeLessThanOrEqual(1)
+        expect.soft(found.gap, at).toBeGreaterThan(0)
+        expect.soft(found.grown, at).toBeLessThanOrEqual(0.5)
+      }
+    }
+  }
+
+  // Not the large book: the one below it.
+  await page.goto('/')
+  const small = page
+    .getByRole('region', { name: 'Lanjutkan membaca' })
+    .getByRole('link', { name: `Privat ${book.title}` })
+  await expectWhole(small, book.title, 'Beranda')
+
+  await searchFor(page, book)
+  await page.getByRole('button', { name: /^Tampilan dan/ }).click()
+  await page.getByRole('radio', { name: 'Daftar' }).click()
+  await page.keyboard.press('Escape')
+  await expectWhole(catalog(page).getByRole('listitem'), authors[0], 'Katalog')
+
+  await page.goto(`/admin/books?q=${book.title.split(' ')[1]}`)
+  await expectWhole(page.getByRole('row', { name: book.title }), authors[0], 'Kelola buku')
+})
