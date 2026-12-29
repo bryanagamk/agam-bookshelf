@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { FolderMinus, Plus, RotateCw } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import { errorMessage } from '@/api/errors'
+import { deferDialog } from '@/components/deferred-dialog'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { toast } from '@/components/toast'
 import {
@@ -21,7 +22,7 @@ import { useShelfBook } from './mutations'
 import { shelvesQuery, type Shelf } from './queries'
 import type { ShelfMenuProps } from './ShelfMenu'
 
-const ShelfDialog = lazy(() => import('./ShelfDialog'))
+const ShelfDialog = deferDialog(() => import('./ShelfDialog'))
 
 /** Dimuat belakangan oleh `ShelfMenu`. */
 export default function ShelfMenuContent({
@@ -31,7 +32,7 @@ export default function ShelfMenuContent({
   children,
 }: ShelfMenuProps & { defaultOpen?: boolean }) {
   const { menu, trigger } = useTapMenu(defaultOpen)
-  const [creating, setCreating] = useState<boolean | null>(null)
+  const [creating, setCreating] = useState(false)
   const save = useShelfBook(book.id)
   return (
     <>
@@ -70,20 +71,16 @@ export default function ShelfMenuContent({
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
-      {creating !== null && (
-        <Suspense>
-          <ShelfDialog
-            open={creating}
-            onClose={() => setCreating(false)}
-            onCreated={(created) =>
-              save.mutate(
-                { shelf: created, on: true },
-                { onSuccess: () => toast.success(`Disimpan ke “${created.name}”`) },
-              )
-            }
-          />
-        </Suspense>
-      )}
+      <ShelfDialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(created) =>
+          save.mutate(
+            { shelf: created, on: true },
+            { onSuccess: () => toast.success(`Disimpan ke “${created.name}”`) },
+          )
+        }
+      />
     </>
   )
 }

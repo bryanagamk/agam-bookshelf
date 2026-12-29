@@ -1,11 +1,10 @@
 import { Download, Upload } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
+import { deferDialog } from '@/components/deferred-dialog'
 import { Button } from '@/components/ui/button'
 
-const loadExport = () => import('./ExportDialog')
-const loadImport = () => import('./ImportDialog')
-const ExportDialog = lazy(loadExport)
-const ImportDialog = lazy(loadImport)
+const ExportDialog = deferDialog(() => import('./ExportDialog'))
+const ImportDialog = deferDialog(() => import('./ImportDialog'))
 
 /**
  * Tombol Export dan Import beserta dialognya. `bookId`: buku yang diekspor, dan yang diharapkan
@@ -38,24 +37,20 @@ export function TransferButtons({
         <Upload aria-hidden />
         Import
       </Button>
-      <Suspense>
-        {visit.export > 0 && bookId !== undefined && (
-          <ExportDialog
-            key={`export-${visit.export}`}
-            open={open === 'export'}
-            onClose={close}
-            bookId={bookId}
-          />
-        )}
-        {visit.import > 0 && (
-          <ImportDialog
-            key={`import-${visit.import}`}
-            open={open === 'import'}
-            onClose={close}
-            bookId={bookId}
-          />
-        )}
-      </Suspense>
+      {canExport && bookId !== undefined && (
+        <ExportDialog
+          key={`export-${visit.export}`}
+          open={open === 'export'}
+          onClose={close}
+          bookId={bookId}
+        />
+      )}
+      <ImportDialog
+        key={`import-${visit.import}`}
+        open={open === 'import'}
+        onClose={close}
+        bookId={bookId}
+      />
     </>
   )
 }

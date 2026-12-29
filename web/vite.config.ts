@@ -8,6 +8,7 @@ import { defineConfig } from 'vitest/config'
 import { bootScreen } from './scripts/boot-screen.ts'
 import { bundleBudget } from './scripts/bundle-budget.ts'
 import { precompress } from './scripts/precompress.ts'
+import { retryImports } from './scripts/retry-imports.ts'
 import { serviceWorker } from './scripts/service-worker.ts'
 import { thirdPartyNotices } from './scripts/third-party-notices.ts'
 
@@ -70,6 +71,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     mockPublic(),
+    retryImports(),
     bootScreen(),
     bundleBudget(),
     thirdPartyNotices(),

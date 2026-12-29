@@ -1,8 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Ellipsis, Link as LinkIcon, UserPlus } from 'lucide-react'
-import { lazy, Suspense, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
 import { deferMenu } from '@/components/deferred'
+import { deferDialog } from '@/components/deferred-dialog'
 import { LoadFailed } from '@/components/LoadFailed'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
@@ -21,11 +22,8 @@ import { userPath } from './paths'
 import type { UserAction, UserTask } from './UserDialog'
 import { usersQuery } from './user-queries'
 
-/** Tidak dibutuhkan untuk tampilan pertama, jadi dimuat setelahnya. */
-const loadDialog = () => import('./UserDialog')
-const UserDialog = lazy(loadDialog)
-const loadInvite = () => import('./InviteDialog')
-const InviteDialog = lazy(loadInvite)
+const UserDialog = deferDialog(() => import('./UserDialog'))
+const InviteDialog = deferDialog(() => import('./InviteDialog'))
 
 const UserActions = deferMenu(async () => (await import('./UserActions')).UserActions, {
   className: 'w-52',
@@ -47,22 +45,20 @@ const inOrder = (users: User[], myId?: number) => {
 export function Component() {
   const me = useCurrentUser().data
   // Isinya dipertahankan selama animasi menutup.
-  const [task, setTask] = useState<{ number: number; value: UserTask } | null>(null)
+  const [task, setTask] = useState<{ number: number; value: UserTask }>({
+    number: 0,
+    value: { type: 'create' },
+  })
   const [open, setOpen] = useState(false)
   const [invite, setInvite] = useState({ number: 0, open: false })
   const [shown, setShown] = useState<number | null>(null)
-  useEffect(() => {
-    // Gagal di sini tidak apa-apa: dicoba lagi saat dibuka.
-    loadDialog().catch(() => {})
-    loadInvite().catch(() => {})
-  }, [])
   useEffect(() => {
     if (shown === null) return
     const timer = setTimeout(() => setShown(null), HIGHLIGHT_MS)
     return () => clearTimeout(timer)
   }, [shown])
   function start(value: UserTask) {
-    setTask((old) => ({ number: (old?.number ?? 0) + 1, value }))
+    setTask(({ number }) => ({ number: number + 1, value }))
     setOpen(true)
   }
 
@@ -92,27 +88,19 @@ export function Component() {
       />
       <InvitationList />
       <UserList myId={me?.id} shown={shown} onAction={(type, user) => start({ type, user })} />
-      {invite.number > 0 && (
-        <Suspense>
-          <InviteDialog
-            key={invite.number}
-            open={invite.open}
-            onOpenChange={(next) => setInvite((old) => ({ ...old, open: next }))}
-          />
-        </Suspense>
-      )}
-      {task && (
-        <Suspense>
-          <UserDialog
-            key={task.number}
-            task={task.value}
-            myId={me?.id}
-            open={open}
-            onOpenChange={setOpen}
-            onShow={setShown}
-          />
-        </Suspense>
-      )}
+      <InviteDialog
+        key={`invite-${invite.number}`}
+        open={invite.open}
+        onOpenChange={(next) => setInvite((old) => ({ ...old, open: next }))}
+      />
+      <UserDialog
+        key={`task-${task.number}`}
+        task={task.value}
+        myId={me?.id}
+        open={open}
+        onOpenChange={setOpen}
+        onShow={setShown}
+      />
     </>
   )
 }

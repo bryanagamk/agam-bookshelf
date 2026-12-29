@@ -141,6 +141,36 @@ it('is ready after a press that never became a click', async () => {
   expect(screen.queryByRole('menu')).toBeNull()
 })
 
+it('waits for the release of a second press that follows right after the first', async () => {
+  const error = vi.spyOn(toast, 'error').mockImplementation(() => '')
+  load.mockReset()
+  load.mockRejectedValue(new TypeError('Failed to fetch dynamically imported module'))
+  open()
+  fireEvent.pointerDown(button())
+  fireEvent.pointerUp(button())
+  fireEvent.click(button())
+  await waitFor(() => expect(error).toHaveBeenCalledOnce())
+  load.mockResolvedValue(Menu)
+  fireEvent.pointerDown(button())
+  await act(() => vi.advanceTimersByTimeAsync(1000))
+  expect(isLoaded()).toBe(false)
+  fireEvent.click(button())
+  expect(screen.getByRole('menu')).toBeTruthy()
+  error.mockRestore()
+})
+
+it('waits for the release of a second press when the first one slid off the button', async () => {
+  open()
+  fireEvent.pointerDown(button())
+  fireEvent.pointerUp(document.body)
+  act(() => vi.advanceTimersByTime(200))
+  fireEvent.pointerDown(button())
+  await arrive()
+  expect(isLoaded()).toBe(false)
+  fireEvent.click(button())
+  expect(screen.getByRole('menu')).toBeTruthy()
+})
+
 it('says so when loading fails, and tries again on the next press', async () => {
   const error = vi.spyOn(toast, 'error').mockImplementation(() => '')
   load.mockReset()

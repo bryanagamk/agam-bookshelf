@@ -1,4 +1,3 @@
-import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   useCallback,
   useEffect,
@@ -8,9 +7,9 @@ import {
   type KeyboardEvent,
   type ReactElement,
 } from 'react'
+import { loadLater, showLoadFailure } from '@/components/load-later'
 import { MenuPlaceholder, type MenuLook } from '@/components/menu-placeholder'
 import { StandIn, StandInTrigger, type ElementProps } from '@/components/stand-in'
-import { toast } from '@/components/toast'
 
 interface TriggerProps {
   /** Tombol atau tautan pembukanya, untuk `<…Trigger asChild>`. */
@@ -22,13 +21,6 @@ interface TriggerProps {
 
 /** Jarak terjauh antara jari diangkat dan `click`-nya. */
 const CLICK_MS = 400
-const QUIET_MS = 200
-
-/** Isi halaman didahulukan: di jaringan lambat keduanya berebut koneksi. */
-async function untilQuiet(client: QueryClient) {
-  do await new Promise((resolve) => setTimeout(resolve, QUIET_MS))
-  while (client.isFetching() > 0)
-}
 
 /**
  * Menu yang kodenya baru dimuat setelah halaman tampil. Tombolnya ada sejak awal dan tidak pernah
@@ -44,14 +36,10 @@ export const deferTooltip = <P extends TriggerProps>(load: () => Promise<Compone
   defer(load)
 
 function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, look?: MenuLook) {
-  let ready: ComponentType<P> | undefined
-  const loadOnce = async () => (ready ??= await load())
-  /** Dipakai bersama oleh semua tombol sejenis, mis. satu per baris. */
-  let background: Promise<void> | undefined
+  const { loadOnce, useLoaded } = loadLater(load)
 
   return function Deferred(props: P) {
-    const client = useQueryClient()
-    const [Loaded, setLoaded] = useState(() => ready)
+    const [Loaded, setLoaded] = useLoaded()
     const [pressed, setPressed] = useState(false)
     // Radix membuka saat ditekan. Bila dipasang di tengah tekanan, ia hanya melihat `click`-nya dan
     // tidak membuka apa pun, jadi pemasangan menunggu dilepas.
@@ -67,19 +55,13 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
     }, [])
     const adopt = useCallback((given: ElementProps) => adoptRef.current?.(given), [])
 
-    useEffect(() => {
-      let mounted = true
-      background ??= untilQuiet(client)
-      background.then(loadOnce).then(
-        (component) => mounted && setLoaded(() => component),
-        () => {}, // dicoba lagi saat ditekan
-      )
-      return () => {
-        mounted = false
+    useEffect(
+      () => () => {
         wanted.current = false
         clearTimeout(release.current)
-      }
-    }, [client])
+      },
+      [],
+    )
 
     useEffect(() => {
       if (!held) return
@@ -92,20 +74,20 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
       return () => events.forEach((name) => window.removeEventListener(name, letGo))
     }, [held])
 
+    function hold() {
+      // Sisa tekanan sebelumnya, juga yang meleset dari tombolnya, jangan mengakhiri tekanan ini.
+      clearTimeout(release.current)
+      setHeld(true)
+    }
     function press() {
       wanted.current = true
       setPressed(true)
-      loadOnce().then(
-        (component) => setLoaded(() => component),
-        () => {
-          // Sudah dibatalkan: tidak ada lagi yang menunggu menunya.
-          if (!wanted.current) return
-          cancel()
-          toast.error(
-            'Menu gagal dimuat. Periksa koneksi internet Anda lalu coba lagi, atau muat ulang halaman ini.',
-          )
-        },
-      )
+      loadOnce().then(setLoaded, () => {
+        // Sudah dibatalkan: tidak ada lagi yang menunggu menunya.
+        if (!wanted.current) return
+        cancel()
+        showLoadFailure('Menu gagal dimuat')
+      })
     }
     const menuProps: ElementProps = {
       'aria-haspopup': 'menu',
@@ -120,11 +102,11 @@ function defer<P extends TriggerProps>(load: () => Promise<ComponentType<P>>, lo
       ...(look && menuProps),
       // Sebentar lagi mungkin ditekan.
       onPointerEnter: () => void loadOnce().catch(() => {}),
-      onPointerDown: () => setHeld(true),
+      onPointerDown: hold,
       onKeyDown: (event: KeyboardEvent) => {
         // Enter yang ditahan menjadi banyak klik, yang bergantian membuka dan membatalkan.
         if (look && event.key === 'Enter' && event.repeat) event.preventDefault()
-        if (event.key === 'Enter' || event.key === ' ') setHeld(true)
+        if (event.key === 'Enter' || event.key === ' ') hold()
         if (look && event.key === 'ArrowDown') {
           event.preventDefault()
           if (!event.repeat) press()
