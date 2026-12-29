@@ -659,7 +659,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-066 · Posisi baca tertahan bila satu permintaan menggantung
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-056 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-056 · **Status** `In Progress` |
 | **Deskripsi** | Ditemukan saat menguji AB-063: `offline.spec.ts` "logging out sends what it can" gagal sekali di mobile, lalu lulus 20 kali. Menurut trace, permintaan posisi baca yang dimulai tepat sebelum jaringan berganti tidak pernah dijawab, dan `ProgressSync` terus menunggunya sehingga posisi baru tidak terkirim. Belum dibuktikan apakah ini hanya terjadi di test atau juga di ponsel yang berpindah jaringan. |
 | **DoD** | • Dipastikan apakah pembaca bisa mengalaminya; bila ya, permintaan yang menggantung dibatasi waktunya dan posisi tetap terkirim.<br>• Bila hanya urutan di test, test-nya diperbaiki tanpa dilonggarkan. |
 
@@ -787,7 +787,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | Done |
 | AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | Done |
 | AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | In Progress |
-| AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | In Review |
+| AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | In Progress |
 | AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | In Progress |
 | AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | Done |
 | AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
