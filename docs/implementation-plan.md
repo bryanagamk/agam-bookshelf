@@ -652,7 +652,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-065 · Label bookmark perangkat lain tertimpa saat offline
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-063 · **Status** `In Review` |
+| **Track** | FE-2 · **Estimasi** S · **Depends on** AB-063 · **Status** `In Progress` |
 | **Deskripsi** | Dari review AB-063, sudah ada sejak sebelumnya: ponsel yang offline masih menampilkan bookmark lama, sementara di laptop bookmark itu sudah diganti yang lain di halaman yang sama. Bila labelnya diubah di ponsel, label dari laptop tertimpa tanpa pesan. `#sendBookmark` di `web/src/features/annotations/data/store.ts` tidak membandingkan id bookmark yang tersimpan. Variasinya: laptop menghapus bookmark lalu membuat yang baru berlabel, dan perubahan dari ponsel menimpanya, juga menjadi label kosong (seed 2001509). Uji acak mengecualikan kasus ini pada putaran dengan laptop menghapus; cabut pengecualiannya di tiket ini. |
 | **DoD** | • Label dari laptop tidak tertimpa diam-diam; pengguna diberi tahu.<br>• Uji acak dua perangkat lulus untuk seed 5186 dengan 44 langkah. |
 
@@ -786,7 +786,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | In Review |
 | AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | Done |
 | AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | Done |
-| AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | In Review |
+| AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | In Progress |
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | In Review |
 | AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | In Progress |
 | AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | Done |
