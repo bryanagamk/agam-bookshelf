@@ -330,8 +330,6 @@ describe('a bookmark that both devices have changed', () => {
   it.each(CELLS)('laptop: $there; phone: $here; the answer $answer', async (cell) => {
     const { there, here, answer, end } = cell
     const [label, told] = end
-    /** The phone has learned that it is deleted before the laptop makes the new one. */
-    const isDone = here === 'deleted' && answer === 'is lost before that'
     laptop.bookmark(5, 'lama')
     let tab = await open()
     lose()
@@ -342,6 +340,14 @@ describe('a bookmark that both devices have changed', () => {
     if (answer !== 'arrives') {
       if (answer === 'fails first') backend.failWhen(({ method }) => method !== 'GET')
       else backend.loseAnswers(true)
+      if (answer === 'is lost before that') {
+        // Nor can the phone ask what has become of it: then it would be done.
+        let isSent = false
+        backend.failWhen(({ method }) => {
+          isSent ||= method !== 'GET'
+          return isSent && method === 'GET'
+        })
+      }
       await tab.store.retryUnsaved(true)
       backend.failWhen(null)
       backend.loseAnswers(false)
@@ -355,7 +361,7 @@ describe('a bookmark that both devices have changed', () => {
     }
     await tab.store.retryUnsaved(true)
     expect(backend.data.bookmarks.map((item) => item.label)).toEqual(label === null ? [] : [label])
-    expect(notices.map(({ text }) => text)).toEqual(told && !isDone ? [told] : [])
+    expect(notices.map(({ text }) => text)).toEqual(told ? [told] : [])
     expect(notices.every(({ tone }) => tone === 'info')).toBe(true)
     await tab.reload()
     expect(tab.view().bookmarks.map((item) => item.label)).toEqual(label === null ? [] : [label])
@@ -535,7 +541,118 @@ describe('a bookmark that both devices have changed', () => {
     backend.failWhen(({ method }) => method !== 'GET', 500)
     store.setBookmarkLabel(5, 'baru')
     await settle()
-    expect(error.mock.calls).toEqual([[expect.stringMatching(/^Belum terkirim\./)]])
+    const message = [expect.stringMatching(/^Belum terkirim\./), expect.any(String)]
+    expect(error.mock.calls).toEqual([message])
+    expect(notices).toEqual([])
+    // The next one takes its place, and once everything is sent it goes.
+    const dismiss = vi.spyOn(toast, 'dismiss').mockImplementation(() => {})
+    store.removeBookmark(5)
+    await settle()
+    expect(error.mock.calls).toEqual([message, message])
+    expect(error.mock.calls[1][1]).toBe(error.mock.calls[0][1])
+    expect(dismiss).not.toHaveBeenCalled()
+    backend.failWhen(null)
+    await store.retryUnsaved(true)
+    expect(dismiss.mock.calls).toEqual([[error.mock.calls[0][1]]])
+  })
+
+  it.each([false, true])('says nothing when the session ends while one waits (above a sheet: %s)', async (isCovered) => {
+    laptop.bookmark(5, 'lama')
+    const { store } = await open()
+    const error = vi.spyOn(toast, 'error').mockImplementation(() => {})
+    backend.failWhen(({ method }) => method !== 'GET', 500)
+    store.setBookmarkLabel(5, 'satu')
+    await settle()
+    store.listen((notice) => notices.push(notice), () => isCovered)
+    notices = []
+    backend.failWhen(() => true, 401)
+    store.setBookmarkLabel(5, 'dua')
+    await settle()
+    expect(notices).toEqual([])
+    expect(error).not.toHaveBeenCalled()
+    expect(waiting()).toHaveLength(1)
+  })
+
+  it('says why when not even the server can be asked', async () => {
+    laptop.bookmark(5, 'lama')
+    const { store } = await open()
+    backend.failWhen(() => true, 500)
+    for (const label of ['satu', 'dua']) {
+      store.setBookmarkLabel(5, label)
+      await settle()
+      expect(notices).toMatchObject([{ tone: 'error', action: { label: 'Coba lagi' } }])
+      expect(notices.splice(0)[0].text).toMatch(/^Belum terkirim\. (?!Tidak dapat terhubung)/)
+    }
+  })
+
+  it('says that it is kept when the connection goes meanwhile', async () => {
+    laptop.bookmark(5, 'lama')
+    const { store } = await open()
+    store.setBookmarkLabel(5, 'baru')
+    lose()
+    await settle()
+    expect(notices).toMatchObject([{ tone: 'info', text: expect.stringMatching(/^Tersimpan di/) as string }])
+  })
+
+  it.each([
+    ['another label', ['dua'], ({ store }: Tab) => store.setBookmarkLabel(5, 'dua')],
+    ['no bookmark', [], ({ store }: Tab) => store.removeBookmark(5)],
+  ])('a second change of which only the answer is lost is done: %s', async (_, labels, act) => {
+    laptop.bookmark(5, 'lama')
+    const { store } = await open()
+    backend.failWhen(({ method }) => method !== 'GET', 500)
+    store.setBookmarkLabel(5, 'satu')
+    await settle()
+    backend.failWhen(null)
+    backend.loseAnswers(true)
+    act({ store } as Tab)
+    notices = [] // that it is deleted
+    await settle()
+    expect(notices).toEqual([])
+    expect(backend.data.bookmarks.map((item) => item.label)).toEqual(labels)
+    expect(waiting()).toEqual([])
+  })
+
+  it('a deletion is done as well when the server can be asked only a moment later', async () => {
+    laptop.bookmark(5, 'lama')
+    const { store } = await open()
+    backend.loseAnswers(true)
+    let asked = 0
+    backend.failWhen(({ method }) => method === 'GET' && asked++ < 1)
+    store.removeBookmark(5)
+    notices = [] // that it is deleted
+    await settle()
+    expect(notices).toEqual([])
+    expect(waiting()).toEqual([])
+  })
+
+  it.each([false, true])('says so when a bookmark is back, but not its label (nothing else answers: %s)', async (isLost) => {
+    laptop.bookmark(5, 'lama')
+    const { store, view } = await open()
+    store.removeBookmark(5)
+    const undo = notices.pop()!.action!.run
+    await settle()
+    backend.failWhen(({ method }) => method === 'PATCH' || (isLost && method === 'GET'), 503)
+    undo()
+    await settle()
+    expect(notices).toMatchObject([{ tone: 'error', action: { label: 'Coba lagi' } }])
+    expect(notices[0].text).toMatch(/^Belum terkirim\./)
+    expect(view().bookmarks).toMatchObject([{ label: 'lama' }])
+    backend.failWhen(null)
+    notices.splice(0)[0].action!.run()
+    await settle()
+    expect(notices).toEqual([])
+    expect(backend.data.bookmarks).toMatchObject([{ label: 'lama' }])
+    expect(waiting()).toEqual([])
+  })
+
+  it('does not say that a bookmark waits after saying that it failed', async () => {
+    const { store } = await open()
+    backend.failWhen(({ method }) => method !== 'GET', 503)
+    store.addBookmark(5)
+    await settle()
+    expect(notices.splice(0)).toMatchObject([{ text: expect.stringMatching(/^Bookmark gagal/) as string }])
+    await store.retryUnsaved()
     expect(notices).toEqual([])
   })
 
@@ -594,21 +711,45 @@ describe('a bookmark that both devices have changed', () => {
     expect(waiting()).toEqual([])
   })
 
+  const GONE_ONLINE = 'Bookmark halaman 5 yang Anda ubah sudah dihapus di perangkat lain.'
   it.each([
-    [false, 'Bookmark halaman 5 yang Anda ubah sudah dihapus di perangkat lain.'],
-    [true, GONE],
-  ])('says that it was changed offline only if it was (%s)', async (isOffline, text) => {
+    ['online', GONE_ONLINE, false, false],
+    ['offline', GONE, true, true],
+    ['offline, then online', GONE_ONLINE, true, false],
+  ])('says that it was changed offline only if it was (%s)', async (_, text, isFirstOffline, isLastOffline) => {
     laptop.bookmark(5, 'lama')
     const { store } = await open()
-    if (isOffline) lose()
-    else backend.failWhen(({ method }) => method !== 'GET', 500)
-    store.setBookmarkLabel(5, 'baru')
-    await settle()
+    for (const [label, isOffline] of [['satu', isFirstOffline], ['dua', isLastOffline]] as const) {
+      if (isOffline) lose()
+      else {
+        onlineManager.setOnline(true)
+        backend.failWhen(({ method }) => method !== 'GET', 500)
+      }
+      store.setBookmarkLabel(5, label)
+      await settle()
+    }
     backend.data.bookmarks = []
     reconnect()
     notices = []
     await store.retryUnsaved(true)
     expect(notices.map((notice) => notice.text)).toEqual([text])
+  })
+
+  it('still knows that it was changed offline after the one before it has arrived', async () => {
+    laptop.bookmark(5, 'lama')
+    const { store } = await open()
+    const arrive = backend.holdAnswers()
+    store.setBookmarkLabel(5, 'satu')
+    await settle()
+    onlineManager.setOnline(false)
+    store.setBookmarkLabel(5, 'dua')
+    arrive()
+    await settle()
+    backend.data.bookmarks = []
+    reconnect()
+    notices = []
+    await store.retryUnsaved(true)
+    expect(notices.map((notice) => notice.text)).toEqual([GONE])
   })
 
   it.each([

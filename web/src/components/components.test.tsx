@@ -292,6 +292,20 @@ describe('Toast', () => {
     expect(card.map((element) => element.textContent)).toEqual(['Gagal'])
   })
 
+  it('replaces the one with the same id, and closes only that one', async () => {
+    render(<Toaster />)
+    act(() => {
+      toast.error('Lain')
+      toast.error('Pertama', 'sama')
+      toast.error('Kedua', 'sama')
+    })
+    const cards = () =>
+      [...document.querySelectorAll('[data-sonner-toast]')].map((card) => card.textContent)
+    await waitFor(() => expect(cards().sort()).toEqual(['Kedua', 'Lain']))
+    act(() => toast.dismiss('sama'))
+    await waitFor(() => expect(cards()).toEqual(['Lain']))
+  })
+
   it('disappears by itself, but not while hovered', async () => {
     render(<Toaster />)
     await waitFor(() => expect(document.querySelector('section[aria-live]')).not.toBeNull())

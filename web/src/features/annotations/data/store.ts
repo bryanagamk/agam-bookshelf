@@ -74,6 +74,18 @@ class Unsettled extends ApiError {
   }
 }
 
+/** The server did answer, so it is not the connection. */
+const isAnswered = (error: unknown) => error instanceof ApiError && error.status > 0
+
+/** What a change to a bookmark asks for is so on the server. */
+function hasState(
+  { bookmarks }: BookAnnotations,
+  { page, value }: Extract<Change, { kind: 'bookmark' }>,
+): boolean {
+  const stored = bookmarks.find((other) => other.page === page)
+  return value.present ? stored?.label === value.label : !stored
+}
+
 /** The text was thrown away before it was sent. */
 class Dropped extends Error {}
 
@@ -489,8 +501,9 @@ export class AnnotationStore {
    * just changed one, or asked for all, so they are told when one still waits after this.
    */
   async retryUnsaved(quiet = false, isBookmark = !quiet): Promise<void> {
-    if (!(await this.#catchUp())) {
-      if (isBookmark) this.#noticeUnsent(networkError())
+    const failure = await this.#catchUp()
+    if (failure !== undefined) {
+      if (isBookmark) this.#noticeUnsent(failure)
       return
     }
     // Deletions first: what was made anew since looks the same as what they are about.
@@ -498,7 +511,8 @@ export class AnnotationStore {
     const isWaiting = Object.values(this.changes.all()).some(
       (change) => change.kind === 'bookmark' && !change.failed,
     )
-    if (error !== undefined && isBookmark && isWaiting) this.#noticeUnsent(error)
+    if (!isWaiting) toast.dismiss(this.#lockName('unsent'))
+    else if (error !== undefined && isBookmark) this.#noticeUnsent(error)
     const idle = Object.keys(this.outbox.snapshot()).filter((key) => !this.#queues.has(key))
     await this.#createAll(idle, quiet)
     for (const [name, draft] of Object.entries(this.drafts.snapshot())) {
@@ -1220,25 +1234,34 @@ export class AnnotationStore {
     // On the disk before it is sent, with its key: see `Sent`.
     const was = { present: false, label: '' }
     this.changes.put(slot, { kind: 'bookmark', page, value, was, idem: newIdem() })
+    /** Of the label, when the bookmark is there. A lost connection is not worth a message of its own. */
+    let failure: unknown
     this.#enqueue(`b${page}`, async () => {
       const change = this.changes.get(slot)
       // Taken back, or sent together with other changes meanwhile.
       if (change?.kind !== 'bookmark' || !change.value.present) return
       await this.#settle(
-        () => this.#sendBookmark(slot, change, undefined),
+        () =>
+          this.#sendBookmark(slot, change, undefined).catch((error: unknown) => {
+            failure = error
+            throw error
+          }),
         ({ bookmarks }) => bookmarks.some((other) => other.page === page),
       )
     }).then(
       () => {
         // There is one, but perhaps without the label, or of another device: ours may still arrive.
-        if (this.changes.get(slot)) this.#sendSoon()
+        if (this.changes.get(slot)) this.#sendSoon(isAnswered(failure))
       },
       (error: unknown) => {
         if (isSessionOver(error)) return // waits for its user
         const now = this.changes.get(slot)
         if (now?.kind === 'bookmark' && JSON.stringify(now.value) === JSON.stringify(value)) {
           // It is there, and only its label has to wait: see `#sendBookmark`.
-          if (label !== '' && now.sent?.includes(label) && !isRefused(error)) return
+          if (label !== '' && now.sent?.includes(label) && !isRefused(error)) {
+            if (isAnswered(failure)) this.#noticeUnsent(error)
+            return
+          }
           // The user is told that it failed, so it should not arrive after that. If it does, it still
           // gets its label.
           if (isRefused(error)) this.changes.remove(slot)
@@ -1281,18 +1304,16 @@ export class AnnotationStore {
       const change = this.changes.get(slot)
       // Taken back, or sent together with other changes meanwhile.
       if (change?.kind !== 'bookmark') return
-      const { present, label } = change.value
-      const find = (data?: BookAnnotations) => data?.bookmarks.find((other) => other.page === page)
+      const stored = this.#data()?.bookmarks.find((other) => other.page === page)
       await this.#settle(
-        () => this.#sendBookmark(slot, change, find(this.#data())),
-        (data) => (present ? find(data)?.label === label : find(data)?.id !== id),
+        () => this.#sendBookmark(slot, change, stored),
+        (data) => hasState(data, change),
       )
     }).then(
       () => {
         if (this.changes.get(slot)) this.#sendSoon()
       },
       (error: unknown) => {
-        if (isSessionOver(error)) return // waits for its user
         const now = this.changes.get(slot)
         // Another one has taken its place, and is sent after this: see `#keepBookmark`.
         if (now?.kind !== 'bookmark' || JSON.stringify(now.value) !== JSON.stringify(value)) return
@@ -1480,15 +1501,15 @@ export class AnnotationStore {
   }
 
   /**
-   * Before sending what was changed without a connection: what the server has now. False when it
-   * cannot be reached, or the book is gone.
+   * Before sending what was changed without a connection: what the server has now. Gives the error
+   * when it cannot be reached, or the book is gone.
    */
-  async #catchUp(): Promise<boolean> {
+  async #catchUp(): Promise<unknown> {
     const isNeeded =
       Object.keys(this.changes.snapshot()).length > 0 ||
       Object.values(this.outbox.snapshot()).some(({ away }) => away ?? !this.#data()) ||
       Object.values(this.drafts.snapshot()).some((draft) => draft.auto && (draft.base ?? !this.#data()))
-    if (!isNeeded) return true
+    if (!isNeeded) return undefined
     try {
       await this.#client.fetchQuery({
         queryKey: this.queryKey,
@@ -1497,9 +1518,9 @@ export class AnnotationStore {
         networkMode: 'always',
       })
       // It may have been the reader asking, which is content with what is on this device.
-      return !this.#isDetached
-    } catch {
-      return false
+      return this.#isDetached ? networkError() : undefined
+    } catch (error) {
+      return error
     }
   }
 
@@ -1520,7 +1541,19 @@ export class AnnotationStore {
               if (!now) return
               // What was before it in the queue may have done a part: then `data` is out of date.
               const isSame = JSON.stringify(now) === JSON.stringify(change)
-              await this.#sendChange(slot, now, isSame ? data : await this.#fetch())
+              const before = isSame ? data : await this.#fetch()
+              if (now.kind !== 'bookmark') return this.#sendChange(slot, now, before)
+              let after: BookAnnotations | undefined
+              await this.#settle(
+                () => this.#sendChange(slot, now, before),
+                (stored) => {
+                  after = stored
+                  return hasState(stored, now)
+                },
+              )
+              // Only the answer was lost. Here and not by `#sendSoon`, which might go on forever.
+              const left = this.changes.get(slot)
+              if (after && left) await this.#sendChange(slot, left, after)
             })
           } catch (error) {
             if (hasStatus(error, 404)) this.#changeIsGone(slot, change)
@@ -2711,11 +2744,12 @@ export class AnnotationStore {
     })
   }
 
-  /** A bookmark still waits. Sending it again needs no button, so above a sheet there is none. */
+  /** For a bookmark that still waits. It is also sent again by itself: above a sheet there is no button. */
   #noticeUnsent(error: unknown): void {
     if (isSessionOver(error)) return
     const text = 'Belum terkirim.'
-    if (this.#isOpen && this.#isCovered()) toast.error(`${text} ${errorMessage(error)}`)
+    if (this.#isOpen && this.#isCovered())
+      toast.error(`${text} ${errorMessage(error)}`, this.#lockName('unsent'))
     else this.#noticeFailure(text, error, () => void this.retryUnsaved())
   }
 

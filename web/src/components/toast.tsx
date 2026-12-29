@@ -18,15 +18,16 @@ export const toast = {
   success: (message: string) =>
     void ready.then((sonner) => sonner.success(message, { duration: 5000 })),
   info: (message: string) => void ready.then((sonner) => sonner.info(message, { duration: 5000 })),
-  error: (message: string) => {
+  /** `id`: menggantikan notifikasi dengan `id` yang sama, bukan menumpuk. */
+  error: (message: string, id?: string) => {
     announceAssertively(message)
     // `off`: sudah dibacakan lewat region alert, jangan diulang oleh region polite milik sonner.
     const text = <span aria-live="off">{message}</span>
-    void ready.then((sonner) => sonner.error(text, { duration: 10_000 }))
+    void ready.then((sonner) => sonner.error(text, { duration: 10_000, id }))
   },
-  /** Menutup semua notifikasi, juga yang sedang dibacakan. */
-  dismiss: () => {
-    clearAnnouncement()
-    void ready.then((sonner) => sonner.dismiss())
+  /** Menutup semua notifikasi, juga yang sedang dibacakan; atau hanya yang ber-`id` itu. */
+  dismiss: (id?: string) => {
+    if (id === undefined) clearAnnouncement()
+    void ready.then((sonner) => sonner.dismiss(id))
   },
 }
