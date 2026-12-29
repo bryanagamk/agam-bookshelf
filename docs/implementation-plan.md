@@ -645,7 +645,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-064 · Test aktivitas pengguna terganggu test lain
 | Field | Isi |
 | :--- | :--- |
-| **Track** | OPS · **Estimasi** XS · **Depends on** AB-049 · **Status** `In Progress` |
+| **Track** | OPS · **Estimasi** XS · **Depends on** AB-049 · **Status** `Done` |
 | **Deskripsi** | `e2e/tests/user-activity.spec.ts:38` membandingkan daftar rak sebelum dan sesudah, termasuk rak publik milik test lain yang berjalan bersamaan, jadi sesekali gagal saat `book_count` rak itu berubah. |
 | **DoD** | • `stateOf` hanya membandingkan data milik pengguna test itu, tanpa melonggarkan pemeriksaannya.<br>• Gagal bila halaman admin benar-benar mengubah data pengguna itu. |
 
@@ -690,6 +690,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Track** | BE-2 + FE-1 · **Estimasi** M · **Depends on** AB-055, AB-069 · **Status** `Done` |
 | **Deskripsi** | Permintaan pemilik 2026-12-28 (D57): kontributor yang mengunggah buku otomatis punya rak "Buku Saya" berisi semua buku unggahannya, supaya mudah mengelolanya. Seperti rak "Offline" (D45), raknya otomatis: isinya mengikuti unggahan, tidak bisa diubah nama, dihapus, atau dijadikan publik. `contract-change`: menunggu persetujuan pemilik sebelum merge. |
 | **DoD** | • Muncul di halaman Rak dan sidebar begitu ada buku unggahan, termasuk yang diunggah sebelum fitur ini; tidak muncul bagi yang belum punya.<br>• Berisi semua buku unggahannya, privat maupun tidak, dengan tanda "Privat"; tidak pernah memuat buku orang lain, dan orang lain tidak bisa melihat raknya (test).<br>• Dari rak itu bukunya bisa langsung diedit, dijadikan privat, atau dihapus dengan cara yang sudah ada.<br>• Daftar panjang tetap cepat dan bisa diurutkan.<br>• Tampilan disetujui pemilik. |
+
+#### AB-071 · Tampilan memuat saat aplikasi dibuka
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-050 · **Status** `In Progress` |
+| **Deskripsi** | Permintaan pemilik 2026-12-29 (D58): saat aplikasi yang dipasang di layar utama dibuka, kadang layarnya kosong cukup lama. Tampilkan tanda memuat dengan kemajuannya sejak awal sampai halaman pertama siap. |
+| **DoD** | • Penyebab layar kosong diukur (dibuka pertama kali, dibuka lagi, jaringan lambat, server tidak menjawab, offline) dan tiap tahap punya tampilan, termasuk layar awal sistem di iPhone.<br>• Kemajuannya sesuai yang benar-benar dimuat, tidak berhenti di tengah tanpa keterangan; gagal memuat memberi pesan dan jalan keluar.<br>• Terang dan gelap sesuai pilihan pengguna, tanpa kedipan atau pergeseran saat halaman muncul; membuka dengan cepat tidak menjadi lebih lambat.<br>• Tampilan disetujui pemilik. |
 
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
@@ -778,13 +785,14 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-061 | Anotasi offline terkirim tepat sekali | BE-1 + FE-2 | 3 | M | 056 | Done |
 | AB-062 | Tombol darurat mode offline dan port e2e | FE-1 + OPS | 3 | S | 056 | In Review |
 | AB-063 | Perapian kiriman anotasi | FE-2 | 3 | M | 061 | Done |
-| AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | In Progress |
+| AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | Done |
 | AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | In Progress |
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | In Progress |
 | AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | In Progress |
 | AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | Done |
 | AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
 | AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | Done |
+| AB-071 | Tampilan memuat saat aplikasi dibuka | FE-1 | 3 | S | 050 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
@@ -979,6 +987,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Belum ada tiket (dari review ketiga PR #72) | Teks laptop tertimpa bila Simpan ditekan dua kali: "menunggu" disimpan offline di ponsel, laptop menulis teks lain, Simpan "baru" di ponsel gagal, lalu Simpan "baru" lagi; server hanya berisi "baru". Penggabungan pertama menjadikan teks laptop `base`, sedangkan formulir masih mengirim "baru". Sudah ada sebelum AB-068. |
 | Belum ada tiket (sisa AB-068) | (1) Tab kedua yang gagal membaca ulang masih bisa mengirim kembali teks basi dan menimpa teks laptop (seed dua tab 20386; sudah ada sebelum AB-068). (2) Publik/Privat yang diubah di dua perangkat selagi salah satunya offline bisa berakhir publik: urutannya tidak bisa diketahui dari data server. (3) `dropDraft`: penundaan penarikan sampai jawaban datang (`saves.length === 0`) belum dijaga test. (4) `devices.test.ts` kini berjalan ±140 detik. |
 | Belum ada tiket (dari review keempat PR #72) | (1) Simpan "satu" antre di belakang permintaan lain, lalu offline dan Simpan "dua": giliran "satu" menimpa "dua" dengan pesan "Catatan disimpan." (sudah ada sebelum AB-068). (2) Teks sendiri bisa tergabung dengan teks lama sendiri setelah jawaban hilang, dua kali gagal, simpan offline, dan aplikasi dibuka ulang (langka, juga lama). (3) Tab lain memuat ulang catatan setiap kali ketikan dibatalkan; tahan dulu supaya tidak satu permintaan per pembatalan. |
+| Belum ada tiket (dari AB-065) | (1) Saat perangkat **online** tanpa perubahan yang menunggu, mengubah label atau menghapus bookmark langsung dikirim tanpa membandingkan label di server; bila perangkat lain baru menggantinya dan layar belum dimuat ulang, label itu masih tertimpa. (2) Di ponsel, bilah pesan selain pesan bookmark masih bisa tertutup panel Anotasi. |
 | AB-065 dan calon tiket (dari pengerjaan AB-068) | Kegagalan uji acak anotasi yang juga terjadi tanpa perubahan AB-068 (`devices.test.ts`): (1) label bookmark laptop tertimpa saat ponsel offline walau laptop tidak menghapus apa pun: seed `[303189,44,14]`, `[104380,16,14]`. (2) Highlight publik dari laptop menjadi privat setelah ponsel offline memprivatkan highlight miliknya untuk kata yang sama: seed `[30434,16,14]`, belum diselidiki. (3) Alarm palsu di model uji: `[42117,44,20]`, `[302050,16,20]`. |
 | AB-040 (dari review PR #70) | Keterangan tentang siapa yang melihat nama tampilan belum menyebut buku yang diunggah (D56) dan ulasan: `web/src/features/auth/ProfilePage.tsx:52`, `web/src/features/auth/InvitePage.tsx:178`, uraian `DisplayName` di `api/components/schemas/users.yaml`, dan `docs/prd.md:56`. |
 | AB-040 (dari review AB-049) | (1) Halaman aktivitas pengguna: 403 (peran admin diturunkan) dan 404 (user dihapus) saat halaman terbuka baru dikenali setelah jendela difokuskan lagi; pada 403 invalidasi `currentUserQuery`, pada 404 muat ulang `userQuery(id)`. (2) `PageHeader`: nama 50 karakter tanpa spasi menggeser halaman rak 17 px di 390 px, juga di `/shelves/:id`; tambahkan `wrap-anywhere` pada deskripsi. (3) Email yang terpotong di daftar pengguna tidak punya `title`. (4) Bundel awal terbesar 199,0 dari 200 KB: tiket berikutnya yang menyentuh halaman Koleksi perlu merampingkannya dulu. |

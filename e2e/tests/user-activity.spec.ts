@@ -21,15 +21,14 @@ async function read(user: User, book: Book) {
 }
 
 /** Everything that `user` has, as the server tells them. */
-async function stateOf(user: User, book: Book): Promise<string[]> {
-  const paths = [`books/${book.id}/progress`, 'books/continue-reading', 'shelves', `books/${book.id}/annotations`]
-  return Promise.all(
-    paths.map(async (path) => {
-      const answer = await user.api.get(`/api/${path}`)
-      expect(answer.ok(), path).toBe(true)
-      return answer.text()
-    }),
-  )
+async function stateOf(user: User, book: Book) {
+  const get = async (path: string) => json<unknown>(await user.api.get(`/api/${path}`))
+  const [shelves, ...others] = await Promise.all([
+    json<{ items: { owner: { id: number } }[] }>(await user.api.get('/api/shelves')),
+    ...[`books/${book.id}/progress`, 'books/continue-reading', `books/${book.id}/annotations`].map(get),
+  ])
+  // The server adds the public shelves of everybody, which other tests change at the same time.
+  return [shelves.items.filter(({ owner }) => owner.id === user.id), ...others]
 }
 
 const overflows = (page: Page) =>
