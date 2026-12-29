@@ -251,8 +251,16 @@ const noAnswer = () =>
     },
   })
 
+/**
+ * Semua versi, karena `store` menyalin berkas yang sama dari versi lain, juga yang rusak. Kecuali selagi
+ * versi berikutnya dipasang atau menunggu giliran: tanpa isinya ia tetap mengambil alih, dan aplikasi
+ * tidak terbuka tanpa internet. Bila yang disalinnya rusak juga, "Muat ulang" sesudah itu membuangnya.
+ * Ditanyakan sesudah `keys`, supaya yang baru mulai dipasang tidak terlewat.
+ */
 async function removeCopies() {
-  const names = (await caches.keys()).filter((name) => name.startsWith(PREFIX))
+  const all = (await caches.keys()).filter((name) => name.startsWith(PREFIX))
+  const { installing, waiting } = self.registration
+  const names = installing || waiting ? [CACHE] : all
   await Promise.all(names.map((name) => caches.delete(name)))
 }
 

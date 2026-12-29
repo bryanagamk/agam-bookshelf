@@ -5,7 +5,7 @@ import { Deployment } from '../support/deployment.ts'
 import { ignoreOffline } from '../support/guard.ts'
 import { sample, upload } from '../support/library.ts'
 import { PlainBrowser } from '../support/plain-browser.ts'
-import { type AnyPage, badge, REPLACED, stored, versionOf, workersAndCaches } from '../support/pwa.ts'
+import { type AnyPage, badge, inCharge, REPLACED, stored, versionOf, workersAndCaches } from '../support/pwa.ts'
 import { Reader } from '../support/reader.ts'
 import { SlowServer } from '../support/slow-server.ts'
 import { expect, test as base } from '../support/test.ts'
@@ -285,7 +285,7 @@ test('a copy that misses a file is not used while the server answers, also when 
 })
 
 /** The file of the app whose name starts like this now has other content. */
-const damage = async (page: Page, version: string, name: string, content: string) =>
+const damage = async (page: AnyPage, version: string, name: string, content: string) =>
   expect(
     await page.evaluate(
       async ({ version, name, content }) => {
@@ -362,6 +362,60 @@ test('a page that is damaged is replaced by its "Muat ulang", but not without in
   await expect(heading(page, 'Profil')).toBeVisible()
   problems.splice(0) // the damaged page, and the internet
 })
+
+for (const [what, file, title, button] of [
+  ['page', 'ProfilePage', 'Halaman gagal dimuat', '#main button'],
+  ['program', 'index', 'Aplikasi gagal dimuat', '#boot a'],
+] as const)
+  test(`"Muat ulang" of a damaged ${what} leaves the next version alone, which is just being stored`, async ({
+    browser,
+    deployment,
+    problems,
+    viewport,
+  }, testInfo) => {
+    const slow = await SlowServer.start(deployment.app)
+    const device = await PlainBrowser.start(browser, testInfo.outputDir, problems)
+    try {
+      await device.signIn((await deployment.newUser('Budi')).api)
+      const titleOf = (page: AnyPage) =>
+        page
+          .evaluate(() => document.querySelector('h1, #boot[data-failed] .boot-failed b')?.textContent)
+          .catch(String)
+      const first = await device.open(slow.app, viewport)
+      await expect.poll(() => titleOf(first)).toBe('Beranda')
+      const old = await stored(first)
+      await damage(first, old, file, 'rusak(')
+      await first.close()
+      await deployment.deploy('next')
+      slow.delay = 150 // so that it takes a while
+      const page = await device.open(`${slow.app}/profile`, viewport)
+      await expect.poll(() => titleOf(page)).toBe(title)
+      /** How much of the next version is there: the number of files, or everything. */
+      const next = (page: AnyPage) =>
+        page.evaluate(async (old) => {
+          const cacheName = (await caches.keys()).find((name) => name !== `agam-app-${old}`)
+          if (!cacheName) return 0
+          if (await caches.match('/', { cacheName })) return 1000
+          return (await (await caches.open(cacheName)).keys()).length
+        }, old)
+      await expect.poll(() => next(page)).toBeGreaterThan(20)
+      expect(await next(page), 'the test was too late').toBeLessThan(300)
+      await page.evaluate((button) => {
+        const buttons = [...document.querySelectorAll<HTMLElement>(button)]
+        buttons.find(({ textContent }) => textContent === 'Muat ulang')!.click()
+      }, button)
+      await expect.poll(() => titleOf(page)).toBe('Profil versi berikutnya')
+      await inCharge(page)
+      await slow.stop()
+      await deployment.stop()
+      const offline = await device.open(`${slow.app}/profile`, viewport)
+      await expect.poll(() => titleOf(offline)).toBe('Profil versi berikutnya')
+    } finally {
+      await device.close()
+      await slow.stop()
+    }
+    problems.splice(0) // the damaged file
+  })
 
 test('with nothing on the device, a server that never answers does not keep the page waiting', async ({
   openAs,

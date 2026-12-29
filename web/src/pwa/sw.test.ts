@@ -58,6 +58,26 @@ it('does not store a page that the server got by sending it elsewhere', async ()
   expect(self.skipWaiting).not.toHaveBeenCalled()
 })
 
+it('does not store the page of another version', async () => {
+  const listeners: Record<string, (event: object) => void> = {}
+  const self = {
+    addEventListener: (type: string, listener: (event: object) => void) =>
+      void (listeners[type] = listener),
+    skipWaiting: vi.fn(),
+  }
+  const put = vi.fn(async () => {})
+  const caches = { open: async () => ({ match: async () => undefined, put }) }
+  const source = readFileSync('src/pwa/sw.js', 'utf8')
+  new Function('self', 'caches', 'fetch', 'VERSION', 'FILES', source)(
+    self, caches, async () => new Response('halaman v2'), 'v1', [],
+  )
+  let installing!: Promise<unknown>
+  listeners.install({ waitUntil: (work: Promise<unknown>) => (installing = work) })
+  await expect(installing).rejects.toThrow('versi lain')
+  expect(put).not.toHaveBeenCalled()
+  expect(self.skipWaiting).not.toHaveBeenCalled()
+})
+
 describe('opening a page', () => {
   const ORIGIN = 'https://buku.test'
   const FILES = ['/assets/a.js', '/boot.js?v=1']
@@ -81,17 +101,19 @@ describe('opening a page', () => {
       open: vi.fn(async (name: string) => cacheOf(name)),
       has: async (name: string) => all.has(name),
       keys: async () => [...all.keys()],
-      delete: async (name: string) => all.delete(name),
-      match: async (url: string, { cacheName }: { cacheName?: string } = {}) =>
+      delete: vi.fn(async (name: string) => all.delete(name)),
+      match: vi.fn(async (url: string, { cacheName }: { cacheName?: string } = {}) =>
         all.get(cacheName ?? 'agam-app-v1')?.get(url)?.clone(),
+      ),
     }
     const listeners: Record<string, (event: object) => void> = {}
     const update = vi.fn(async () => {})
+    const registration: { update: () => Promise<void>; installing?: object; waiting?: object } = { update }
     const self = {
       addEventListener: (type: string, listener: (event: object) => void) =>
         void (listeners[type] = listener),
       location: { origin: ORIGIN },
-      registration: { update },
+      registration,
     }
     const server = vi.fn<(...asked: unknown[]) => Promise<Response>>(never)
     const source = readFileSync('src/pwa/sw.js', 'utf8')
@@ -119,7 +141,7 @@ describe('opening a page', () => {
       listeners.message({ data: { type: 'version' }, ports: [port], waitUntil: () => {} })
       return port.postMessage.mock.calls
     }
-    return { all, caches, open, reload, server, update, version }
+    return { all, caches, open, registration, reload, server, update, version }
   }
   afterEach(() => vi.useRealTimers())
 
@@ -270,6 +292,59 @@ describe('opening a page', () => {
     reload({ isBroken: true })
     await open().text
     expect([...all.get('agam-app-v1')!.keys()]).toEqual(['/', ...FILES])
+  })
+
+  it('throws away the other versions too, because a damaged file is copied from one to the next', async () => {
+    const { all, open, reload, server } = start()
+    all.set('agam-app-v0', new Map([['/assets/a.js', page('rusak')]]))
+    server.mockImplementation(async () => page('v1'))
+    reload({ isBroken: true })
+    await open().done()
+    expect([...all.keys()]).toEqual(['agam-app-v1'])
+  })
+
+  // It would take over with nothing on the device.
+  it.each(['installing', 'waiting'] as const)(
+    'throws away only its own copy while the next version is %s',
+    async (state) => {
+      const { all, open, registration, reload, server } = start()
+      registration[state] = {}
+      all.set('agam-app-v2', new Map([['/assets/b.js', page('v2')]]))
+      server.mockImplementation(async (url) => (url === '/assets/a.js' ? page('baru') : page('v1')))
+      reload({ isBroken: true })
+      await open().done()
+      expect([...all.get('agam-app-v2')!.keys()]).toEqual(['/assets/b.js'])
+      expect(await all.get('agam-app-v1')!.get('/assets/a.js')!.text()).toBe('halaman baru')
+    },
+  )
+
+  it('does not wait for a storage that does not throw away its copy', async () => {
+    vi.useFakeTimers()
+    const { caches, open, reload, server } = start()
+    caches.delete.mockImplementation(never)
+    server.mockResolvedValue(page('v2'))
+    reload({ isBroken: true })
+    const { text } = open()
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await Promise.race([text, 'masih menunggu'])).toBe('halaman v2')
+  })
+
+  it('passes on the answer of the server when the storage does not give the copy after all', async () => {
+    vi.useFakeTimers()
+    const { caches, open, server } = start()
+    caches.match.mockImplementation(never)
+    server.mockImplementation(async () => new Response('rusak', { status: 503 }))
+    const { text } = open('/', { isReloadNavigation: true })
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(await Promise.race([text, 'masih menunggu'])).toBe('rusak')
+  })
+
+  it('does not keep a page that the server got by sending it elsewhere', async () => {
+    const { all, open, server } = start()
+    const answer = page('v1', { 'Content-Security-Policy': 'lain' })
+    server.mockResolvedValue(Object.defineProperty(answer, 'redirected', { value: true }))
+    await open().done()
+    expect(all.get('agam-app-v1')!.get('/')!.headers.has('Content-Security-Policy')).toBe(false)
   })
 
   // The next service worker has to wait for it.
