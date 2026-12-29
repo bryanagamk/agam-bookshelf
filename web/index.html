@@ -5,13 +5,169 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#fdfefd" />
     <script src="/theme-init.js"></script>
     <title>Agam Bookshelf</title>
+    <!--
+      Layar pembuka: tampil dari HTML ini saja, sampai src/app/boot.ts membuangnya. Karena itu gaya
+      dan warnanya ditulis di sini (sama dengan token di src/index.css), dan scripts/boot-screen.ts
+      menaruh CSS dan JavaScript aplikasi sesudahnya. Lambangnya di tengah, sebesar di layar awal
+      iPhone (scripts/startup-images.ts).
+    -->
+    <style>
+      #boot {
+        --ink: oklch(0.23 0.014 175);
+        --quiet: oklch(0.48 0.016 175);
+        --rail: oklch(0.92 0.008 170);
+        --fill: oklch(0.44 0.08 172);
+        --on-fill: oklch(0.99 0.005 170);
+        position: fixed;
+        inset: 0;
+        z-index: 2147483647;
+        background: #fdfefd;
+        color: var(--quiet);
+        font: 400 14px/20px system-ui, sans-serif;
+        text-align: center;
+      }
+      [data-theme='dark'] #boot {
+        --ink: oklch(0.94 0.005 170);
+        --quiet: oklch(0.73 0.012 172);
+        --rail: oklch(0.36 0.012 175);
+        --fill: oklch(0.82 0.095 170);
+        --on-fill: oklch(0.22 0.03 175);
+        background: #181d1b;
+      }
+      #boot svg {
+        position: absolute;
+        top: calc(50% - 36px);
+        left: calc(50% - 36px);
+        width: 72px;
+        height: 72px;
+      }
+      #boot > div {
+        position: absolute;
+        top: calc(50% + 60px);
+        right: 24px;
+        left: 24px;
+      }
+      #boot progress {
+        display: block;
+        appearance: none;
+        width: 128px;
+        height: 3px;
+        margin: 0 auto;
+        border: 0;
+        border-radius: 2px;
+        overflow: hidden;
+        background: var(--rail);
+      }
+      #boot progress::-webkit-progress-bar {
+        background: var(--rail);
+      }
+      #boot progress::-webkit-progress-value {
+        background: var(--fill);
+        transition: width 0.2s;
+      }
+      #boot progress::-moz-progress-bar {
+        background: var(--fill);
+      }
+      #boot p {
+        max-width: 288px;
+        margin: 20px auto 0;
+      }
+      #boot b {
+        display: block;
+        margin-bottom: 4px;
+        color: var(--ink);
+        font-size: 16px;
+        font-weight: 600;
+        line-height: 24px;
+      }
+      #boot a {
+        display: inline-block;
+        margin-top: 20px;
+        padding: 12px 20px;
+        border-radius: 22px;
+        background: var(--fill);
+        color: var(--on-fill);
+        font-weight: 500;
+        text-decoration: none;
+      }
+      #boot a:focus-visible {
+        outline: 2px solid var(--fill);
+        outline-offset: 2px;
+      }
+      /*
+       * Tanpa JavaScript, supaya tetap berlaku bila tidak ada yang termuat. --waited: lamanya
+       * menunggu sebelum HTML ini sampai (public/boot.js).
+       */
+      @keyframes boot-wait {
+        from {
+          visibility: hidden;
+        }
+      }
+      #boot svg,
+      #boot progress,
+      #boot .boot-slow,
+      #boot a {
+        animation: boot-wait 1ms calc(var(--after) - var(--waited, 0ms)) backwards;
+      }
+      /* Yang terbuka secepat ini tidak perlu berkedip. */
+      #boot svg,
+      #boot progress {
+        --after: 400ms;
+      }
+      #boot .boot-slow {
+        --after: 5s;
+      }
+      #boot a {
+        --after: 20s;
+      }
+      /* Dari layar utama: melanjutkan layar awal dari sistem, yang juga berisi lambangnya. */
+      @media (display-mode: standalone) {
+        #boot svg {
+          animation: none;
+        }
+      }
+      #boot .boot-failed,
+      #boot[data-failed] progress,
+      #boot[data-failed] .boot-slow {
+        display: none;
+      }
+      #boot[data-failed] .boot-failed {
+        display: block;
+      }
+      #boot[data-failed] a {
+        animation: none;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #boot progress::-webkit-progress-value {
+          transition: none;
+        }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <div id="boot">
+      <svg viewBox="0 0 32 32" aria-hidden="true">
+        <rect x="5" y="4" width="6" height="24" rx="1" fill="#10614d" />
+        <rect x="13" y="7" width="6" height="21" rx="1" fill="#379a7f" />
+        <rect x="21" y="5" width="6" height="23" rx="1" transform="rotate(8 24 16)" fill="#81d8bb" />
+      </svg>
+      <div>
+        <progress max="5" value="1" aria-label="Memuat aplikasi"></progress>
+        <div role="status">
+          <p class="boot-slow">Masih memuat. Koneksi lambat atau server belum menjawab.</p>
+          <p class="boot-failed"><b>Aplikasi gagal dimuat</b>Periksa koneksi internet, lalu muat ulang.</p>
+        </div>
+        <a href="">Muat ulang</a>
+      </div>
+    </div>
+    <script src="/boot.js"></script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

@@ -1,6 +1,7 @@
 import { ShieldAlert } from 'lucide-react'
 import { Link, Outlet } from 'react-router'
 import { ApiError } from '@/api/errors'
+import { BootHold } from '@/app/boot'
 import { LoadFailed } from '@/components/LoadFailed'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
@@ -30,6 +31,7 @@ export function RequireUser({ fullScreen = false }: { fullScreen?: boolean }) {
     />
   ) : (
     <SkeletonGroup className="space-y-4">
+      <BootHold step={5} />
       <Skeleton className="h-8 w-48" />
       <Skeleton className="h-4 w-72 max-w-full" />
       <Skeleton className="h-48 w-full" />

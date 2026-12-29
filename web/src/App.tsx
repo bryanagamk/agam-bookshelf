@@ -2,6 +2,7 @@ import { onlineManager, QueryClientProvider } from '@tanstack/react-query'
 import { useEffect } from 'react'
 import { createBrowserRouter } from 'react-router'
 import { RouterProvider } from 'react-router/dom'
+import { useBootEnd } from '@/app/boot'
 import { createQueryClient } from '@/app/query-client'
 import { routes } from '@/app/routes'
 import { connectSession } from '@/app/session'
@@ -47,6 +48,7 @@ if (import.meta.env.PROD) {
 
 export default function App() {
   useEffect(watchTheme, [])
+  useBootEnd()
   return (
     <QueryClientProvider client={queryClient}>
       <RouterProvider router={router} />
