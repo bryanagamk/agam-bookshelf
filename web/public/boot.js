@@ -6,13 +6,25 @@
   var bar = boot.querySelector('progress')
   var ours = location.origin + '/assets/'
 
-  // Dihitung sejak aplikasi dibuka, bukan sejak HTML-nya sampai: service worker bisa menunggu server.
+  // Dihitung sejak aplikasi dibuka, bukan sejak HTML-nya sampai, yang bisa menunggu server.
   boot.style.setProperty('--waited', Math.round(performance.now()) + 'ms')
 
   // Tautannya sendiri sudah memuat ulang, tetapi membuang `#…` dari alamat undangan.
   boot.querySelector('a').addEventListener('click', function (event) {
     event.preventDefault()
-    location.reload()
+    var worker = navigator.serviceWorker && navigator.serviceWorker.controller
+    if (!worker) return location.reload()
+    // Seperti src/lib/reload.ts: dari server, bukan salinan di perangkat. Sekali saja, karena yang kedua
+    // akan mendapat salinannya.
+    var channel = new MessageChannel()
+    var timer = setTimeout(reload, 500)
+    channel.port1.onmessage = reload
+    worker.postMessage({ type: 'reload', isBroken: boot.hasAttribute('data-failed') }, [channel.port2])
+    function reload() {
+      clearTimeout(timer)
+      channel.port1.onmessage = null
+      location.reload()
+    }
   })
 
   // `load` dan `error` milik elemen tidak menggelembung, jadi ditangkap di jalan turun.

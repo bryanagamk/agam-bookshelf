@@ -6,6 +6,7 @@ import { LoadFailed } from '@/components/LoadFailed'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
 import { useOffline } from '@/features/auth/use-offline'
+import { reloadPage } from '@/lib/reload'
 import { useMediaQuery } from '@/lib/use-media-query'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
@@ -62,7 +63,7 @@ const NoOfflineCatalog = () => (
     title="Katalog gagal dimuat"
     error={networkError()}
     isFetching={false}
-    onRetry={() => window.location.reload()}
+    onRetry={() => void reloadPage()}
   />
 )
 

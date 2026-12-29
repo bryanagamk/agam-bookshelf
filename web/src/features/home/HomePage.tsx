@@ -31,6 +31,7 @@ import { EmptyLibrary } from '@/features/catalog/EmptyLibrary'
 import { mostUsedQuery } from '@/features/catalog/queries'
 import { OfflineMark } from '@/features/offline/OfflineMark'
 import { useSavedIds } from '@/features/offline/saved'
+import { reloadPage } from '@/lib/reload'
 import { usePageTitle } from '@/lib/use-page-title'
 import { cn } from '@/lib/utils'
 import { fromHome } from './from-home'
@@ -55,7 +56,7 @@ const OfflineHome = lazy(() =>
         title="Beranda gagal dimuat"
         error={networkError()}
         isFetching={false}
-        onRetry={() => window.location.reload()}
+        onRetry={() => void reloadPage()}
       />
     ),
   })),

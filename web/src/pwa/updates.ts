@@ -1,6 +1,7 @@
 import type { QueryClient } from '@tanstack/react-query'
 import type { createBrowserRouter } from 'react-router'
 import { CHUNK_FAILED } from '@/app/chunk-failed'
+import { reloadPage } from '@/lib/reload'
 import { mayReload, mayReloadOnce } from '@/lib/unsaved-work'
 
 type AppRouter = ReturnType<typeof createBrowserRouter>
@@ -19,14 +20,18 @@ const buildIn = (html: string) => /<meta name="agam-build" content="(\w+)"/.exec
 const SAME_VERSION_EVERY_MS = 10 * 60_000
 const mayReloadFor = (build: string) => mayReloadOnce(`versi ${build}`, SAME_VERSION_EVERY_MS)
 
+const TOUCHES = ['pointerdown', 'keydown', 'wheel', 'input'] as const
+
 /**
- * Aplikasi yang dibiarkan terbuka (di iPhone bisa berhari-hari) pindah ke versi baru saat pengguna
- * berpindah halaman: tidak pernah saat membaca, menyimpan, atau ada yang belum disimpan (`mayReload`).
+ * Service worker membuka aplikasi dari salinan di perangkat, jadi sesudah deploy yang tampil dulu versi
+ * lama. Halaman yang belum disentuh pindah begitu versi barunya lengkap di perangkat, yang lain (di
+ * iPhone bisa terbuka berhari-hari) saat pengguna berpindah halaman. Tidak pernah saat membaca,
+ * menyimpan, atau ada yang belum disimpan (`mayReload`).
  */
 export function followUpdates(
   router: AppRouter,
   client: QueryClient,
-  { reload = () => window.location.reload() } = {},
+  { reload = (build: string) => void reloadPage({ build }) } = {},
 ): () => void {
   const own = document.querySelector<HTMLMetaElement>('meta[name="agam-build"]')?.content
   if (!own) return () => {}
@@ -57,8 +62,8 @@ export function followUpdates(
   }
 
   let running: Promise<void> | undefined
-  /** Satu berkas yang hilang bisa menggagalkan banyak yang menunggunya, mis. menu di setiap baris. */
-  const checkFailure = () =>
+  /** Bersama: satu berkas yang hilang bisa menggagalkan banyak yang menunggunya, mis. menu di setiap baris. */
+  const checkNow = () =>
     (running ??= check(true).finally(() => {
       running = undefined
     }))
@@ -74,7 +79,7 @@ export function followUpdates(
     if (failed) {
       // Potongan halaman ini mungkin sudah tidak ada di server. Bila ada pekerjaan yang bisa hilang,
       // halaman galatnya sudah punya tombol "Muat ulang".
-      void checkFailure().then(() => newer && mayReload(client) && mayReloadFor(newer) && reload())
+      void checkNow().then(() => newer && mayReload(client) && mayReloadFor(newer) && reload(newer))
       return
     }
     if (previous === path) return
@@ -84,13 +89,39 @@ export function followUpdates(
       // Posisi terakhir dan anotasi mungkin masih dikirim.
       !READER.test(previous) &&
       mayReload(client)
-    if (newer && isSafe && mayReloadFor(newer)) reload()
+    if (newer && isSafe && mayReloadFor(newer)) reload(newer)
   })
+
+  let isTouched = false
+  const onTouch = () => {
+    isTouched = true
+  }
+  /** Sebelum berkas ini termuat pun pengguna bisa sudah menyentuhnya. */
+  const isInUse = () => isTouched || navigator.userActivation?.hasBeenActive === true
+  /**
+   * Hanya sesudah service worker barunya mengambil alih. Versi yang dikembalikan (rollback) sudah ada di
+   * perangkat sebelum itu, dan memuat ulang selagi service worker-nya diganti, juga oleh
+   * `SERVICE_WORKER=off`, bisa menggagalkan semua berkas halamannya.
+   */
+  async function takeStored() {
+    if (!newer) await checkNow()
+    if (!newer || !(await caches.match('/', { cacheName: `agam-app-${newer}` }))) return
+    if (isInUse() || READER.test(path) || router.state.navigation.state !== 'idle') return
+    if (mayReload(client) && mayReloadFor(newer)) reload(newer)
+  }
+  const worker = navigator.serviceWorker
+  let hadController = Boolean(worker?.controller)
+  if (hadController) void checkNow()
+  const onController = () => {
+    // Yang pertama hanya mengambil alih halaman yang memasangnya.
+    if (hadController) void takeStored().catch(() => {})
+    hadController = true
+  }
 
   // Juga dialog dan menu: bila potongannya hilang karena versi baru, perpindahan halaman berikutnya
   // memuat versi itu.
   const onFailed = () => {
-    if (!newer) void checkFailure()
+    if (!newer) void checkNow()
   }
   const onOnline = () => void check(true)
   const onVisible = () => {
@@ -99,11 +130,15 @@ export function followUpdates(
   window.addEventListener('vite:preloadError', onFailed)
   window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisible)
+  worker?.addEventListener('controllerchange', onController)
+  for (const type of TOUCHES) window.addEventListener(type, onTouch, { capture: true, passive: true })
   return () => {
     stop()
     window.removeEventListener('vite:preloadError', onFailed)
     window.removeEventListener('online', onOnline)
     document.removeEventListener('visibilitychange', onVisible)
+    worker?.removeEventListener('controllerchange', onController)
+    for (const type of TOUCHES) window.removeEventListener(type, onTouch, { capture: true })
   }
 }
 

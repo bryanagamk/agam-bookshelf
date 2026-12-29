@@ -243,6 +243,89 @@ it('keeps an upload that is running when a page of the old version is gone', asy
   expect(reload).not.toHaveBeenCalled()
 })
 
+describe('a page that was opened from the device', () => {
+  let stored: string[]
+  let container: EventTarget
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 10))
+  /** The service worker of the next version is in charge. */
+  const takeOver = async () => {
+    stored.push('agam-app-baru')
+    container.dispatchEvent(new Event('controllerchange'))
+    await settle()
+  }
+  beforeEach(() => {
+    stored = ['agam-app-lama']
+    container = Object.assign(new EventTarget(), {
+      controller: {},
+      getRegistration: async () => undefined,
+    })
+    vi.stubGlobal('navigator', { serviceWorker: container })
+    vi.stubGlobal('caches', {
+      match: async (_: string, { cacheName }: { cacheName: string }) =>
+        stored.includes(cacheName) ? new Response() : undefined,
+    })
+  })
+
+  it('takes the new version by itself once that is on the device, and only once', async () => {
+    const { reload } = start()
+    await settle()
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(reload).not.toHaveBeenCalled()
+    await takeOver()
+    await takeOver()
+    expect(reload).toHaveBeenCalledExactlyOnceWith('baru')
+  })
+
+  // After a rollback. Its files fail when it is loaded while the service worker is being replaced.
+  it('waits for the service worker of a version that is still on the device from before', async () => {
+    stored.push('agam-app-baru')
+    const { reload } = start()
+    await settle()
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(reload).not.toHaveBeenCalled()
+    await takeOver()
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it.each(['pointerdown', 'keydown', 'wheel', 'input'])(
+    'waits for the next page when it is being used: %s',
+    async (type) => {
+      const { router, reload } = start()
+      document.body.dispatchEvent(new Event(type, { bubbles: true }))
+      await takeOver()
+      expect(reload).not.toHaveBeenCalled()
+      await router.navigate('/shelves')
+      expect(reload).toHaveBeenCalledOnce()
+    },
+  )
+
+  it('waits when it was used before this was watched', async () => {
+    Object.assign(navigator, { userActivation: { hasBeenActive: true } })
+    const { reload } = start()
+    await takeOver()
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('leaves a book alone, and work that is not saved', async () => {
+    const reader = start('/read/1')
+    await takeOver()
+    expect(reader.reload).not.toHaveBeenCalled()
+    cleanUp.splice(0).forEach((stop) => stop())
+    setUnsavedWork('ulasan', true)
+    const { reload } = start()
+    await takeOver()
+    setUnsavedWork('ulasan', false)
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('stays when it is the version of the server', async () => {
+    deployed = 'lama'
+    const { reload } = start()
+    await takeOver()
+    expect(reload).not.toHaveBeenCalled()
+  })
+})
+
 describe('the registration of the service worker', () => {
   class Worker extends EventTarget {
     state: string
@@ -258,13 +341,13 @@ describe('the registration of the service worker', () => {
   }
   /** `ready` never comes, as after SERVICE_WORKER=off. */
   function browser(registration: object, more: object = {}) {
-    const container = {
+    const container = Object.assign(new EventTarget(), {
       controller: null,
       ready: new Promise(() => {}),
       register: vi.fn(async () => registration),
       getRegistration: async () => undefined,
       ...more,
-    }
+    })
     vi.stubGlobal('navigator', { serviceWorker: container })
     return container
   }

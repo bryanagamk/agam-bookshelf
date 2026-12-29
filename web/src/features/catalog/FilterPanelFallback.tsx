@@ -1,6 +1,7 @@
 import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
+import { reloadPage } from '@/lib/reload'
 import { confirmReload } from '@/lib/unsaved-work'
 import { PANEL_FILTERS } from './catalog-params'
 
@@ -24,7 +25,7 @@ export function FilterPanelFailure() {
   return (
     <div className="rounded-2xl border bg-card p-4 text-sm">
       <p>Filter gagal dimuat.</p>
-      <Button variant="link" className="px-0 dense:px-0" onClick={() => confirmReload() && location.reload()}>
+      <Button variant="link" className="px-0 dense:px-0" onClick={() => confirmReload() && void reloadPage()}>
         Muat ulang halaman
       </Button>
     </div>

@@ -2,8 +2,9 @@
 // Service worker: membuka aplikasi tanpa internet. scripts/service-worker.ts menambahkan dua baris di
 // atas berkas ini saat build: `VERSION` (sidik jari build) dan `FILES` (berkas aplikasi).
 //
-// - Halaman: dari server; dari perangkat hanya bila server tidak terjangkau. Jadi versi baru selalu
-//   sampai, juga bila berkas ini sendiri bermasalah.
+// - Halaman: dari perangkat, supaya layar pembukanya langsung tampil; server diperiksa sesudahnya. Versi
+//   baru sampai lewat `/sw.js` yang baru, dan src/pwa/updates.ts memindahkan halaman yang terbuka.
+//   Dari server dulu bila halamannya dimuat ulang, atau bila salinan di perangkat tidak lengkap.
 // - Berkas aplikasi: dari perangkat dulu. Namanya memuat sidik jari isinya, jadi versi lama dan baru
 //   tidak pernah tertukar.
 // - Selain itu (`/api`, PDF, sampul, unggahan): tidak disentuh sama sekali.
@@ -15,6 +16,9 @@ const PREFIX = 'agam-app-'
 const CACHE = PREFIX + VERSION
 const PAGE = '/'
 const PARALLEL = 4
+/** Alamat yang dijawab server dengan hal lain: berkas (berakhiran, mis. `.txt`) dan status server. */
+const NOT_A_PAGE = /\.[^/]*$|^\/healthz$/
+
 /**
  * Server yang belum menjawab selama ini dianggap tidak terjangkau. JANGAN dihapus: service worker yang
  * tidak pernah menjawab navigasi membuat aplikasi tidak bisa dibuka, dan browser baru
@@ -22,6 +26,10 @@ const PARALLEL = 4
  * yang ditambahkan di jalur ini (mis. IndexedDB) harus punya batas waktu juga.
  */
 const PAGE_TIMEOUT_MS = 4000
+/** Bila aplikasi sendiri yang meminta versi server. Halaman yang lama masih tampil selama menunggu. */
+const RELOAD_TIMEOUT_MS = 10_000
+/** Membaca salinan biasanya beberapa milidetik. Penyimpanan yang macet tidak boleh menahan halaman. */
+const COPY_TIMEOUT_MS = 1000
 
 /**
  * Satu unduhan yang tidak pernah selesai menahan seluruh pemasangan, juga sesudah halaman dimuat ulang.
@@ -40,9 +48,17 @@ self.addEventListener('activate', (event) => {
   event.waitUntil(removeOldVersions().then(() => self.clients.claim()))
 })
 
-// `claim` di atas melewatkan halaman yang saat itu masih dimuat; halaman itu memintanya sendiri.
+/** Permintaan dari src/lib/reload.ts atau public/boot.js untuk navigasi berikutnya. */
+let reload
+
 self.addEventListener('message', (event) => {
+  // `claim` di atas melewatkan halaman yang saat itu masih dimuat; halaman itu memintanya sendiri.
   if (event.data === 'claim') event.waitUntil(self.clients.claim())
+  if (event.data?.type !== 'reload') return
+  const { build, isBroken } = event.data
+  // Versi yang dicari sudah ada di sini: tidak perlu menunggu server.
+  if (build !== VERSION) reload = { isBroken, until: Date.now() + RELOAD_TIMEOUT_MS }
+  event.ports[0]?.postMessage('siap')
 })
 
 self.addEventListener('fetch', (event) => {
@@ -50,7 +66,7 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url)
   if (request.method !== 'GET' || url.origin !== self.location.origin) return
   if (url.pathname.startsWith('/api/')) return
-  if (request.mode === 'navigate') event.respondWith(openPage(event))
+  if (request.mode === 'navigate') event.respondWith(openPage(event, url))
   else if (url.pathname.startsWith('/assets/') || files.has(url.pathname + url.search))
     event.respondWith(openFile(request))
 })
@@ -80,7 +96,8 @@ async function download(url, cache) {
     priority: 'low',
     signal: AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS),
   })
-  if (!response.ok) throw new Error(`${response.status} untuk ${url}`)
+  // Browser menolak halaman hasil pengalihan sebagai jawaban navigasi.
+  if (!response.ok || response.redirected) throw new Error(`${response.status} untuk ${url}`)
   return response
 }
 
@@ -103,27 +120,86 @@ async function removeOldVersions() {
   await Promise.all(names.filter((name) => !keep.includes(name)).map((name) => caches.delete(name)))
 }
 
+/** `undefined` bila gagal atau belum selesai selama itu. */
+const within = (ms, work) =>
+  Promise.race([
+    work.catch(() => undefined),
+    new Promise((resolve) => setTimeout(() => resolve(undefined), ms)),
+  ])
+
 const storedPage = () => caches.match(PAGE, { cacheName: CACHE, ignoreVary: true })
 
-async function openPage(event) {
-  const network = fetch(event.request)
-  const answer = await Promise.race([
-    network.catch(() => undefined),
-    new Promise((resolve) => setTimeout(resolve, PAGE_TIMEOUT_MS)),
-  ])
+/**
+ * Halaman yang tersimpan, hanya bila semua berkasnya masih ada. Yang hilang mungkin sudah tidak ada di
+ * server, jadi salinan seperti itu baru dipakai bila server tidak menolong: lebih baik satu bagian yang
+ * gagal dimuat daripada aplikasi yang tidak terbuka.
+ */
+async function completeCopy() {
+  const page = await storedPage()
+  if (!page) return undefined
+  const stored = new Set()
+  for (const { url } of await (await caches.open(CACHE)).keys()) {
+    const { pathname, search } = new URL(url)
+    stored.add(pathname + search)
+  }
+  return FILES.every((url) => stored.has(url)) ? page : undefined
+}
+
+async function openPage(event, url) {
+  const { request } = event
+  const asked = reload && Date.now() < reload.until ? reload : undefined
+  reload = undefined
+  // Tidak semua browser mengatakannya; karena itu tombol di aplikasi memintanya dengan pesan.
+  const isReload =
+    asked || request.isReloadNavigation || request.cache === 'no-cache' || request.cache === 'reload'
+  if (!isReload && !NOT_A_PAGE.test(url.pathname)) {
+    const copy = await within(COPY_TIMEOUT_MS, completeCopy())
+    if (copy) {
+      event.waitUntil(checkServer(copy.headers.get('ETag')).catch(() => {}))
+      return copy
+    }
+  }
+  const network = fetch(request)
+  const answer = await within(asked ? RELOAD_TIMEOUT_MS : PAGE_TIMEOUT_MS, network)
   if (answer && answer.status < 500) {
+    // Aplikasinya gagal berjalan: mungkin salinannya rusak. Baru dibuang sesudah server menjawab.
+    if (asked?.isBroken && answer.ok) await within(COPY_TIMEOUT_MS, removeCopies())
     event.waitUntil(keepComplete(answer.clone()).catch(() => {}))
     return answer
   }
-  return (await storedPage()) ?? answer ?? network
+  return (await within(COPY_TIMEOUT_MS, storedPage())) ?? answer ?? network
 }
 
-/** Browser bisa membuang isi cache; server bisa mengganti header (CSP) tanpa versi baru. */
+async function removeCopies() {
+  const names = (await caches.keys()).filter((name) => name.startsWith(PREFIX))
+  await Promise.all(names.map((name) => caches.delete(name)))
+}
+
+/**
+ * Sesudah halaman dijawab dari perangkat. Batas waktunya: pengganti service worker ini menunggunya.
+ *
+ * Bila versinya lain, jangan memanggil `registration.update()` di sini. Service worker ini bisa jadi
+ * diganti selagi halamannya memuat berkasnya, dan di Chromium semuanya lalu gagal: halaman itu macet di
+ * layar pembuka. Browser sendiri, dan src/pwa/updates.ts, mencari yang baru sesudah halamannya dimuat.
+ */
+async function checkServer(etag) {
+  const answer = await fetch(PAGE, { cache: 'no-cache', signal: AbortSignal.timeout(RELOAD_TIMEOUT_MS) })
+  if (!answer.ok || answer.redirected) return
+  if (answer.headers.get('ETag') === etag) await keepHeaders(answer)
+}
+
+/** Browser bisa membuang isi cache. */
 async function keepComplete(answer) {
-  const stored = await storedPage()
-  if (!stored) return store()
+  const copy = await completeCopy()
+  if (!copy) return store()
   const etag = answer.headers.get('ETag')
-  if (etag && etag === stored.headers.get('ETag')) await (await caches.open(CACHE)).put(PAGE, answer)
+  if (etag && etag === copy.headers.get('ETag')) await keepHeaders(answer)
+}
+
+/** Server bisa mengganti header (CSP) tanpa versi baru. */
+async function keepHeaders(answer) {
+  // `open` akan membuatnya lagi bila sudah dihapus `SERVICE_WORKER=off`.
+  if (await caches.has(CACHE)) await (await caches.open(CACHE)).put(PAGE, answer)
 }
 
 async function openFile(request) {

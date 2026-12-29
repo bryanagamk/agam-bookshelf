@@ -142,9 +142,10 @@
       #boot a {
         --after: 20s;
       }
-      /* Dari layar utama: melanjutkan layar awal dari sistem, yang juga berisi lambangnya. */
+      /* Dari layar utama: langsung, karena tidak ada bilah browser yang menunjukkan bahwa ini memuat. */
       @media (display-mode: standalone) {
-        #boot svg {
+        #boot svg,
+        #boot progress {
           animation: none;
         }
       }

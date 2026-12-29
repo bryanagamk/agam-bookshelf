@@ -137,23 +137,25 @@ test('a deploy reaches pages that are open, without a broken one', async ({
   await go(page, 'Rak')
   await expect(heading(page, 'Rak')).toBeVisible()
 
+  /** Goes from page to page, until one of them takes the new version. */
+  const versionAfterMoving = async (page: Page) => {
+    await go(page, 'Rak')
+    await expect(heading(page, 'Rak')).toBeVisible()
+    await go(page, 'Katalog')
+    await expect(heading(page, 'Katalog')).toBeVisible()
+    return versionOf(page)
+  }
+  // Opened from the device, so in the old version first (AB-073).
   const fresh = await page.context().newPage()
   await fresh.goto(`${deployment.app}/profile`)
-  await expect(heading(fresh, 'Profil versi berikutnya')).toBeVisible()
+  await expect.poll(() => versionAfterMoving(fresh)).not.toBe(old)
   const next = await stored(fresh)
-  expect(next).not.toBe(old)
+  await fresh.goto(`${deployment.app}/profile`)
+  await expect(heading(fresh, 'Profil versi berikutnya')).toBeVisible()
 
   // The other page is told when it is looked at again, and changes at the next page.
   await other.evaluate(() => window.dispatchEvent(new Event('online')))
-  await expect
-    .poll(async () => {
-      await go(other, 'Rak')
-      await expect(heading(other, 'Rak')).toBeVisible()
-      await go(other, 'Katalog')
-      await expect(heading(other, 'Katalog')).toBeVisible()
-      return versionOf(other)
-    })
-    .toBe(next)
+  await expect.poll(() => versionAfterMoving(other)).toBe(next)
 
   await page.context().setOffline(true)
   await fresh.goto(`${deployment.app}/profile`)
