@@ -27,6 +27,10 @@
         position: fixed;
         inset: 0;
         z-index: 2147483647;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        overflow: auto;
         background: #fdfefd;
         color: var(--quiet);
         font: 400 14px/20px system-ui, sans-serif;
@@ -40,18 +44,25 @@
         --on-fill: oklch(0.22 0.03 175);
         background: #181d1b;
       }
+      /* Lambangnya tepat di tengah, dan naik hanya bila isi di bawahnya tidak muat. */
+      #boot::before {
+        content: '';
+        flex: 0 1 calc(50% - 36px);
+        min-height: 12px;
+      }
+      #boot::after {
+        content: '';
+        flex: none;
+        height: max(12px, env(safe-area-inset-bottom));
+      }
       #boot svg {
-        position: absolute;
-        top: calc(50% - 36px);
-        left: calc(50% - 36px);
+        flex: none;
         width: 72px;
         height: 72px;
       }
       #boot > div {
-        position: absolute;
-        top: calc(50% + 60px);
-        right: 24px;
-        left: 24px;
+        flex: none;
+        margin: 24px 24px 0;
       }
       #boot progress {
         display: block;
@@ -77,6 +88,11 @@
       #boot p {
         max-width: 288px;
         margin: 20px auto 0;
+      }
+      @media (max-height: 420px) {
+        #boot p {
+          max-width: none;
+        }
       }
       #boot b {
         display: block;
@@ -162,7 +178,7 @@
         <progress max="5" value="1" aria-label="Memuat aplikasi"></progress>
         <div role="status">
           <p class="boot-slow">Masih memuat. Koneksi lambat atau server belum menjawab.</p>
-          <p class="boot-failed"><b>Aplikasi gagal dimuat</b>Periksa koneksi internet, lalu muat ulang.</p>
+          <p class="boot-failed"><b>Aplikasi gagal dimuat</b>Muat ulang. Bila tetap gagal, periksa internet atau perbarui browser.</p>
         </div>
         <a href="">Muat ulang</a>
       </div>

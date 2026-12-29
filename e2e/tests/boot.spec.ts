@@ -101,7 +101,7 @@ for (const [name, file] of [['program', APP], ['styles', STYLES]] as const)
     await page.route(file, (route) => (broken ? route.abort() : route.continue()))
     await page.goto('/invite#undangan')
     await expect(failed(page)).toBeVisible()
-    await expect(boot(page).getByRole('status')).toContainText('Periksa koneksi internet, lalu muat ulang.')
+    await expect(boot(page).getByRole('status')).toContainText('Muat ulang. Bila tetap gagal')
     await expect(bar(page)).toBeHidden()
     await expect(slow(page)).toBeHidden()
     await expect(page.locator('#root')).toBeEmpty()
@@ -114,6 +114,101 @@ for (const [name, file] of [['program', APP], ['styles', STYLES]] as const)
     expect(new URL(page.url()).pathname).toBe('/invite')
     problems.splice(0) // the files that this test took away
   })
+
+for (const [width, height] of [[568, 256], [568, 320], [640, 360], [667, 375], [320, 480], [390, 844]] as const)
+  test(`has its button on the screen at ${width} x ${height}`, async ({ page, problems }) => {
+    await page.setViewportSize({ width, height })
+    await page.route(APP, (route) => route.abort())
+    const styles = await hold(page, STYLES)
+    await page.goto('/', { waitUntil: 'commit' })
+    const finish = () =>
+      boot(page).evaluate((screen) =>
+        screen.getAnimations({ subtree: true }).forEach((animation) => animation.finish()),
+      )
+    // First what is shown when it takes long, then when it failed.
+    await expect(boot(page)).toBeAttached()
+    await finish()
+    await expect(slow(page)).toBeInViewport({ ratio: 1 })
+    await expect(reload(page)).toBeInViewport({ ratio: 1 })
+    await styles()
+    await expect(failed(page)).toBeInViewport({ ratio: 1 })
+    await expect(reload(page)).toBeInViewport({ ratio: 1 })
+    const logo = (await boot(page).locator('svg').boundingBox())!
+    expect(logo.y).toBeGreaterThanOrEqual(0)
+    // Where the startup image of an iPhone has it (web/scripts/startup-images.ts).
+    if (height >= 480) expect(logo).toEqual({ x: width / 2 - 36, y: height / 2 - 36, width: 72, height: 72 })
+    // With larger text it does not fit, but can be reached.
+    await boot(page).evaluate((screen) => (screen.style.zoom = '2'))
+    await reload(page).focus()
+    await expect(reload(page)).toBeInViewport({ ratio: 1 })
+    problems.splice(0)
+  })
+
+for (const script of ['works', 'is missing'])
+  test(`nothing behind it can be reached before the page is there: its script ${script}`, async ({
+    openAs,
+    newUser,
+    problems,
+  }) => {
+    const page = await openAs(await newUser())
+    if (script !== 'works') await page.route('**/boot.js*', (route) => route.abort())
+    // What the browser tells a screen reader; Playwright itself does not look at `inert`.
+    const session = await page.context().newCDPSession(page)
+    const links = async () => {
+      const { nodes } = await session.send('Accessibility.getFullAXTree')
+      return nodes.filter(({ ignored, role }) => !ignored && role?.value === 'link').map(({ name }) => name?.value)
+    }
+    const me = await hold(page, ME)
+    await page.goto('/', { waitUntil: 'commit' })
+    await expect(bar(page)).toHaveJSProperty('value', 4)
+    for (let i = 0; i < 3; i++) {
+      await page.keyboard.press('Tab')
+      expect(await page.evaluate(() => document.activeElement?.closest('#root'))).toBeNull()
+    }
+    expect(await links()).toEqual([])
+    await me()
+    await expect(boot(page)).toHaveCount(0)
+    await expect(page.locator('[inert]')).toHaveCount(0)
+    expect(await links()).toContain('Katalog')
+    await page.keyboard.press('Tab')
+    await expect(page.getByRole('link', { name: 'Lewati ke konten utama' })).toBeFocused()
+    if (script !== 'works') problems.splice(0)
+  })
+
+test('the login has its focus when it opens', async ({ page }) => {
+  // Through the question who is signed in, and directly.
+  for (const address of ['/shelves', '/login']) {
+    await page.goto(address)
+    await expect(page.getByLabel('Email')).toBeFocused()
+    await expect(page.locator('[inert]')).toHaveCount(0)
+  }
+})
+
+test('waits for the styles in a browser that does not make the program wait', async ({ openAs, newUser }) => {
+  const page = await openAs(await newUser())
+  // An `async` module runs as soon as it is there, and before the styles it is found without them.
+  await page.route('**/', async (route) => {
+    const response = await route.fetch()
+    const html = await response.text()
+    const [program] = /<script type="module".*?<\/script>/.exec(html)!
+    const early = `${program.replace('<script', '<script async')}<link rel="stylesheet"`
+    await route.fulfill({
+      response,
+      body: html.replace(program, '').replace('<link rel="stylesheet"', () => early),
+    })
+  })
+  const styles = await hold(page, STYLES)
+  // The program has run when the code of the page is asked for.
+  const ran = page.waitForRequest(HOME)
+  await page.goto('/', { waitUntil: 'commit' })
+  await ran
+  await page.waitForTimeout(500) // nothing tells that it will not start
+  await expect(boot(page)).toBeVisible()
+  await expect(page.locator('#root')).toBeEmpty()
+  await styles()
+  await expect(boot(page)).toHaveCount(0)
+  await expect(heading(page, 'Beranda')).toBeVisible()
+})
 
 test('leaves a page that could not be loaded to the app', async ({ openAs, newUser, problems }) => {
   const page = await openAs(await newUser())

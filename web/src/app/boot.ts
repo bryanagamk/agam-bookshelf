@@ -7,6 +7,15 @@ import { useLayoutEffect } from 'react'
  */
 const screen = () => document.getElementById('boot')
 
+/**
+ * Yang tergambar di balik layar pembuka belum boleh difokus atau dibaca pembaca layar. Hanya selama
+ * ada penahan, jadi tidak bisa tertinggal di halaman yang sudah jadi.
+ */
+function update(): void {
+  const root = document.getElementById('root')
+  if (root) root.inert = holds > 0 && screen() !== null
+}
+
 let holds = 0
 let started = false
 
@@ -35,8 +44,11 @@ export function useBootEnd(): void {
 export function BootHold({ step }: { step: 4 | 5 }) {
   useLayoutEffect(() => {
     holds++
+    update()
     return () => {
       holds--
+      // Langsung, bukan bersama `remove`: `autoFocus` halaman yang menggantikannya berjalan sebelum itu.
+      update()
       advance(step)
       check()
     }
@@ -46,6 +58,26 @@ export function BootHold({ step }: { step: 4 | 5 }) {
 
 /** Selama kode halaman pertama diunduh. */
 export const FirstPageLoading = () => BootHold({ step: 4 })
+
+/**
+ * Menunggu CSS aplikasi, bila browsernya sendiri tidak menahan modul untuk itu. Tidak bergantung pada
+ * kejadian `load`, yang bisa terlewat; `complete` berarti tidak ada lagi yang bisa ditunggu.
+ */
+export function whenStyled(start: () => void): void {
+  const link = document.querySelector<HTMLLinkElement>('#boot ~ link[rel="stylesheet"]')
+  const isLoaded = () => {
+    try {
+      return !link || Boolean(link.sheet?.cssRules.length)
+    } catch {
+      return false // Firefox: masih dimuat
+    }
+  }
+  const look = () => {
+    if (isLoaded() || hasBootFailed() || document.readyState === 'complete') start()
+    else setTimeout(look, 50)
+  }
+  look()
+}
 
 /** CSS-nya gagal dimuat: layar pembuka sudah mengatakannya, aplikasi tanpa gaya tidak menolong. */
 export const hasBootFailed = () => screen()?.hasAttribute('data-failed') ?? false
