@@ -666,7 +666,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-067 · Dialog yang gagal dimuat tidak mengganti halaman
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-060 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-060 · **Status** `In Review` |
 | **Deskripsi** | Dari review PR #65: bila berkas dialog yang dimuat belakangan gagal diunduh di latar belakang, membukanya mengganti seluruh halaman dengan "Halaman gagal dimuat". Terjadi di halaman Pencapaian (`AchievementsPage.tsx`, "Ubah target harian"), dan `UsersPage.tsx` memakai pola yang sama. "Muat ulang" memulihkannya. |
 | **DoD** | • Kegagalan memuat dialog menampilkan pesan singkat dan halamannya tetap ada, seperti `deferMenu`; menekan lagi mencoba ulang.<br>• Berlaku untuk semua dialog yang dimuat belakangan, dan komentar "dicoba lagi saat dibuka" sesuai kenyataan. |
 
@@ -788,7 +788,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-064 | Test aktivitas pengguna terganggu test lain | OPS | 3 | XS | 049 | Done |
 | AB-065 | Label bookmark perangkat lain tertimpa saat offline | FE-2 | 3 | S | 063 | In Progress |
 | AB-066 | Posisi baca tertahan bila satu permintaan menggantung | FE-2 | 3 | S | 056 | In Progress |
-| AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | In Progress |
+| AB-067 | Dialog yang gagal dimuat tidak mengganti halaman | FE-1 | 3 | S | 060 | In Review |
 | AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | Done |
 | AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
 | AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | Done |
@@ -987,6 +987,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Belum ada tiket (dari review ketiga PR #72) | Teks laptop tertimpa bila Simpan ditekan dua kali: "menunggu" disimpan offline di ponsel, laptop menulis teks lain, Simpan "baru" di ponsel gagal, lalu Simpan "baru" lagi; server hanya berisi "baru". Penggabungan pertama menjadikan teks laptop `base`, sedangkan formulir masih mengirim "baru". Sudah ada sebelum AB-068. |
 | Belum ada tiket (sisa AB-068) | (1) Tab kedua yang gagal membaca ulang masih bisa mengirim kembali teks basi dan menimpa teks laptop (seed dua tab 20386; sudah ada sebelum AB-068). (2) Publik/Privat yang diubah di dua perangkat selagi salah satunya offline bisa berakhir publik: urutannya tidak bisa diketahui dari data server. (3) `dropDraft`: penundaan penarikan sampai jawaban datang (`saves.length === 0`) belum dijaga test. (4) `devices.test.ts` kini berjalan ±140 detik. |
 | Belum ada tiket (dari review keempat PR #72) | (1) Simpan "satu" antre di belakang permintaan lain, lalu offline dan Simpan "dua": giliran "satu" menimpa "dua" dengan pesan "Catatan disimpan." (sudah ada sebelum AB-068). (2) Teks sendiri bisa tergabung dengan teks lama sendiri setelah jawaban hilang, dua kali gagal, simpan offline, dan aplikasi dibuka ulang (langka, juga lama). (3) Tab lain memuat ulang catatan setiap kali ketikan dibatalkan; tahan dulu supaya tidak satu permintaan per pembatalan. |
+| Belum ada tiket (dari AB-067) | (1) `OwnerActions` (halaman Rak) dan `AnnotationGroup` (hasil cari Anotasi) bukan dialog, tetapi kegagalan memuatnya masih mengganti halaman. (2) pdf.js tidak lewat pemuat baru, jadi "Coba lagi" di reader kemungkinan tetap gagal di Chromium bila berkasnya gagal sekali. (3) Bila `LogoutQuestion` hilang sesudah deploy, pesannya "Keluar butuh internet", padahal bukan itu sebabnya. (4) `home.spec.ts` "offers somebody new a book to start with" mungkin menekan buku milik test lain yang sedang dihapus (dugaan dari AB-064). |
 | Belum ada tiket (dari AB-065) | (1) Saat perangkat **online** tanpa perubahan yang menunggu, mengubah label atau menghapus bookmark langsung dikirim tanpa membandingkan label di server; bila perangkat lain baru menggantinya dan layar belum dimuat ulang, label itu masih tertimpa. (2) Di ponsel, bilah pesan selain pesan bookmark masih bisa tertutup panel Anotasi. |
 | AB-065 dan calon tiket (dari pengerjaan AB-068) | Kegagalan uji acak anotasi yang juga terjadi tanpa perubahan AB-068 (`devices.test.ts`): (1) label bookmark laptop tertimpa saat ponsel offline walau laptop tidak menghapus apa pun: seed `[303189,44,14]`, `[104380,16,14]`. (2) Highlight publik dari laptop menjadi privat setelah ponsel offline memprivatkan highlight miliknya untuk kata yang sama: seed `[30434,16,14]`, belum diselidiki. (3) Alarm palsu di model uji: `[42117,44,20]`, `[302050,16,20]`. |
 | AB-040 (dari review PR #70) | Keterangan tentang siapa yang melihat nama tampilan belum menyebut buku yang diunggah (D56) dan ulasan: `web/src/features/auth/ProfilePage.tsx:52`, `web/src/features/auth/InvitePage.tsx:178`, uraian `DisplayName` di `api/components/schemas/users.yaml`, dan `docs/prd.md:56`. |
