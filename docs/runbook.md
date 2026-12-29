@@ -439,6 +439,9 @@ mis. CSP sesudah `R2_ENDPOINT` diganti: berlaku saat aplikasi dibuka berikutnya,
 
 Halaman diambil dari server dulu hanya bila dimuat ulang atau salinannya tidak lengkap. Bila server lalu tidak menjawab dalam
 4 detik (10 detik bila aplikasi sendiri yang memuat ulang) atau menjawab 5xx, salinan yang ada tetap dipakai, juga bila tidak lengkap.
+Tanpa salinan sama sekali, sesudah sekitar setengah menit tampil "Server belum menjawab" dengan tombol muat ulang (status 504 dari
+service worker, bukan dari server). "Muat ulang" pada "Halaman gagal dimuat" dan pada layar pembuka yang programnya tidak
+berjalan juga membuang salinan di perangkat, begitu server menjawab: berkas yang rusak di sana lalu diunduh lagi.
 Versi di server: `curl -s https://<domain>/ | grep agam-build`.
 
 **Bila service worker-nya yang bermasalah, jangan rollback ke versi sebelum AB-050.** Di sana `/sw.js` menjawab 404 dan

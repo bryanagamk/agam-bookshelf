@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 
@@ -32,6 +33,28 @@ it('gives up on a file that never arrives, so that the installation can be tried
   limit.abort()
   await expect(installing).rejects.toThrow('terlalu lama')
   expect(timeout).toHaveBeenCalledWith(120_000)
+  expect(self.skipWaiting).not.toHaveBeenCalled()
+})
+
+// The browser refuses such a page as the answer to a navigation.
+it('does not store a page that the server got by sending it elsewhere', async () => {
+  const listeners: Record<string, (event: object) => void> = {}
+  const self = {
+    addEventListener: (type: string, listener: (event: object) => void) =>
+      void (listeners[type] = listener),
+    skipWaiting: vi.fn(),
+  }
+  const put = vi.fn(async () => {})
+  const caches = { open: async () => ({ match: async () => undefined, put }) }
+  const answer = Object.defineProperty(new Response('halaman v1'), 'redirected', { value: true })
+  const source = readFileSync('src/pwa/sw.js', 'utf8')
+  new Function('self', 'caches', 'fetch', 'VERSION', 'FILES', source)(
+    self, caches, async () => answer, 'v1', [],
+  )
+  let installing!: Promise<unknown>
+  listeners.install({ waitUntil: (work: Promise<unknown>) => (installing = work) })
+  await expect(installing).rejects.toThrow('200 untuk /')
+  expect(put).not.toHaveBeenCalled()
   expect(self.skipWaiting).not.toHaveBeenCalled()
 })
 
@@ -82,15 +105,21 @@ describe('opening a page', () => {
         respondWith: (response: Promise<Response>) => (answer = response),
         waitUntil: (promise: Promise<unknown>) => work.push(promise),
       })
-      const text = answer.then((response) => response.text())
-      return { text, done: () => text.then(() => Promise.all(work)) }
+      const text = answer.then((response) => response.clone().text())
+      text.catch(() => {}) // for a test that only looks at `answer`
+      return { answer, text, done: () => text.then(() => Promise.all(work)) }
     }
     const reload = (data: object = {}) => {
       const port = { postMessage: vi.fn() }
       listeners.message({ data: { type: 'reload', ...data }, ports: [port], waitUntil: () => {} })
       expect(port.postMessage).toHaveBeenCalledOnce()
     }
-    return { all, caches, open, reload, server, update }
+    const version = () => {
+      const port = { postMessage: vi.fn() }
+      listeners.message({ data: { type: 'version' }, ports: [port], waitUntil: () => {} })
+      return port.postMessage.mock.calls
+    }
+    return { all, caches, open, reload, server, update, version }
   }
   afterEach(() => vi.useRealTimers())
 
@@ -194,19 +223,28 @@ describe('opening a page', () => {
     expect(await open().text).toBe('halaman v1')
   })
 
-  it('does not ask for a version that it has itself', async () => {
-    const { open, reload } = start()
+  it('says which version it is', () => {
+    expect(start().version()).toEqual([['v1']])
+  })
+
+  it('does not ask for a version that it has itself, unless the browser says that it is a reload', async () => {
+    const { open, reload, server } = start()
     reload({ build: 'v1' })
     expect(await open().text).toBe('halaman v1')
+    server.mockResolvedValue(page('v2'))
+    reload({ build: 'v1' })
+    expect(await open('/', { isReloadNavigation: true }).text).toBe('halaman v2')
   })
 
   it.each([
-    ['the browser', 4000],
-    ['the app', 10_000],
-  ])('opens the copy after all when %s reloads and the server never answers', async (who, limit) => {
+    ['the browser', undefined, 4000],
+    ['the app', {}, 10_000],
+    ['the app, for another version,', { build: 'v2' }, 10_000],
+    ['the app, for this version,', { build: 'v1' }, 4000],
+  ])('opens the copy after all when %s reloads and the server never answers', async (_, asked, limit) => {
     vi.useFakeTimers()
     const { open, reload } = start()
-    if (who === 'the app') reload()
+    if (asked) reload(asked)
     const seen = vi.fn()
     void open('/', { isReloadNavigation: true }).text.then(seen)
     await vi.advanceTimersByTimeAsync(limit - 1)
@@ -224,5 +262,76 @@ describe('opening a page', () => {
     reload({ isBroken: true })
     await open().done()
     expect(await all.get('agam-app-v1')!.get('/assets/a.js')!.text()).toBe('/assets/a.js')
+  })
+
+  it.each([404, 503])('keeps a copy that does not work when the server answers %i', async (status) => {
+    const { all, open, reload, server } = start()
+    server.mockResolvedValue(new Response('rusak', { status }))
+    reload({ isBroken: true })
+    await open().text
+    expect([...all.get('agam-app-v1')!.keys()]).toEqual(['/', ...FILES])
+  })
+
+  // The next service worker has to wait for it.
+  it('gives up checking a server that never answers', async () => {
+    const limit = new AbortController()
+    const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(limit.signal)
+    const { open, server } = start()
+    server.mockImplementation(
+      (_url, init) =>
+        new Promise((_, reject) =>
+          (init as RequestInit).signal?.addEventListener('abort', () => reject(new Error('terlalu lama'))),
+        ),
+    )
+    const opening = open()
+    await opening.text
+    await vi.waitFor(() => expect(server).toHaveBeenCalledOnce())
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(10_000)
+    limit.abort()
+    await opening.done()
+  })
+
+  describe('with nothing on the device', () => {
+    it('says so when the server never answers, and can load it again', async () => {
+      vi.useFakeTimers()
+      const { open } = start({ stored: [] })
+      const seen = vi.fn()
+      const opening = open('/shelves')
+      void opening.answer.then(seen)
+      await vi.advanceTimersByTimeAsync(28_999)
+      expect(seen).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(1)
+      expect(seen).toHaveBeenCalledOnce()
+      const answer = await opening.answer
+      expect(answer.status).toBe(504)
+      expect(answer.headers.get('Content-Type')).toBe('text/html; charset=utf-8')
+      const html = await opening.text
+      expect(html).toContain('Server belum menjawab')
+      // Its only script is the one that its policy allows.
+      const scripts = [...html.matchAll(/<script>(.*?)<\/script>/gs)]
+      expect(scripts).toHaveLength(1)
+      const hash = createHash('sha256').update(scripts[0][1]).digest('base64')
+      expect(answer.headers.get('Content-Security-Policy')).toContain(`script-src 'sha256-${hash}'`)
+    })
+
+    it('still waits for a server that is slow, and has a copy the next time', async () => {
+      vi.useFakeTimers()
+      const { all, open, server } = start({ stored: [] })
+      server.mockImplementation(async () => page('v1'))
+      server.mockImplementationOnce(
+        () => new Promise((resolve) => setTimeout(() => resolve(page('v1')), 20_000)),
+      )
+      const opening = open()
+      await vi.advanceTimersByTimeAsync(20_000)
+      expect(await opening.text).toBe('halaman v1')
+      await opening.done()
+      expect([...all.get('agam-app-v1')!.keys()].sort()).toEqual(['/', ...FILES])
+    })
+
+    it('leaves it to the browser to say that there is no internet', async () => {
+      const { open, server } = start({ stored: [] })
+      server.mockRejectedValue(new TypeError('offline'))
+      await expect(open().answer).rejects.toThrow('offline')
+    })
   })
 })

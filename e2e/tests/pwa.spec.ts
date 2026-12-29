@@ -150,17 +150,21 @@ test('a deploy reaches pages that are open, without a broken one', async ({
   await fresh.goto(`${deployment.app}/profile`)
   await expect.poll(() => versionAfterMoving(fresh)).not.toBe(old)
   const next = await stored(fresh)
-  await fresh.goto(`${deployment.app}/profile`)
-  await expect(heading(fresh, 'Profil versi berikutnya')).toBeVisible()
+  // In another tab: right after the new worker took over, a navigation of this one never ends now and
+  // then, but only with the debugger of Playwright on the workers (support/plain-browser.ts).
+  // tests/instant-open.spec.ts does the same in one tab, in a browser without it.
+  const again = await page.context().newPage()
+  await again.goto(`${deployment.app}/profile`)
+  await expect(heading(again, 'Profil versi berikutnya')).toBeVisible()
 
   // The other page is told when it is looked at again, and changes at the next page.
   await other.evaluate(() => window.dispatchEvent(new Event('online')))
   await expect.poll(() => versionAfterMoving(other)).toBe(next)
 
   await page.context().setOffline(true)
-  await fresh.goto(`${deployment.app}/profile`)
-  await expect(heading(fresh, 'Profil versi berikutnya')).toBeVisible()
-  await expect(badge(fresh)).toBeVisible()
+  await again.goto(`${deployment.app}/profile`)
+  await expect(heading(again, 'Profil versi berikutnya')).toBeVisible()
+  await expect(badge(again)).toBeVisible()
   ignoreOffline(problems)
 })
 

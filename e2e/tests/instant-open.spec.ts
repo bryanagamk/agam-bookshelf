@@ -5,7 +5,7 @@ import { Deployment } from '../support/deployment.ts'
 import { ignoreOffline } from '../support/guard.ts'
 import { sample, upload } from '../support/library.ts'
 import { PlainBrowser } from '../support/plain-browser.ts'
-import { type AnyPage, REPLACED, stored, versionOf, workersAndCaches } from '../support/pwa.ts'
+import { type AnyPage, badge, REPLACED, stored, versionOf, workersAndCaches } from '../support/pwa.ts'
 import { Reader } from '../support/reader.ts'
 import { SlowServer } from '../support/slow-server.ts'
 import { expect, test as base } from '../support/test.ts'
@@ -118,6 +118,11 @@ test('after a deploy, an app that is opened becomes the new version by itself', 
     await expect.poll(() => titleOf(page), REPLACED).toBe('Profil versi berikutnya')
     const next = await stored(page)
     expect(next).not.toBe(old)
+    // Also when this tab is loaded again right after that.
+    const loadedAt = (await state(page))!.loadedAt
+    await page.goto(`${deployment.app}/profile`)
+    await expect.poll(async () => (await state(page))?.loadedAt ?? loadedAt).toBeGreaterThan(loadedAt)
+    await expect.poll(() => titleOf(page)).toBe('Profil versi berikutnya')
     // Once, and the next time it is there from the start.
     const before = await state(page)
     expect(before?.reloads).toBe(1)
@@ -131,6 +136,37 @@ test('after a deploy, an app that is opened becomes the new version by itself', 
     await expect.poll(() => versionOf(again).catch(String)).toBe(next)
     await expect.poll(() => titleOf(again)).toBe('Profil versi berikutnya')
     expect((await state(again))?.reloads).toBe(0)
+  } finally {
+    await device.close()
+  }
+})
+
+test('it becomes the new version also when that was in charge before the app could notice', async ({
+  browser,
+  deployment,
+  problems,
+  viewport,
+}, testInfo) => {
+  const device = await PlainBrowser.start(browser, testInfo.outputDir, problems)
+  try {
+    await device.signIn((await deployment.newUser('Budi')).api)
+    const titleOf = (page: AnyPage) =>
+      page.evaluate(() => document.querySelector('h1')?.textContent).catch(String)
+    const first = await device.open(`${deployment.app}/profile`, viewport)
+    await expect.poll(() => titleOf(first)).toBe('Profil')
+    await stored(first)
+    await first.close()
+    await deployment.deploy('next')
+    const page = await device.open(`${deployment.app}/profile`, viewport, () => {
+      // The app starts to follow the versions once it has loaded: here not until the worker is replaced.
+      const wait = (event: Event) => event.stopImmediatePropagation()
+      window.addEventListener('load', wait)
+      navigator.serviceWorker.addEventListener('controllerchange', () => {
+        window.removeEventListener('load', wait)
+        setTimeout(() => window.dispatchEvent(new Event('load')))
+      })
+    })
+    await expect.poll(() => titleOf(page), REPLACED).toBe('Profil versi berikutnya')
   } finally {
     await device.close()
   }
@@ -248,13 +284,22 @@ test('a copy that misses a file is not used while the server answers, also when 
   await expect(heading(page, 'Profil versi berikutnya')).toBeVisible()
 })
 
-const breakProgram = (page: Page, version: string) =>
-  page.evaluate(async (version) => {
-    const cache = await caches.open(`agam-app-${version}`)
-    const program = document.querySelector<HTMLScriptElement>('script[src*="/assets/index-"]')!.src
-    const headers = { 'Content-Type': 'text/javascript' }
-    await cache.put(program, new Response('rusak(', { headers }))
-  }, version)
+/** The file of the app whose name starts like this now has other content. */
+const damage = async (page: Page, version: string, name: string, content: string) =>
+  expect(
+    await page.evaluate(
+      async ({ version, name, content }) => {
+        const cache = await caches.open(`agam-app-${version}`)
+        const headers = { 'Content-Type': 'text/javascript' }
+        const files = (await cache.keys()).filter(({ url }) => url.includes(`/assets/${name}-`) && url.endsWith('.js'))
+        for (const file of files) await cache.put(file, new Response(content, { headers }))
+        return files.length
+      },
+      { version, name, content },
+    ),
+    name,
+  ).toBeGreaterThan(0)
+const breakProgram = (page: Page, version: string) => damage(page, version, 'index', 'rusak(')
 
 test('a copy that is damaged is replaced by "Muat ulang"', async ({ openAs, newUser, problems }) => {
   const page = await openAs(await newUser())
@@ -269,6 +314,89 @@ test('a copy that is damaged is replaced by "Muat ulang"', async ({ openAs, newU
   await page.goto('/')
   await expect(heading(page, 'Beranda')).toBeVisible()
   problems.splice(0) // the damaged program
+})
+
+test('a program that is empty is replaced by the button that comes when it takes long', async ({ openAs, newUser }) => {
+  const page = await openAs(await newUser())
+  await page.goto('/')
+  const version = await stored(page)
+  await damage(page, version, 'index', '')
+  await page.goto('/')
+  const boot = page.locator('#boot')
+  await expect(boot.locator('progress')).toHaveJSProperty('value', 2)
+  // As after 20 seconds.
+  await boot.evaluate((screen) => screen.getAnimations({ subtree: true }).forEach((animation) => animation.finish()))
+  await expect(page.getByText('Aplikasi gagal dimuat')).toBeHidden()
+  await boot.getByRole('link', { name: 'Muat ulang' }).click()
+  await expect(heading(page, 'Beranda')).toBeVisible()
+  await stored(page)
+  await page.goto('/')
+  await expect(heading(page, 'Beranda')).toBeVisible()
+})
+
+test('a page that is damaged is replaced by its "Muat ulang", but not without internet', async ({
+  openAs,
+  newUser,
+  problems,
+}) => {
+  const page = await openAs(await newUser())
+  await page.goto('/')
+  await damage(page, await stored(page), 'ProfilePage', 'rusak(')
+  await page.goto('/profile')
+  const failed = heading(page, 'Halaman gagal dimuat')
+  const reload = page.getByRole('button', { name: 'Muat ulang' })
+  await expect(failed).toBeVisible()
+  await page.context().setOffline(true)
+  await Promise.all([page.waitForEvent('load'), reload.click()])
+  await expect(badge(page)).toBeVisible()
+  await expect(failed).toBeVisible()
+  await page.goto('/')
+  await expect(page.getByText('Belum ada buku offline')).toBeVisible()
+  await page.context().setOffline(false)
+  await page.goto('/profile')
+  await expect(failed).toBeVisible()
+  await reload.click()
+  await expect(heading(page, 'Profil')).toBeVisible()
+  await stored(page)
+  await page.goto('/profile')
+  await expect(heading(page, 'Profil')).toBeVisible()
+  problems.splice(0) // the damaged page, and the internet
+})
+
+test('with nothing on the device, a server that never answers does not keep the page waiting', async ({
+  openAs,
+  newUser,
+  problems,
+  slow,
+}) => {
+  const page = await openAs(await newUser())
+  await page.goto(slow.app)
+  await stored(page)
+  await page.evaluate(async () => {
+    for (const name of await caches.keys()) await caches.delete(name)
+  })
+  slow.delay = Infinity
+  const answer = await page.goto(`${slow.app}/shelves?a=b#bagian`)
+  expect(answer!.fromServiceWorker()).toBe(true)
+  await expect(heading(page, 'Server belum menjawab')).toBeVisible()
+  const colours = () =>
+    page.evaluate(() => [document.documentElement, document.querySelector('button')!].map((part) => getComputedStyle(part).backgroundColor))
+  const [light, dark] = [
+    ['rgb(253, 254, 253)', 'rgb(16, 97, 77)'],
+    ['rgb(24, 29, 27)', 'rgb(129, 216, 187)'],
+  ]
+  await page.emulateMedia({ colorScheme: 'light' })
+  expect(await colours()).toEqual(light)
+  await page.emulateMedia({ colorScheme: 'dark' })
+  expect(await colours()).toEqual(dark)
+  slow.recover()
+  await page.getByRole('button', { name: 'Muat ulang' }).click()
+  await expect(heading(page, 'Rak')).toBeVisible()
+  expect(page.url()).toBe(`${slow.app}/shelves?a=b#bagian`)
+  await stored(page)
+  // What the policy of that page blocks stays in it.
+  const others = problems.filter((problem) => !/504/.test(problem))
+  problems.splice(0, problems.length, ...others)
 })
 
 test('the next version also reaches a device on which the app does not start', async ({ deployment, openAs, problems }) => {

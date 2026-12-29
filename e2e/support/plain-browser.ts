@@ -105,8 +105,12 @@ export class PlainBrowser {
     await this.send('Storage.setCookies', { cookies })
   }
 
-  /** A new tab. */
-  async open(url: string, viewport?: { width: number; height: number } | null): Promise<PlainPage> {
+  /** A new tab. `before` runs in each of its pages, before anything of the page itself. */
+  async open(
+    url: string,
+    viewport?: { width: number; height: number } | null,
+    before?: () => void,
+  ): Promise<PlainPage> {
     const { targetId } = await this.send<{ targetId: string }>('Target.createTarget', {
       url: 'about:blank',
     })
@@ -117,6 +121,10 @@ export class PlainBrowser {
     const send: Send = (method, params) => this.send(method, params, sessionId)
     await send('Runtime.enable')
     await send('Network.enable')
+    if (before) {
+      await send('Page.enable')
+      await send('Page.addScriptToEvaluateOnNewDocument', { source: `(${String(before)})()` })
+    }
     if (viewport)
       await send('Emulation.setDeviceMetricsOverride', {
         ...viewport,

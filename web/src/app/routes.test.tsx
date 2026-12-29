@@ -353,6 +353,18 @@ describe('a page that fails', () => {
     await failed()
   })
 
+  it('has what is on the device replaced by the button, because that may be damaged', async () => {
+    const postMessage = vi.fn()
+    vi.stubGlobal('navigator', Object.create(navigator, {
+      serviceWorker: { value: { controller: { postMessage } } },
+    }))
+    onTestFinished(() => void vi.unstubAllGlobals())
+    openBroken({ lazy: () => Promise.reject(new SyntaxError('Unexpected end of input')) })
+    await failed()
+    await userEvent.click(screen.getByRole('button', { name: 'Muat ulang' }))
+    expect(postMessage.mock.calls[0]![0]).toEqual({ type: 'reload', isBroken: true })
+  })
+
   it('does not lose the focus with the button that broke it', async () => {
     function Page() {
       const [isBroken, setBroken] = useState(false)

@@ -28,6 +28,11 @@ const NOT_A_PAGE = /\.[^/]*$|^\/healthz$/
 const PAGE_TIMEOUT_MS = 4000
 /** Bila aplikasi sendiri yang meminta versi server. Halaman yang lama masih tampil selama menunggu. */
 const RELOAD_TIMEOUT_MS = 10_000
+/**
+ * Tanpa salinan di perangkat hanya server yang bisa menolong, jadi ditunggu lebih lama. Sesudah itu
+ * `NO_ANSWER`: aplikasi yang dibuka dari layar utama tidak punya tombol muat ulang dari browser.
+ */
+const NO_COPY_TIMEOUT_MS = 25_000
 /** Membaca salinan biasanya beberapa milidetik. Penyimpanan yang macet tidak boleh menahan halaman. */
 const COPY_TIMEOUT_MS = 1000
 
@@ -37,6 +42,65 @@ const COPY_TIMEOUT_MS = 1000
  * (sekitar 330 KB), semuanya masih sampai dengan 11 KB per detik; yang sudah sampai tidak diulang.
  */
 const DOWNLOAD_TIMEOUT_MS = 120_000
+
+/** Tidak boleh memuat apa pun: server tidak menjawab. Warnanya sama dengan layar pembuka di index.html. */
+const NO_ANSWER_SCRIPT = `
+  try {
+    const theme = localStorage.getItem('agam.theme')
+    if (theme === 'dark' || theme === 'light') document.documentElement.style.colorScheme = theme
+  } catch {}
+  addEventListener('DOMContentLoaded', () => {
+    document.querySelector('button').onclick = () => location.reload()
+  })
+`
+/** Sidik jari `NO_ANSWER_SCRIPT`; sw.test.ts menyebutkan yang benar bila berubah. */
+const NO_ANSWER_POLICY =
+  "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-hgDAaYafC1XZvIOgbUcH5p97lI8KF5tXDZe0ziq09eI='"
+const NO_ANSWER = `<!doctype html>
+<html lang="id">
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>Agam Bookshelf</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    background: Canvas;
+    background: light-dark(#fdfefd, #181d1b);
+    color: CanvasText;
+    font: 400 16px/24px system-ui, sans-serif;
+  }
+  body {
+    display: grid;
+    place-content: center;
+    justify-items: center;
+    min-height: 100dvh;
+    box-sizing: border-box;
+    margin: 0;
+    padding: 24px;
+    text-align: center;
+  }
+  h1 { margin: 0; font-size: 18px; }
+  p { max-width: 320px; margin: 4px 0 20px; }
+  button {
+    padding: 12px 20px;
+    border: 0;
+    border-radius: 24px;
+    background: #10614d;
+    background: light-dark(#10614d, #81d8bb);
+    color: #fff;
+    color: light-dark(#fff, #181d1b);
+    font: inherit;
+    font-weight: 500;
+  }
+  button:focus-visible { outline: 2px solid; outline-offset: 2px; }
+</style>
+<script>${NO_ANSWER_SCRIPT}</script>
+<main>
+  <h1>Server belum menjawab</h1>
+  <p>Periksa internet, lalu muat ulang.</p>
+  <button type="button">Muat ulang</button>
+</main>
+</html>`
 
 const files = new Set(FILES)
 
@@ -54,9 +118,11 @@ let reload
 self.addEventListener('message', (event) => {
   // `claim` di atas melewatkan halaman yang saat itu masih dimuat; halaman itu memintanya sendiri.
   if (event.data === 'claim') event.waitUntil(self.clients.claim())
+  if (event.data?.type === 'version') event.ports[0]?.postMessage(VERSION)
   if (event.data?.type !== 'reload') return
   const { build, isBroken } = event.data
-  // Versi yang dicari sudah ada di sini: tidak perlu menunggu server.
+  // Versi yang dicari sudah ada di sini, jadi server tidak perlu ditunggu selama itu. Browser yang
+  // menandai muat ulangnya sendiri (Chromium) tetap bertanya, paling lama `PAGE_TIMEOUT_MS`.
   if (build !== VERSION) reload = { isBroken, until: Date.now() + RELOAD_TIMEOUT_MS }
   event.ports[0]?.postMessage('siap')
 })
@@ -120,12 +186,10 @@ async function removeOldVersions() {
   await Promise.all(names.filter((name) => !keep.includes(name)).map((name) => caches.delete(name)))
 }
 
+const after = (ms, answer) => new Promise((resolve) => setTimeout(() => resolve(answer()), ms))
+
 /** `undefined` bila gagal atau belum selesai selama itu. */
-const within = (ms, work) =>
-  Promise.race([
-    work.catch(() => undefined),
-    new Promise((resolve) => setTimeout(() => resolve(undefined), ms)),
-  ])
+const within = (ms, work) => Promise.race([work.catch(() => undefined), after(ms, () => undefined)])
 
 const storedPage = () => caches.match(PAGE, { cacheName: CACHE, ignoreVary: true })
 
@@ -160,15 +224,32 @@ async function openPage(event, url) {
     }
   }
   const network = fetch(request)
+  const complete = (answer) => event.waitUntil(keepComplete(answer.clone()).catch(() => {}))
   const answer = await within(asked ? RELOAD_TIMEOUT_MS : PAGE_TIMEOUT_MS, network)
   if (answer && answer.status < 500) {
-    // Aplikasinya gagal berjalan: mungkin salinannya rusak. Baru dibuang sesudah server menjawab.
+    // Aplikasi atau halamannya gagal berjalan: mungkin salinannya rusak. Baru dibuang sesudah server menjawab.
     if (asked?.isBroken && answer.ok) await within(COPY_TIMEOUT_MS, removeCopies())
-    event.waitUntil(keepComplete(answer.clone()).catch(() => {}))
+    complete(answer)
     return answer
   }
-  return (await within(COPY_TIMEOUT_MS, storedPage())) ?? answer ?? network
+  const copy = await within(COPY_TIMEOUT_MS, storedPage())
+  if (copy ?? answer) return copy ?? answer
+  // Tanpa internet `network` gagal, dan browser sendiri yang mengatakannya.
+  const late = network.then((answer) => {
+    complete(answer)
+    return answer
+  })
+  return Promise.race([late, after(NO_COPY_TIMEOUT_MS, noAnswer)])
 }
+
+const noAnswer = () =>
+  new Response(NO_ANSWER, {
+    status: 504,
+    headers: {
+      'Content-Type': 'text/html; charset=utf-8',
+      'Content-Security-Policy': NO_ANSWER_POLICY,
+    },
+  })
 
 async function removeCopies() {
   const names = (await caches.keys()).filter((name) => name.startsWith(PREFIX))
