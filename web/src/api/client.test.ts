@@ -108,6 +108,29 @@ describe('API client', () => {
     expect(await failure(unwrap(api.GET('/api/auth/me')))).toMatchObject({ status: 500 })
   })
 
+  it('turns an answer that stops halfway into a network failure when its time is over', async () => {
+    // Like Chromium: the signal also ends the reading of the body, but its reason is not told.
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async (request) => {
+      const { signal } = request as Request
+      const body = new ReadableStream({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('{"id":'))
+          signal.addEventListener('abort', () => controller.error(new DOMException('', 'AbortError')))
+        },
+      })
+      return new Response(body, { headers: { 'Content-Type': 'application/json' } })
+    })
+    const signal = AbortSignal.timeout(100)
+    const late = unwrap(api.GET('/api/auth/me', { signal }), signal)
+    expect(await failure(late)).toMatchObject({ status: 0, code: 'network_error' })
+
+    const reader = new AbortController()
+    const left = unwrap(api.GET('/api/auth/me', { signal: reader.signal }), reader.signal)
+    setTimeout(() => reader.abort(), 100)
+    expect((await failure(left)).name).toBe('AbortError')
+    vi.restoreAllMocks()
+  })
+
   it('turns network failures into ApiError but lets aborts through', async () => {
     server.use(http.get('*/api/auth/me', () => HttpResponse.error()))
     const offline = await failure(unwrap(api.GET('/api/auth/me')))

@@ -7,7 +7,7 @@ import { toast } from '@/components/toast'
 import { currentUserQuery, type User } from '@/features/auth/current-user'
 import { bookQuery, type BookDetail } from '@/features/book/queries'
 import { progressQueue } from '@/features/reader/progress/queue'
-import { sendQueued } from '@/features/reader/progress/send'
+import { ANSWER_TIMEOUT, sendQueued } from '@/features/reader/progress/send'
 import { localDay, readServerClock, serverNow } from '@/features/reader/progress/serverClock'
 import { goneBooks, pendingTotal, readKey } from '@/lib/pending'
 import { waitingReads } from '@/lib/read-pages'
@@ -892,6 +892,303 @@ describe('pages that were read', () => {
     expect(localStorage.getItem(readKey(BUDI))).toBeNull()
     expect(waitingReads(SITI)).toHaveLength(1)
   })
+})
+
+describe('a request that gets no answer', () => {
+  const position = { page: 5, percentage: 50, client_updated_at: '2026-12-01T00:00:00Z' }
+  const { setTimeout: realTimeout } = globalThis
+  /** The time that is given to it passes in no time. */
+  function hurry(download = 600) {
+    const short = (ms = 0) => (ms === ANSWER_TIMEOUT ? 300 : ms === 120_000 ? download : ms)
+    vi.spyOn(globalThis, 'setTimeout').mockImplementation(((run: () => void, ms?: number) =>
+      realTimeout(run, short(ms))) as typeof setTimeout)
+    vi.spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+      const controller = new AbortController()
+      realTimeout(() => controller.abort(new DOMException('', 'TimeoutError')), short(ms))
+      return controller.signal
+    })
+  }
+  // Which books were checked just now is known for as long as the page is open, so also from the last test.
+  beforeEach(() => {
+    const stop = startSync(createQueryClient())
+    again()
+    stop()
+  })
+  const never = () => new Promise<never>(() => {})
+  const pause = (ms: number) => new Promise<void>((resolve) => void realTimeout(resolve, ms))
+  const again = () => window.dispatchEvent(new Event('online'))
+  const shown = () => document.dispatchEvent(new Event('visibilitychange'))
+  const titleOf = async (id: number) => (await findBook(BUDI, id))?.detail.title
+  const notesOf = async (id: number) =>
+    (await keptAnnotations(BUDI, id))?.page_notes.map(({ body }) => body)
+  /** The server keeps notes; `ways`: how long each question for them is on its way back. */
+  function keepNotes(ways: number[], takes = 0) {
+    const time = '2026-12-01T00:00:00Z'
+    const notes: { id: number; body: string; page: number }[] = []
+    const add = (note: object) => {
+      const made = { id: notes.length + 1, book_id: BOOK, created_at: time, updated_at: time, ...note }
+      notes.push(made as unknown as (typeof notes)[number])
+      return made
+    }
+    const asks = vi.fn()
+    server.use(
+      http.post('*/api/notes', async ({ request }) => {
+        const note = (await request.json()) as object
+        await pause(takes)
+        return HttpResponse.json(add(note), { status: 201 })
+      }),
+      http.get('*/api/books/:id/annotations', async ({ params }) => {
+        const state = { highlights: [], page_notes: [...notes], bookmarks: [] }
+        asks(Number(params.id))
+        await pause(ways.shift() ?? 0)
+        return HttpResponse.json(state)
+      }),
+    )
+    return { add, asks }
+  }
+
+  it('does not lose a note that arrives while the copy of the book is renewed', async () => {
+    await save()
+    hurry(5000)
+    // The note is on its way for longer than it is waited for, and the next answer is older than it.
+    keepNotes([0, 1500], 500)
+    queueNote(BUDI, BOOK, 'Catatan')
+    sync()
+    await vi.waitFor(async () => expect(await notesOf(BOOK)).toEqual(['Catatan']), { timeout: 3000 })
+    await pause(2000)
+    expect(await notesOf(BOOK)).toEqual(['Catatan'])
+    expect(pendingTotal(BUDI).changes).toBe(0)
+  }, 10_000)
+
+  it('does not take an old answer for the copy that another tab has written meanwhile', async () => {
+    await save()
+    const { asks } = keepNotes([500])
+    sync()
+    await vi.waitFor(() => expect(asks).toHaveBeenCalledOnce())
+    await pause(100)
+    await transact<void>(['annotations'], 'readwrite', ({ annotations }) => {
+      annotations.put({ page_notes: [{ body: 'Baru' }] }, [BUDI, BOOK])
+    })
+    await pause(800)
+    expect(await notesOf(BOOK)).toEqual(['Baru'])
+    // It was not renewed, so the next time comes before ten minutes have passed.
+    shown()
+    await vi.waitFor(() => expect(asks).toHaveBeenCalledTimes(2))
+  })
+
+  it('does not take an old answer for what this tab shows, also when it was changed back', async () => {
+    await save()
+    const { asks, add } = keepNotes([2000])
+    const client = signIn()
+    const show = (...bodies: string[]) =>
+      client.setQueryData(['annotations', BUDI, BOOK], {
+        highlights: [],
+        page_notes: bodies.map((body) => ({ body })),
+        bookmarks: [],
+      })
+    add({ body: 'Sementara', page: 1 })
+    sync(client)
+    await vi.waitFor(() => expect(asks).toHaveBeenCalledOnce())
+    show('Sementara')
+    await vi.waitFor(async () => expect(await notesOf(BOOK)).toEqual(['Sementara']))
+    show()
+    await vi.waitFor(async () => expect(await notesOf(BOOK)).toEqual([]))
+    await pause(2000)
+    expect(await notesOf(BOOK)).toEqual([])
+  }, 10_000)
+
+  it.each([
+    ['during', 100],
+    ['after', 1000],
+  ])('asks again when a note of this device was sent by another tab %s the question', async (_, ms) => {
+    await save()
+    const { add, asks } = keepNotes([0, 500])
+    // This tab gets nowhere with it.
+    server.use(http.post('*/api/notes', () => new HttpResponse(null, { status: 503 })))
+    queueNote(BUDI, BOOK, 'Baru')
+    sync()
+    await vi.waitFor(() => expect(asks).toHaveBeenCalledTimes(2), { timeout: 5000 })
+    await pause(ms)
+    add({ body: 'Baru', page: 3 })
+    localStorage.removeItem(`agam.reader.notes.${BUDI}.${BOOK}`)
+    await pause(1100 - ms)
+    // Ten minutes have not passed.
+    shown()
+    await vi.waitFor(async () => expect(await notesOf(BOOK)).toEqual(['Baru']))
+  }, 10_000)
+
+  it('renews the copy right after something was sent, although it was checked just now', async () => {
+    await save()
+    const { asks } = keepNotes([])
+    sync()
+    await vi.waitFor(() => expect(asks).toHaveBeenCalledOnce())
+    await pause(200)
+    shown()
+    await pause(200)
+    expect(asks).toHaveBeenCalledOnce()
+    books.set(BOOK, detail(BOOK, { title: 'Baru' }))
+    progressQueue(BUDI).put(BOOK, position)
+    shown()
+    await vi.waitFor(async () => expect(await titleOf(BOOK)).toBe('Baru'))
+    expect(asks).toHaveBeenCalledTimes(2)
+  })
+
+  describe('for the copies', () => {
+    const cover = (name: string) => `${location.origin}/${name}`
+    const coverOf = async (id: number) => {
+      const stored = await transact<{ data: ArrayBuffer } | undefined>(
+        ['covers'],
+        'readonly',
+        ({ covers }, done) => {
+          const request = covers.get([BUDI, id])
+          request.onsuccess = () => done(request.result as { data: ArrayBuffer } | undefined)
+        },
+      )
+      return stored && new TextDecoder().decode(stored.data)
+    }
+    beforeEach(async () => {
+      server.use(http.get('*/lama', () => HttpResponse.text('lama')))
+      books.set(BOOK, detail(BOOK, { cover_url: cover('lama') }))
+      await save(BUDI, BOOK)
+      await save(BUDI, 8)
+      expect(await coverOf(BOOK)).toBe('lama')
+      hurry()
+      books.set(BOOK, detail(BOOK, { title: 'Baru 7', cover_url: cover('macet') }))
+      books.set(8, detail(8, { title: 'Baru 8', cover_url: cover('baru') }))
+      highlights = [{ id: 3 }]
+    })
+    const isRenewed = async (id: number) => {
+      expect(await titleOf(id)).toBe(`Baru ${id}`)
+      expect((await keptAnnotations(BUDI, id))?.highlights).toEqual([{ id: 3 }])
+    }
+
+    it('a cover keeps the old one, and nothing else waits for it', async () => {
+      const asks = vi.fn(never)
+      server.use(
+        http.get('*/macet', asks, { once: true }),
+        http.get('*/macet', () => HttpResponse.text('akhirnya')),
+        http.get('*/baru', () => HttpResponse.text('baru')),
+      )
+      sync()
+      await vi.waitFor(() => expect(asks).toHaveBeenCalledOnce())
+      await isRenewed(BOOK)
+      await isRenewed(8)
+      await vi.waitFor(async () => expect(await coverOf(8)).toBe('baru'), { timeout: 2000 })
+      expect(await coverOf(BOOK)).toBe('lama')
+      expect((await findBook(BUDI, BOOK))?.detail.cover_url).toBe(cover('lama'))
+      again()
+      await vi.waitFor(async () => expect(await coverOf(BOOK)).toBe('akhirnya'))
+      expect((await findBook(BUDI, BOOK))?.detail.cover_url).toBe(cover('macet'))
+    }, 15_000)
+
+    it.each([404, 500])('a cover that is answered with %i keeps the old one', async (status) => {
+      server.use(
+        http.get('*/macet', () => new HttpResponse(null, { status })),
+        http.get('*/baru', () => HttpResponse.text('baru')),
+      )
+      sync()
+      await vi.waitFor(async () => expect(await coverOf(8)).toBe('baru'))
+      expect(await coverOf(BOOK)).toBe('lama')
+      expect((await findBook(BUDI, BOOK))?.detail.cover_url).toBe(cover('lama'))
+    })
+
+    it.each([
+      ['another book', '*/api/books/8'],
+      ['the annotations', '*/api/books/:id/annotations'],
+    ])('a cover is fetched although the server fails for %s', async (_, address) => {
+      server.use(
+        http.get(address, () => new HttpResponse(null, { status: 503 })),
+        http.get('*/macet', () => HttpResponse.text('baru')),
+        http.get('*/baru', () => HttpResponse.text('baru')),
+      )
+      sync()
+      await vi.waitFor(async () => expect(await coverOf(BOOK)).toBe('baru'))
+    })
+
+    it('the annotations of one book do not stop the others, nor the next time', async () => {
+      const asks = vi.fn(never)
+      server.use(http.get('*/api/books/7/annotations', asks, { once: true }))
+      sync()
+      await vi.waitFor(() => expect(asks).toHaveBeenCalledOnce())
+      await vi.waitFor(() => isRenewed(8), { timeout: 2000 })
+      expect(await titleOf(BOOK)).toBe('Baru 7')
+      again()
+      await vi.waitFor(() => isRenewed(BOOK))
+    }, 15_000)
+
+    it('is not waited for in every book when the server gives none at all', async () => {
+      for (const id of [9, 10, 11]) {
+        books.set(id, detail(id))
+        await save(BUDI, id)
+      }
+      const [annotations, covers] = [vi.fn(never), vi.fn(never)]
+      server.use(
+        http.get('*/api/books/:id/annotations', annotations),
+        http.get('*/diam-*', covers),
+      )
+      for (const id of books.keys()) books.set(id, detail(id, { cover_url: cover(`diam-${id}`) }))
+      sync()
+      await pause(3000)
+      expect(annotations).toHaveBeenCalledTimes(2)
+      expect(covers).toHaveBeenCalledTimes(1)
+      // Those two had their turn: now others.
+      server.use(
+        http.get('*/api/books/:id/annotations', ({ params }) =>
+          Number(params.id) < 9
+            ? never()
+            : HttpResponse.json({ highlights, page_notes: [], bookmarks: [] }),
+        ),
+      )
+      shown()
+      await vi.waitFor(async () =>
+        expect((await keptAnnotations(BUDI, 11))?.highlights).toEqual([{ id: 3 }]),
+      )
+      await pause(2500)
+      expect(covers).toHaveBeenCalledTimes(3)
+    }, 25_000)
+  })
+
+  it.each([
+    ['about the book', 'get', '*/api/books/7'],
+    ['about its position', 'get', '*/api/books/7/progress'],
+    ['with its position', 'put', '*/api/books/7/progress'],
+  ] as const)('%s does not stop the next attempt', async (_, method, address) => {
+    hurry()
+    const asks = vi.fn(never)
+    server.use(http[method](address, asks, { once: true }))
+    progressQueue(BUDI).put(BOOK, position)
+    progressQueue(BUDI).put(8, position)
+    sync()
+    await vi.waitFor(() => expect(asks).toHaveBeenCalledOnce())
+    await pause(600)
+    expect(positions).toEqual([])
+    again()
+    await vi.waitFor(() => expect(positions).toHaveLength(2))
+    expect(pendingTotal(BUDI).changes).toBe(0)
+  })
+
+  it('with a note does not hold up the position in the next book', async () => {
+    hurry()
+    const asks = vi.fn(never)
+    server.use(http.post('*/api/notes', asks))
+    queueNote(BUDI, BOOK, 'Macet')
+    progressQueue(BUDI).put(8, position)
+    sync()
+    await vi.waitFor(() => expect(asks).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(positions).toEqual([{ book: 8, page: 5 }]))
+    expect(pendingTotal(BUDI).changes).toBe(1)
+  })
+
+  it('does not keep the user from leaving, and what waits is counted', async () => {
+    server.use(http.put('*/api/books/7/progress', never, { once: true }))
+    progressQueue(BUDI).put(BOOK, position)
+    const startedAt = Date.now()
+    expect(await beforeLeaving(signIn(), BUDI)).toMatchObject({ changes: 1 })
+    expect(Date.now() - startedAt).toBeLessThan(9000)
+    // The user stays, and tries again.
+    expect(await beforeLeaving(signIn(), BUDI)).toMatchObject({ changes: 0 })
+    expect(positions).toEqual([{ book: BOOK, page: 5 }])
+  }, 20_000)
 })
 
 describe('leaving', () => {

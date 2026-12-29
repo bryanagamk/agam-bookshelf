@@ -7,7 +7,7 @@ import type { BookAnnotations } from '@/features/annotations/data/types'
 import { currentUserQuery } from '@/features/auth/current-user'
 import type { BookDetail } from '@/features/book/queries'
 import { refreshAchievements } from '@/features/achievements/queries'
-import { isReading, sendQueued } from '@/features/reader/progress/send'
+import { ANSWER_TIMEOUT, isReading, sendQueued } from '@/features/reader/progress/send'
 import { sendReads } from '@/features/reader/reading/send'
 import { goneBooks, pendingBooks } from '@/lib/pending'
 import { waitingReads } from '@/lib/read-pages'
@@ -18,9 +18,11 @@ import {
   isComplete,
   keepAnnotations,
   keepDetail,
-  putCover,
+  keptAnnotations,
   refresh,
   removeOthers,
+  replaceAnnotations,
+  replaceCover,
 } from './library'
 import { forgetBook, loadCover, saveBook, saveStateOf } from './saver'
 import { savedIds } from './saved'
@@ -43,14 +45,43 @@ function signedIn(client: QueryClient): number | undefined {
   return user && !user.unverified ? user.id : undefined
 }
 
+const download = () => AbortSignal.timeout(DOWNLOAD_TIMEOUT_MS)
 const getDetail = (id: number) =>
-  unwrap(api.GET('/api/books/{bookId}', { params: { path: { bookId: id } } }))
+  unwrap(
+    api.GET('/api/books/{bookId}', {
+      params: { path: { bookId: id } },
+      signal: AbortSignal.timeout(ANSWER_TIMEOUT),
+    }),
+  )
 
 /** Kapan salinannya terakhir dicocokkan dengan server. */
 const checkedAt = new Map<string, number>()
 
 /** Bacaan yang belum terjawab selama ini tidak menahan posisi dan catatan. */
 const READS_TIMEOUT_MS = 4000
+/**
+ * Sampul dan semua anotasi satu buku: jauh lebih besar dari sebuah posisi. Tanpa batas, satu yang
+ * macet menghentikan sinkronisasi di tab ini untuk seterusnya.
+ */
+const DOWNLOAD_TIMEOUT_MS = 120_000
+/**
+ * Sesudah sebanyak ini, sisanya menunggu putaran berikutnya: server yang diam akan membuat setiap buku
+ * menunggu sampai habis waktunya. Lebih dari satu, karena penyebabnya bisa satu buku saja.
+ */
+const MAX_FAILURES = 2
+
+/** Menunggu paling lama selama ini. Pekerjaannya tidak dihentikan. */
+async function waitFor(work: Promise<unknown>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timeout = new Promise<void>((resolve) => {
+    timer = setTimeout(resolve, ms)
+  })
+  try {
+    await Promise.race([work, timeout])
+  } finally {
+    clearTimeout(timer)
+  }
+}
 
 /**
  * Mengirim semua yang dibuat saat offline. Halaman yang dibaca lebih dulu, dan tanpa menanyakan
@@ -60,12 +91,7 @@ const READS_TIMEOUT_MS = 4000
 export async function sendAll(client: QueryClient, user: number): Promise<{ reads: Promise<boolean> }> {
   const reads =
     signedIn(client) === user ? sendReads(client, user).catch(() => false) : Promise.resolve(false)
-  let timer: ReturnType<typeof setTimeout> | undefined
-  const timeout = new Promise<void>((resolve) => {
-    timer = setTimeout(resolve, READS_TIMEOUT_MS)
-  })
-  await Promise.race([reads, timeout])
-  clearTimeout(timer)
+  await waitFor(reads, READS_TIMEOUT_MS)
   await sendBooks(client, user)
   return { reads }
 }
@@ -86,8 +112,10 @@ async function sendBooks(client: QueryClient, user: number): Promise<void> {
       if (wasGone) unmarkGone(user, id)
       // Buku yang sedang terbuka mengirim posisinya sendiri.
       if (!isReading(id)) await sendQueued(client, user, id)
-      await annotationStore(client, user, id).retryUnsaved(true)
+      // Salinannya harus memuat yang dikirim ini.
       checkedAt.delete(`${user}/${id}`)
+      // Yang macet di buku ini tidak menahan posisi di buku berikutnya.
+      await waitFor(annotationStore(client, user, id).retryUnsaved(true), ANSWER_TIMEOUT)
     } catch (error) {
       if (isUnreachable(error)) return
       if (!wasGone && error instanceof ApiError && error.status === 404) await bookIsGone(user, id)
@@ -121,8 +149,13 @@ async function forgetGone(user: number, id: number): Promise<void> {
   else if (book) toast.info(`${text}, jadi salinan offline-nya juga dihapus.`)
 }
 
-/** Posisi, anotasi, dan judul dari perangkat lain juga harus ada saat offline nanti. */
+/**
+ * Posisi, anotasi, dan judul dari perangkat lain juga harus ada saat offline nanti. Sampul terakhir:
+ * alamatnya dialihkan ke penyimpanan di host lain, dan bila host itu diam, sisanya sudah tersimpan.
+ */
 async function refreshBooks(client: QueryClient, user: number): Promise<void> {
+  const changedCovers: BookDetail[] = []
+  let failures = 0
   for (const book of await booksOf(user)) {
     const { id } = book
     const name = `${user}/${id}`
@@ -138,19 +171,72 @@ async function refreshBooks(client: QueryClient, user: number): Promise<void> {
         saveBook(client, user, id, true)
         continue
       }
-      if (detail.cover_url !== book.detail.cover_url)
-        await putCover(user, id, await loadCover(detail, new AbortController().signal))
-      const path = { params: { path: { bookId: id } } }
-      const annotations = await unwrap(api.GET('/api/books/{bookId}/annotations', path))
       if (signedIn(client) !== user) return
       await keepDetail(user, id, detail)
-      await keepAnnotations(user, id, annotations)
-      checkedAt.set(name, Date.now())
+      if (detail.cover_url !== book.detail.cover_url) changedCovers.push(detail)
+      const signal = download()
+      try {
+        if (await refreshAnnotations(client, user, id, signal)) checkedAt.set(name, Date.now())
+      } catch (error) {
+        if (!isUnreachable(error)) throw error
+        // Yang habis waktu dicoba lagi nanti, supaya di putaran berikutnya buku lain mendapat giliran.
+        if (signal.aborted) checkedAt.set(name, Date.now())
+        if (++failures >= MAX_FAILURES) break
+      }
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) await bookIsGone(user, id)
-      else return
+      else {
+        // Sampul yang sudah diketahui tetap dicoba, tetapi hanya sampai satu yang habis waktu.
+        failures = MAX_FAILURES
+        break
+      }
     }
   }
+  for (const detail of changedCovers) {
+    if (signedIn(client) !== user) return
+    try {
+      const cover = await loadCover(detail, download())
+      // Yang tidak bisa diunduh dicoba lagi nanti; sampai itu yang lama tetap dipakai.
+      if (cover || !detail.cover_url) await replaceCover(user, detail.id, detail.cover_url, cover)
+    } catch {
+      if (++failures >= MAX_FAILURES) return
+    }
+  }
+}
+
+/** Highlight, catatan, dan bookmark di buku ini yang hanya ada di perangkat. */
+function unsentOf(user: number, id: number): string {
+  try {
+    return ['highlights', 'notes', 'changes']
+      .map((kind) => localStorage.getItem(`agam.reader.${kind}.${user}.${id}`))
+      .join()
+  } catch {
+    return '' // penyimpanan diblokir
+  }
+}
+
+/**
+ * `false` bila jawaban server mungkin tidak memuat yang ditulis di perangkat ini selagi ia ditanya,
+ * atau sesudah ini masih ada yang dikirim: maka salinannya belum tentu yang terbaru.
+ */
+async function refreshAnnotations(
+  client: QueryClient,
+  user: number,
+  id: number,
+  signal: AbortSignal,
+): Promise<boolean> {
+  const { queryKey } = annotationStore(client, user, id)
+  const startedAt = Date.now()
+  const unsent = unsentOf(user, id)
+  const old = await keptAnnotations(user, id)
+  const options = { params: { path: { bookId: id } }, signal }
+  const annotations = await unwrap(api.GET('/api/books/{bookId}/annotations', options))
+  if (signedIn(client) !== user || unsentOf(user, id) !== unsent) return false
+  // Berubah di tab ini: `keepSoon` menyimpan yang terakhir.
+  if ((client.getQueryState(queryKey)?.dataUpdatedAt ?? -Infinity) >= startedAt) return false
+  // Berubah di tab lain, yang menyimpannya sendiri.
+  const isKept = await replaceAnnotations(user, id, old, annotations)
+  return isKept && !pendingBooks(user).get(id)?.changes
 }
 
 /** Dijalankan sekali per tab: menjaga salinan di perangkat dan server tetap sama. */

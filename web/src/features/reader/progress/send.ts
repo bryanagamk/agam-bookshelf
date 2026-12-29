@@ -8,6 +8,30 @@ import { deliverQueued } from './deliver'
 import { progressQueue, type Position, type Progress } from './queue'
 import { readServerClock } from './serverClock'
 
+/**
+ * A request without an answer holds up every later position, and browsers wait for minutes or without
+ * end: when the phone changed networks, or when the server hangs. After this long it is sent anew.
+ *
+ * All of it is less than 1 KB, so a connection that works at all is done far sooner: at 2 seconds for
+ * each way there and back, a new connection with TLS takes about 8, and 10 more are for `confirmSession`.
+ * A write that arrives after all does no harm: its time tells the server that it is old, or that it
+ * has it already.
+ */
+export const ANSWER_TIMEOUT = 30_000
+
+/** Ends with `outer`, or after that time. `AbortSignal.any` is only there since Safari 17.4. */
+function limited(outer?: AbortSignal): AbortSignal {
+  const limit = AbortSignal.timeout(ANSWER_TIMEOUT)
+  if (!outer) return limit
+  const either = new AbortController()
+  for (const signal of [outer, limit]) {
+    const abort = () => either.abort(signal.reason)
+    if (signal.aborted) abort()
+    else signal.addEventListener('abort', abort, { once: true })
+  }
+  return either.signal
+}
+
 const open: number[] = []
 
 /** The reader of this book sends its position itself. */
@@ -34,12 +58,11 @@ async function keep(userId: number, bookId: number, state: Progress): Promise<Pr
   return state
 }
 
-export const load = async (userId: number, bookId: number, signal?: AbortSignal) =>
-  keep(
-    userId,
-    bookId,
-    await unwrap(timed(api.GET('/api/books/{bookId}/progress', { ...path(bookId), signal }))),
-  )
+export async function load(userId: number, bookId: number, outer?: AbortSignal) {
+  const signal = limited(outer)
+  const call = api.GET('/api/books/{bookId}/progress', { ...path(bookId), signal })
+  return keep(userId, bookId, await unwrap(timed(call), signal))
+}
 
 /** The client checks the session, but not whose position this is: the account may have changed. */
 export const isSignedIn = (client: QueryClient, userId: number) =>
@@ -52,9 +75,9 @@ function checkAccount(client: QueryClient, userId: number): void {
 
 export async function save(client: QueryClient, userId: number, bookId: number, body: Position) {
   checkAccount(client, userId)
-  const state = await unwrap(
-    timed(api.PUT('/api/books/{bookId}/progress', { ...path(bookId), body })),
-  )
+  const signal = limited()
+  const call = api.PUT('/api/books/{bookId}/progress', { ...path(bookId), body, signal })
+  const state = await unwrap(timed(call), signal)
   // Before it leaves the queue, so that there is always one of the two.
   return keep(userId, bookId, state)
 }
