@@ -701,7 +701,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-072 · Judul buku privat di Beranda terpotong
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** XS · **Depends on** AB-059 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** XS · **Depends on** AB-059 · **Status** `Done` |
 | **Deskripsi** | Laporan pemilik 2026-12-29 (iPhone): di "Lanjutkan membaca", baris buku kedua yang berlabel "Privat" terpotong di bagian bawah, baik labelnya maupun huruf judulnya (g, p). |
 | **DoD** | • Label dan judul utuh, sejajar, dan judul panjang tetap dipotong dengan "…" di 320, 390, dan desktop, juga dengan ukuran teks besar.<br>• Tempat lain yang menaruh label di dalam judul satu baris diperiksa dan diperbaiki dengan cara yang sama.<br>• Test yang gagal sebelum perbaikan. |
 
@@ -807,7 +807,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
 | AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | Done |
 | AB-071 | Tampilan memuat saat aplikasi dibuka | FE-1 | 3 | S | 050 | Done |
-| AB-072 | Judul buku privat di Beranda terpotong | FE-1 | 3 | XS | 059 | In Review |
+| AB-072 | Judul buku privat di Beranda terpotong | FE-1 | 3 | XS | 059 | Done |
 | AB-073 | Lambang dan tanda memuat langsung tampil saat dibuka | FE-1 | 3 | S | 071 | In Progress |
 
 ### Beban per Track (1 agent per track)
