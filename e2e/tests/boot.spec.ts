@@ -1,8 +1,13 @@
 // What is on the screen from the first moment until the first page is there (AB-071).
+import { readFileSync } from 'node:fs'
 import type { Page, Route } from '@playwright/test'
 import { ignoreOffline } from '../support/guard.ts'
+import { ratioOf } from '../support/images.ts'
+import { json, sample, upload } from '../support/library.ts'
 import { stored } from '../support/pwa.ts'
 import { expect, test } from '../support/test.ts'
+
+const COVER = readFileSync(new URL('../fixtures/blue.jpg', import.meta.url))
 
 const APP = /\/assets\/index-[^/]+\.js$/
 const STYLES = /\/assets\/index-[^/]+\.css$/
@@ -184,30 +189,31 @@ test('the login has its focus when it opens', async ({ page }) => {
   }
 })
 
-test('waits for the styles in a browser that does not make the program wait', async ({ openAs, newUser }) => {
-  const page = await openAs(await newUser())
-  // An `async` module runs as soon as it is there, and before the styles it is found without them.
-  await page.route('**/', async (route) => {
-    const response = await route.fetch()
-    const html = await response.text()
-    const [program] = /<script type="module".*?<\/script>/.exec(html)!
-    const early = `${program.replace('<script', '<script async')}<link rel="stylesheet"`
-    await route.fulfill({
-      response,
-      body: html.replace(program, '').replace('<link rel="stylesheet"', () => early),
-    })
-  })
+test('waits for the styles in a browser that does not make the program wait', async ({
+  openAs,
+  newUser,
+  librarian,
+}) => {
+  // On the home page of this user, whatever other tests add to the library.
+  const [book, user] = [await upload(librarian, sample(), COVER), await newUser()]
+  const position = { page: 2, percentage: 33, client_updated_at: new Date(Date.now() - 60_000).toISOString() }
+  await json(await user.api.put(`/api/books/${book.id}/progress`, { data: position }))
+  const page = await openAs(user)
   const styles = await hold(page, STYLES)
-  // The program has run when the code of the page is asked for.
-  const ran = page.waitForRequest(HOME)
   await page.goto('/', { waitUntil: 'commit' })
-  await ran
+  await expect(page.locator('#boot ~ link[rel="stylesheet"]')).toBeAttached()
+  // `import()` runs the same program without waiting for them. Not by changing the page with
+  // `route.fulfill`: Chromium does not know where such a page is from, and keeps it from the covers.
+  const html = await (await page.request.get('/')).text()
+  const [, program] = /<script type="module"[^>]* src="([^"]+)"/.exec(html)!
+  await page.evaluate((url) => import(url).then(() => {}), program)
   await page.waitForTimeout(500) // nothing tells that it will not start
   await expect(boot(page)).toBeVisible()
   await expect(page.locator('#root')).toBeEmpty()
   await styles()
   await expect(boot(page)).toHaveCount(0)
   await expect(heading(page, 'Beranda')).toBeVisible()
+  await ratioOf(page.locator('#main').locator(`img[src^="/api/books/${book.id}/cover"]`).first())
 })
 
 test('leaves a page that could not be loaded to the app', async ({ openAs, newUser, problems }) => {
