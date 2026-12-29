@@ -5,6 +5,7 @@ import { http, HttpResponse } from 'msw'
 import { createRef } from 'react'
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createQueryClient } from '@/app/query-client'
+import { Toaster } from '@/components/Toaster'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { startSession, type User } from '@/features/auth/current-user'
 import type { PageOverlayContext, PdfReaderHandle, PdfReaderProps } from '@/features/reader'
@@ -127,6 +128,27 @@ afterEach(() => {
   server.resetHandlers()
 })
 afterAll(() => server.close())
+
+it.each([false, true])('says that a label of another device stays, above a sheet (open: %s)', async (isSheetOpen) => {
+  const base = { book_id: BOOK, page: 5, created_at: '' }
+  backend.data.bookmarks.push({ ...base, id: 1, label: 'lama' })
+  render(<Toaster />)
+  await open()
+  const edit = () => click('Ubah label bookmark halaman 5')
+  await click('Anotasi')
+  await userEvent.click(screen.getByRole('tab', { name: 'Bookmark' }))
+  act(() => onlineManager.setOnline(false))
+  await edit()
+  await userEvent.clear(screen.getByLabelText('Label'))
+  await userEvent.type(screen.getByLabelText('Label'), 'ponsel')
+  await click('Simpan')
+  backend.data.bookmarks[0] = { ...base, id: 2, label: 'laptop' }
+  if (isSheetOpen) await edit()
+  act(() => onlineManager.setOnline(true))
+  act(() => void window.dispatchEvent(new Event('online')))
+  const message = await screen.findByText(/sudah berlabel “laptop”.*Label “ponsel” tidak dipakai/)
+  expect(message.closest('[data-sonner-toast]') !== null).toBe(isSheetOpen)
+})
 
 describe('a link to an annotation', () => {
   const load = () => act(() => (fake.props as PdfReaderProps).onLoad?.({ page: 1, pageCount: 9 } as never))

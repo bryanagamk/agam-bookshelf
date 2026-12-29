@@ -156,7 +156,11 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
     [reader],
   )
   const closeNotice = useCallback(() => setNotice(null), [])
-  useEffect(() => store.listen(showNotice), [store, showNotice])
+  useEffect(() => {
+    // A sheet, such as the panel on phones.
+    const isCovered = () => document.querySelector('[data-slot="sheet-content"]') !== null
+    return store.listen(showNotice, isCovered)
+  }, [store, showNotice])
 
   const focusDocument = useCallback(() => reader.current?.focusDocument(), [reader])
   const open = useCallback(
