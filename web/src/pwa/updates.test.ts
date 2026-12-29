@@ -173,6 +173,24 @@ it('takes it on the next page when a dialog of the old version is gone, not at o
   expect(reload).toHaveBeenCalledOnce()
 })
 
+it('asks the server once for all that fails at the same time', async () => {
+  deployed = 'lama'
+  let answer = () => {}
+  vi.mocked(fetch).mockReturnValueOnce(
+    new Promise((resolve) => (answer = () => resolve(new Response(page(deployed))))),
+  )
+  const { router } = start()
+  for (let row = 0; row < 24; row++) window.dispatchEvent(new Event('vite:preloadError'))
+  await router.navigate('/broken')
+  expect(fetch).toHaveBeenCalledOnce()
+  answer()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(fetch).toHaveBeenCalledOnce()
+  // Bukan untuk selamanya.
+  window.dispatchEvent(new Event('vite:preloadError'))
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
 it('does not reload for a page that fails in the same version', async () => {
   deployed = 'lama'
   const { router, reload } = start()

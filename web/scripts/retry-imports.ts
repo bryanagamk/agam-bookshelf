@@ -3,7 +3,7 @@ import type { Plugin } from 'vite'
 const HELPER = '\0vite/preload-helper.js'
 
 /**
- * `import()` yang gagal bisa dicoba lagi: src/lib/preload.ts menggantikan modul bawaan Vite, yang
+ * Supaya `careful` di src/lib/preload.ts bisa bekerja: berkas itu menggantikan modul bawaan Vite, yang
  * dipanggil sebagai `__vitePreload(() => import(…), [berkas yang dibutuhkan])`.
  */
 export function retryImports(): Plugin {

@@ -1,5 +1,8 @@
 /** Yang sudah selesai atau sedang berjalan. Yang gagal tidak dicatat, jadi diminta lagi. */
 const done = new Map<string, Promise<unknown>>()
+// Dari index.html. Tanpa itu kode ini tidak berjalan.
+for (const element of document.querySelectorAll('link[href],script[src]'))
+  done.set(element.getAttribute('href') ?? element.getAttribute('src')!, Promise.resolve())
 
 /**
  * Yang ikut menunggu permintaan orang lain, dan itu gagal, meminta sekali lagi: permintaan itu mungkin
@@ -15,11 +18,10 @@ function once(name: string, start: () => Promise<unknown>, mayJoin = true): Prom
 }
 
 async function download(url: string): Promise<void> {
-  // Sudah diminta oleh index.html.
-  if (document.querySelector(`[href="${url}"],[src="${url}"]`)) return
   try {
     const response = await fetch(url)
-    if (!response.ok) throw response.status
+    // HTML: halaman masuk Wi-Fi umum, yang menjawab 200 untuk alamat apa pun.
+    if (!response.ok || response.headers.get('Content-Type')?.includes('html')) throw response.status
     // Sampai selesai: `import()` sesudah ini mengambilnya dari cache browser.
     await response.arrayBuffer()
   } catch (cause) {
@@ -27,6 +29,8 @@ async function download(url: string): Promise<void> {
     throw new TypeError(`Failed to fetch dynamically imported module: ${url}`, { cause })
   }
 }
+
+const isStyle = (url: string) => url.endsWith('.css')
 
 const addStyle = (href: string) =>
   new Promise((resolve, reject) => {
@@ -40,20 +44,43 @@ const addStyle = (href: string) =>
     document.head.append(link)
   })
 
+/** Semuanya diminta sekaligus. Tanpa ini browser menemukannya bertingkat, dari import di dalamnya. */
+const addHint = (href: string) =>
+  document.head.append(
+    Object.assign(document.createElement('link'), { rel: 'modulepreload', href }),
+  )
+
+let isCareful = false
+
 /**
- * Pengganti pembantu bawaan Vite untuk setiap `import()` di hasil build (scripts/retry-imports.ts).
- * Chromium mengingat modul yang gagal diunduh sampai halamannya dimuat ulang: `import()` berikutnya
- * langsung gagal tanpa meminta apa pun. Karena itu berkasnya diunduh dulu dengan `fetch`, yang tidak
- * mengingat kegagalan, dan baru di-import setelah semuanya sampai.
+ * Untuk yang bisa dicoba lagi tanpa memuat ulang halaman, mis. dialog dan menu. Chromium mengingat
+ * modul yang gagal diunduh, juga lewat `<link>`, sampai halamannya dimuat ulang: `import()` berikutnya
+ * langsung gagal tanpa meminta apa pun. Karena itu berkas yang belum dipakai halaman ini diunduh dulu
+ * dengan `fetch`, yang tidak mengingat kegagalan, dan baru di-import setelah semuanya sampai.
+ *
+ * Tidak untuk halaman: mengunduh lalu mengambilnya lagi dari cache lebih lambat, dan halaman yang
+ * gagal memang harus dimuat ulang. `import()` harus dipanggil langsung di `load`, sebelum `await`.
  */
+export function careful<T>(load: () => Promise<T>): Promise<T> {
+  isCareful = true
+  try {
+    return load()
+  } finally {
+    isCareful = false
+  }
+}
+
+/** Pengganti pembantu bawaan Vite untuk setiap `import()` di hasil build (scripts/retry-imports.ts). */
 export async function preload<T>(load: () => Promise<T>, paths: string[] = []): Promise<T> {
   const urls = paths.map((path) => `/${path}`)
   try {
-    await Promise.all(urls.map((url) => once(url, () => download(url))))
+    if (isCareful) await Promise.all(urls.map((url) => once(url, () => download(url))))
+    else urls.filter((url) => !isStyle(url) && !done.has(url)).forEach(addHint)
     // Setelah semuanya ada, supaya urutannya di halaman tidak bergantung pada yang lebih cepat.
-    const styles = urls.filter((url) => url.endsWith('.css'))
-    await Promise.all(styles.map((url) => once(`gaya ${url}`, () => addStyle(url))))
-    return await load()
+    await Promise.all(urls.filter(isStyle).map((url) => once(`gaya ${url}`, () => addStyle(url))))
+    const module = await load()
+    for (const url of urls) if (!done.has(url)) done.set(url, Promise.resolve())
+    return module
   } catch (error) {
     // Nama dari Vite; didengar pwa/updates.ts.
     window.dispatchEvent(new Event('vite:preloadError'))

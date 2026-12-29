@@ -213,6 +213,8 @@ function Selection({
   const [deleting, setDeleting] = useState(false)
   const [attempt, setAttempt] = useState(0)
   const count = books.length
+  // Dibatalkan selagi dialognya dimuat: pilihan berikutnya jangan langsung membukanya.
+  if (count === 0 && deleting) setDeleting(false)
   const tooMany = count > MAX_SELECTED
   const setAllowed = (allowed: boolean) =>
     allow.mutate({ ids: books.map(({ id }) => id), allowed }, { onSuccess: onClear })

@@ -32,7 +32,7 @@ it('downloads the files of an import() before the browser imports them', async (
     `import { a } from 'virtual:bersama'\nconsole.log(a, import('virtual:nanti'))`,
   )
   expect(code).toContain('Failed to fetch dynamically imported module')
-  expect(code).not.toContain('modulepreload')
+  expect(code).not.toContain('Unable to preload CSS for ${dep}')
 })
 
 it('fails the build when Vite calls its helper something else', async () => {

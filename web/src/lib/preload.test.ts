@@ -1,10 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CHUNK_FAILED } from '@/app/chunk-failed'
-import { preload } from './preload'
+import { careful, preload as start } from './preload'
 
 const server = vi.fn<(url: string) => Promise<Response>>()
 const failed = vi.fn()
 const load = vi.fn(async () => 'modul')
+/** Untuk yang bisa dicoba lagi. */
+const preload = <T,>(load: () => Promise<T>, paths: string[]) =>
+  careful(() => start(load, paths))
 const requests = () => server.mock.calls.map(([url]) => url)
 
 beforeEach(() => {
@@ -22,6 +25,10 @@ afterEach(() => {
 it.each([
   ['the connection is gone', async () => Promise.reject(new TypeError('Failed to fetch'))],
   ['the file is gone', async () => new Response('', { status: 404 })],
+  [
+    'a Wi-Fi portal answers instead',
+    async () => new Response('<html>', { headers: { 'Content-Type': 'text/html; charset=utf-8' } }),
+  ],
   [
     'the connection breaks halfway',
     async () => new Response(new ReadableStream({ start: (stream) => stream.error(new Error()) })),
@@ -69,8 +76,13 @@ it('asks at most once more for a file that is gone, however many wait for it', a
 })
 
 it('asks for a file once, and not for what the page itself has', async () => {
-  document.head.innerHTML = '<link rel="modulepreload" href="/assets/kerangka.js">'
-  const files = ['assets/kerangka.js', 'assets/bersama.js']
+  document.head.innerHTML =
+    '<script src="/assets/masuk.js"></script><link rel="modulepreload" href="/assets/kerangka.js">'
+  vi.resetModules()
+  const { careful, preload: start } = await import('./preload')
+  const preload = (load: () => Promise<string>, paths: string[]) =>
+    careful(() => start(load, paths))
+  const files = ['assets/masuk.js', 'assets/kerangka.js', 'assets/bersama.js']
   await Promise.all([preload(load, files), preload(load, files)])
   await preload(load, files)
   expect(requests()).toEqual(['/assets/bersama.js'])
@@ -97,4 +109,27 @@ it('waits for the styles, in their own order', async () => {
   expect(load).not.toHaveBeenCalled()
   links().forEach((link) => link.dispatchEvent(new Event('load')))
   await expect(loading).resolves.toBe('modul')
+})
+
+it('costs a page nothing: the browser asks for all of it at once, and nobody downloads it before', async () => {
+  const hints = () =>
+    [...document.head.querySelectorAll('link[rel=modulepreload]')].map((link) =>
+      link.getAttribute('href'),
+    )
+  await start(load, ['assets/halaman.js', 'assets/dipakai.js'])
+  expect(server).not.toHaveBeenCalled()
+  expect(hints()).toEqual(['/assets/halaman.js', '/assets/dipakai.js'])
+  // Dialog di halaman itu hanya mengunduh yang belum ada, begitu juga halaman berikutnya.
+  await preload(load, ['assets/dialog.js', 'assets/dipakai.js'])
+  expect(requests()).toEqual(['/assets/dialog.js'])
+  await start(load, ['assets/lain.js', 'assets/dialog.js'])
+  expect(hints()).toHaveLength(3)
+})
+
+it('tells about a page that failed too', async () => {
+  load.mockRejectedValueOnce(new TypeError('Importing a module script failed.'))
+  await expect(start(load, ['assets/rusak.js'])).rejects.toThrow('Importing')
+  expect(failed).toHaveBeenCalledOnce()
+  await preload(load, ['assets/rusak.js'])
+  expect(requests()).toEqual(['/assets/rusak.js'])
 })

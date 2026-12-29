@@ -21,6 +21,7 @@ import { serverFieldErrors } from '@/features/auth/account-fields'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { catalogPath } from '@/features/catalog/catalog-path'
 import { cameFromApp } from '@/lib/came-from-app'
+import { careful } from '@/lib/preload'
 import { AccessField } from './AccessField'
 import { bookPath } from './book'
 import {
@@ -38,7 +39,7 @@ import { useLeaveWarning } from './edit/use-leave-warning'
 import { languageOptions } from './language'
 import { bookQuery, useSaveBook, type BookDetail } from './queries'
 
-const loadFetchInfo = () => import('./edit/FetchInfoDialog')
+const loadFetchInfo = () => careful(() => import('./edit/FetchInfoDialog'))
 type FetchInfoDialog = Awaited<ReturnType<typeof loadFetchInfo>>['default']
 
 export function Component() {

@@ -175,6 +175,9 @@ test('without internet the message says so, and the dialog comes when it is back
   await page.goto('/admin/users')
   await expect.poll(() => lost.requests.length).toBe(1)
   lost.restore()
+  // Everything else has to be there. A route turns the cache of the browser off, so an import() asks for
+  // the files once more after they were downloaded, and Chromium would remember that this failed.
+  await page.waitForLoadState('networkidle')
   ignoreOffline(problems)
   await page.context().setOffline(true)
   const opener = page.getByRole('button', { name: 'Tambah pengguna' })

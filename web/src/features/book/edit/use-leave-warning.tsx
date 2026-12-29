@@ -2,9 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { useBeforeUnload, useBlocker } from 'react-router'
 import { LOGIN_PATH } from '@/app/session'
 import { guardLogout } from '@/lib/logout-guard'
+import { careful } from '@/lib/preload'
 import { warnBeforeUnload } from '@/lib/unsaved-work'
 
-const loadDialog = () => import('@/components/ConfirmDialog')
+const loadDialog = () => careful(() => import('@/components/ConfirmDialog'))
 type Dialog = Awaited<ReturnType<typeof loadDialog>>['ConfirmDialog']
 
 const TITLE = 'Buang perubahan?'

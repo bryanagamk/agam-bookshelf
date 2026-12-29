@@ -1,6 +1,7 @@
 import { onlineManager, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { toast } from '@/components/toast'
+import { careful } from '@/lib/preload'
 
 const QUIET_MS = 200
 
@@ -14,7 +15,7 @@ async function untilQuiet(client: QueryClient) {
 export function loadLater<T extends object>(load: () => Promise<T>) {
   let ready: T | undefined
   /** Yang gagal dicoba lagi pada panggilan berikutnya. */
-  const loadOnce = async () => (ready ??= await load())
+  const loadOnce = async () => (ready ??= await careful(load))
   /** Dipakai bersama oleh semua tombol sejenis, mis. satu per baris. */
   let background: Promise<void> | undefined
 

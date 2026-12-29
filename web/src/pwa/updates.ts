@@ -51,6 +51,13 @@ export function followUpdates(
     }
   }
 
+  let running: Promise<void> | undefined
+  /** Satu berkas yang hilang bisa menggagalkan banyak yang menunggunya, mis. menu di setiap baris. */
+  const checkFailure = () =>
+    (running ??= check(true).finally(() => {
+      running = undefined
+    }))
+
   let path = router.state.location.pathname
   const stop = router.subscribe(({ navigation, location, historyAction, errors }) => {
     if (navigation.state !== 'idle') return
@@ -62,7 +69,7 @@ export function followUpdates(
     if (failed) {
       // Potongan halaman ini mungkin sudah tidak ada di server. Bila ada pekerjaan yang bisa hilang,
       // halaman galatnya sudah punya tombol "Muat ulang".
-      void check(true).then(() => newer && mayReload(client) && mayReloadFor(newer) && reload())
+      void checkFailure().then(() => newer && mayReload(client) && mayReloadFor(newer) && reload())
       return
     }
     if (previous === path) return
@@ -78,7 +85,7 @@ export function followUpdates(
   // Juga dialog dan menu: bila potongannya hilang karena versi baru, perpindahan halaman berikutnya
   // memuat versi itu.
   const onFailed = () => {
-    if (!newer) void check(true)
+    if (!newer) void checkFailure()
   }
   const onOnline = () => void check(true)
   const onVisible = () => {

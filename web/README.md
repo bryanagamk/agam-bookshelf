@@ -86,7 +86,8 @@ atau `ui/tooltip` langsung dari halaman atau `AppShell`.
 diunduh pada `lazy` mengganti seluruh halaman. Pasang sejak awal dengan `open={false}`.
 
 **Mencoba lagi.** Chromium mengingat modul yang gagal diunduh sampai halamannya dimuat ulang. Karena
-itu setiap `import()` di hasil build diunduh dulu dengan `fetch` (`src/lib/preload.ts`, dipasang oleh
+itu yang bisa dicoba lagi di tempat diunduh dulu dengan `fetch`: `deferDialog` dan `deferMenu`
+melakukannya sendiri, yang lain lewat `careful(() => import(…))` (`src/lib/preload.ts`, dipasang oleh
 `scripts/retry-imports.ts`). Di dev server tidak, jadi menguji kegagalan butuh hasil build
 (`e2e/tests/late-dialogs.spec.ts`).
 
