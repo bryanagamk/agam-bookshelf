@@ -107,11 +107,12 @@ describe('opening a page', () => {
     expect(update).not.toHaveBeenCalled()
   })
 
-  it('looks for the next service worker when the server has another version, and keeps its own page', async () => {
+  // Being replaced while the page loads its files makes all of them fail in Chromium.
+  it('leaves it to the browser to look for the next version, and keeps its own page', async () => {
     const { all, open, server, update } = start()
     server.mockResolvedValue(page('v2'))
     await open().done()
-    expect(update).toHaveBeenCalledOnce()
+    expect(update).not.toHaveBeenCalled()
     expect(await all.get('agam-app-v1')!.get('/')!.text()).toBe('halaman v1')
   })
 

@@ -248,16 +248,19 @@ test('a copy that misses a file is not used while the server answers, also when 
   await expect(heading(page, 'Profil versi berikutnya')).toBeVisible()
 })
 
-test('a copy that is damaged is replaced by "Muat ulang"', async ({ openAs, newUser, problems }) => {
-  const page = await openAs(await newUser())
-  await page.goto('/')
-  const version = await stored(page)
-  await page.evaluate(async (version) => {
+const breakProgram = (page: Page, version: string) =>
+  page.evaluate(async (version) => {
     const cache = await caches.open(`agam-app-${version}`)
     const program = document.querySelector<HTMLScriptElement>('script[src*="/assets/index-"]')!.src
     const headers = { 'Content-Type': 'text/javascript' }
     await cache.put(program, new Response('rusak(', { headers }))
   }, version)
+
+test('a copy that is damaged is replaced by "Muat ulang"', async ({ openAs, newUser, problems }) => {
+  const page = await openAs(await newUser())
+  await page.goto('/')
+  const version = await stored(page)
+  await breakProgram(page, version)
   await page.goto('/')
   await expect(page.getByText('Aplikasi gagal dimuat')).toBeVisible()
   await page.locator('#boot').getByRole('link', { name: 'Muat ulang' }).click()
@@ -265,6 +268,29 @@ test('a copy that is damaged is replaced by "Muat ulang"', async ({ openAs, newU
   await stored(page)
   await page.goto('/')
   await expect(heading(page, 'Beranda')).toBeVisible()
+  problems.splice(0) // the damaged program
+})
+
+test('the next version also reaches a device on which the app does not start', async ({ deployment, openAs, problems }) => {
+  const page = await openAs(await deployment.newUser('Budi'))
+  await page.goto(deployment.app)
+  const old = await stored(page)
+  await breakProgram(page, old)
+  await deployment.deploy('next')
+  await page.goto(`${deployment.app}/profile`)
+  await expect(page.getByText('Aplikasi gagal dimuat')).toBeVisible()
+  // The browser looks for it, without any help of the app.
+  const complete = () =>
+    page.evaluate(async (old) => {
+      for (const cacheName of await caches.keys())
+        if (cacheName !== `agam-app-${old}` && (await caches.match('/', { cacheName }))) return true
+      return false
+    }, old)
+  await expect.poll(complete, REPLACED).toBe(true)
+  await expect(async () => {
+    await page.goto(`${deployment.app}/profile`)
+    await expect(heading(page, 'Profil versi berikutnya')).toBeVisible({ timeout: 3000 })
+  }).toPass(REPLACED)
   problems.splice(0) // the damaged program
 })
 

@@ -175,13 +175,17 @@ async function removeCopies() {
   await Promise.all(names.map((name) => caches.delete(name)))
 }
 
-/** Sesudah halaman dijawab dari perangkat. Batas waktunya: pengganti service worker ini menunggunya. */
+/**
+ * Sesudah halaman dijawab dari perangkat. Batas waktunya: pengganti service worker ini menunggunya.
+ *
+ * Bila versinya lain, jangan memanggil `registration.update()` di sini. Service worker ini bisa jadi
+ * diganti selagi halamannya memuat berkasnya, dan di Chromium semuanya lalu gagal: halaman itu macet di
+ * layar pembuka. Browser sendiri, dan src/pwa/updates.ts, mencari yang baru sesudah halamannya dimuat.
+ */
 async function checkServer(etag) {
   const answer = await fetch(PAGE, { cache: 'no-cache', signal: AbortSignal.timeout(RELOAD_TIMEOUT_MS) })
   if (!answer.ok || answer.redirected) return
   if (answer.headers.get('ETag') === etag) await keepHeaders(answer)
-  // Browser biasanya memeriksanya sendiri; ini juga berlaku bila aplikasinya gagal berjalan.
-  else await self.registration.update()
 }
 
 /** Browser bisa membuang isi cache. */
