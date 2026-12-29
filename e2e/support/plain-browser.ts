@@ -170,6 +170,18 @@ export class PlainPage {
     return result.value
   }) as Page['evaluate']
 
+  /** From now on this page counts as used, like every page that Playwright looks at. */
+  touch = () => this.send('Runtime.evaluate', { expression: '0', userGesture: true })
+
+  /** Only this page: a service worker still reaches its server. */
+  setOffline = () =>
+    this.send('Network.emulateNetworkConditions', {
+      offline: true,
+      latency: 0,
+      downloadThroughput: -1,
+      uploadThroughput: -1,
+    })
+
   /** Requests to these addresses fail; `*` stands for anything. */
   block = (urls: string[]) => this.send('Network.setBlockedURLs', { urls })
 }

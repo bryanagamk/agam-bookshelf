@@ -42,6 +42,25 @@ export async function stored(page: AnyPage, version?: string): Promise<string> {
 /** What Chromium needs at most to replace a worker: it ends the old one after 30 seconds without work. */
 export const REPLACED = { timeout: 60_000 }
 
+/**
+ * Until the worker of the version that is `stored` is the one that answers. Before that a page of that
+ * version can be there too, from the server. Only looks: asking the old worker would keep it busy, and
+ * Chromium replaces it when it has nothing to do.
+ */
+export const inCharge = (page: AnyPage) =>
+  expect
+    .poll(
+      () =>
+        page
+          .evaluate(async () => {
+            const { installing, waiting, active } = (await navigator.serviceWorker.getRegistration())!
+            return `${installing?.state} ${waiting?.state} ${active?.state}`
+          })
+          .catch(String),
+      REPLACED,
+    )
+    .toBe('undefined undefined activated')
+
 /** The service workers and the caches on this device. A page that is still loading has none to tell. */
 export const workersAndCaches = (page: AnyPage) =>
   page
