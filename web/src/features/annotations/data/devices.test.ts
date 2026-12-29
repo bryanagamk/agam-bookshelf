@@ -2961,6 +2961,10 @@ it.each(LABELS)('labels of bookmarks on two devices, in any order (%i, %i steps)
     } else {
       backend.failWhen(null)
       trace.push('open')
+      // The old one is closed. Here it would go on, and the new one does not hear of what it sends.
+      do await settle(4)
+      while (tab.store.isBusy)
+      await Promise.all(held.values())
       tab = await open()
       await tab.store.retryUnsaved(true)
     }
