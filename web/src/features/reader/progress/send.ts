@@ -58,14 +58,11 @@ async function keep(userId: number, bookId: number, state: Progress): Promise<Pr
   return state
 }
 
-export const load = async (userId: number, bookId: number, signal?: AbortSignal) =>
-  keep(
-    userId,
-    bookId,
-    await unwrap(
-      timed(api.GET('/api/books/{bookId}/progress', { ...path(bookId), signal: limited(signal) })),
-    ),
-  )
+export async function load(userId: number, bookId: number, outer?: AbortSignal) {
+  const signal = limited(outer)
+  const call = api.GET('/api/books/{bookId}/progress', { ...path(bookId), signal })
+  return keep(userId, bookId, await unwrap(timed(call), signal))
+}
 
 /** The client checks the session, but not whose position this is: the account may have changed. */
 export const isSignedIn = (client: QueryClient, userId: number) =>
@@ -78,9 +75,9 @@ function checkAccount(client: QueryClient, userId: number): void {
 
 export async function save(client: QueryClient, userId: number, bookId: number, body: Position) {
   checkAccount(client, userId)
-  const state = await unwrap(
-    timed(api.PUT('/api/books/{bookId}/progress', { ...path(bookId), body, signal: limited() })),
-  )
+  const signal = limited()
+  const call = api.PUT('/api/books/{bookId}/progress', { ...path(bookId), body, signal })
+  const state = await unwrap(timed(call), signal)
   // Before it leaves the queue, so that there is always one of the two.
   return keep(userId, bookId, state)
 }

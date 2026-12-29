@@ -971,6 +971,9 @@ describe('a request that gets no answer', () => {
     })
     await pause(800)
     expect(await notesOf(BOOK)).toEqual(['Baru'])
+    // It was not renewed, so the next time comes before ten minutes have passed.
+    shown()
+    await vi.waitFor(() => expect(asks).toHaveBeenCalledTimes(2))
   })
 
   it('does not take an old answer for what this tab shows, also when it was changed back', async () => {
@@ -1078,6 +1081,30 @@ describe('a request that gets no answer', () => {
       expect((await findBook(BUDI, BOOK))?.detail.cover_url).toBe(cover('macet'))
     }, 15_000)
 
+    it.each([404, 500])('a cover that is answered with %i keeps the old one', async (status) => {
+      server.use(
+        http.get('*/macet', () => new HttpResponse(null, { status })),
+        http.get('*/baru', () => HttpResponse.text('baru')),
+      )
+      sync()
+      await vi.waitFor(async () => expect(await coverOf(8)).toBe('baru'))
+      expect(await coverOf(BOOK)).toBe('lama')
+      expect((await findBook(BUDI, BOOK))?.detail.cover_url).toBe(cover('lama'))
+    })
+
+    it.each([
+      ['another book', '*/api/books/8'],
+      ['the annotations', '*/api/books/:id/annotations'],
+    ])('a cover is fetched although the server fails for %s', async (_, address) => {
+      server.use(
+        http.get(address, () => new HttpResponse(null, { status: 503 })),
+        http.get('*/macet', () => HttpResponse.text('baru')),
+        http.get('*/baru', () => HttpResponse.text('baru')),
+      )
+      sync()
+      await vi.waitFor(async () => expect(await coverOf(BOOK)).toBe('baru'))
+    })
+
     it('the annotations of one book do not stop the others, nor the next time', async () => {
       const asks = vi.fn(never)
       server.use(http.get('*/api/books/7/annotations', asks, { once: true }))
@@ -1095,11 +1122,15 @@ describe('a request that gets no answer', () => {
         await save(BUDI, id)
       }
       const [annotations, covers] = [vi.fn(never), vi.fn(never)]
-      server.use(http.get('*/api/books/:id/annotations', annotations))
+      server.use(
+        http.get('*/api/books/:id/annotations', annotations),
+        http.get('*/diam-*', covers),
+      )
       for (const id of books.keys()) books.set(id, detail(id, { cover_url: cover(`diam-${id}`) }))
       sync()
       await pause(3000)
       expect(annotations).toHaveBeenCalledTimes(2)
+      expect(covers).toHaveBeenCalledTimes(1)
       // Those two had their turn: now others.
       server.use(
         http.get('*/api/books/:id/annotations', ({ params }) =>
@@ -1107,14 +1138,13 @@ describe('a request that gets no answer', () => {
             ? never()
             : HttpResponse.json({ highlights, page_notes: [], bookmarks: [] }),
         ),
-        http.get('*/diam-*', covers),
       )
       shown()
       await vi.waitFor(async () =>
         expect((await keptAnnotations(BUDI, 11))?.highlights).toEqual([{ id: 3 }]),
       )
       await pause(2500)
-      expect(covers).toHaveBeenCalledTimes(2)
+      expect(covers).toHaveBeenCalledTimes(3)
     }, 25_000)
   })
 

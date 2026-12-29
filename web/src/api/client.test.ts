@@ -109,24 +109,25 @@ describe('API client', () => {
   })
 
   it('turns an answer that stops halfway into a network failure when its time is over', async () => {
-    // Like a browser: the signal also ends the reading of the body, which MSW does not do.
+    // Like Chromium: the signal also ends the reading of the body, but its reason is not told.
     vi.spyOn(globalThis, 'fetch').mockImplementation(async (request) => {
       const { signal } = request as Request
       const body = new ReadableStream({
         start(controller) {
           controller.enqueue(new TextEncoder().encode('{"id":'))
-          signal.addEventListener('abort', () => controller.error(signal.reason))
+          signal.addEventListener('abort', () => controller.error(new DOMException('', 'AbortError')))
         },
       })
       return new Response(body, { headers: { 'Content-Type': 'application/json' } })
     })
-    const late = api.GET('/api/auth/me', { signal: AbortSignal.timeout(100) })
-    expect(await failure(unwrap(late))).toMatchObject({ status: 0, code: 'network_error' })
+    const signal = AbortSignal.timeout(100)
+    const late = unwrap(api.GET('/api/auth/me', { signal }), signal)
+    expect(await failure(late)).toMatchObject({ status: 0, code: 'network_error' })
 
     const reader = new AbortController()
-    const left = api.GET('/api/auth/me', { signal: reader.signal })
+    const left = unwrap(api.GET('/api/auth/me', { signal: reader.signal }), reader.signal)
     setTimeout(() => reader.abort(), 100)
-    expect((await failure(unwrap(left))).name).toBe('AbortError')
+    expect((await failure(left)).name).toBe('AbortError')
     vi.restoreAllMocks()
   })
 

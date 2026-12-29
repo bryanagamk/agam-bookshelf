@@ -151,7 +151,7 @@ async function forgetGone(user: number, id: number): Promise<void> {
 
 /**
  * Posisi, anotasi, dan judul dari perangkat lain juga harus ada saat offline nanti. Sampul terakhir:
- * penyimpanannya di host lain, dan bila host itu diam, sisanya sudah tersimpan.
+ * alamatnya dialihkan ke penyimpanan di host lain, dan bila host itu diam, sisanya sudah tersimpan.
  */
 async function refreshBooks(client: QueryClient, user: number): Promise<void> {
   const changedCovers: BookDetail[] = []
@@ -181,11 +181,15 @@ async function refreshBooks(client: QueryClient, user: number): Promise<void> {
         if (!isUnreachable(error)) throw error
         // Yang habis waktu dicoba lagi nanti, supaya di putaran berikutnya buku lain mendapat giliran.
         if (signal.aborted) checkedAt.set(name, Date.now())
-        if (++failures === MAX_FAILURES) return
+        if (++failures >= MAX_FAILURES) break
       }
     } catch (error) {
       if (error instanceof ApiError && error.status === 404) await bookIsGone(user, id)
-      else return
+      else {
+        // Sampul yang sudah diketahui tetap dicoba, tetapi hanya sampai satu yang habis waktu.
+        failures = MAX_FAILURES
+        break
+      }
     }
   }
   for (const detail of changedCovers) {
@@ -195,7 +199,7 @@ async function refreshBooks(client: QueryClient, user: number): Promise<void> {
       // Yang tidak bisa diunduh dicoba lagi nanti; sampai itu yang lama tetap dipakai.
       if (cover || !detail.cover_url) await replaceCover(user, detail.id, detail.cover_url, cover)
     } catch {
-      if (++failures === MAX_FAILURES) return
+      if (++failures >= MAX_FAILURES) return
     }
   }
 }
