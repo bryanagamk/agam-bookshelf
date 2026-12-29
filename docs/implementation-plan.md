@@ -701,7 +701,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-072 · Judul buku privat di Beranda terpotong
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** XS · **Depends on** AB-059 · **Status** `In Progress` |
+| **Track** | FE-1 · **Estimasi** XS · **Depends on** AB-059 · **Status** `In Review` |
 | **Deskripsi** | Laporan pemilik 2026-12-29 (iPhone): di "Lanjutkan membaca", baris buku kedua yang berlabel "Privat" terpotong di bagian bawah, baik labelnya maupun huruf judulnya (g, p). |
 | **DoD** | • Label dan judul utuh, sejajar, dan judul panjang tetap dipotong dengan "…" di 320, 390, dan desktop, juga dengan ukuran teks besar.<br>• Tempat lain yang menaruh label di dalam judul satu baris diperiksa dan diperbaiki dengan cara yang sama.<br>• Test yang gagal sebelum perbaikan. |
 
@@ -800,7 +800,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
 | AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | Done |
 | AB-071 | Tampilan memuat saat aplikasi dibuka | FE-1 | 3 | S | 050 | Done |
-| AB-072 | Judul buku privat di Beranda terpotong | FE-1 | 3 | XS | 059 | In Progress |
+| AB-072 | Judul buku privat di Beranda terpotong | FE-1 | 3 | XS | 059 | In Review |
 
 ### Beban per Track (1 agent per track)
 
@@ -995,6 +995,7 @@ Temuan review yang tidak memblok merge, tetapi **wajib ditangani** oleh tiket be
 | Belum ada tiket (dari review ketiga PR #72) | Teks laptop tertimpa bila Simpan ditekan dua kali: "menunggu" disimpan offline di ponsel, laptop menulis teks lain, Simpan "baru" di ponsel gagal, lalu Simpan "baru" lagi; server hanya berisi "baru". Penggabungan pertama menjadikan teks laptop `base`, sedangkan formulir masih mengirim "baru". Sudah ada sebelum AB-068. |
 | Belum ada tiket (sisa AB-068) | (1) Tab kedua yang gagal membaca ulang masih bisa mengirim kembali teks basi dan menimpa teks laptop (seed dua tab 20386; sudah ada sebelum AB-068). (2) Publik/Privat yang diubah di dua perangkat selagi salah satunya offline bisa berakhir publik: urutannya tidak bisa diketahui dari data server. (3) `dropDraft`: penundaan penarikan sampai jawaban datang (`saves.length === 0`) belum dijaga test. (4) `devices.test.ts` kini berjalan ±140 detik. |
 | Belum ada tiket (dari review keempat PR #72) | (1) Simpan "satu" antre di belakang permintaan lain, lalu offline dan Simpan "dua": giliran "satu" menimpa "dua" dengan pesan "Catatan disimpan." (sudah ada sebelum AB-068). (2) Teks sendiri bisa tergabung dengan teks lama sendiri setelah jawaban hilang, dua kali gagal, simpan offline, dan aplikasi dibuka ulang (langka, juga lama). (3) Tab lain memuat ulang catatan setiap kali ketikan dibatalkan; tahan dulu supaya tidak satu permintaan per pembatalan. |
+| Belum ada tiket (dari AB-072) | Di Katalog tampilan Daftar pada ponsel dengan ukuran teks 150%, nama penulis buku privat hampir tidak punya tempat di samping label "Privat" (sudah begitu sebelumnya). |
 | Belum ada tiket (dari AB-071) | (1) Service worker menunggu server 4 detik, lalu pemeriksaan sesi 5 detik lagi, jadi ±9 detik saat server diam. Usul: tunggu ±2–2,5 detik bila salinan lengkap versi ini ada, dan tanyakan sesi bersamaan dengan kode halaman; risikonya versi baru dan `SERVICE_WORKER=off` lebih lambat berlaku, uji ulang AB-062. (2) `celebrations.spec.ts:49` (ponsel) membandingkan `outerHTML` seluruh reader; sekali gagal karena `aria-busy` halaman 6 selesai digambar di antaranya. |
 | Belum ada tiket (dari AB-066) | (1) Satu kali di satu core, pemasangan service worker berhenti di 229 berkas selama 20 detik (`stored()` di `offline.spec.ts`); tidak terulang dalam 180 percobaan, sebabnya belum diketahui. (2) Permintaan di `web/src/features/annotations` belum punya batas waktu sendiri. (3) Dua test `offline.spec.ts` ("everything that was changed offline…", "a highlight that arrives only after…") juga memasang `route` tepat sebelum online; belum pernah terlihat gagal karenanya. |
 | Belum ada tiket (dari AB-067) | (1) `OwnerActions` (halaman Rak) dan `AnnotationGroup` (hasil cari Anotasi) bukan dialog, tetapi kegagalan memuatnya masih mengganti halaman. (2) pdf.js tidak lewat pemuat baru, jadi "Coba lagi" di reader kemungkinan tetap gagal di Chromium bila berkasnya gagal sekali. (3) Bila `LogoutQuestion` hilang sesudah deploy, pesannya "Keluar butuh internet", padahal bukan itu sebabnya. (4) `home.spec.ts` "offers somebody new a book to start with" mungkin menekan buku milik test lain yang sedang dihapus (dugaan dari AB-064). |
