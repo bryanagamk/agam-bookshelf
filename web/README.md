@@ -181,15 +181,16 @@ Mesinnya di `src/features/annotations/engine`; coba di `/dev/highlight` (hanya d
 
 ## Offline (PWA)
 
-- `src/pwa/sw.js` adalah service worker, ditulis sendiri karena tugasnya hanya dua: halaman dari server dengan cadangan di
-  perangkat, dan berkas aplikasi dari perangkat. `scripts/service-worker.ts` menambahkan versi dan daftar berkas saat build,
+- `src/pwa/sw.js` adalah service worker, ditulis sendiri karena tugasnya hanya dua: halaman dan berkas aplikasi dari
+  perangkat. Server diperiksa sesudah halamannya dijawab (D59), kecuali saat memuat ulang atau bila salinannya tidak lengkap. `scripts/service-worker.ts` menambahkan versi dan daftar berkas saat build,
   dan memberi `index.html` versi yang sama (`<meta name="agam-build">`). Di dev server tidak ada service worker.
 - Semua potongan ikut disimpan, jadi halaman baru tidak perlu didaftarkan. `/api` dan URL bertanda tangan jangan pernah
   masuk cache ini.
-- `src/pwa/updates.ts` memindahkan tab lama ke versi baru saat pengguna berpindah halaman. Kode yang memuat ulang tanpa
-  diminta wajib bertanya ke `mayReload` (`src/lib/unsaved-work.ts`). Pekerjaan di memori yang bertahan saat pindah halaman
+- `src/pwa/updates.ts` memindahkan halaman ke versi baru: yang belum disentuh begitu versi itu lengkap di perangkat, yang
+  lain saat pengguna berpindah halaman. Memuat ulang selalu dengan `reloadPage()` (`src/lib/reload.ts`), bukan
+  `location.reload()`, yang bisa mendapat salinan lama lagi. Kode yang memuat ulang tanpa diminta wajib bertanya ke `mayReload` (`src/lib/unsaved-work.ts`). Pekerjaan di memori yang bertahan saat pindah halaman
   harus didaftarkan dengan `setUnsavedWork`; `guardLogout` bila keluar akun juga harus bertanya.
-- Batas 4 detik untuk halaman di `sw.js` jangan dihapus, juga untuk membaca buku offline (AB-051): service worker yang
+- Batas waktu untuk halaman di `sw.js` jangan dihapus, juga untuk membaca buku offline (AB-051): service worker yang
   tidak pernah menjawab navigasi tidak bisa dipulihkan dari server.
 - `src/lib/connection.ts` mencocokkan status offline bila browser melewatkan event `online`.
 - Tanpa server, aplikasi dibuka dengan akun terakhir dari `localStorage` (`agam.account`: id, nama, peran); user itu

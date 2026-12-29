@@ -431,16 +431,22 @@ Service worker membuat aplikasi bisa dibuka tanpa internet. Ia menyimpan berkas 
 perangkat), di cache `agam-app-<versi>`. Jawaban `/api`, PDF, dan sampul tidak pernah lewat situ;
 buku offline disimpan aplikasi sendiri, di IndexedDB `agam-offline`.
 
-Halaman selalu diambil dari server dulu; salinan di perangkat hanya dipakai bila server tidak menjawab dalam 4 detik atau
-menjawab 5xx. Jadi deploy biasa, juga rollback ke versi yang punya service worker (AB-050 atau sesudahnya), langsung sampai
-tanpa tindakan khusus. Tab yang masih terbuka memakai berkas versinya sendiri, lalu pindah ke versi baru saat pengguna
-berpindah halaman (tidak saat membaca atau ada yang belum disimpan). Versi yang sedang dipakai: `curl -s https://<domain>/ | grep agam-build`.
+Sejak AB-073 aplikasi dibuka dari salinan di perangkat, dan server diperiksa sesudahnya (D59). Sesudah deploy biasa, juga
+rollback ke versi yang punya service worker (AB-050 atau sesudahnya), pengguna jadi melihat versi lama sebentar. Versi baru
+sampai tanpa tindakan khusus: diunduh di latar belakang, lalu dipakai sendiri bila halamannya belum disentuh, atau saat
+pengguna berpindah halaman (tidak saat membaca atau ada yang belum disimpan). Begitu juga perubahan header tanpa versi baru,
+mis. CSP sesudah `R2_ENDPOINT` diganti: berlaku saat aplikasi dibuka berikutnya, atau langsung dengan "muat ulang".
+
+Halaman diambil dari server dulu hanya bila dimuat ulang atau salinannya tidak lengkap. Bila server lalu tidak menjawab dalam
+4 detik (10 detik bila aplikasi sendiri yang memuat ulang) atau menjawab 5xx, salinan yang lengkap tetap dipakai.
+Versi di server: `curl -s https://<domain>/ | grep agam-build`.
 
 **Bila service worker-nya yang bermasalah, jangan rollback ke versi sebelum AB-050.** Di sana `/sw.js` menjawab 404 dan
 `SERVICE_WORKER` tidak dikenal, jadi service worker yang bermasalah tetap terpasang di setiap perangkat. Pakai
-`SERVICE_WORKER=off` di versi yang sedang berjalan. Untuk masalah lain, rollback sejauh itu aman selama service
-worker-nya sehat: halaman tetap diambil dari server dulu. **Kecuali bila sudah ada buku privat:** versi sebelum AB-055
-memperlihatkannya ke semua orang. Baca dulu "Kembali ke versi sebelumnya" di `docs/deploy-railway.md`.
+`SERVICE_WORKER=off` di versi yang sedang berjalan. Untuk masalah lain pun rollback sejauh itu tidak lagi sampai ke pengguna:
+sejak AB-073 perangkat terus membuka salinan yang dimilikinya sampai mendapat `/sw.js` yang baru. Selain itu, bila sudah ada
+buku privat, versi sebelum AB-055 memperlihatkannya ke semua orang. Baca dulu
+"Kembali ke versi sebelumnya" di `docs/deploy-railway.md`.
 
 Matikan bila berkas aplikasi yang tersimpan sendiri jadi masalah, mis. halaman putih yang hilang di jendela privat:
 
@@ -453,7 +459,8 @@ Kapan `off` berlaku di sebuah perangkat (diukur di Chromium; Safari dan iPhone b
 
 - **Aplikasi dibuka, atau halamannya dimuat ulang, dengan internet:** pengganti itu diambil saat itu juga dan biasanya
   selesai dalam beberapa detik. Di Chromium kadang tertahan selagi service worker lama masih sibuk; lalu selesai paling lama
-  sekitar setengah menit setelah aplikasi diam, atau begitu aplikasi dibuka berikutnya. Halamannya sendiri sudah dari server.
+  sekitar setengah menit setelah aplikasi diam, atau begitu aplikasi dibuka berikutnya. Yang tampil saat itu masih salinan
+  di perangkat (sejak AB-073); halaman yang dibuka sesudahnya dari server. Server yang lambat hanya menundanya.
 - **Aplikasi yang dibiarkan terbuka:** tidak berubah sampai dibuka lagi atau dimuat ulang. Di ponsel, tutup dulu dari
   pengalih aplikasi: kembali ke aplikasi yang masih terbuka belum tentu memuat halamannya lagi.
 - **Dengan tab lain terbuka:** cukup satu tab yang memuat halaman. Cache aplikasi langsung terhapus untuk semua tab. Tab lain

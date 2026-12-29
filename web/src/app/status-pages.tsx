@@ -7,6 +7,7 @@ import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
 import { catalogPath } from '@/features/catalog/catalog-path'
 import { focusMain } from '@/lib/focus-main'
+import { reloadPage } from '@/lib/reload'
 import { confirmReload, mayReload, mayReloadOnce } from '@/lib/unsaved-work'
 import { CHUNK_FAILED } from './chunk-failed'
 
@@ -48,7 +49,7 @@ export function PageError() {
     // Sekali per halaman dan versi. Bila tetap gagal, tersisa tombolnya.
     const build = document.querySelector<HTMLMetaElement>('meta[name="agam-build"]')?.content
     const reload = () => {
-      if (mayReload(client) && mayReloadOnce(`${build} ${pathname}`)) window.location.reload()
+      if (mayReload(client) && mayReloadOnce(`${build} ${pathname}`)) void reloadPage()
     }
     window.addEventListener('online', reload)
     return () => window.removeEventListener('online', reload)
@@ -60,12 +61,18 @@ export function PageError() {
       description={describe(error)}
     >
       <div className="flex flex-wrap justify-center gap-2">
-        <Button className="rounded-full" onClick={() => confirmReload() && window.location.reload()}>
+        <Button className="rounded-full" onClick={() => confirmReload() && void reloadPage()}>
           Muat ulang
         </Button>
         {/* Muat penuh, bukan <Link>: chunk yang dirujuk tab ini mungkin sudah tidak ada. */}
         <Button variant="outline" asChild className="rounded-full">
-          <a href={catalogPath} onClick={(event) => !confirmReload() && event.preventDefault()}>
+          <a
+            href={catalogPath}
+            onClick={(event) => {
+              event.preventDefault()
+              if (confirmReload()) void reloadPage({ go: () => window.location.assign(catalogPath) })
+            }}
+          >
             Ke katalog
           </a>
         </Button>

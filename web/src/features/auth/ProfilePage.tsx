@@ -9,6 +9,7 @@ import { TextField } from '@/components/TextField'
 import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import { useSavedIds } from '@/features/offline/saved'
+import { reloadPage } from '@/lib/reload'
 import { lengthOf, NAME_MAX, PASSWORD_MAX, PASSWORD_MIN, serverFieldErrors } from './account-fields'
 import { useCurrentUser, type User } from './current-user'
 import { InstallSection } from './InstallSection'
@@ -32,7 +33,7 @@ function OfflineSectionFailure({ user }: { user: number }) {
       title="Buku offline"
       description="Bagian ini gagal dimuat. Buku Anda tetap tersimpan di perangkat ini."
     >
-      <Button variant="secondary" className="rounded-full" onClick={() => window.location.reload()}>
+      <Button variant="secondary" className="rounded-full" onClick={() => void reloadPage()}>
         Muat ulang
       </Button>
     </Section>

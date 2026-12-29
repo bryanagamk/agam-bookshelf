@@ -35,6 +35,8 @@ pinned MinIO with `go install` into `~/.cache/agam-bookshelf-e2e`, which takes a
 - `support/deployment.ts` starts a server for one test alone, which that test can stop or replace by
   the next version. `tests/pwa.spec.ts` uses it for what a deploy does to open pages, and
   `tests/offline.spec.ts` for what it does to the books on the device.
+- `support/slow-server.ts` stands in front of a server and answers late or never. `route` cannot do that
+  for what a service worker asks.
 - `support/guard.ts` watches **every** test: a violation of the Content-Security-Policy, an uncaught
   error, an error in the console or an answer of 500 or more makes it fail. `tests/guard.spec.ts`
   proves that it sees them.
