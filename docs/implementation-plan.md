@@ -715,7 +715,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-074 · Sisa review layar pembuka
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-073 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-073 · **Status** `Done` |
 | **Deskripsi** | AB-073 digabungkan sebelum reviewnya selesai, atas permintaan pemilik. Review menyatakan kode aplikasinya aman; sisanya: satu e2e yang kadang macet (5 dari 116) dan beberapa celah kecil. |
 | **DoD** | • `pwa.spec.ts` "a deploy reaches pages that are open…" tidak macet lagi dalam ≥ 100 ulangan, tanpa dilonggarkan.<br>• Halaman yang belum disentuh tetap pindah ke versi baru bila service worker barunya mengambil alih sebelum aplikasi berjalan.<br>• Berkas yang rusak di perangkat sembuh dengan "Muat ulang", juga pada "Halaman gagal dimuat" dan aplikasi yang tidak menyala tanpa tanda gagal.<br>• Navigasi tanpa salinan dan server diam punya batas waktu, dengan halaman galat yang bisa dimuat ulang.<br>• Mutasi yang lolos di review dijaga unit test. |
 
@@ -816,7 +816,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-071 | Tampilan memuat saat aplikasi dibuka | FE-1 | 3 | S | 050 | Done |
 | AB-072 | Judul buku privat di Beranda terpotong | FE-1 | 3 | XS | 059 | Done |
 | AB-073 | Lambang dan tanda memuat langsung tampil saat dibuka | FE-1 | 3 | S | 071 | Done |
-| AB-074 | Sisa review layar pembuka | FE-1 | 3 | S | 073 | In Review |
+| AB-074 | Sisa review layar pembuka | FE-1 | 3 | S | 073 | Done |
 
 ### Beban per Track (1 agent per track)
 
