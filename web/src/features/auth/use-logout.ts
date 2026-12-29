@@ -7,6 +7,7 @@ import { LOGIN_PATH } from '@/app/session'
 import { toast } from '@/components/toast'
 import { mayLogOut } from '@/lib/logout-guard'
 import { pendingTotal } from '@/lib/pending'
+import { careful } from '@/lib/preload'
 import { currentUserQuery, endSession } from './current-user'
 import { writeLeaving } from './leaving'
 
@@ -51,7 +52,7 @@ export function useLogout() {
         }
         if (lost.changes + lost.drafts + lost.books > 0) {
           // Pertanyaannya harus bisa tampil; bila tidak, jangan keluar.
-          await import('@/app/LogoutQuestion').catch(() => {
+          await careful(() => import('@/app/LogoutQuestion')).catch(() => {
             throw networkError()
           })
           if (!(await ask(lost))) return null

@@ -1,5 +1,5 @@
 import { QueryClientProvider } from '@tanstack/react-query'
-import { render, screen, waitFor, within } from '@testing-library/react'
+import { act, render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { http, HttpResponse } from 'msw'
 import { createMemoryRouter } from 'react-router'
@@ -168,6 +168,22 @@ it('deletes the selected books only after the impact and the typed number', asyn
   expect(sent).toEqual([['delete', { ids: [1, 2] }]])
   await screen.findByRole('link', { name: 'Cerpen' })
   expect(screen.queryByRole('link', { name: 'Atlas' })).toBeNull()
+})
+
+it('does not ask to delete the next selection when the first was cancelled while loading', async () => {
+  open()
+  await click('checkbox', 'Pilih Atlas')
+  // Dalam satu tugas: dialognya belum sempat tampil dan menutupi halaman.
+  act(() => {
+    screen.getByRole('button', { name: 'Hapus…' }).click()
+  })
+  act(() => {
+    screen.getByRole('button', { name: 'Batal pilih', hidden: true }).click()
+  })
+  await waitFor(() => expect(screen.queryByText('1 dipilih')).toBeNull())
+  await click('checkbox', 'Pilih Botani')
+  await screen.findByText('1 dipilih')
+  expect(screen.queryByRole('alertdialog')).toBeNull()
 })
 
 it('keeps the selection when deleting fails', async () => {

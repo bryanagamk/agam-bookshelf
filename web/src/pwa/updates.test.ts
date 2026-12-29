@@ -160,6 +160,55 @@ it('takes the new version at once when a page of the old one is gone', async () 
   await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
 })
 
+it('takes it on the next page when a dialog of the old version is gone, not at once', async () => {
+  const { router, reload } = start()
+  window.dispatchEvent(new Event('vite:preloadError'))
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(reload).not.toHaveBeenCalled()
+  // Sudah diketahui: menekan berkali-kali tidak bertanya lagi.
+  window.dispatchEvent(new Event('vite:preloadError'))
+  expect(fetch).toHaveBeenCalledOnce()
+  await router.navigate('/shelves')
+  expect(reload).toHaveBeenCalledOnce()
+})
+
+it('asks the server once for all that fails at the same time', async () => {
+  deployed = 'lama'
+  let answer = () => {}
+  vi.mocked(fetch).mockReturnValueOnce(
+    new Promise((resolve) => (answer = () => resolve(new Response(page(deployed))))),
+  )
+  const { router } = start()
+  for (let row = 0; row < 24; row++) window.dispatchEvent(new Event('vite:preloadError'))
+  await router.navigate('/broken')
+  expect(fetch).toHaveBeenCalledOnce()
+  answer()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(fetch).toHaveBeenCalledOnce()
+  // Bukan untuk selamanya.
+  window.dispatchEvent(new Event('vite:preloadError'))
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+it('does not wait forever for an answer that never comes', async () => {
+  const timeout = new AbortController()
+  const limit = vi.spyOn(AbortSignal, 'timeout').mockReturnValue(timeout.signal)
+  vi.mocked(fetch).mockImplementationOnce(
+    (_, init) =>
+      new Promise((_resolve, reject) =>
+        init?.signal?.addEventListener('abort', () => reject(new Error('TimeoutError'))),
+      ),
+  )
+  const { router, reload } = start()
+  window.dispatchEvent(new Event('vite:preloadError'))
+  timeout.abort()
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  limit.mockRestore()
+  await router.navigate('/broken')
+  await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+})
+
 it('does not reload for a page that fails in the same version', async () => {
   deployed = 'lama'
   const { router, reload } = start()

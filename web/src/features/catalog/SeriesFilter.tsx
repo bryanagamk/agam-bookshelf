@@ -1,6 +1,7 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { Link } from 'react-router'
+import { deferDialog } from '@/components/deferred-dialog'
 import { Button } from '@/components/ui/button'
 import { Skeleton } from '@/components/ui/skeleton'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
@@ -9,8 +10,7 @@ import { mostUsedQuery, seriesBooksQuery } from './queries'
 import { seriesProgress } from './series-progress'
 import { SeriesRowSkeleton } from './SeriesFallback'
 
-const loadPicker = () => import('./SeriesPicker')
-const SeriesPicker = lazy(loadPicker)
+const SeriesPicker = deferDialog(() => import('./SeriesPicker'))
 
 /** Lebih dari ini tidak lagi nyaman digeser; sisanya ada di "Lihat semua". */
 const TOP = 12
@@ -122,12 +122,7 @@ function SeriesRow({ chosen, onSelect, quiet }: SeriesRowProps) {
 
 function AllSeries(props: Pick<SeriesRowProps, 'chosen' | 'onSelect'>) {
   const [open, setOpen] = useState(false)
-  const [opened, setOpened] = useState(false)
   const trigger = useRef<HTMLButtonElement>(null)
-  useEffect(() => {
-    // Gagal di sini tidak apa-apa: dicoba lagi saat dibuka.
-    loadPicker().catch(() => {})
-  }, [])
   return (
     <>
       <Button
@@ -136,18 +131,11 @@ function AllSeries(props: Pick<SeriesRowProps, 'chosen' | 'onSelect'>) {
         className="px-0 dense:px-0"
         aria-haspopup="dialog"
         aria-expanded={open}
-        onClick={() => {
-          setOpened(true)
-          setOpen(!open)
-        }}
+        onClick={() => setOpen(!open)}
       >
         Lihat semua <span className="sr-only">seri</span>
       </Button>
-      {opened && (
-        <Suspense>
-          <SeriesPicker {...props} open={open} onClose={() => setOpen(false)} trigger={trigger} />
-        </Suspense>
-      )}
+      <SeriesPicker {...props} open={open} onClose={() => setOpen(false)} trigger={trigger} />
     </>
   )
 }

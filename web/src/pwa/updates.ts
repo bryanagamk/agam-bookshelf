@@ -6,6 +6,8 @@ import { mayReload, mayReloadOnce } from '@/lib/unsaved-work'
 type AppRouter = ReturnType<typeof createBrowserRouter>
 
 const CHECK_EVERY_MS = 5 * 60_000
+/** Kegagalan berikutnya ikut menunggu pemeriksaan yang sedang berjalan. */
+const CHECK_TIMEOUT_MS = 10_000
 const READER = /^\/read\//
 
 const buildIn = (html: string) => /<meta name="agam-build" content="(\w+)"/.exec(html)?.[1]
@@ -36,7 +38,10 @@ export function followUpdates(
     if (!force && Date.now() - checkedAt < CHECK_EVERY_MS) return
     checkedAt = Date.now()
     try {
-      const response = await fetch('/', { cache: 'no-cache' })
+      const response = await fetch('/', {
+        cache: 'no-cache',
+        signal: AbortSignal.timeout(CHECK_TIMEOUT_MS),
+      })
       const build = response.ok ? buildIn(await response.text()) : undefined
       newer = build && build !== own ? build : undefined
       const registration = await navigator.serviceWorker?.getRegistration()
@@ -51,6 +56,13 @@ export function followUpdates(
     }
   }
 
+  let running: Promise<void> | undefined
+  /** Satu berkas yang hilang bisa menggagalkan banyak yang menunggunya, mis. menu di setiap baris. */
+  const checkFailure = () =>
+    (running ??= check(true).finally(() => {
+      running = undefined
+    }))
+
   let path = router.state.location.pathname
   const stop = router.subscribe(({ navigation, location, historyAction, errors }) => {
     if (navigation.state !== 'idle') return
@@ -62,7 +74,7 @@ export function followUpdates(
     if (failed) {
       // Potongan halaman ini mungkin sudah tidak ada di server. Bila ada pekerjaan yang bisa hilang,
       // halaman galatnya sudah punya tombol "Muat ulang".
-      void check(true).then(() => newer && mayReload(client) && mayReloadFor(newer) && reload())
+      void checkFailure().then(() => newer && mayReload(client) && mayReloadFor(newer) && reload())
       return
     }
     if (previous === path) return
@@ -75,14 +87,21 @@ export function followUpdates(
     if (newer && isSafe && mayReloadFor(newer)) reload()
   })
 
+  // Juga dialog dan menu: bila potongannya hilang karena versi baru, perpindahan halaman berikutnya
+  // memuat versi itu.
+  const onFailed = () => {
+    if (!newer) void checkFailure()
+  }
   const onOnline = () => void check(true)
   const onVisible = () => {
     if (document.visibilityState === 'visible') void check()
   }
+  window.addEventListener('vite:preloadError', onFailed)
   window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisible)
   return () => {
     stop()
+    window.removeEventListener('vite:preloadError', onFailed)
     window.removeEventListener('online', onOnline)
     document.removeEventListener('visibilitychange', onVisible)
   }

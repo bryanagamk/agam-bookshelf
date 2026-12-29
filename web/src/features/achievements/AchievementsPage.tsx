@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Award } from 'lucide-react'
-import { lazy, Suspense, useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link } from 'react-router'
 import { networkError } from '@/api/errors'
 import { BackLink } from '@/components/BackLink'
+import { deferDialog } from '@/components/deferred-dialog'
 import { LoadFailed } from '@/components/LoadFailed'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
@@ -23,9 +24,7 @@ import { useAchievements } from './queries'
 import type { Achievements } from './streak'
 import { badgeDetail, badgeWords, goalHint, goalTitle, nextBadge, type Badge } from './words'
 
-/** Tidak dibutuhkan untuk tampilan pertama, jadi dimuat setelahnya. */
-const loadDialog = () => import('./GoalDialog')
-const GoalDialog = lazy(loadDialog)
+const GoalDialog = deferDialog(() => import('./GoalDialog'))
 
 const LAYOUT = 'grid grid-cols-1 gap-x-14 gap-y-9 lg:grid-cols-[22rem_minmax(0,1fr)] lg:items-start'
 const CARD = 'rounded-2xl border bg-card p-4'
@@ -73,11 +72,6 @@ function Content({
   isOffline: boolean
 }) {
   const [isEditing, setIsEditing] = useState(false)
-  const [wasOpened, setWasOpened] = useState(false)
-  useEffect(() => {
-    // Gagal di sini tidak apa-apa: dicoba lagi saat dibuka.
-    loadDialog().catch(() => {})
-  }, [])
   const next = nextBadge(data)
   return (
     <div className={LAYOUT}>
@@ -99,10 +93,7 @@ function Content({
             className="mt-4 w-full rounded-full"
             disabled={isOffline}
             aria-describedby={isOffline ? 'target-offline' : undefined}
-            onClick={() => {
-              setIsEditing(true)
-              setWasOpened(true)
-            }}
+            onClick={() => setIsEditing(true)}
           >
             Ubah target harian
           </Button>
@@ -141,16 +132,12 @@ function Content({
           ))}
         </ul>
       </section>
-      {wasOpened && (
-        <Suspense>
-          <GoalDialog
-            data={data}
-            book={books?.[0]}
-            open={isEditing}
-            onClose={() => setIsEditing(false)}
-          />
-        </Suspense>
-      )}
+      <GoalDialog
+        data={data}
+        book={books?.[0]}
+        open={isEditing}
+        onClose={() => setIsEditing(false)}
+      />
     </div>
   )
 }
