@@ -8,6 +8,7 @@ import { BookCover } from '@/components/BookCover'
 import { FormError } from '@/components/FormError'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
+import { showLoadFailure } from '@/components/load-later'
 import { LoadFailed } from '@/components/LoadFailed'
 import { StatusMessage } from '@/components/StatusMessage'
 import { TextField } from '@/components/TextField'
@@ -157,7 +158,10 @@ function EditForm({ book }: { book: BookDetail }) {
         setFetchInfo(() => Dialog)
       } catch {
         setFetching('no')
-        toast.error('Pencarian info buku gagal dibuka. Simpan dulu, lalu muat ulang halaman ini.')
+        showLoadFailure(
+          'Pencarian info buku gagal dibuka',
+          'simpan perubahan Anda dan muat ulang halaman ini',
+        )
         return
       }
     }

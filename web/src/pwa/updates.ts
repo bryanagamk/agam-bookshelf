@@ -75,14 +75,21 @@ export function followUpdates(
     if (newer && isSafe && mayReloadFor(newer)) reload()
   })
 
+  // Juga dialog dan menu: bila potongannya hilang karena versi baru, perpindahan halaman berikutnya
+  // memuat versi itu.
+  const onFailed = () => {
+    if (!newer) void check(true)
+  }
   const onOnline = () => void check(true)
   const onVisible = () => {
     if (document.visibilityState === 'visible') void check()
   }
+  window.addEventListener('vite:preloadError', onFailed)
   window.addEventListener('online', onOnline)
   document.addEventListener('visibilitychange', onVisible)
   return () => {
     stop()
+    window.removeEventListener('vite:preloadError', onFailed)
     window.removeEventListener('online', onOnline)
     document.removeEventListener('visibilitychange', onVisible)
   }

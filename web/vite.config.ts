@@ -7,6 +7,7 @@ import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
 import { bundleBudget } from './scripts/bundle-budget.ts'
 import { precompress } from './scripts/precompress.ts'
+import { retryImports } from './scripts/retry-imports.ts'
 import { serviceWorker } from './scripts/service-worker.ts'
 import { thirdPartyNotices } from './scripts/third-party-notices.ts'
 
@@ -69,6 +70,7 @@ export default defineConfig({
     react(),
     tailwindcss(),
     mockPublic(),
+    retryImports(),
     bundleBudget(),
     thirdPartyNotices(),
     serviceWorker(),

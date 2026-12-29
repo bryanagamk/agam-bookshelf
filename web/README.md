@@ -81,6 +81,15 @@ petunjuk, error, dan atribut aria), `PasswordField`, `ConfirmDialog`, `BottomShe
 langsung tampil, dan tekanan sebelum menunya siap tidak hilang. Jangan mengimpor `ui/dropdown-menu`
 atau `ui/tooltip` langsung dari halaman atau `AppShell`.
 
+**Dialog.** Dialog, sheet, atau panel yang dimuat belakangan memakai `deferDialog(…)`
+(`src/components/deferred-dialog.tsx`, contoh: `GoalDialog`), bukan `React.lazy`: berkas yang gagal
+diunduh pada `lazy` mengganti seluruh halaman. Pasang sejak awal dengan `open={false}`.
+
+**Mencoba lagi.** Chromium mengingat modul yang gagal diunduh sampai halamannya dimuat ulang. Karena
+itu setiap `import()` di hasil build diunduh dulu dengan `fetch` (`src/lib/preload.ts`, dipasang oleh
+`scripts/retry-imports.ts`). Di dev server tidak, jadi menguji kegagalan butuh hasil build
+(`e2e/tests/late-dialogs.spec.ts`).
+
 **Menambah komponen.** `npx shadcn add <nama>` bekerja bila `ui.shadcn.com` bisa diakses. Bila
 diblokir, salin sumbernya dari GitHub:
 `https://raw.githubusercontent.com/shadcn-ui/ui/main/apps/v4/registry/new-york-v4/ui/<nama>.tsx`.

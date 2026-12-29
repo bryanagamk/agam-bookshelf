@@ -1,9 +1,10 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { ArrowDown, ArrowUp, Pencil, SearchX, Trash2, Upload } from 'lucide-react'
-import { lazy, Suspense, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { errorMessage } from '@/api/errors'
 import { BookCover } from '@/components/BookCover'
+import { deferDialog } from '@/components/deferred-dialog'
 import { LoadFailed } from '@/components/LoadFailed'
 import { PageHeader } from '@/components/PageHeader'
 import { PrivateMark } from '@/components/PrivateMark'
@@ -32,7 +33,7 @@ import { cn } from '@/lib/utils'
 import { collectionPath, uploadPath } from './paths'
 import { collectionQuery, readParams, type Book, type CollectionParams } from './books/queries'
 
-const DeleteBooksDialog = lazy(() => import('./books/DeleteBooksDialog'))
+const DeleteBooksDialog = deferDialog(() => import('./books/DeleteBooksDialog'))
 
 const NONE: ReadonlySet<number> = new Set()
 const date = new Intl.DateTimeFormat('id', { day: 'numeric', month: 'short', year: 'numeric' })
@@ -265,16 +266,14 @@ function Selection({
           </Button>
         </div>
       )}
-      {count > 0 && attempt > 0 && (
-        <Suspense>
-          <DeleteBooksDialog
-            books={books}
-            attempt={attempt}
-            open={deleting}
-            onClose={() => setDeleting(false)}
-            onDeleted={onClear}
-          />
-        </Suspense>
+      {count > 0 && (
+        <DeleteBooksDialog
+          books={books}
+          attempt={attempt}
+          open={deleting}
+          onClose={() => setDeleting(false)}
+          onDeleted={onClear}
+        />
       )}
     </>
   )

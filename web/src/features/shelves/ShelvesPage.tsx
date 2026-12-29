@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { ChevronRight, CloudCheck, CloudOff, Plus, SquareLibrary } from 'lucide-react'
-import { lazy, Suspense, useState } from 'react'
+import { useState } from 'react'
 import { Link, useNavigate } from 'react-router'
+import { deferDialog } from '@/components/deferred-dialog'
 import { LoadFailed } from '@/components/LoadFailed'
 import { PageHeader } from '@/components/PageHeader'
 import { SkeletonGroup } from '@/components/SkeletonGroup'
@@ -17,7 +18,7 @@ import { fromApp } from '@/lib/came-from-app'
 import { MY_BOOKS, MY_BOOKS_SHELF, useMyBooksShelf } from './my-books'
 import { shelfPath, shelvesQuery, type Shelf } from './queries'
 
-const ShelfDialog = lazy(() => import('./ShelfDialog'))
+const ShelfDialog = deferDialog(() => import('./ShelfDialog'))
 
 export function Component() {
   const { data: shelves, ...list } = useQuery(shelvesQuery)
@@ -28,7 +29,7 @@ export function Component() {
   // Hanya dibuka bila ada isinya. Sekaligus mencocokkan jumlahnya.
   const isUnreadable = useOfflineBooks(saved > 0 ? user : undefined) === 'unreadable'
   const navigate = useNavigate()
-  const [creating, setCreating] = useState<boolean | null>(null)
+  const [creating, setCreating] = useState(false)
   const own = [
     ...(myBooks.exists
       ? [{ to: MY_BOOKS_SHELF, name: MY_BOOKS, details: 'Semua buku yang Anda unggah' }]
@@ -98,15 +99,11 @@ export function Component() {
           ))}
         </SkeletonGroup>
       )}
-      {creating !== null && (
-        <Suspense>
-          <ShelfDialog
-            open={creating}
-            onClose={() => setCreating(false)}
-            onCreated={(shelf) => void navigate(shelfPath(shelf.id), { state: fromApp })}
-          />
-        </Suspense>
-      )}
+      <ShelfDialog
+        open={creating}
+        onClose={() => setCreating(false)}
+        onCreated={(shelf) => void navigate(shelfPath(shelf.id), { state: fromApp })}
+      />
     </>
   )
 }

@@ -160,6 +160,19 @@ it('takes the new version at once when a page of the old one is gone', async () 
   await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
 })
 
+it('takes it on the next page when a dialog of the old version is gone, not at once', async () => {
+  const { router, reload } = start()
+  window.dispatchEvent(new Event('vite:preloadError'))
+  await vi.waitFor(() => expect(fetch).toHaveBeenCalledOnce())
+  await new Promise((resolve) => setTimeout(resolve, 10))
+  expect(reload).not.toHaveBeenCalled()
+  // Sudah diketahui: menekan berkali-kali tidak bertanya lagi.
+  window.dispatchEvent(new Event('vite:preloadError'))
+  expect(fetch).toHaveBeenCalledOnce()
+  await router.navigate('/shelves')
+  expect(reload).toHaveBeenCalledOnce()
+})
+
 it('does not reload for a page that fails in the same version', async () => {
   deployed = 'lama'
   const { router, reload } = start()
