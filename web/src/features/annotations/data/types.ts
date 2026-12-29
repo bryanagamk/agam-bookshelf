@@ -114,6 +114,8 @@ export type Change = { tried?: boolean } & (
        * still has the label, in case it was saved after all.
        */
       failed?: boolean
+      /** The last change to it was made without a connection. */
+      away?: boolean
       /** As in `Sent`. */
       idem?: string
     }
