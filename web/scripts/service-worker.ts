@@ -7,7 +7,7 @@ import { EXTENSIONS } from './precompress.ts'
 
 const SOURCE = 'src/pwa/sw.js'
 /** Di luar `assets/`, yang dibutuhkan setiap halaman. */
-const THEME = 'theme-init.js'
+const SCRIPTS = ['theme-init.js', 'boot.js']
 const LOGO = 'favicon.svg'
 
 const sha = (...parts: (string | Buffer)[]) => {
@@ -27,12 +27,15 @@ export function writeServiceWorker(dir: string, source: string) {
   const assets = readdirSync(join(dir, 'assets'))
     .sort()
     .map((name) => `/assets/${name}`)
-  // Skrip tema ikut berganti bersama halamannya, seperti berkas di `assets/`.
-  const theme = `/${THEME}?v=${sha(read(THEME))}`
-  const page = read('index.html').toString()
-  if (!page.includes(`"/${THEME}"`)) throw new Error(`index.html tidak memuat /${THEME}`)
-  const html = page.replace(`"/${THEME}"`, `"${theme}"`)
-  const files = [...assets, theme, `/${LOGO}`]
+  let html = read('index.html').toString()
+  // Ikut berganti bersama halamannya, seperti berkas di `assets/`.
+  const scripts = SCRIPTS.map((name) => {
+    if (!html.includes(`"/${name}"`)) throw new Error(`index.html tidak memuat /${name}`)
+    const url = `/${name}?v=${sha(read(name))}`
+    html = html.replace(`"/${name}"`, `"${url}"`)
+    return url
+  })
+  const files = [...assets, ...scripts, `/${LOGO}`]
   const version = sha(source, html, read(LOGO), files.join('\n'))
   writeFileSync(
     join(dir, 'index.html'),

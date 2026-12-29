@@ -114,7 +114,7 @@ test('keeps the files of the app on the device, and nothing of the library', asy
   const urls = await cached(page)
   expect(urls.filter((url) => new URL(url).origin !== stage().app)).toEqual([])
   const paths = urls.map((url) => new URL(url).pathname)
-  expect(paths.filter((path) => !/^\/($|assets\/|theme-init\.js$|favicon\.svg$)/.test(path))).toEqual([])
+  expect(paths.filter((path) => !/^\/($|assets\/|theme-init\.js$|boot\.js$|favicon\.svg$)/.test(path))).toEqual([])
   // All that reading needs, also what no book here has used.
   for (const file of [/\/pdf\.worker\b.*js$/, /\.wasm$/, /\.bcmap$/, /\.ttf$/, /\.pfb$/, /ReaderPage.*js$/])
     expect(paths.filter((path) => file.test(path)), String(file)).not.toEqual([])

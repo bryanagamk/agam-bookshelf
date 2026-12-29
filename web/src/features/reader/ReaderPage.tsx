@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router'
 import { api, unwrap } from '@/api/client'
 import { ApiError } from '@/api/errors'
+import { BootHold } from '@/app/boot'
 import { LoadFailed } from '@/components/LoadFailed'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
@@ -56,6 +57,7 @@ function Book({ userId, bookId }: { userId: number; bookId: number }) {
   }
   return (
     <div role="status" className="grid h-full place-items-center">
+      <BootHold step={5} />
       <LoaderCircle aria-hidden="true" className="size-8 text-primary motion-safe:animate-spin" />
       <span className="sr-only">Memuat buku…</span>
     </div>
