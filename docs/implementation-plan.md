@@ -698,6 +698,13 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | **Deskripsi** | Permintaan pemilik 2026-12-29 (D58): saat aplikasi yang dipasang di layar utama dibuka, kadang layarnya kosong cukup lama. Tampilkan tanda memuat dengan kemajuannya sejak awal sampai halaman pertama siap. |
 | **DoD** | • Penyebab layar kosong diukur (dibuka pertama kali, dibuka lagi, jaringan lambat, server tidak menjawab, offline) dan tiap tahap punya tampilan, termasuk layar awal sistem di iPhone.<br>• Kemajuannya sesuai yang benar-benar dimuat, tidak berhenti di tengah tanpa keterangan; gagal memuat memberi pesan dan jalan keluar.<br>• Terang dan gelap sesuai pilihan pengguna, tanpa kedipan atau pergeseran saat halaman muncul; membuka dengan cepat tidak menjadi lebih lambat.<br>• Tampilan disetujui pemilik. |
 
+#### AB-072 · Judul buku privat di Beranda terpotong
+| Field | Isi |
+| :--- | :--- |
+| **Track** | FE-1 · **Estimasi** XS · **Depends on** AB-059 · **Status** `In Progress` |
+| **Deskripsi** | Laporan pemilik 2026-12-29 (iPhone): di "Lanjutkan membaca", baris buku kedua yang berlabel "Privat" terpotong di bagian bawah, baik labelnya maupun huruf judulnya (g, p). |
+| **DoD** | • Label dan judul utuh, sejajar, dan judul panjang tetap dipotong dengan "…" di 320, 390, dan desktop, juga dengan ukuran teks besar.<br>• Tempat lain yang menaruh label di dalam judul satu baris diperiksa dan diperbaiki dengan cara yang sama.<br>• Test yang gagal sebelum perbaikan. |
+
 #### AB-039 · Deploy ke Railway
 | Field | Isi |
 | :--- | :--- |
@@ -793,6 +800,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
 | AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | Done |
 | AB-071 | Tampilan memuat saat aplikasi dibuka | FE-1 | 3 | S | 050 | Done |
+| AB-072 | Judul buku privat di Beranda terpotong | FE-1 | 3 | XS | 059 | In Progress |
 
 ### Beban per Track (1 agent per track)
 
