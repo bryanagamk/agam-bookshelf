@@ -135,19 +135,21 @@ test('keeps the files of the app on the device, and nothing of the library', asy
 })
 
 // Right after a new worker took over, a navigation now and then never ends when Playwright is attached to
-// the workers (1 or 2 of 100), in the same tab as in a new one. Without that it does not happen.
+// the workers (about 1 of 100), in the same tab as in a new one. Without that it does not happen.
 plain('a deploy reaches pages that are open, without a broken one', async ({ deployment, device, viewport }) => {
   /** To another page within the app, like `go`. Tells the version from before, or why it could not. */
   const move = async (page: PlainPage) => {
-    await page.touch()
-    return page
-      .evaluate(() => {
+    try {
+      await page.touch()
+      return await page.evaluate(() => {
         const name = location.pathname === '/shelves' ? 'Katalog' : 'Rak'
         const links = [...document.querySelectorAll<HTMLElement>('nav a')]
         links.find((link) => link.textContent === name && link.offsetParent)!.click()
         return document.querySelector<HTMLMetaElement>('meta[name="agam-build"]')!.content
       })
-      .catch(String) // it is being loaded
+    } catch (error) {
+      return String(error) // it is being loaded
+    }
   }
   const page = await device.open(deployment.app, viewport)
   await expect.poll(() => titleOf(page)).toBe('Beranda')
