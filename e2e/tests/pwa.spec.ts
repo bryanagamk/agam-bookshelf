@@ -151,10 +151,20 @@ plain('a deploy reaches pages that are open, without a broken one', async ({ dep
       return String(error) // it is being loaded
     }
   }
-  const page = await device.open(deployment.app, viewport)
+  /** A page that fails even for a moment is a problem, which the test finds at its end. */
+  const watch = () => {
+    new MutationObserver((_, observer) => {
+      if (document.querySelector('h1')?.textContent !== 'Halaman gagal dimuat') return
+      observer.disconnect()
+      setTimeout(() => {
+        throw new Error('Halaman gagal dimuat')
+      })
+    }).observe(document, { childList: true, subtree: true, characterData: true })
+  }
+  const page = await device.open(deployment.app, viewport, watch)
   await expect.poll(() => titleOf(page)).toBe('Beranda')
   const old = await stored(page)
-  const other = await device.open(deployment.app, viewport)
+  const other = await device.open(deployment.app, viewport, watch)
   await expect.poll(() => titleOf(other)).toBe('Beranda')
   // Who has touched the page is not interrupted: it changes at the next page, not by itself.
   await page.touch()
@@ -166,7 +176,7 @@ plain('a deploy reaches pages that are open, without a broken one', async ({ dep
   await expect.poll(() => titleOf(page)).toBe('Rak')
 
   // Opened from the device, so in the old version first (AB-073).
-  const fresh = await device.open(`${deployment.app}/profile`, viewport)
+  const fresh = await device.open(`${deployment.app}/profile`, viewport, watch)
   await fresh.touch()
   await expect.poll(() => titleOf(fresh)).toBe('Profil')
   await expect.poll(() => move(fresh)).toMatch(new RegExp(`^(?!${old})\\w+$`))
