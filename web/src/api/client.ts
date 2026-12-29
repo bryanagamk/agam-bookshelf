@@ -90,7 +90,11 @@ api.use(errorMiddleware)
 export async function unwrap<T>(
   call: Promise<{ data?: T; error?: unknown; response: Response }>,
 ): Promise<T> {
-  const { data, error, response } = await call
+  const { data, error, response } = await call.catch((reason: unknown) => {
+    // Header-nya sampai, tetapi isinya tidak selesai dalam batas waktunya: `onError` tidak melihatnya.
+    if ((reason as Error | undefined)?.name === 'TimeoutError') throw networkError()
+    throw reason
+  })
   if (!response.ok) throw toApiError(response, error)
   return data as T
 }

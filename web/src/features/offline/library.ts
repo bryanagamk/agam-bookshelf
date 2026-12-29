@@ -310,6 +310,26 @@ export const keepAnnotations = (user: number, id: number, annotations: Annotatio
     }
   })
 
+/**
+ * Mengganti `old`, isi yang dibaca sebelum server ditanya. `false` bila sejak itu ditulis lagi, mungkin
+ * oleh tab lain: jawaban server bisa lebih lama daripada itu.
+ */
+export const replaceAnnotations = (
+  user: number,
+  id: number,
+  old: Annotations | undefined,
+  annotations: Annotations,
+) =>
+  transact<boolean>(['books', 'annotations'], 'readwrite', (stores, done) => {
+    const book = stores.books.getKey([user, id])
+    const request = stores.annotations.get([user, id])
+    request.onsuccess = () => {
+      const isSame = JSON.stringify(request.result) === JSON.stringify(old)
+      if (isSame && book.result !== undefined) stores.annotations.put(annotations, [user, id])
+      done(isSame)
+    }
+  })
+
 export const keptAnnotations = (user: number, id: number) =>
   transact<Annotations | undefined>(['annotations'], 'readonly', (stores, done) => {
     const request = stores.annotations.get([user, id])
@@ -327,15 +347,27 @@ export const keepProgress = (user: number, id: number, progress: Progress) =>
       : { ...book, detail: { ...book.detail, progress } },
   )
 
-/** Yang lebih lama tidak menimpa posisi yang lebih baru di perangkat. */
+/** Sampul lain untuk buku yang sudah tersimpan. */
+export async function replaceCover(
+  user: number,
+  id: number,
+  cover_url: string | null,
+  cover: Cover | null,
+): Promise<void> {
+  await putCover(user, id, cover)
+  await change(user, id, (book) => ({ ...book, detail: { ...book.detail, cover_url } }))
+}
+
+/**
+ * Yang lebih lama tidak menimpa posisi yang lebih baru di perangkat. `cover_url` tetap alamat sampul
+ * yang tersimpan; yang baru dicatat oleh `replaceCover`.
+ */
 export const keepDetail = (user: number, id: number, detail: BookDetail) =>
-  change(user, id, (book) => ({
-    ...book,
-    detail:
-      timeOf(detail.progress) < timeOf(book.detail.progress)
-        ? { ...detail, progress: book.detail.progress }
-        : detail,
-  }))
+  change(user, id, (book) => {
+    const { progress, cover_url } = book.detail
+    const isOlder = timeOf(detail.progress) < timeOf(progress)
+    return { ...book, detail: { ...detail, cover_url, ...(isOlder && { progress }) } }
+  })
 
 /** Termasuk halaman yang dibaca offline dan belum terkirim. */
 export function latestProgress({ user, id, detail }: OfflineBook): Progress | null {
