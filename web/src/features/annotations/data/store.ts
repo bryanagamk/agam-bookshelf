@@ -1721,7 +1721,7 @@ export class AnnotationStore {
         const isDeletion = !value.present && !change.failed
         // Setting a new one without a label asks for nothing that is refused with this.
         const isDenied = isDeletion || (isWanted && (label || was.label) !== '')
-        if (isDenied) this.#tell({ tone: 'info', text: labelStays(stored, value) })
+        if (isDenied) this.#tell({ tone: 'info', text: labelStays(stored, value) }, true)
       } else if (isWanted) {
         const bookmarkId = stored.id
         mark({ tried: true, sent: withValue(sent, label) })
@@ -1786,20 +1786,19 @@ export class AnnotationStore {
         : change.kind === 'public' && change.of === 'n'
           ? 'Catatan'
           : 'Highlight'
-    this.#tell({
-      tone: 'info',
-      text: `${what} yang Anda ubah saat offline sudah dihapus di perangkat lain.`,
-    })
+    const text = `${what} yang Anda ubah saat offline sudah dihapus di perangkat lain.`
+    this.#tell({ tone: 'info', text }, change.kind === 'bookmark')
   }
 
-  /** Also when no reader is open. */
-  #tell(notice: Notice): void {
+  /** Also when no reader is open. `isLate`: see `Notice`. */
+  #tell(notice: Notice, isLate = false): void {
     if (this.#isOpen) {
       // The reader shows one message at a time, and none of these may be missed.
       const all = [...(this.#told ?? []), notice]
       if (this.#told) this.#told = all
       const tone = all.some((each) => each.tone === 'error') ? 'error' : 'info'
-      this.#onNotice({ tone, text: [...new Set(all.map(({ text }) => text))].join(' ') })
+      const text = [...new Set(all.map((each) => each.text))].join(' ')
+      this.#onNotice({ tone, text, ...(isLate && { late: notice.text }) })
     } else if (notice.tone === 'error') toast.error(notice.text)
     else toast.info(notice.text)
   }

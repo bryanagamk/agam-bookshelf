@@ -10,6 +10,7 @@ import {
 } from 'react'
 import { errorMessage } from '@/api/errors'
 import { ConfirmDialog } from '@/components/ConfirmDialog'
+import { toast } from '@/components/toast'
 import { Button } from '@/components/ui/button'
 import { useCurrentUser } from '@/features/auth/current-user'
 import { useOffline } from '@/features/auth/use-offline'
@@ -156,7 +157,16 @@ export function AnnotatedReader(props: AnnotatedReaderProps) {
     [reader],
   )
   const closeNotice = useCallback(() => setNotice(null), [])
-  useEffect(() => store.listen(showNotice), [store, showNotice])
+  useEffect(
+    () =>
+      store.listen((next) => {
+        // A sheet, such as the panel on phones, covers the notice.
+        const isCovered = document.querySelector('[data-slot="sheet-content"]') !== null
+        if (next.late && isCovered) toast.info(next.late)
+        else showNotice(next)
+      }),
+    [store, showNotice],
+  )
 
   const focusDocument = useCallback(() => reader.current?.focusDocument(), [reader])
   const open = useCallback(

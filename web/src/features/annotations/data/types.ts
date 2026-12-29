@@ -178,5 +178,10 @@ export interface NoteDraft {
 export interface Notice {
   text: string
   tone: 'info' | 'error'
+  /**
+   * About a bookmark that was changed earlier, so the user may be anywhere by now, and has to see it.
+   * This is its own text; `text` also has what was told right before it.
+   */
+  late?: string
   action?: { label: string; run: () => void }
 }
