@@ -694,7 +694,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 #### AB-071 · Tampilan memuat saat aplikasi dibuka
 | Field | Isi |
 | :--- | :--- |
-| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-050 · **Status** `In Review` |
+| **Track** | FE-1 · **Estimasi** S · **Depends on** AB-050 · **Status** `Done` |
 | **Deskripsi** | Permintaan pemilik 2026-12-29 (D58): saat aplikasi yang dipasang di layar utama dibuka, kadang layarnya kosong cukup lama. Tampilkan tanda memuat dengan kemajuannya sejak awal sampai halaman pertama siap. |
 | **DoD** | • Penyebab layar kosong diukur (dibuka pertama kali, dibuka lagi, jaringan lambat, server tidak menjawab, offline) dan tiap tahap punya tampilan, termasuk layar awal sistem di iPhone.<br>• Kemajuannya sesuai yang benar-benar dimuat, tidak berhenti di tengah tanpa keterangan; gagal memuat memberi pesan dan jalan keluar.<br>• Terang dan gelap sesuai pilihan pengguna, tanpa kedipan atau pergeseran saat halaman muncul; membuka dengan cepat tidak menjadi lebih lambat.<br>• Tampilan disetujui pemilik. |
 
@@ -792,7 +792,7 @@ Di akhir setiap wave, manusia memeriksa dulu sebelum wave berikutnya dibuka:
 | AB-068 | Catatan yang dibuang saat penyimpanan masih antre tidak terkirim | FE-2 | 3 | S | 063 | Done |
 | AB-069 | Nama pengunggah di halaman detail buku | BE-2 + FE-1 | 3 | S | 055 | Done |
 | AB-070 | Rak otomatis "Buku Saya" untuk kontributor | BE-2 + FE-1 | 3 | M | 055, 069 | Done |
-| AB-071 | Tampilan memuat saat aplikasi dibuka | FE-1 | 3 | S | 050 | In Review |
+| AB-071 | Tampilan memuat saat aplikasi dibuka | FE-1 | 3 | S | 050 | Done |
 
 ### Beban per Track (1 agent per track)
 
