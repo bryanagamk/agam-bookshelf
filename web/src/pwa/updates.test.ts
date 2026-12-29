@@ -276,10 +276,15 @@ describe('a page that was opened from the device', () => {
     expect(reload).toHaveBeenCalledExactlyOnceWith('baru')
   })
 
-  it('takes it also when that was stored before this page could ask', async () => {
+  // After a rollback. Its files fail when it is loaded while the service worker is being replaced.
+  it('waits for the service worker of a version that is still on the device from before', async () => {
     stored.push('agam-app-baru')
     const { reload } = start()
-    await vi.waitFor(() => expect(reload).toHaveBeenCalledOnce())
+    await settle()
+    expect(fetch).toHaveBeenCalledOnce()
+    expect(reload).not.toHaveBeenCalled()
+    await takeOver()
+    expect(reload).toHaveBeenCalledOnce()
   })
 
   it.each(['pointerdown', 'keydown', 'wheel', 'input'])(

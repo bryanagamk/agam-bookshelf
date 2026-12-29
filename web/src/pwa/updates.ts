@@ -98,6 +98,11 @@ export function followUpdates(
   }
   /** Sebelum berkas ini termuat pun pengguna bisa sudah menyentuhnya. */
   const isInUse = () => isTouched || navigator.userActivation?.hasBeenActive === true
+  /**
+   * Hanya sesudah service worker barunya mengambil alih. Versi yang dikembalikan (rollback) sudah ada di
+   * perangkat sebelum itu, dan memuat ulang selagi service worker-nya diganti, juga oleh
+   * `SERVICE_WORKER=off`, bisa menggagalkan semua berkas halamannya.
+   */
   async function takeStored() {
     if (!newer) await checkNow()
     if (!newer || !(await caches.match('/', { cacheName: `agam-app-${newer}` }))) return
@@ -106,7 +111,7 @@ export function followUpdates(
   }
   const worker = navigator.serviceWorker
   let hadController = Boolean(worker?.controller)
-  if (hadController) void takeStored().catch(() => {})
+  if (hadController) void checkNow()
   const onController = () => {
     // Yang pertama hanya mengambil alih halaman yang memasangnya.
     if (hadController) void takeStored().catch(() => {})
