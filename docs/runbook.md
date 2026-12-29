@@ -438,7 +438,7 @@ pengguna berpindah halaman (tidak saat membaca atau ada yang belum disimpan). Be
 mis. CSP sesudah `R2_ENDPOINT` diganti: berlaku saat aplikasi dibuka berikutnya, atau langsung dengan "muat ulang".
 
 Halaman diambil dari server dulu hanya bila dimuat ulang atau salinannya tidak lengkap. Bila server lalu tidak menjawab dalam
-4 detik (10 detik bila aplikasi sendiri yang memuat ulang) atau menjawab 5xx, salinan yang lengkap tetap dipakai.
+4 detik (10 detik bila aplikasi sendiri yang memuat ulang) atau menjawab 5xx, salinan yang ada tetap dipakai, juga bila tidak lengkap.
 Versi di server: `curl -s https://<domain>/ | grep agam-build`.
 
 **Bila service worker-nya yang bermasalah, jangan rollback ke versi sebelum AB-050.** Di sana `/sw.js` menjawab 404 dan

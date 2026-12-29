@@ -2,6 +2,7 @@
 import type { Page } from '@playwright/test'
 import { stage } from '../harness/env.ts'
 import { Deployment } from '../support/deployment.ts'
+import { ignoreOffline } from '../support/guard.ts'
 import { sample, upload } from '../support/library.ts'
 import { PlainBrowser } from '../support/plain-browser.ts'
 import { type AnyPage, REPLACED, stored, versionOf, workersAndCaches } from '../support/pwa.ts'
@@ -177,7 +178,60 @@ test('after a deploy, a page that is being used waits for the next page, and a b
   expect(readerLoads).toHaveLength(1)
 })
 
-test('a copy that misses a file is not used, also when the server no longer has that file', async ({
+/** The browser has thrown away one file of the app. */
+const loseProfile = async (page: Page, version: string) =>
+  expect(
+    await page.evaluate(async (version) => {
+      const cache = await caches.open(`agam-app-${version}`)
+      let lost = 0
+      for (const request of await cache.keys())
+        if (request.url.includes('/ProfilePage-') && (await cache.delete(request))) lost++
+      return lost
+    }, version),
+  ).toBe(1)
+
+test('a copy that misses a file still opens without internet, with the books on the device', async ({
+  openAs,
+  newUser,
+  newBook,
+  isMobile,
+  problems,
+}) => {
+  const first = await openAs(await newUser())
+  const book = await newBook()
+  await first.goto(`/books/${book.id}`)
+  await first.getByRole('button', { name: /^Simpan untuk offline/ }).click()
+  await expect(first.getByRole('button', { name: 'Hapus dari perangkat' })).toBeVisible()
+  await loseProfile(first, await stored(first))
+  const context = first.context()
+  await context.setOffline(true)
+  await first.close()
+  const page = await context.newPage()
+  await page.goto('/')
+  await expect(page.getByRole('region', { name: 'Buku offline' })).toContainText(book.title)
+  await page.goto(`/read/${book.id}`)
+  await new Reader(page, book, isMobile).painted(1)
+  ignoreOffline(problems)
+})
+
+test('a copy that misses a file opens when the server has had its time to answer', async ({ openAs, newUser, slow }) => {
+  const first = await openAs(await newUser())
+  await first.goto(slow.app)
+  await loseProfile(first, await stored(first))
+  const context = first.context()
+  await first.close()
+  slow.delay = Infinity
+  const page = await context.newPage()
+  const start = Date.now()
+  await page.goto(slow.app, { waitUntil: 'commit' })
+  await expect(page.locator('#boot')).toBeAttached()
+  const waited = Date.now() - start
+  expect(waited).toBeGreaterThan(3500) // it did ask first
+  expect(waited).toBeLessThan(10_000)
+  await context.close()
+})
+
+test('a copy that misses a file is not used while the server answers, also when that no longer has the file', async ({
   deployment,
   openAs,
 }) => {
@@ -185,11 +239,7 @@ test('a copy that misses a file is not used, also when the server no longer has 
   await first.goto(deployment.app)
   const old = await stored(first)
   const context = first.context()
-  await first.evaluate(async (old) => {
-    const cache = await caches.open(`agam-app-${old}`)
-    for (const request of await cache.keys())
-      if (request.url.includes('/ProfilePage-')) await cache.delete(request)
-  }, old)
+  await loseProfile(first, old)
   await first.close()
   await deployment.deploy('next')
   const page = await context.newPage()

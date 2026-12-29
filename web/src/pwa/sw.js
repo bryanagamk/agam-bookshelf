@@ -127,12 +127,15 @@ const within = (ms, work) =>
     new Promise((resolve) => setTimeout(() => resolve(undefined), ms)),
   ])
 
+const storedPage = () => caches.match(PAGE, { cacheName: CACHE, ignoreVary: true })
+
 /**
  * Halaman yang tersimpan, hanya bila semua berkasnya masih ada. Yang hilang mungkin sudah tidak ada di
- * server, dan salinan itu tidak akan pernah bisa dibuka.
+ * server, jadi salinan seperti itu baru dipakai bila server tidak menolong: lebih baik satu bagian yang
+ * gagal dimuat daripada aplikasi yang tidak terbuka.
  */
 async function completeCopy() {
-  const page = await caches.match(PAGE, { cacheName: CACHE, ignoreVary: true })
+  const page = await storedPage()
   if (!page) return undefined
   const stored = new Set()
   for (const { url } of await (await caches.open(CACHE)).keys()) {
@@ -164,7 +167,7 @@ async function openPage(event, url) {
     event.waitUntil(keepComplete(answer.clone()).catch(() => {}))
     return answer
   }
-  return (await within(COPY_TIMEOUT_MS, completeCopy())) ?? answer ?? network
+  return (await within(COPY_TIMEOUT_MS, storedPage())) ?? answer ?? network
 }
 
 async function removeCopies() {

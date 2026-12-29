@@ -141,6 +141,26 @@ describe('opening a page', () => {
     expect(await open().text).toBe('halaman v2')
   })
 
+  it.each([
+    ['cannot be reached', () => Promise.reject(new TypeError('offline'))],
+    ['answers 503', async () => new Response('rusak', { status: 503 })],
+  ])('opens a copy that misses a file after all when the server %s', async (_, answer) => {
+    const { open, server } = start({ stored: ['/', '/assets/a.js'] })
+    server.mockImplementation(answer)
+    expect(await open().text).toBe('halaman v1')
+  })
+
+  it('opens a copy that misses a file once the server has had its time', async () => {
+    vi.useFakeTimers()
+    const { open } = start({ stored: ['/', '/assets/a.js'] })
+    const seen = vi.fn()
+    void open().text.then(seen)
+    await vi.advanceTimersByTimeAsync(3999)
+    expect(seen).not.toHaveBeenCalled()
+    await vi.advanceTimersByTimeAsync(1)
+    expect(seen).toHaveBeenCalledWith('halaman v1')
+  })
+
   it('asks the server when the storage does not answer', async () => {
     vi.useFakeTimers()
     const { caches, open, server } = start()
