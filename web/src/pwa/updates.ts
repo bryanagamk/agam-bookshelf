@@ -111,7 +111,20 @@ export function followUpdates(
   }
   const worker = navigator.serviceWorker
   let hadController = Boolean(worker?.controller)
-  if (hadController) void checkNow()
+  /**
+   * Service worker barunya bisa sudah mengambil alih sebelum ini berjalan, tanpa `controllerchange` lagi.
+   * Hanya bila yang bertugas memang versi itu: lihat `takeStored`. Versi sebelum AB-074 tidak menjawab.
+   */
+  async function takeMissed() {
+    await checkNow()
+    if (!newer) return
+    const { port1, port2 } = new MessageChannel()
+    port1.onmessage = ({ data }) => {
+      if (data === newer) void takeStored().catch(() => {})
+    }
+    worker.controller?.postMessage({ type: 'version' }, [port2])
+  }
+  if (hadController) void takeMissed()
   const onController = () => {
     // Yang pertama hanya mengambil alih halaman yang memasangnya.
     if (hadController) void takeStored().catch(() => {})

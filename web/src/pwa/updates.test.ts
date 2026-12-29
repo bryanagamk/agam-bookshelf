@@ -25,12 +25,13 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function start(at = '/') {
+function start(at = '/', loader = () => Promise.resolve(null)) {
   const client = new QueryClient()
   const broken = () => Promise.reject(new TypeError('Importing a module script failed.'))
   const router = createMemoryRouter(
     [
       { path: '/broken', lazy: broken, errorElement: 'rusak' },
+      { path: '/slow', loader, element: null },
       { path: '*', element: null },
     ],
     { initialEntries: [at] },
@@ -245,7 +246,12 @@ it('keeps an upload that is running when a page of the old version is gone', asy
 
 describe('a page that was opened from the device', () => {
   let stored: string[]
-  let container: EventTarget
+  let container: EventTarget & { controller: object | null }
+  /** The service worker of this version is in charge; one from before AB-074 does not say which. */
+  const controller = (version?: string) => ({
+    postMessage: ({ type }: { type: string }, [port]: MessagePort[]) =>
+      type === 'version' && version && port.postMessage(version),
+  })
   const settle = () => new Promise((resolve) => setTimeout(resolve, 10))
   /** The service worker of the next version is in charge. */
   const takeOver = async () => {
@@ -256,7 +262,7 @@ describe('a page that was opened from the device', () => {
   beforeEach(() => {
     stored = ['agam-app-lama']
     container = Object.assign(new EventTarget(), {
-      controller: {},
+      controller: controller('lama'),
       getRegistration: async () => undefined,
     })
     vi.stubGlobal('navigator', { serviceWorker: container })
@@ -315,6 +321,66 @@ describe('a page that was opened from the device', () => {
     const { reload } = start()
     await takeOver()
     setUnsavedWork('ulasan', false)
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('takes the new version whose service worker took over before this was watched', async () => {
+    stored.push('agam-app-baru')
+    container.controller = controller('baru')
+    const { reload } = start()
+    await vi.waitFor(() => expect(reload).toHaveBeenCalledExactlyOnceWith('baru'))
+    await takeOver()
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  // It may be about to be replaced by the one of the server.
+  it.each(['lama', 'lain', undefined])(
+    'does not take a version that is on the device while another service worker is in charge: %s',
+    async (version) => {
+      stored.push('agam-app-baru', 'agam-app-lain')
+      container.controller = controller(version)
+      const { reload } = start()
+      await settle()
+      expect(fetch).toHaveBeenCalledOnce()
+      expect(reload).not.toHaveBeenCalled()
+    },
+  )
+
+  it('waits for the next page when it was used before a service worker that took over was asked', async () => {
+    stored.push('agam-app-baru')
+    container.controller = controller('baru')
+    const { router, reload } = start()
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }))
+    await settle()
+    expect(reload).not.toHaveBeenCalled()
+    await router.navigate('/shelves')
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('stays when the version of the server is not on the device', async () => {
+    const { reload } = start()
+    await settle()
+    container.dispatchEvent(new Event('controllerchange'))
+    await settle()
+    expect(reload).not.toHaveBeenCalled()
+  })
+
+  it('is left alone by the first service worker, which only takes over the page that installed it', async () => {
+    container.controller = null
+    const { reload } = start()
+    await takeOver()
+    expect(fetch).not.toHaveBeenCalled()
+    expect(reload).not.toHaveBeenCalled()
+    await takeOver()
+    expect(reload).toHaveBeenCalledOnce()
+  })
+
+  it('does not stop the user who is on the way to another page', async () => {
+    const { router, reload } = start('/', () => new Promise(() => {}))
+    await settle()
+    void router.navigate('/slow')
+    await vi.waitFor(() => expect(router.state.navigation.state).toBe('loading'))
+    await takeOver()
     expect(reload).not.toHaveBeenCalled()
   })
 

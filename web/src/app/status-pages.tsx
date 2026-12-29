@@ -61,7 +61,10 @@ export function PageError() {
       description={describe(error)}
     >
       <div className="flex flex-wrap justify-center gap-2">
-        <Button className="rounded-full" onClick={() => confirmReload() && void reloadPage()}>
+        <Button
+          className="rounded-full"
+          onClick={() => confirmReload() && void reloadPage({ isBroken: true })}
+        >
           Muat ulang
         </Button>
         {/* Muat penuh, bukan <Link>: chunk yang dirujuk tab ini mungkin sudah tidak ada. */}

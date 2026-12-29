@@ -35,6 +35,15 @@ export class SlowServer {
     return slow
   }
 
+  /**
+   * Answers at once again, and has forgotten what it was asked, like a server that was started again.
+   * Chromium holds back the next request for an address for 20 seconds while one is still waiting.
+   */
+  recover(): void {
+    this.delay = 0
+    this.server.closeAllConnections()
+  }
+
   async stop(): Promise<void> {
     if (!this.server.listening) return
     this.server.closeAllConnections()

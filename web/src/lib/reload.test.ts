@@ -41,3 +41,9 @@ it('reloads at once without a service worker', async () => {
   await reloadPage({ go })
   expect(go).toHaveBeenCalledOnce()
 })
+
+it('says that what is on the device does not work', async () => {
+  void reloadPage({ isBroken: true, go })
+  await settle()
+  expect(asked[0].message).toEqual({ type: 'reload', isBroken: true })
+})

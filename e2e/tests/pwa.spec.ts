@@ -5,10 +5,11 @@ import { stage } from '../harness/env.ts'
 import { Deployment } from '../support/deployment.ts'
 import { ignoreOffline } from '../support/guard.ts'
 import { sample, upload } from '../support/library.ts'
-import { PlainBrowser } from '../support/plain-browser.ts'
+import { PlainBrowser, type PlainPage } from '../support/plain-browser.ts'
 import {
   type AnyPage,
   badge,
+  inCharge,
   menu,
   REPLACED,
   stored,
@@ -29,6 +30,19 @@ const test = base.extend<{ deployment: Deployment }>({
     await deployment.dispose()
   },
 })
+
+/** With a browser that has no debugger on its workers, in which a user is signed in. */
+const plain = test.extend<{ device: PlainBrowser }>({
+  device: async ({ browser, problems, deployment }, use, testInfo) => {
+    const device = await PlainBrowser.start(browser, testInfo.outputDir, problems)
+    await device.signIn((await deployment.newUser('Budi')).api)
+    await use(device)
+    await device.close()
+  },
+})
+
+const titleOf = (page: AnyPage) =>
+  page.evaluate(() => document.querySelector('h1')?.textContent).catch(String)
 
 const heading = (page: Page, name: string) => page.getByRole('heading', { name, level: 1, exact: true })
 const needsInternet = (page: Page) => page.getByText('Butuh internet', { exact: true })
@@ -120,48 +134,75 @@ test('keeps the files of the app on the device, and nothing of the library', asy
     expect(paths.filter((path) => file.test(path)), String(file)).not.toEqual([])
 })
 
-test('a deploy reaches pages that are open, without a broken one', async ({
-  deployment,
-  openAs,
-  problems,
-}) => {
-  const page = await openAs(await deployment.newUser('Budi'))
-  await page.goto(deployment.app)
+// Right after a new worker took over, a navigation now and then never ends when Playwright is attached to
+// the workers (about 1 of 100), in the same tab as in a new one. Without that it does not happen.
+plain('a deploy reaches pages that are open, without a broken one', async ({ deployment, device, viewport }) => {
+  /** To another page within the app, like `go`. Tells the version from before, or why it could not. */
+  const move = async (page: PlainPage) => {
+    try {
+      await page.touch()
+      return await page.evaluate(() => {
+        const name = location.pathname === '/shelves' ? 'Katalog' : 'Rak'
+        const links = [...document.querySelectorAll<HTMLElement>('nav a')]
+        links.find((link) => link.textContent === name && link.offsetParent)!.click()
+        return document.querySelector<HTMLMetaElement>('meta[name="agam-build"]')!.content
+      })
+    } catch (error) {
+      return String(error) // it is being loaded
+    }
+  }
+  /** A page that fails even for a moment is a problem, which the test finds at its end. */
+  const watch = () => {
+    new MutationObserver((_, observer) => {
+      if (document.querySelector('h1')?.textContent !== 'Halaman gagal dimuat') return
+      observer.disconnect()
+      setTimeout(() => {
+        throw new Error('Halaman gagal dimuat')
+      })
+    }).observe(document, { childList: true, subtree: true, characterData: true })
+  }
+  const page = await device.open(deployment.app, viewport, watch)
+  await expect.poll(() => titleOf(page)).toBe('Beranda')
   const old = await stored(page)
-  const other = await page.context().newPage()
-  await other.goto(deployment.app)
-  await expect(heading(other, 'Beranda')).toBeVisible()
+  const other = await device.open(deployment.app, viewport, watch)
+  await expect.poll(() => titleOf(other)).toBe('Beranda')
+  // Who has touched the page is not interrupted: it changes at the next page, not by itself.
+  await page.touch()
+  await other.touch()
 
   await deployment.deploy('next')
   // Everything that this page had not loaded yet is gone from the server.
-  await go(page, 'Rak')
-  await expect(heading(page, 'Rak')).toBeVisible()
+  expect(await move(page)).toBe(old)
+  await expect.poll(() => titleOf(page)).toBe('Rak')
 
-  /** Goes from page to page, until one of them takes the new version. */
-  const versionAfterMoving = async (page: Page) => {
-    await go(page, 'Rak')
-    await expect(heading(page, 'Rak')).toBeVisible()
-    await go(page, 'Katalog')
-    await expect(heading(page, 'Katalog')).toBeVisible()
-    return versionOf(page)
-  }
   // Opened from the device, so in the old version first (AB-073).
-  const fresh = await page.context().newPage()
-  await fresh.goto(`${deployment.app}/profile`)
-  await expect.poll(() => versionAfterMoving(fresh)).not.toBe(old)
+  const fresh = await device.open(`${deployment.app}/profile`, viewport, watch)
+  await fresh.touch()
+  await expect.poll(() => titleOf(fresh)).toBe('Profil')
+  await expect.poll(() => move(fresh)).toMatch(new RegExp(`^(?!${old})\\w+$`))
   const next = await stored(fresh)
+  expect(next).not.toBe(old)
+  await inCharge(fresh)
   await fresh.goto(`${deployment.app}/profile`)
-  await expect(heading(fresh, 'Profil versi berikutnya')).toBeVisible()
+  await expect.poll(() => titleOf(fresh)).toBe('Profil versi berikutnya')
 
   // The other page is told when it is looked at again, and changes at the next page.
-  await other.evaluate(() => window.dispatchEvent(new Event('online')))
-  await expect.poll(() => versionAfterMoving(other)).toBe(next)
+  await other.evaluate(() => void window.dispatchEvent(new Event('online')))
+  expect(await versionOf(other)).toBe(old)
+  await expect.poll(() => move(other)).toBe(next)
 
-  await page.context().setOffline(true)
+  // The page has no internet, and its worker no server.
+  await fresh.setOffline()
+  await deployment.stop()
+  const before = await fresh.evaluate(() => performance.timeOrigin)
   await fresh.goto(`${deployment.app}/profile`)
-  await expect(heading(fresh, 'Profil versi berikutnya')).toBeVisible()
-  await expect(badge(fresh)).toBeVisible()
-  ignoreOffline(problems)
+  await expect.poll(() => fresh.evaluate(() => performance.timeOrigin).catch(() => 0)).toBeGreaterThan(before)
+  await expect.poll(() => titleOf(fresh)).toBe('Profil versi berikutnya')
+  const isOffline = () =>
+    fresh.evaluate(() =>
+      [...document.querySelectorAll('[role="status"]')].some((status) => status.textContent?.includes('Offline')),
+    )
+  await expect.poll(isOffline).toBe(true)
 })
 
 test('a page that has nothing on the device takes the new version when its own is gone', async ({
@@ -425,18 +466,7 @@ test('notices that the internet is back when the browser does not say so', async
 })
 
 test.describe('switched off from the server', () => {
-  const titleOf = (page: AnyPage) =>
-    page.evaluate(() => document.querySelector('h1')?.textContent).catch(String)
   const OFF = { workers: 0, caches: ['milik-fitur-lain'] }
-
-  const plain = test.extend<{ device: PlainBrowser }>({
-    device: async ({ browser, problems, deployment }, use, testInfo) => {
-      const device = await PlainBrowser.start(browser, testInfo.outputDir, problems)
-      await device.signIn((await deployment.newUser('Budi')).api)
-      await use(device)
-      await device.close()
-    },
-  })
 
   plain('the service worker goes, and comes back', async ({ deployment, device, viewport }) => {
     const page = await device.open(deployment.app, viewport)

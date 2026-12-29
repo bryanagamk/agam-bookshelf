@@ -19,7 +19,9 @@
     var channel = new MessageChannel()
     var timer = setTimeout(reload, 500)
     channel.port1.onmessage = reload
-    worker.postMessage({ type: 'reload', isBroken: boot.hasAttribute('data-failed') }, [channel.port2])
+    // Program yang kosong tidak menandai apa pun, tetapi juga tidak pernah sampai langkah 3.
+    var isBroken = boot.hasAttribute('data-failed') || bar.value < 3
+    worker.postMessage({ type: 'reload', isBroken: isBroken }, [channel.port2])
     function reload() {
       clearTimeout(timer)
       channel.port1.onmessage = null
