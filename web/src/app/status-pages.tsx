@@ -3,10 +3,8 @@ import { Compass, TriangleAlert } from 'lucide-react'
 import { useEffect } from 'react'
 import { Link, useLocation, useRouteError } from 'react-router'
 import { errorMessage } from '@/api/errors'
-import { SkeletonGroup } from '@/components/SkeletonGroup'
 import { StatusMessage } from '@/components/StatusMessage'
 import { Button } from '@/components/ui/button'
-import { Skeleton } from '@/components/ui/skeleton'
 import { catalogPath } from '@/features/catalog/catalog-path'
 import { focusMain } from '@/lib/focus-main'
 import { confirmReload, mayReload, mayReloadOnce } from '@/lib/unsaved-work'
@@ -82,16 +80,5 @@ export function RouteErrorPage() {
     <main id="main" tabIndex={-1} className="flex min-h-dvh flex-col outline-none">
       <PageError />
     </main>
-  )
-}
-
-/** Tampil saat chunk halaman pertama masih diunduh. */
-export function InitialLoading() {
-  return (
-    <SkeletonGroup className="mx-auto max-w-6xl space-y-4 p-4 pt-16">
-      <Skeleton className="h-8 w-48" />
-      <Skeleton className="h-4 w-72 max-w-full" />
-      <Skeleton className="h-48 w-full" />
-    </SkeletonGroup>
   )
 }

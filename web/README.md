@@ -118,6 +118,13 @@ Preferensi tersimpan di `localStorage['agam.theme']`; `public/theme-init.js` mem
 render pertama. Tema reader terpisah (Otomatis/Terang/Sepia/Gelap): jangan memakai key itu atau
 mengubah `data-theme` di `<html>`. Huruf Plus Jakarta Sans disajikan sendiri, subset Latin (27 KB).
 
+Layar pembuka (lambang, bilah kemajuan, "Muat ulang") ada di `index.html` sendiri, jadi tampil sebelum
+CSS dan JavaScript aplikasi. Bilahnya maju per langkah yang selesai: HTML, CSS (`public/boot.js`),
+JavaScript, kode halaman, akun (`src/app/boot.ts`). Tampilan yang hanya menunggu sebelum halaman pertama
+punya isi memasang `BootHold`. Warna atau lambang berubah: ubah juga di `index.html`, lalu buat ulang
+gambar layar awal iPhone dan iPad dengan `node scripts/startup-images.ts`. iPhone berlayar baru: tambahkan
+ukurannya di skrip itu; tanpa gambar yang pas, layar awalnya kosong.
+
 `/THIRD_PARTY_NOTICES.txt` dibuat saat build dari paket yang benar-benar masuk ke bundle, beserta teks
 lisensinya (`scripts/third-party-notices.ts`). Build gagal bila sebuah paket tidak membawa lisensi,
 atau bila pdf.js memuat pustaka baru. Bila menyalin kode atau huruf dari luar npm, taruh lisensinya di

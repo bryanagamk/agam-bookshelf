@@ -3,10 +3,11 @@ import { ApiError } from '@/api/errors'
 import { deliverQueued } from './deliver'
 import { ProgressSync, SURE_FOR } from './progressSync'
 import { progressQueue, timeOf, type Position, type Progress } from './queue'
+import { ANSWER_TIMEOUT } from './send'
 
 /*
- * One book on two devices with two tabs each, and a server that is slow, fails, loses its answers
- * or cannot be reached, in a random order that is the same every time. After every step:
+ * One book on two devices with two tabs each, and a server that is slow, fails, loses its answers,
+ * gives none until the app stops waiting, or cannot be reached, in a random order that is the same every time. After every step:
  *
  * 1. What another device wrote and this one never showed is not replaced.
  * 2. What this device wrote moves no reader, and no newer position of the user is thrown away.
@@ -31,7 +32,7 @@ function dice(seed: number) {
   }
 }
 
-type Weather = 'well' | 'slow' | 'failing' | 'losing' | 'away'
+type Weather = 'well' | 'slow' | 'failing' | 'losing' | 'stuck' | 'away'
 
 interface Write {
   device: number
@@ -184,6 +185,14 @@ class Tab {
     const name = position ? `PUT ${position.page}` : 'GET'
     this.note(`${name} (${weather})`)
     if (weather === 'away') return broken(0)
+    if (weather === 'stuck') {
+      // It may arrive all the same, also long after the app has given it up.
+      const known = isSure ? at : -Infinity
+      if (position && roll(3) > 0)
+        void wait(roll(2 * ANSWER_TIMEOUT)).then(() => this.#world.write(device, position, known))
+      await wait(ANSWER_TIMEOUT)
+      return broken(0)
+    }
     await way()
     if (weather === 'failing' && roll(4) > 0) return broken(502)
     if (position) this.#world.write(device, position, isSure ? at : -Infinity)
@@ -388,7 +397,7 @@ it('keeps the four rules in any order, whatever happens to the requests', async 
   for (let seed = 1; seed <= SEEDS; seed++) {
     // Nothing of the last one goes on in this one.
     vi.clearAllTimers()
-    const world = await run(seed, ['well', 'slow', 'failing', 'losing', 'away']).catch((error) => {
+    const world = await run(seed, ['well', 'slow', 'failing', 'losing', 'stuck', 'away']).catch((error) => {
       throw new Error(`seed ${seed}, ${(error as Error).message}`)
     })
     races += world.races

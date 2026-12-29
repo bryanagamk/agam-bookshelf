@@ -5,6 +5,7 @@ import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { bootScreen } from './scripts/boot-screen.ts'
 import { bundleBudget } from './scripts/bundle-budget.ts'
 import { precompress } from './scripts/precompress.ts'
 import { retryImports } from './scripts/retry-imports.ts'
@@ -71,6 +72,7 @@ export default defineConfig({
     tailwindcss(),
     mockPublic(),
     retryImports(),
+    bootScreen(),
     bundleBudget(),
     thirdPartyNotices(),
     serviceWorker(),

@@ -9,9 +9,10 @@ import { catalogRoutes } from '@/features/catalog/routes'
 import { homeRoutes } from '@/features/home/routes'
 import { shelvesRoutes } from '@/features/shelves/routes'
 import { AppShell } from './AppShell'
+import { FirstPageLoading } from './boot'
 import { readerRoutes } from './reader-routes'
 import { RootLayout } from './RootLayout'
-import { InitialLoading, NotFoundPage, PageError, RouteErrorPage } from './status-pages'
+import { NotFoundPage, PageError, RouteErrorPage } from './status-pages'
 
 // Galeri komponen dan pratinjau desain; kedua cabang ini hilang dari build produksi.
 const devRoutes: RouteObject[] = import.meta.env.DEV
@@ -30,7 +31,7 @@ export const routes: RouteObject[] = [
   {
     Component: RootLayout,
     ErrorBoundary: RouteErrorPage,
-    HydrateFallback: InitialLoading,
+    HydrateFallback: FirstPageLoading,
     children: [
       ...loginRoutes,
       { element: <RequireUser fullScreen />, children: readerRoutes },
