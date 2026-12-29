@@ -391,9 +391,9 @@ function BookRow({
             >
               {book.title}
             </Link>
-            <p className="truncate text-muted-foreground">
-              {book.is_private && <PrivateMark className="mr-2 align-top" />}
-              {book.authors.join(', ')}
+            <p className="flex items-center gap-2 overflow-x-clip text-muted-foreground">
+              {book.is_private && <PrivateMark />}
+              <span className="truncate">{book.authors.join(', ')}</span>
             </p>
           </div>
         </div>
